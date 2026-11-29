@@ -93,9 +93,8 @@ def test_queue_returns_evidence_for_each_escalation_track(queue_api, role):
     api = queue_api({
         "markets": [MARKET, COMMUNITY, {**MARKET, "id": "m-open", "status": "open"}],
         "disputes": [{
-            "id": "d1", "market_id": "m-dispute", "explanation": "Source says NO",
+            "id": "d1", "market_id": "m-dispute",
             "voting_deadline": "2026-11-05T00:00:00+00:00", "created_at": "2026-11-02T02:00:00+00:00",
-            "disputer": {"andrew_id": "disputer", "display_name": "Disputer"},
         }],
         "resolution_votes": [
             {"market_id": "m-dispute", "selected_outcome": "YES"},
@@ -124,8 +123,6 @@ def test_queue_returns_evidence_for_each_escalation_track(queue_api, role):
     assert disputed["market"]["proposed_outcome"] == "YES"
     assert disputed["creator"] == {"andrew_id": "creator", "display_name": "Creator"}
     assert disputed["escalation"] == "dispute"
-    assert disputed["dispute"]["explanation"] == "Source says NO"
-    assert disputed["dispute"]["disputer"]["andrew_id"] == "disputer"
     assert disputed["dispute_votes"] == {"yes": 1, "no": 1}
     assert disputed["bettor_count"] == 2
     assert community["escalation"] == "community"

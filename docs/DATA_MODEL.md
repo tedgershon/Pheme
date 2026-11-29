@@ -138,17 +138,14 @@ Represents a community vote during the 24-hour resolution period after market cl
 
 - `id` — UUID, PK
 - `market_id` — FK to `markets` (unique — one dispute case per market)
-- `disputer_id` — FK to `profiles`
-- `explanation` — reason for dispute
 - `voting_deadline` — deadline for dispute voting
 - `resolved_by_admin` — boolean
 - `created_at` — timestamp
 
 Purpose:
 The single market-level case for a creator's proposed resolution. It owns the
-voting lifecycle (one 48-hour `voting_deadline`, one tally). `disputer_id` and
-`explanation` record the first submission and are kept for compatibility; every
-concern, including that one, lives in `DisputeSubmission`.
+voting lifecycle (one 48-hour `voting_deadline`, one tally). Every concern,
+including the one that opened the case, lives in `DisputeSubmission`.
 
 ### DisputeSubmission
 
@@ -156,8 +153,7 @@ concern, including that one, lives in `DisputeSubmission`.
 - `dispute_id` — FK to `disputes`
 - `market_id` — FK to `markets` (denormalized for market-grouped reads)
 - `submitter_id` — FK to `profiles`
-- `explanation` — trimmed, 1 to 1,000 characters for new rows (migrated legacy
-  explanations are copied unchanged)
+- `explanation` — trimmed, 1 to 1,000 characters
 - `created_at` — timestamp
 - Unique constraint: `(dispute_id, submitter_id)` — one concern per user, never amended
 

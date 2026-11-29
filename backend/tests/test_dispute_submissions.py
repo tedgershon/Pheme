@@ -56,7 +56,7 @@ def test_filing_returns_the_submission_and_whether_it_opened_the_case(api):
     assert response.status_code == 200
     assert response.json() == {**SUBMISSION, "voting_deadline": "2026-11-20T00:00:00Z", "created_at": "2026-11-18T00:00:00Z"}
     api.supabase.rpc.assert_called_once_with("file_dispute", {
-        "p_market_id": "m1", "p_disputer_id": "u1", "p_explanation": "The source says otherwise.",
+        "p_market_id": "m1", "p_submitter_id": "u1", "p_explanation": "The source says otherwise.",
     })
 
 

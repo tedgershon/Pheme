@@ -902,7 +902,7 @@ $$;
 
 ALTER FUNCTION "public"."enforce_cmu_email_domain"() OWNER TO "postgres";
 
-CREATE OR REPLACE FUNCTION "public"."file_dispute"("p_market_id" "uuid", "p_disputer_id" "uuid", "p_explanation" "text") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."file_dispute"("p_market_id" "uuid", "p_submitter_id" "uuid", "p_explanation" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
@@ -917,7 +917,7 @@ BEGIN
     -- API calls carry the submitter's JWT; a client cannot file as someone else.
     IF v_claims IS NOT NULL
        AND coalesce(v_claims ->> 'role', '') <> 'service_role'
-       AND (v_claims ->> 'sub') IS DISTINCT FROM p_disputer_id::text THEN
+       AND (v_claims ->> 'sub') IS DISTINCT FROM p_submitter_id::text THEN
         RAISE EXCEPTION 'Disputes can only be filed as the signed-in user';
     END IF;
 
@@ -930,10 +930,10 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Market not found';
     END IF;
-    IF p_disputer_id = v_market.creator_id THEN
+    IF p_submitter_id = v_market.creator_id THEN
         RAISE EXCEPTION 'Market creator cannot file disputes';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM profiles WHERE id = p_disputer_id) THEN
+    IF NOT EXISTS (SELECT 1 FROM profiles WHERE id = p_submitter_id) THEN
         RAISE EXCEPTION 'User not found';
     END IF;
 
@@ -945,8 +945,8 @@ BEGIN
             RAISE EXCEPTION 'Dispute window has expired';
         END IF;
 
-        INSERT INTO disputes (market_id, disputer_id, explanation, voting_deadline)
-        VALUES (p_market_id, p_disputer_id, v_explanation, now() + interval '48 hours')
+        INSERT INTO disputes (market_id, voting_deadline)
+        VALUES (p_market_id, now() + interval '48 hours')
         RETURNING * INTO v_dispute;
         UPDATE markets SET status = 'disputed' WHERE id = p_market_id;
         v_opened := TRUE;
@@ -960,7 +960,7 @@ BEGIN
         END IF;
         IF EXISTS (
             SELECT 1 FROM dispute_submissions
-            WHERE dispute_id = v_dispute.id AND submitter_id = p_disputer_id
+            WHERE dispute_id = v_dispute.id AND submitter_id = p_submitter_id
         ) THEN
             RAISE EXCEPTION 'You have already submitted a concern for this market';
         END IF;
@@ -969,14 +969,14 @@ BEGIN
     END IF;
 
     INSERT INTO dispute_submissions (dispute_id, market_id, submitter_id, explanation)
-    VALUES (v_dispute.id, p_market_id, p_disputer_id, v_explanation)
+    VALUES (v_dispute.id, p_market_id, p_submitter_id, v_explanation)
     RETURNING * INTO v_submission;
 
     RETURN jsonb_build_object(
         'id', v_submission.id,
         'dispute_id', v_dispute.id,
         'market_id', p_market_id,
-        'submitter_id', p_disputer_id,
+        'submitter_id', p_submitter_id,
         'explanation', v_submission.explanation,
         'voting_deadline', v_dispute.voting_deadline,
         'opened_case', v_opened,
@@ -985,7 +985,7 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION "public"."file_dispute"("p_market_id" "uuid", "p_disputer_id" "uuid", "p_explanation" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."file_dispute"("p_market_id" "uuid", "p_submitter_id" "uuid", "p_explanation" "text") OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."finalize_resolution"("p_market_id" "uuid", "p_outcome" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -1575,8 +1575,6 @@ ALTER TABLE "public"."dispute_submissions" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."disputes" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "market_id" "uuid" NOT NULL,
-    "disputer_id" "uuid" NOT NULL,
-    "explanation" "text" NOT NULL,
     "voting_deadline" timestamp with time zone NOT NULL,
     "resolved_by_admin" boolean DEFAULT false NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
@@ -1716,7 +1714,7 @@ ALTER TABLE ONLY "public"."community_votes"
     ADD CONSTRAINT "community_votes_pkey" PRIMARY KEY ("id");
 
 ALTER TABLE "public"."dispute_submissions"
-    ADD CONSTRAINT "dispute_submissions_explanation_check" CHECK ((("explanation" = "btrim"("explanation")) AND (("char_length"("explanation") >= 1) AND ("char_length"("explanation") <= 1000)))) NOT VALID;
+    ADD CONSTRAINT "dispute_submissions_explanation_check" CHECK ((("explanation" = "btrim"("explanation")) AND (("char_length"("explanation") >= 1) AND ("char_length"("explanation") <= 1000))));
 
 ALTER TABLE ONLY "public"."dispute_submissions"
     ADD CONSTRAINT "dispute_submissions_one_per_user" UNIQUE ("dispute_id", "submitter_id");
@@ -1833,9 +1831,6 @@ ALTER TABLE ONLY "public"."dispute_submissions"
 
 ALTER TABLE ONLY "public"."dispute_submissions"
     ADD CONSTRAINT "dispute_submissions_submitter_id_fkey" FOREIGN KEY ("submitter_id") REFERENCES "public"."profiles"("id");
-
-ALTER TABLE ONLY "public"."disputes"
-    ADD CONSTRAINT "disputes_disputer_id_fkey" FOREIGN KEY ("disputer_id") REFERENCES "public"."profiles"("id");
 
 ALTER TABLE ONLY "public"."disputes"
     ADD CONSTRAINT "disputes_market_id_fkey" FOREIGN KEY ("market_id") REFERENCES "public"."markets"("id");
@@ -2112,11 +2107,11 @@ GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO anon;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO service_role;
-REVOKE ALL ON FUNCTION public.file_dispute(p_market_id uuid, p_disputer_id uuid, p_explanation text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_disputer_id uuid, p_explanation text) TO anon;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_disputer_id uuid, p_explanation text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_disputer_id uuid, p_explanation text) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_disputer_id uuid, p_explanation text) TO service_role;
+REVOKE ALL ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO anon;
+GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO service_role;
 REVOKE ALL ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) TO anon;
 GRANT EXECUTE ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) TO authenticated;

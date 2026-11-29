@@ -336,8 +336,8 @@ or account changes, including private market details and admin review results.
 **Admin resolution queue:** `GET /markets/admin-review` first applies expired
 dispute/community transitions, then lists `admin_review` markets oldest close
 first. Each item carries the market (all criteria, source and link, creator
-proposal and deadlines), creator and disputer Andrew IDs, the dispute
-explanation, YES/NO tallies for dispute and community votes, and the number of
+proposal and deadlines), the creator's Andrew ID, every dispute submission
+with its submitter, YES/NO tallies for dispute and community votes, and the number of
 distinct bettors. It does not list individual voters.
 
 **Dispute submissions (#49).** `POST /{id}/dispute` files one concern. The first

@@ -407,7 +407,7 @@ async def file_dispute(
         try:
             result = supabase.rpc("file_dispute", {
                 "p_market_id": market_id,
-                "p_disputer_id": current_user["id"],
+                "p_submitter_id": current_user["id"],
                 "p_explanation": body.explanation,
             }).execute()
 

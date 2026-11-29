@@ -98,20 +98,3 @@ authorization or timing rule. Backend unit tests cover lifecycle coordination.
 For recovery, restore the verified backup or apply a reviewed forward repair.
 Do not replay initial table creation, erase migration history, or improvise
 balance adjustments outside the transactional engine.
-
-## Deploying dispute submissions (#49)
-
-Apply `20261117000100_dispute_submissions.sql` **before** deploying the API
-that reads `list_dispute_submissions`/`admin_dispute_submissions`; the migration
-is additive and the previous API keeps working against it. Use the same
-linked-project dry run and push as above. Existing `disputes` rows are copied
-into `dispute_submissions` unchanged (the 1,000-character/trim check is added
-`NOT VALID`, so legacy text cannot block the upgrade).
-
-[governance_dispute_submissions.sql](../supabase/tests/governance_dispute_submissions.sql)
-covers creator rejection, trimming and length limits, JWT-bound filing, one
-case per market, unmoved deadlines, duplicate/closed-window/escalated refusals,
-bettor filing with voting still refused, public anonymity, admin-only
-submitter data and table/function grants. The concurrency harness files eight
-overlapping submissions from four users and requires one case and four
-submissions.

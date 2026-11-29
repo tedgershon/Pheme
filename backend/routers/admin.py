@@ -399,8 +399,7 @@ async def list_admin_review_queue(
 
         disputes = (
             supabase.table("disputes")
-            .select("id, market_id, explanation, voting_deadline, created_at, "
-                    "disputer:profiles!disputer_id(andrew_id, display_name)")
+            .select("id, market_id, voting_deadline, created_at")
             .in_("market_id", market_ids)
             .execute()
         ).data or []

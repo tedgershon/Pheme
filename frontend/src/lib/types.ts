@@ -240,10 +240,8 @@ export interface AdminReviewItem {
   escalation: "dispute" | "community";
   dispute: {
     id: string;
-    explanation: string;
     voting_deadline: string;
     created_at: string;
-    disputer: AdminReviewPerson | null;
     submission_count: number;
     submissions: AdminDisputeSubmission[];
   } | null;
@@ -310,8 +308,6 @@ export interface ClaimDailyResponse {
 export interface DisputeResponse {
   id: string;
   market_id: string;
-  disputer_id: string;
-  explanation: string;
   voting_deadline: string;
   resolved_by_admin: boolean;
   created_at: string;

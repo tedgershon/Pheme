@@ -57,10 +57,8 @@ class AdminDisputeSubmission(BaseModel):
 
 class AdminReviewDispute(BaseModel):
     id: str
-    explanation: str
     voting_deadline: datetime
     created_at: datetime
-    disputer: AdminReviewPerson | None = None
     submission_count: int = 0
     submissions: list[AdminDisputeSubmission] = []
 

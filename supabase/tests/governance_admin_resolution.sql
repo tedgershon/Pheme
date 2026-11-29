@@ -15,8 +15,8 @@ SELECT place_multichoice_bet('90000000-0000-0000-0000-000000000002','91000000-00
 -- Wrong state: an open market cannot be adjudicated.
 SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-0000-000000000003','YES','90000000-0000-0000-0000-000000000004')$q$,'not in admin_review');
 
-INSERT INTO disputes (market_id,disputer_id,explanation,voting_deadline)
-VALUES ('91000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000005','Evidence',now()-interval '1 hour');
+INSERT INTO disputes (market_id,voting_deadline)
+VALUES ('91000000-0000-0000-0000-000000000001',now()-interval '1 hour');
 UPDATE markets SET status = 'admin_review' WHERE id::text LIKE '91000000-%';
 
 -- Authorization, input and bypass checks leave every wallet untouched.
