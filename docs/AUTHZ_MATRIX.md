@@ -31,7 +31,7 @@ A request authenticates a Supabase JWT, then reads the role from the matching da
 
 | Role ID | Detection | Notes |
 |---|---|---|
-| `anon` | No `Authorization: Bearer …` header, or token rejected by `supabase.auth.get_user`. Backend dependency: `get_current_user` raises 401; `get_current_user_optional` returns `None`. | Used for the public landing/markets list. Cannot mutate. |
+| `anon` | No `Authorization: Bearer …` header, or a token that `supabase.auth.get_user` rejects. Backend dependency: `get_current_user` raises 401; `get_current_user_optional` returns `None`. An Auth service failure is never treated as anonymous: both dependencies return a reported 503. | Used for the public landing/markets list. Cannot mutate. |
 | `demo` | Frontend-only sentinel: `user.id === "00000000-0000-0000-0000-000000000000"`. Created by `SessionProvider` when no Supabase session exists, so the UI can render the same shell for signed-out users. **No backend role exists for this.** Any actual API call from the demo client is `anon` from the backend's perspective. | Demo is a *frontend illusion*. The backend never sees a "demo user." |
 | `user` | Valid JWT, `profiles.role = 'user'`. Backend: `get_current_user` returns the row. | Default role for any signed-up CMU user. |
 | `admin` | Valid JWT, `profiles.role = 'admin'`. Backend: `require_admin` accepts. | Can review markets, run admin tools, backroll. |

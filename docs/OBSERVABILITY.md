@@ -126,7 +126,8 @@ notes. The bet form's balance check uses the backend's
 
 Public community-vote and badge reads resolve optional authentication, and
 their local failure handlers capture the signed-in user with the event.
-Anonymous and invalid-token reads remain public.
+Anonymous and rejected-token reads remain public. An Auth service failure is a
+reported `503 INTERNAL_ERROR` on public and protected routes alike.
 
 ## Frontend
 

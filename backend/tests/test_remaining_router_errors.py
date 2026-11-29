@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
+from supabase_auth.errors import AuthApiError, AuthRetryableError
 
 import observability
 from dependencies import get_current_user, get_supabase_client, get_user_token
@@ -55,6 +56,27 @@ def test_public_reads_attribute_failures_without_requiring_auth(api_database, se
     assert api.client.get(path).json() == []
     api.database.auth.get_user.return_value = SimpleNamespace(user=None)
     assert api.client.get(path, headers={"Authorization": "Bearer invalid"}).json() == []
+
+
+def test_public_read_with_a_rejected_token_is_anonymous(api_database, sentry_events):
+    api_database.database.auth.get_user.side_effect = AuthApiError("invalid JWT", 401, "bad_jwt")
+    response = api_database.client.get("/api/markets/m1/community-votes", headers={"Authorization": "Bearer stale"})
+    assert response.status_code == 200
+    assert response.json() == []
+    assert sentry_events == []
+
+
+@pytest.mark.parametrize("error", [
+    AuthApiError("upstream failure", 500, None),
+    AuthRetryableError("connection reset", 0),
+])
+@pytest.mark.parametrize("path", ["/api/markets/m1/community-votes", "/api/notifications"])
+def test_auth_outage_is_reported_on_public_and_protected_routes(api_database, sentry_events, error, path):
+    api_database.database.auth.get_user.side_effect = error
+    response = api_database.client.get(path, headers={"Authorization": "Bearer fixture-user"})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "INTERNAL_ERROR"
+    assert len(sentry_events) == 1
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer invalid"}])

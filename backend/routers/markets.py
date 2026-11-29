@@ -109,7 +109,7 @@ async def list_markets(
     owner_only = private and current_user.get("role") not in {"admin", "super_admin"}
 
     # Scope before normalization and pagination, including when the server key
-    # bypasses RLS. Invalid optional auth is anonymous and must not reach RLS.
+    # bypasses RLS. A rejected token browses anonymously and must not reach RLS.
     with user_auth(supabase, token if current_user else None):
         if private:
             pending = supabase.table("markets").select("id").eq("status", "pending_review")

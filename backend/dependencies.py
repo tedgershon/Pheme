@@ -1,16 +1,16 @@
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from postgrest.exceptions import APIError
+from supabase import Client, create_client
+from supabase_auth.errors import AuthApiError, AuthError
 
 from config import get_settings
 from observability import AppError, ErrorCode, set_user_context
-from supabase import Client, create_client
 
 _security = HTTPBearer(auto_error=False)
-_security_optional = HTTPBearer(auto_error=False)
 
 _supabase_client: Client | None = None
 _supabase_service_client: Client | None = None
@@ -45,25 +45,41 @@ def get_supabase_service_client() -> Client | None:
     return _supabase_service_client
 
 
+# Auth status codes that mean the token itself was rejected (bad, expired or
+# for a user that no longer exists). Anything else is an Auth service failure.
+_REJECTED_TOKEN_STATUSES = {400, 401, 403, 404}
+
+
 def _resolve_user(token: str, supabase: Client) -> dict:
     """Validate a Supabase JWT and return the matching profile row."""
     try:
-        user_response = supabase.auth.get_user(token)
-        user = user_response.user
-        if user is None:
+        user = supabase.auth.get_user(token).user
+    except AuthApiError as exc:
+        if exc.status in _REJECTED_TOKEN_STATUSES:
             raise AppError(
                 status.HTTP_401_UNAUTHORIZED,
                 ErrorCode.UNAUTHORIZED,
                 "Invalid or expired token.",
-            )
-    except HTTPException:
-        raise
-    except Exception as exc:
+            ) from exc
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            "Service temporarily unavailable.",
+            original=exc,
+        ) from exc
+    except AuthError as exc:
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            "Service temporarily unavailable.",
+            original=exc,
+        ) from exc
+    if user is None:
         raise AppError(
             status.HTTP_401_UNAUTHORIZED,
             ErrorCode.UNAUTHORIZED,
             "Invalid or expired token.",
-        ) from exc
+        )
 
     try:
         profile_response = (
@@ -154,15 +170,21 @@ async def require_super_admin(
 
 
 async def get_current_user_optional(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security_optional)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
 ) -> dict | None:
-    """Optional auth -- returns profile if a valid token is present, else None."""
+    """Public routes: no token, or a token Auth rejects, browses anonymously.
+
+    An Auth service failure or a missing profile is not a rejection: it is
+    raised (503/400) rather than silently treated as a guest request.
+    """
     if credentials is None:
         return None
     try:
         profile = _resolve_user(credentials.credentials, supabase)
-        set_user_context(profile["id"])
-        return profile
-    except HTTPException:
-        return None
+    except AppError as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            return None
+        raise
+    set_user_context(profile["id"])
+    return profile
