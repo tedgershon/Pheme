@@ -93,6 +93,11 @@ export interface Market {
   review_date?: string | null;
   review_notes?: string | null;
   resolution_window_end?: string | null;
+  /** Set by the market's one successful admin backroll. */
+  backrolled_at?: string | null;
+  backroll_cutoff_at?: string | null;
+  backroll_bets_cancelled?: number | null;
+  backroll_total_refunded?: number | null;
   market_type: "binary" | "multichoice";
   multichoice_type: "exclusive" | "non_exclusive" | null;
   options?: MarketOption[] | null;
@@ -272,9 +277,9 @@ export interface BackrollResponse {
   market_id: string;
   bets_cancelled: number;
   total_refunded: number;
-  market_closed?: boolean;
-  cutoff_date?: string;
-  status?: string;
+  new_close_at: string;
+  backrolled_at: string;
+  status: MarketStatus;
 }
 
 export interface CreateProfileRequest {

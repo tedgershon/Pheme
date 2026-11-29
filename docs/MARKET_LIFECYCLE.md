@@ -72,7 +72,11 @@ Notes:
   `admin_review`.
 - **Backroll:** available to admins on the market page for any status except
   `resolved`. It refunds bets placed after a cutoff and, by default, moves the
-  market to `closed` with the cutoff as its close time.
+  market to `closed` with the cutoff as its close time. A market can be
+  backrolled once, whether or not that backroll closed it: the market row
+  records the result, the page shows it with the action disabled to every
+  admin, and repeat requests return `409 MARKET_ALREADY_BACKROLLED`. A failed
+  attempt records nothing and can be retried.
 - **Dispute voting:** the creator and anyone who bet on the market, including
   refunded bettors, cannot vote. Anyone except the creator can file one
   concern. See [AUTHZ_MATRIX.md](AUTHZ_MATRIX.md).

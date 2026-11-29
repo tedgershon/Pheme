@@ -793,6 +793,47 @@ describeControl("6a", "Backroll Panel", () => {
       }).toPass();
     });
   }
+
+  // A market is backrolled once. Afterwards every admin sees the stored result
+  // and a disabled action, whether that backroll closed the market or left it
+  // open, and the API refuses a repeat with an earlier cutoff.
+  for (const viewer of ["admin", "super_admin"] as const) {
+    for (const closeMarket of [true, false]) {
+      const state = closeMarket ? "closed" : "open";
+      test(`${viewer} on ${state} backrolled market → disabled`, async ({
+        page,
+        signInAs,
+        marketIn,
+        apiAs,
+      }) => {
+        const market = await marketIn("open", {
+          creator: "user",
+          bettors: ["admin"],
+        });
+        const path = BACKROLL.path.replace(":id", market.id);
+        const first = await apiAs("super_admin", "POST", path, {
+          cutoff_date: market.created_at,
+          close_market: closeMarket,
+        });
+        expect(first.status).toBe(200);
+        await openAs(
+          page,
+          signInAs,
+          viewer,
+          market,
+          "Backroll complete: 1 bet(s) cancelled, 10 Tartan Coin(s) refunded.",
+        );
+        await expectCell(
+          "disabled",
+          button(page, "Backroll Complete"),
+          page.getByLabel("Cutoff Date/Time"),
+        );
+        await expectCell("hidden", button(page, "Execute Backroll"));
+        const repeat = await apiAs(viewer, "POST", path, BACKROLL.body);
+        expect(repeat.status, `POST ${path}`).toBe(409);
+      });
+    }
+  }
 });
 
 describeControl(

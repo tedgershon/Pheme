@@ -28,6 +28,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError, parseApiError } from "@/lib/api";
+import {
+  type BackrollRecord,
+  backrollSummary,
+  marketBackroll,
+  responseBackroll,
+} from "@/lib/backroll";
 import { useBackrollMarket } from "@/lib/query/mutations/admin";
 import { usePlaceBet } from "@/lib/query/mutations/bets";
 import {
@@ -184,7 +190,10 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const [disputeExplanation, setDisputeExplanation] = useState("");
   const [backrollDate, setBackrollDate] = useState("");
   const [backrollClose, setBackrollClose] = useState(true);
-  const [backrollResult, setBackrollResult] = useState<string | null>(null);
+  // Shown until the refetched market carries the stored record.
+  const [backrollResult, setBackrollResult] = useState<BackrollRecord | null>(
+    null,
+  );
   const [backrollError, setBackrollError] = useState<string | null>(null);
   const [communityError, setCommunityError] = useState<string | null>(null);
   const [chartOptionDropdownOpen, setChartOptionDropdownOpen] = useState(false);
@@ -322,6 +331,9 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const isCreator = user.id === market.creator_id;
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canBackroll = isAdmin && market.status !== "resolved";
+  // A market is backrolled once; the stored record survives refresh and is
+  // what other admins see.
+  const completedBackroll = marketBackroll(market) ?? backrollResult;
   const voterRewardPool = Math.round(total * 0.04);
 
   function toggleChartOption(optId: string) {
@@ -364,9 +376,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }
 
   async function executeBackroll() {
-    if (!market || !backrollDate) return;
+    if (!market || !backrollDate || completedBackroll) return;
     setBackrollError(null);
-    setBackrollResult(null);
     try {
       const result = await backrollMut.mutateAsync({
         marketId: market.id,
@@ -375,9 +386,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
           close_market: backrollClose,
         },
       });
-      setBackrollResult(
-        `Backroll complete: ${result.bets_cancelled} bet(s) cancelled, ${result.total_refunded} Tartan Coin(s) refunded.`,
-      );
+      setBackrollResult(responseBackroll(result));
     } catch (err) {
       setBackrollError(parseApiError(err, "Backroll failed.").message);
     }
@@ -1325,18 +1334,28 @@ export default function MarketDetailClient({ id }: { id: string }) {
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  Cancel all bets placed after a cutoff date and refund those
-                  users. This action cannot be undone.
+                  {completedBackroll
+                    ? "This market has been backrolled. A market can be backrolled only once."
+                    : "Cancel all bets placed after a cutoff date and refund those users. A market can be backrolled only once, and this cannot be undone."}
                 </p>
                 {backrollError && (
                   <p role="alert" className="text-xs font-medium text-danger">
                     {backrollError}
                   </p>
                 )}
-                {backrollResult && (
-                  <p className="text-xs font-medium text-success">
-                    {backrollResult}
-                  </p>
+                {completedBackroll && (
+                  <output className="block space-y-0.5 text-xs">
+                    <span className="block font-medium text-success">
+                      {backrollSummary(completedBackroll)}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      Cutoff:{" "}
+                      {new Date(completedBackroll.cutoffAt).toLocaleString(
+                        "en-US",
+                        { dateStyle: "medium", timeStyle: "short" },
+                      )}
+                    </span>
+                  </output>
                 )}
                 <div className="space-y-1">
                   <label
@@ -1350,6 +1369,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     type="datetime-local"
                     value={backrollDate}
                     onChange={(e) => setBackrollDate(e.target.value)}
+                    disabled={completedBackroll !== null}
                     className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
@@ -1358,6 +1378,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     type="checkbox"
                     checked={backrollClose}
                     onChange={(e) => setBackrollClose(e.target.checked)}
+                    disabled={completedBackroll !== null}
                     className="rounded border-border"
                   />
                   Also close market at cutoff date
@@ -1366,9 +1387,15 @@ export default function MarketDetailClient({ id }: { id: string }) {
                   variant="destructive"
                   className="w-full"
                   onClick={requestBackroll}
-                  disabled={backrolling || !backrollDate}
+                  disabled={
+                    backrolling || !backrollDate || completedBackroll !== null
+                  }
                 >
-                  {backrolling ? "Processing..." : "Execute Backroll"}
+                  {backrolling
+                    ? "Processing..."
+                    : completedBackroll
+                      ? "Backroll Complete"
+                      : "Execute Backroll"}
                 </Button>
               </CardContent>
             </Card>
