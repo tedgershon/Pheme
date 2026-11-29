@@ -94,6 +94,7 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `DISPUTE_CREATOR_RESTRICTED` | 403 | Market creators cannot file or vote on disputes for their own market. |
 | `DISPUTE_NOT_FOUND` | 404 | No dispute found for this market. |
 | `DISPUTE_VOTE_DUPLICATE` | 409 | You've already voted. |
+| `MARKET_ALREADY_BACKROLLED` | 409 | This market has already been backrolled. |
 | `MARKET_ALREADY_RESOLVED` | 400 | Market is already resolved. |
 | `MARKET_CLOSE_DATE_PASSED` | 409 | Market close date has passed. |
 | `MARKET_NOT_ADMIN_REVIEW` | 400 | Market is not in admin review. |

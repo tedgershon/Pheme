@@ -70,6 +70,7 @@ def rpc_endpoint(request, monkeypatch):
 @pytest.mark.parametrize("rpc_endpoint,code,message,expected", [
     ("backroll", "P0001", "Market not found", 404),
     ("backroll", "P0001", "Cannot backroll a resolved market", 400),
+    ("backroll", "P0001", "Market has already been backrolled", 409),
     ("approve", "P0001", "Market not found", 404),
     ("approve", "P0001", "Market is not pending review", 400),
     ("approve", "P0001", "Market close date has passed", 409),
@@ -110,6 +111,7 @@ def test_expected_database_errors_keep_client_status(rpc_endpoint, code, message
         ("cast_community_vote", "Market creators cannot cast community votes on their own market"): "COMMUNITY_VOTE_CREATOR_RESTRICTED",
         ("admin_backroll_market", "Market not found"): "MARKET_NOT_FOUND",
         ("admin_backroll_market", "Cannot backroll a resolved market"): "MARKET_ALREADY_RESOLVED",
+        ("admin_backroll_market", "Market has already been backrolled"): "MARKET_ALREADY_BACKROLLED",
         ("review_market", "Market not found"): "MARKET_NOT_FOUND",
         ("review_market", "Market is not pending review"): "MARKET_NOT_PENDING_REVIEW",
         ("review_market", "Market close date has passed"): "MARKET_CLOSE_DATE_PASSED",
