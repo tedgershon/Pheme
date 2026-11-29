@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 import { DailyClaimBanner } from "@/components/daily-claim-banner";
 import { Navbar } from "@/components/navbar";
@@ -11,6 +12,7 @@ import type { UserProfile } from "@/lib/types";
 export const metadata: Metadata = {
   title: "Pheme | CMU's Prediction Market",
   description: "A campus prediction market for the CMU community",
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
 };
 
 async function getInitialUser(): Promise<UserProfile | null> {
@@ -56,6 +58,14 @@ export default async function RootLayout({
             <DailyClaimBanner />
             <Navbar />
             <main className="mx-auto max-w-7xl px-4 pt-4 mb-4">{children}</main>
+            <footer className="mx-auto flex max-w-7xl gap-5 px-4 py-6 text-sm text-muted-foreground">
+              <Link href="/privacy" className="underline">
+                Privacy policy
+              </Link>
+              <Link href="/terms" className="underline">
+                Terms of use
+              </Link>
+            </footer>
           </SessionProvider>
         </QueryProvider>
       </body>
