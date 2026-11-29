@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -33,6 +34,9 @@ class FakeRpc:
             market = self.supabase.markets[self.args["p_market_id"]]
             market["status"] = "resolved"
             market["resolved_outcome"] = self.args["p_outcome"]
+
+        if self.fn_name == "escalate_to_admin_review":
+            self.supabase.markets[self.args["p_market_id"]]["status"] = "admin_review"
 
         if self.fn_name == "close_expired_market":
             self.supabase.markets[self.args["p_market_id"]]["status"] = "closed"
@@ -306,3 +310,38 @@ def test_parse_timestamp_reads_postgrest_timestamps(value):
 def test_parse_timestamp_rejects_values_without_a_time_zone():
     with pytest.raises(ValueError, match="without a time zone"):
         msm.parse_timestamp("2026-11-01T12:00:00")
+
+
+def _failing_rpc(supabase, fn_name, *, concurrent_status=None):
+    from postgrest.exceptions import APIError
+
+    original = supabase.rpc
+
+    def rpc(name, args):
+        if name != fn_name:
+            return original(name, args)
+        if concurrent_status:
+            supabase.markets[args["p_market_id"]]["status"] = concurrent_status
+        error = APIError({"message": "Market has not reached its close time", "code": "P0001"})
+        return SimpleNamespace(execute=lambda: (_ for _ in ()).throw(error))
+
+    supabase.rpc = rpc
+
+
+def test_failed_transition_propagates():
+    from postgrest.exceptions import APIError
+
+    now = datetime.now(tz=UTC)
+    supabase = FakeSupabase(markets=[{"id": "m6", "status": "open", "close_at": _iso(now - timedelta(seconds=1))}])
+    _failing_rpc(supabase, "close_expired_market")
+
+    with pytest.raises(APIError):
+        msm.normalize_market_state(supabase, "m6", now=now)
+
+
+def test_transition_applied_by_a_concurrent_request_is_accepted():
+    now = datetime.now(tz=UTC)
+    supabase = FakeSupabase(markets=[{"id": "m7", "status": "open", "close_at": _iso(now - timedelta(seconds=1))}])
+    _failing_rpc(supabase, "close_expired_market", concurrent_status="closed")
+
+    assert msm.normalize_market_state(supabase, "m7", now=now)["status"] == "closed"

@@ -67,7 +67,10 @@ under the matching inputs, and clears only the edited field's message.
 
 The lifecycle coordinator is `backend/services/market_state_machine.py`.
 Reads and actions normalize expired state; these transitions are not proof
-that a continuously running scheduler is deployed.
+that a continuously running scheduler is deployed. Each transition is a SQL
+function that re-checks its precondition under a market lock. If one fails,
+the request fails with a safe error rather than returning the stale state; a
+transition that a concurrent request already applied is accepted.
 
 1. An open market closes when its deadline passes. Request-time
    normalization closes it through `close_expired_market`, which refuses a

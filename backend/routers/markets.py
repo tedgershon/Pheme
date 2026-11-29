@@ -53,7 +53,7 @@ def _normalize_for_response(markets: list[dict], supabase: Client) -> list[dict]
 
     normalized = normalize_markets(supabase, market_ids=market_ids)
     normalized_by_id = {market["id"]: market for market in normalized}
-    return [normalized_by_id.get(market["id"], market) for market in markets]
+    return [normalized_by_id[market["id"]] for market in markets]
 
 
 # ── Market CRUD ──────────────────────────────────────────────

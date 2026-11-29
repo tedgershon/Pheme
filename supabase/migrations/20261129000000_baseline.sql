@@ -926,6 +926,49 @@ $$;
 
 ALTER FUNCTION "public"."enforce_cmu_email_domain"() OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."escalate_to_admin_review"("p_market_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+-- Lifecycle transition: a dispute vote or community vote that ended without a
+-- quorum of 3 and a clear majority goes to admin review.
+DECLARE
+    v_market   markets%ROWTYPE;
+    v_deadline TIMESTAMPTZ;
+    v_yes      INTEGER;
+    v_no       INTEGER;
+BEGIN
+    SELECT * INTO v_market FROM markets WHERE id = p_market_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Market not found';
+    END IF;
+
+    IF v_market.status = 'disputed' THEN
+        SELECT voting_deadline INTO v_deadline FROM disputes WHERE market_id = p_market_id;
+        SELECT count(*) FILTER (WHERE selected_outcome = 'YES'), count(*) FILTER (WHERE selected_outcome = 'NO')
+        INTO v_yes, v_no FROM resolution_votes WHERE market_id = p_market_id;
+    ELSIF v_market.status = 'pending_resolution' AND v_market.proposed_outcome IS NULL THEN
+        v_deadline := v_market.resolution_window_end;
+        SELECT count(*) FILTER (WHERE selected_outcome = 'YES'), count(*) FILTER (WHERE selected_outcome = 'NO')
+        INTO v_yes, v_no FROM community_votes WHERE market_id = p_market_id;
+    ELSE
+        RAISE EXCEPTION 'Market has no vote to escalate';
+    END IF;
+
+    IF v_deadline IS NULL OR clock_timestamp() < v_deadline THEN
+        RAISE EXCEPTION 'Market vote has not ended';
+    END IF;
+    IF v_yes + v_no >= 3 AND v_yes <> v_no THEN
+        RAISE EXCEPTION 'Market vote reached a decision';
+    END IF;
+
+    UPDATE markets SET status = 'admin_review' WHERE id = p_market_id;
+    RETURN jsonb_build_object('market_id', p_market_id, 'status', 'admin_review');
+END;
+$$;
+
+ALTER FUNCTION "public"."escalate_to_admin_review"("p_market_id" "uuid") OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."expire_market_proposal"("p_market_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -2158,6 +2201,10 @@ GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO anon;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO service_role;
+REVOKE ALL ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) TO anon;
+GRANT EXECUTE ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.expire_market_proposal(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO anon;
 GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO authenticated;

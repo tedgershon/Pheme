@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from postgrest.exceptions import APIError
 from supabase import Client
 
 from notification_service import notify_market_closed, notify_market_denied
@@ -166,9 +167,6 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
         .single()
         .execute()
     )
-    if not dispute.data:
-        return market
-
     voting_deadline = parse_timestamp(dispute.data.get("voting_deadline"))
     if not voting_deadline or voting_deadline > now:
         return market
@@ -197,7 +195,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
         _check_badges_for_market_participants(supabase, market["id"])
         _log_transition(market["id"], "disputed", "resolved", "dispute_voting_deadline_elapsed", now)
     else:
-        supabase.table("markets").update({"status": "admin_review"}).eq("id", market["id"]).execute()
+        supabase.rpc("escalate_to_admin_review", {"p_market_id": market["id"]}).execute()
         market["status"] = "admin_review"
         _log_transition(market["id"], "disputed", "admin_review", "dispute_voting_deadline_elapsed", now)
 
@@ -230,11 +228,20 @@ def _execute_community_tally_transition(supabase: Client, market: dict[str, Any]
         _check_badges_for_market_participants(supabase, market["id"])
         _log_transition(market["id"], "pending_resolution", "resolved", "community_resolution_window_elapsed", now)
     else:
-        supabase.table("markets").update({"status": "admin_review"}).eq("id", market["id"]).execute()
+        supabase.rpc("escalate_to_admin_review", {"p_market_id": market["id"]}).execute()
         market["status"] = "admin_review"
         _log_transition(market["id"], "pending_resolution", "admin_review", "community_resolution_window_elapsed", now)
 
     return market
+
+
+_TRANSITIONS = {
+    "pending_review_expired_auto_close": _execute_pending_review_expired_auto_close_transition,
+    "close_at_elapsed": _execute_close_transition,
+    "dispute_deadline_elapsed_finalize_creator": _execute_finalize_creator_transition,
+    "dispute_voting_deadline_check": _execute_disputed_tally_transition,
+    "community_resolution_window_elapsed": _execute_community_tally_transition,
+}
 
 
 def normalize_market_state(
@@ -251,28 +258,18 @@ def normalize_market_state(
     rules = apply_transition_rules(market, effective_now)
 
     for rule in rules:
+        status_before = market["status"]
         try:
-            if rule.trigger == "pending_review_expired_auto_close":
-                market = _execute_pending_review_expired_auto_close_transition(supabase, market, effective_now)
-            elif rule.trigger == "close_at_elapsed":
-                market = _execute_close_transition(supabase, market, effective_now)
-            elif rule.trigger == "dispute_deadline_elapsed_finalize_creator":
-                market = _execute_finalize_creator_transition(supabase, market, effective_now)
-            elif rule.trigger == "dispute_voting_deadline_check":
-                market = _execute_disputed_tally_transition(supabase, market, effective_now)
-            elif rule.trigger == "community_resolution_window_elapsed":
-                market = _execute_community_tally_transition(supabase, market, effective_now)
-        except Exception:
-            logger.warning(
-                "market_transition_failed market_id=%s trigger=%s timestamp=%s",
-                market_id,
-                rule.trigger,
-                effective_now.isoformat(),
-                exc_info=True,
-            )
+            market = _TRANSITIONS[rule.trigger](supabase, market, effective_now)
+        except APIError:
+            # Each transition re-checks its precondition under a row lock. When a
+            # concurrent request applied it first, the market has already moved on.
+            current = supabase.table("markets").select("*").eq("id", market_id).single().execute().data
+            if current["status"] == status_before:
+                raise
+            market = current
 
-    refreshed = supabase.table("markets").select("*").eq("id", market_id).single().execute()
-    return refreshed.data or market
+    return supabase.table("markets").select("*").eq("id", market_id).single().execute().data
 
 
 def normalize_markets(
@@ -300,9 +297,7 @@ def normalize_markets(
         rules = apply_transition_rules(market, effective_now)
         if not rules:
             continue
-        normalized_market = normalize_market_state(supabase, market["id"], now=effective_now)
-        if normalized_market:
-            normalized_by_id[market["id"]] = normalized_market
+        normalized_by_id[market["id"]] = normalize_market_state(supabase, market["id"], now=effective_now)
 
     if market_ids:
         return [normalized_by_id[mid] for mid in market_ids if mid in normalized_by_id]
