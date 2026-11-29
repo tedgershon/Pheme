@@ -83,7 +83,6 @@ DYNAMIC_CODES = {
         "Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.",
         "Display name must not be empty.",
         "Explanation must be 1 to 1000 characters.",
-        "Invalid equipped_badge_id",
         "No fields to update",
         "Notes are required when denying a market.",
         "One or more equipped badge ids are invalid",

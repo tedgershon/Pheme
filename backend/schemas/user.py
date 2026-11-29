@@ -26,8 +26,8 @@ class CreateProfileRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     display_name: str | None = None
-    equipped_badge_id: str | None = None
-    equipped_badges: dict[str, str | None] | None = None
+    # The complete track -> badge ID map; omit a track to unequip it.
+    equipped_badges: dict[str, str] | None = None
     avatar_url: str | None = None
 
 

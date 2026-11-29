@@ -130,9 +130,8 @@ async def update_profile(
         updates["display_name"] = _sanitize_display_name(body.display_name)
 
     equipped_badges: dict[str, str] | None = None
-    if body.equipped_badges is not None or "equipped_badges" in fields_set:
-        raw_map = body.equipped_badges or {}
-        invalid_tracks = [track for track in raw_map if track not in TRACK_SET]
+    if body.equipped_badges is not None:
+        invalid_tracks = [track for track in body.equipped_badges if track not in TRACK_SET]
         if invalid_tracks:
             raise AppError(
                 status.HTTP_400_BAD_REQUEST,
@@ -141,10 +140,8 @@ async def update_profile(
             )
 
         equipped_badges = {}
-        for track, badge_id in raw_map.items():
-            if badge_id is None:
-                continue
-            badge_id = str(badge_id).strip()
+        for track, badge_id in body.equipped_badges.items():
+            badge_id = badge_id.strip()
             if not badge_id:
                 raise AppError(
                     status.HTTP_400_BAD_REQUEST,
@@ -152,21 +149,6 @@ async def update_profile(
                     f"Badge id for track '{track}' must not be empty",
                 )
             equipped_badges[track] = badge_id
-    elif body.equipped_badge_id is not None:
-        # Backward compatibility for older clients that still send one badge id.
-        badge_lookup = (
-            supabase.table("badge_definitions")
-            .select("id, track")
-            .eq("id", body.equipped_badge_id)
-            .limit(1)
-            .execute()
-        )
-        if not badge_lookup.data:
-            raise AppError(status.HTTP_400_BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Invalid equipped_badge_id")
-        badge_row = badge_lookup.data[0]
-        equipped_badges = {badge_row["track"]: badge_row["id"]}
-    elif "equipped_badge_id" in fields_set:
-        equipped_badges = {}
 
     if equipped_badges is not None:
         if equipped_badges:
@@ -219,10 +201,7 @@ async def update_profile(
         updates["equipped_badges"] = equipped_badges
 
         # Keep legacy single slot populated for older clients.
-        preferred_badge_id = next(iter(equipped_badges.values()), None)
-        if body.equipped_badge_id is not None and body.equipped_badge_id in equipped_badges.values():
-            preferred_badge_id = body.equipped_badge_id
-        updates["equipped_badge_id"] = preferred_badge_id
+        updates["equipped_badge_id"] = next(iter(equipped_badges.values()), None)
 
     if body.avatar_url is not None:
         updates["avatar_url"] = body.avatar_url
