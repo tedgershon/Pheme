@@ -170,9 +170,7 @@ export interface CreateMarketRequest {
   no_criteria?: string;
   ambiguity_criteria?: string;
   link?: string;
-  market_type?: "binary" | "multichoice";
-  multichoice_type?: "exclusive" | "non_exclusive";
-  options?: string[];
+  market_type?: "binary";
 }
 
 export interface ReviewMarketRequest {
@@ -269,11 +267,6 @@ export interface CastVoteRequest {
 
 export interface PlaceBetRequest {
   side: BetSide;
-  amount: number;
-}
-
-export interface PlaceMultichoiceBetRequest {
-  option_id: string;
   amount: number;
 }
 

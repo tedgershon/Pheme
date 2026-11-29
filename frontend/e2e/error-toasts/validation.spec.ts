@@ -55,6 +55,12 @@ test("VALIDATION_FAILED: each server field error appears under its own field", a
     page.getByRole("heading", { name: "Create a Market" }),
   ).toBeVisible();
 
+  await expect(
+    page.getByRole("radio", { name: "Multiple Choice" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel(/Yes Criteria/)).toBeVisible();
+  await expect(page.getByLabel(/No Criteria/)).toBeVisible();
+
   const response = await submitValidForm(page);
 
   expect(response.status()).toBe(422);

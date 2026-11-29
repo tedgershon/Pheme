@@ -48,19 +48,17 @@ enforcement and retry gaps are tracked in
 New proposals enter `pending_review`. Admins may edit criteria and approve
 them to `open`, or deny them with feedback. Unreviewed proposals whose close
 time passes are denied by lifecycle normalization. Creators cannot edit
-submitted markets. Policy forbids creators from betting on their own markets;
-multichoice SQL enforcement still needs the correction in #38.
+submitted markets. The transactional engine allows positive bets from
+non-creators with sufficient balance while a market is open and before its
+closing time. It updates the wallet and pool in the same transaction.
 
-Binary markets have YES/NO pools. Multichoice markets accept 2–10 options and
-an exclusive/non-exclusive type. Bets must have positive amounts, sufficient
-balance, a valid outcome and an open market whose close time has not passed.
-Wallet and pool updates belong in the database transaction.
+The first release accepts only binary market proposals and YES/NO bets. Existing
+multichoice records remain readable under the usual visibility rules.
 
 The market-text limits live in `backend/schemas/market.py` and are mirrored
 in `frontend/src/lib/constants.ts`: title 120, description and resolution
-criteria 800, official source 200, individual criteria 400, link 500 and option
-label 80 characters. `close_at` must fall between one hour and 180 days after
-the request, on creation and when an admin edits it during review; existing
+criteria 800, official source 200, individual criteria 400 and link 500
+characters. `close_at` must fall between one hour and 180 days after the request, on creation and when an admin edits it during review; existing
 markets are not migrated. The create-market form clamps its date picker to that
 window in the selected timezone, shows backend `VALIDATION_FAILED` messages
 under the matching inputs, and clears only the edited field's message.
@@ -105,9 +103,7 @@ Community winners also receive a reward based on 4% of
 the pool (rounded per winning voter to two decimals). Community settlement validates the expired window, quorum and majority in SQL, then pays bettors and winning voters in one transaction. Any reward failure rolls back the entire settlement. A private receipt makes same-outcome retries harmless and rejects unrelated reward calls; the reward percentage remains fixed at 4%.
 Settlement must not be bypassed by direct edits to outcomes or balances.
 
-Multichoice creation and betting are implemented, but the application
-resolution path remains binary. Option-based governance and integration of
-the multichoice settlement RPC are tracked in
+Option-based governance and settlement are tracked in
 [#32](https://github.com/tedgershon/Pheme/issues/32).
 
 Admin backroll cancels bets after a cutoff and refunds affected users through
@@ -149,6 +145,6 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
 See [DATA_MODEL.md](DATA_MODEL.md) for persistence details and
 [MIGRATIONS.md](MIGRATIONS.md) before provisioning a database.
 
-Multichoice betting enforces creator exclusion (including admin creators) and the closing deadline inside the transaction.
+The betting engine checks that the market is binary before updating any balance or pool.
 
 Dispute filing and dispute voting have different eligibility rules: bettors may file concerns but cannot vote on disputes. Each market keeps one dispute case and one voting lifecycle; concerns are collected as individual submissions under it ([#49](https://github.com/tedgershon/Pheme/issues/49)). Explanations are public so neutral voters can read them, submitters are visible only to admins, and Monitor Disputes (`/admin/disputes`) lists every case with its submissions (read-only; settlement stays in Resolve Markets, `/admin/resolve`).

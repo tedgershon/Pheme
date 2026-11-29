@@ -14,11 +14,6 @@ import {
 } from "./helpers";
 
 const BET = { method: "POST", path: /^\/api\/markets\/[^/]+\/bets$/ };
-const OPTION_BET = {
-  method: "POST",
-  path: /^\/api\/markets\/[^/]+\/bets\/option$/,
-};
-
 /** Opens the market and waits until the page knows the viewer and their balance. */
 async function openMarket(page: Page, market: SeededMarket) {
   await page.goto(`/markets/${market.id}`);
@@ -76,30 +71,23 @@ test("BET_INVALID_AMOUNT → 'Bet amount must be positive.'", async ({
   await expectSafeMessage(page, "Bet amount must be positive.");
 });
 
-test("BET_INVALID_OPTION → 'Invalid market option.'", async ({
+test("MULTICHOICE_DISABLED uses a safe message", async ({
   page,
   signInAs,
+  seedMarket,
   marketIn,
 }) => {
   await signInAs("user");
-  const market = await marketIn("open", { multichoice: true });
-  // The page only offers this market's options; send one that does not exist.
-  await changeRequest(page, OPTION_BET, {
-    body: (body) => ({
-      ...body,
-      option_id: "00000000-0000-4000-8000-000000000000",
-    }),
+  const binary = await seedMarket({ status: "open", creatorRole: "admin" });
+  const multichoice = await marketIn("open", { multichoice: true });
+  await changeRequest(page, BET, {
+    path: `/api/markets/${multichoice.id}/bets`,
   });
-  await openMarket(page, market);
+  await openMarket(page, binary);
 
-  const response = await actAndAwaitResponse(page, OPTION_BET, async () => {
-    await page.getByRole("button", { name: /Alpha/ }).click();
-    await page.getByPlaceholder("Amount").fill("10");
-    await page.getByRole("button", { name: "Confirm Bet" }).click();
-  });
-
+  const response = await betYes(page, "10");
   expect(response.status()).toBe(400);
-  await expectSafeMessage(page, "Invalid market option.");
+  await expectSafeMessage(page, "Only binary YES/NO markets are supported.");
 });
 
 test("BET_CREATOR_RESTRICTED → 'You cannot bet on a market you created.'", async ({

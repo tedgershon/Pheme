@@ -80,7 +80,6 @@ and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 | `BET_CREATOR_RESTRICTED` | 403 | You cannot bet on a market you created. |
 | `BET_INSUFFICIENT_BALANCE` | 409 | Insufficient Tartan Coin balance. |
 | `BET_INVALID_AMOUNT` | 400 | Bet amount must be positive. |
-| `BET_INVALID_OPTION` | 400 | Invalid market option. |
 | `CLAIM_ALREADY_TODAY` | 409 | Already claimed today. |
 | `CLAIM_AT_BALANCE_CAP` | 409 | Balance is at or above the 5,000 coin daily claim cap. |
 | `COMMUNITY_VOTE_CREATOR_RESTRICTED` | 403 | Market creators cannot cast community votes on their own market. |
@@ -96,10 +95,10 @@ and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 | `MARKET_NOT_BINARY` | 400 | Multiple-choice markets can only be resolved as ambiguous here. |
 | `MARKET_NOT_CLOSED` | 400 | Market must be closed before it can be resolved. |
 | `MARKET_NOT_FOUND` | 404 | Market not found. |
-| `MARKET_NOT_MULTICHOICE` | 400 | Market is not a multichoice market. |
 | `MARKET_NOT_OPEN` | 409 | Market is not open for betting. |
 | `MARKET_NOT_PENDING_RESOLUTION` | 400 | Market is not in its resolution period. |
 | `MARKET_NOT_PENDING_REVIEW` | 400 | Market is not pending review. |
+| `MULTICHOICE_DISABLED` | 400 | Only binary YES/NO markets are supported. |
 | `NOTIFICATION_NOT_FOUND` | 404 | Notification not found. |
 | `RESOLUTION_NOT_CREATOR` | 403 | Only the market creator can do this. |
 | `RESOLUTION_WINDOW_EXPIRED` | 409 | The resolution window has expired. |
