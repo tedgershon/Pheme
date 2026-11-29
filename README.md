@@ -18,9 +18,7 @@ limited polling. Redis and WebSockets are a proposed
 | [frontend/](frontend/README.md) | Next.js pages, components, authentication and query cache |
 | [docs/](docs/README.md) | Product behavior, authorization, data model and operations |
 | `supabase/migrations/` | Canonical, versioned SQL schema and transactional functions |
-| `backend/supabase/migrations/` | Archived SQL history; never replay as a chain |
 | `scripts/` | Development and maintenance helpers |
-| [seeds/](seeds/README.md) | Legacy fixture cleanup tooling |
 
 ## Local development
 
@@ -71,6 +69,3 @@ Never reset an existing deployment to install these migrations.
 - [Documentation index](docs/README.md)
 - [Contribution workflow and checks](CONTRIBUTING.md)
 - [GitHub Issues](https://github.com/tedgershon/Pheme/issues) for planned work and acceptance criteria
-
-Existing service identifiers may still use the legacy product name; keep
-them aligned with their configured external resources.

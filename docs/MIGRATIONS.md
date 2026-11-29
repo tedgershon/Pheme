@@ -2,8 +2,6 @@
 
 The only executable chain is [supabase/migrations/](../supabase/migrations/).
 Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
-Files in [backend/supabase/migrations/](../backend/supabase/migrations/) are
-archived history and test fixtures. Do not sort or replay them.
 
 | Version | Purpose |
 | --- | --- |

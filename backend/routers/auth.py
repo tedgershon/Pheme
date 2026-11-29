@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from postgrest.exceptions import APIError
+from supabase import Client
 
 from dependencies import (
     get_current_user,
@@ -14,7 +15,6 @@ from observability import AppError, ErrorCode
 from schemas.dispute import ClaimResponse
 from schemas.errors import error_responses
 from schemas.user import CreateProfileRequest, UpdateProfileRequest, UserProfileResponse
-from supabase import Client
 
 router = APIRouter(prefix="/api/auth", tags=["auth"], responses=error_responses(400, 401))
 

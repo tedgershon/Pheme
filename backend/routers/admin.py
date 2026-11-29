@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, status
 from postgrest.exceptions import APIError
+from supabase import Client
 
 from dependencies import (
     get_supabase_client,
@@ -37,7 +38,6 @@ from schemas.market import (
     ReviewMarketRequest,
 )
 from services.market_state_machine import normalize_market_state, normalize_markets
-from supabase import Client
 
 logger = logging.getLogger(__name__)
 

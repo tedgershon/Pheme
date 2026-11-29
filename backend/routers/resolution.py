@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from postgrest.exceptions import APIError
+from supabase import Client
 
 from dependencies import (
     get_current_user,
@@ -12,7 +13,6 @@ from observability import AppError, ErrorCode
 from schemas.dispute import CastVoteRequest
 from schemas.errors import error_responses
 from services.market_state_machine import normalize_market_state, normalize_markets
-from supabase import Client
 
 router = APIRouter(prefix="/api/markets", tags=["resolution"])
 

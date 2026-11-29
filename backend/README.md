@@ -33,7 +33,6 @@ own project and team. See
 [HOSTED_DEVELOPMENT.md](../docs/HOSTED_DEVELOPMENT.md#deploy-to-vercel).
 
 Use [MIGRATIONS.md](../docs/MIGRATIONS.md) for the canonical bootstrap.
-Do not replay the archived SQL iterations.
 Auth signups are restricted to `@andrew.cmu.edu` by the domain trigger.
 
 ```sh

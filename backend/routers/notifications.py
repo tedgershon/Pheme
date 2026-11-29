@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from supabase import Client
 
 from dependencies import (
     get_current_user,
@@ -10,7 +11,6 @@ from dependencies import (
 )
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
-from supabase import Client
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"], responses=error_responses(400, 401))
 

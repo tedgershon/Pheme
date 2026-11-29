@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from postgrest.exceptions import APIError
+from supabase import Client
 
 from dependencies import (
     get_current_user,
@@ -17,7 +18,6 @@ from schemas.bet import (
     PlaceMultichoiceBetRequest,
 )
 from schemas.errors import error_responses
-from supabase import Client
 
 logger = logging.getLogger(__name__)
 
