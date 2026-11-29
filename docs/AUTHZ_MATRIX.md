@@ -525,4 +525,4 @@ Active/refunded bettors may submit explanations but remain excluded from dispute
 
 Refunding and deleting a bet does not restore voting neutrality: dispute voting checks both current bets and historical bet-placement ledger entries. Refunded bettors may still file explanations.
 
-Community rewards require a matching atomic settlement receipt; direct calls cannot change the 4% rate or replay credits. The settlement transaction checks the expired community window, three-vote quorum and majority.
+Community voter rewards are paid only inside the settlement transaction, at a fixed 4% of the pool; no API role can call the reward routine. The settlement transaction checks the expired community window, three-vote quorum and majority.

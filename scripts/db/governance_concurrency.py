@@ -18,8 +18,16 @@ def verify(psql, read_sql):
         SELECT '{market}',id,'YES' FROM profiles WHERE id::text IN (
           '{bettor}','90000000-0000-0000-0000-000000000003','90000000-0000-0000-0000-000000000005');
     """)
+    def finalize(_):
+        try:
+            psql(f"SET statement_timeout='15s'; SELECT finalize_resolution('{market}','YES');")
+            return True
+        except RuntimeError as error:
+            assert 'cannot be finalized' in str(error), error
+            return False
+
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(lambda _: psql(f"SET statement_timeout='15s'; SELECT finalize_resolution('{market}','YES');"), range(6)))
+        assert sum(pool.map(finalize, range(6))) == 1
         list(pool.map(lambda _: psql(f"SET statement_timeout='15s'; SELECT admin_backroll_market('{option_market}','{admin}',now()-interval '1 hour',false);"), range(6)))
     assert psql(f"SELECT count(*) FROM transactions WHERE market_id='{market}' AND transaction_type='payout'") == '1'
     assert psql(f"SELECT count(*) FROM transactions WHERE market_id='{market}' AND transaction_type='resolution_vote_reward'") == '3'
@@ -91,7 +99,6 @@ def verify(psql, read_sql):
     psql("""
         DELETE FROM dispute_submissions WHERE market_id::text LIKE '91000000-%';
         DELETE FROM disputes WHERE market_id::text LIKE '91000000-%';
-        DELETE FROM private.community_settlements WHERE market_id::text LIKE '91000000-%';
         DELETE FROM community_votes WHERE market_id::text LIKE '91000000-%';
         DELETE FROM bets WHERE market_id::text LIKE '91000000-%';
         DELETE FROM market_options WHERE market_id::text LIKE '91000000-%';

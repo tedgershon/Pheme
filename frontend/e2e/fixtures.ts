@@ -44,9 +44,6 @@ export interface SeedBetOptions {
 }
 
 // Tables whose rows reference a market, deleted child-first before it.
-// Settled community markets also have a receipt in private.community_settlements,
-// which the service role cannot delete; tests that settle that way need their
-// own cleanup.
 const MARKET_CHILD_TABLES = [
   "dispute_submissions",
   "resolution_votes",

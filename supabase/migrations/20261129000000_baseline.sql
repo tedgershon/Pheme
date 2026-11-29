@@ -68,6 +68,50 @@ $$;
 
 ALTER FUNCTION "private"."guard_market_type"() OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "private"."distribute_voter_rewards"("p_market_id" "uuid", "p_winning_outcome" "text") RETURNS "void"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+-- Called only by private.settle_binary_market, inside its transaction and after
+-- it has locked the market and every credited profile.
+DECLARE
+    v_total_pool   NUMERIC;
+    v_winner_count INTEGER;
+    v_reward_each  NUMERIC;
+    v_voter        RECORD;
+BEGIN
+    SELECT yes_pool_total + no_pool_total INTO v_total_pool
+    FROM markets WHERE id = p_market_id;
+
+    SELECT count(*) INTO v_winner_count
+    FROM community_votes
+    WHERE market_id = p_market_id AND selected_outcome = p_winning_outcome;
+
+    IF v_total_pool <= 0 OR v_winner_count = 0 THEN
+        RETURN;
+    END IF;
+
+    v_reward_each := round(v_total_pool * 0.04 / v_winner_count, 2);
+    IF v_reward_each <= 0 THEN
+        RETURN;
+    END IF;
+
+    FOR v_voter IN
+        SELECT voter_id FROM community_votes
+        WHERE market_id = p_market_id AND selected_outcome = p_winning_outcome ORDER BY voter_id
+    LOOP
+        UPDATE profiles
+        SET tartan_coin_balance = tartan_coin_balance + v_reward_each
+        WHERE id = v_voter.voter_id;
+
+        INSERT INTO transactions (user_id, market_id, transaction_type, amount)
+        VALUES (v_voter.voter_id, p_market_id, 'resolution_vote_reward', v_reward_each);
+    END LOOP;
+END;
+$$;
+
+ALTER FUNCTION "private"."distribute_voter_rewards"("p_market_id" "uuid", "p_winning_outcome" "text") OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "private"."notify_badge_earned"("p_user_id" "uuid", "p_track" "text", "p_tier" integer, "p_name" "text") RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'pg_temp'
@@ -172,9 +216,6 @@ BEGIN
     END IF;
 
     SELECT * INTO v_market FROM markets WHERE id=p_market_id;
-    IF v_status='resolved' AND EXISTS (SELECT 1 FROM private.community_settlements WHERE market_id=p_market_id AND outcome=p_outcome AND rewards_paid) THEN
-        RETURN jsonb_build_object('market_id',p_market_id,'status','resolved','outcome',p_outcome);
-    END IF;
     v_community := v_status='pending_resolution' AND v_market.proposed_outcome IS NULL;
     IF v_community THEN
         IF v_market.market_type <> 'binary' OR v_market.resolution_window_end IS NULL OR clock_timestamp() < v_market.resolution_window_end THEN
@@ -185,7 +226,6 @@ BEGIN
         IF v_yes+v_no < 3 OR v_yes=v_no OR p_outcome <> (CASE WHEN v_yes>v_no THEN 'YES' ELSE 'NO' END) THEN
             RAISE EXCEPTION 'Community quorum and majority must match outcome';
         END IF;
-        INSERT INTO private.community_settlements (market_id,outcome) VALUES (p_market_id,p_outcome);
     END IF;
     -- Deterministic profile lock order across payouts and voter rewards.
     PERFORM 1 FROM profiles WHERE id IN (
@@ -239,7 +279,7 @@ BEGIN
         END IF;
     END LOOP;
 
-    IF v_community THEN PERFORM distribute_voter_rewards(p_market_id,p_outcome); END IF;
+    IF v_community THEN PERFORM private.distribute_voter_rewards(p_market_id, p_outcome); END IF;
     PERFORM private.notify_market_resolved(p_market_id, v_market.title, v_market.creator_id, p_outcome);
 
     RETURN jsonb_build_object(
@@ -845,64 +885,6 @@ END;
 $$;
 
 ALTER FUNCTION "public"."deny_market"("p_market_id" "uuid", "p_admin_id" "uuid", "p_notes" "text") OWNER TO "postgres";
-
-CREATE OR REPLACE FUNCTION "public"."distribute_voter_rewards"("p_market_id" "uuid", "p_winning_outcome" "text", "p_reward_pct" numeric DEFAULT 0.04) RETURNS "void"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public', 'pg_temp'
-    AS $$
-DECLARE
-    v_total_pool   NUMERIC;
-    v_reward_pool  NUMERIC;
-    v_winner_count INTEGER;
-    v_reward_each  NUMERIC;
-    v_voter        RECORD;
-BEGIN
-    PERFORM 1 FROM markets WHERE id=p_market_id AND status='resolved' AND resolved_outcome=p_winning_outcome FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Rewards require a matching resolved market'; END IF;
-    IF p_reward_pct IS DISTINCT FROM 0.04::numeric THEN RAISE EXCEPTION 'Reward percentage must be 0.04'; END IF;
-    IF NOT EXISTS (SELECT 1 FROM private.community_settlements WHERE market_id=p_market_id AND outcome=p_winning_outcome) THEN
-        RAISE EXCEPTION 'Rewards require an atomic community settlement';
-    END IF;
-    IF EXISTS (SELECT 1 FROM private.community_settlements WHERE market_id=p_market_id AND rewards_paid) THEN RETURN; END IF;
-    UPDATE private.community_settlements SET rewards_paid=true WHERE market_id=p_market_id;
-    SELECT yes_pool_total + no_pool_total INTO v_total_pool
-    FROM markets WHERE id = p_market_id;
-
-    IF v_total_pool IS NULL OR v_total_pool <= 0 THEN
-        RETURN;
-    END IF;
-
-    v_reward_pool := v_total_pool * p_reward_pct;
-
-    SELECT count(*) INTO v_winner_count
-    FROM community_votes
-    WHERE market_id = p_market_id AND selected_outcome = p_winning_outcome;
-
-    IF v_winner_count = 0 THEN
-        RETURN;
-    END IF;
-
-    v_reward_each := round(v_reward_pool / v_winner_count, 2);
-
-    IF v_reward_each <= 0 THEN
-        RETURN;
-    END IF;
-
-    FOR v_voter IN
-        SELECT voter_id FROM community_votes
-        WHERE market_id = p_market_id AND selected_outcome = p_winning_outcome ORDER BY voter_id
-    LOOP
-        UPDATE profiles
-        SET tartan_coin_balance = tartan_coin_balance + v_reward_each
-        WHERE id = v_voter.voter_id;
-
-        INSERT INTO transactions (user_id, market_id, transaction_type, amount)
-        VALUES (v_voter.voter_id, p_market_id, 'resolution_vote_reward', v_reward_each);
-    END LOOP;
-END;
-$$;
-
-ALTER FUNCTION "public"."distribute_voter_rewards"("p_market_id" "uuid", "p_winning_outcome" "text", "p_reward_pct" numeric) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."enforce_cmu_email_domain"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -1537,15 +1519,6 @@ SET default_tablespace = '';
 
 SET default_table_access_method = "heap";
 
-CREATE TABLE IF NOT EXISTS "private"."community_settlements" (
-    "market_id" "uuid" NOT NULL,
-    "outcome" "text" NOT NULL,
-    "rewards_paid" boolean DEFAULT false NOT NULL,
-    CONSTRAINT "community_settlements_outcome_check" CHECK (("outcome" = ANY (ARRAY['YES'::"text", 'NO'::"text"])))
-);
-
-ALTER TABLE "private"."community_settlements" OWNER TO "postgres";
-
 CREATE TABLE IF NOT EXISTS "private"."signup_email_exceptions" (
     "email" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -1728,9 +1701,6 @@ CREATE TABLE IF NOT EXISTS "public"."user_badges" (
 
 ALTER TABLE "public"."user_badges" OWNER TO "postgres";
 
-ALTER TABLE ONLY "private"."community_settlements"
-    ADD CONSTRAINT "community_settlements_pkey" PRIMARY KEY ("market_id");
-
 ALTER TABLE ONLY "private"."signup_email_exceptions"
     ADD CONSTRAINT "signup_email_exceptions_pkey" PRIMARY KEY ("email");
 
@@ -1843,9 +1813,6 @@ CREATE OR REPLACE TRIGGER "auto_set_resolution_window" BEFORE UPDATE ON "public"
 CREATE OR REPLACE TRIGGER "guard_market_type" BEFORE UPDATE OF "market_type" ON "public"."markets" FOR EACH ROW WHEN (("old"."market_type" IS DISTINCT FROM "new"."market_type")) EXECUTE FUNCTION "private"."guard_market_type"();
 
 CREATE OR REPLACE TRIGGER "guard_resolved_market" BEFORE UPDATE ON "public"."markets" FOR EACH ROW EXECUTE FUNCTION "public"."prevent_resolved_market_update"();
-
-ALTER TABLE ONLY "private"."community_settlements"
-    ADD CONSTRAINT "community_settlements_market_id_fkey" FOREIGN KEY ("market_id") REFERENCES "public"."markets"("id");
 
 ALTER TABLE ONLY "public"."bets"
     ADD CONSTRAINT "bets_market_id_fkey" FOREIGN KEY ("market_id") REFERENCES "public"."markets"("id");
@@ -2039,7 +2006,6 @@ INSERT INTO "public"."badge_definitions" ("track", "tier", "name", "description"
 -- Exact API-role privileges. Supabase default privileges grant every new
 -- object to anon, authenticated and service_role; these statements replace
 -- them with the intended access.
-REVOKE ALL ON TABLE private.community_settlements FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON TABLE private.signup_email_exceptions FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON TABLE public.badge_definitions FROM PUBLIC, anon, authenticated, service_role;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.badge_definitions TO anon;
@@ -2090,6 +2056,7 @@ GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON
 REVOKE ALL ON FUNCTION private.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.guard_market_type() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.guard_market_type() TO PUBLIC;
+REVOKE ALL ON FUNCTION private.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.notify_badge_earned(p_user_id uuid, p_track text, p_tier integer, p_name text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.notify_market_resolved(p_market_id uuid, p_market_title text, p_creator_id uuid, p_outcome text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.notify_market_settlement(p_user_id uuid, p_market_id uuid, p_market_title text, p_outcome text, p_amount numeric, p_is_refund boolean) FROM PUBLIC, anon, authenticated, service_role;
@@ -2144,11 +2111,6 @@ GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, 
 GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO service_role;
-REVOKE ALL ON FUNCTION public.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text, p_reward_pct numeric) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text, p_reward_pct numeric) TO anon;
-GRANT EXECUTE ON FUNCTION public.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text, p_reward_pct numeric) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text, p_reward_pct numeric) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text, p_reward_pct numeric) TO service_role;
 REVOKE ALL ON FUNCTION public.enforce_cmu_email_domain() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO anon;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO authenticated;
