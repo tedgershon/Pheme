@@ -165,12 +165,14 @@ def admin_backroll_market(db, p):
     return {"market_id": market["id"], "bets_cancelled": 0, "total_refunded": 0}
 
 
-def approve_market(db, p):
+def review_market(db, p):
     market = _market(db, p["p_market_id"])
     if market["status"] != "pending_review":
         raise sql_error(f"Market is not pending review (current status: {market['status']})")
-    market["status"] = "open"
-    return {"market_id": market["id"], "status": "open"}
+    if _past(market["close_at"]):
+        raise sql_error("Market close date has passed")
+    market.update(p["p_edits"], status="open" if p["p_action"] == "approve" else "denied", reviewed_by=p["p_admin_id"])
+    return dict(market)
 
 
 def claim_daily_tartan_coins(db, p):
@@ -208,7 +210,8 @@ RPC_HANDLERS = {
     "cast_community_vote": cast_community_vote,
     "admin_resolve_market": admin_resolve_market,
     "admin_backroll_market": admin_backroll_market,
-    "approve_market": approve_market,
+    "review_market": review_market,
+    "send_resolution_reminders": lambda _db, _p: 0,
     "claim_daily_tartan_coins": claim_daily_tartan_coins,
     "get_unread_notification_count": get_unread_notification_count,
     "list_dispute_submissions": list_dispute_submissions,

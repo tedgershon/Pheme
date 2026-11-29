@@ -59,7 +59,7 @@ pnpm dev
 
 On PowerShell use `Copy-Item .env.local.example .env.local`. Configure the
 public Supabase URL/key in that file. The frontend is at
-`http://localhost:3000`; the API defaults to `http://localhost:8000`.
+`http://localhost:3000`; local setup configures the API at `http://localhost:8000`.
 
 Use [MIGRATIONS.md](docs/MIGRATIONS.md) for database bootstrap and upgrades.
 Never reset an existing deployment to install these migrations.

@@ -20,7 +20,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from dependencies import get_supabase_client
+from dependencies import get_supabase_client, get_supabase_service_client
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("SCHEMATHESIS") != "1", reason="schemathesis is opt-in via SCHEMATHESIS=1"
@@ -61,8 +61,7 @@ def isolated_app(monkeypatch, test_profiles, sentry_events):
 
     monkeypatch.setattr("dependencies.create_client", unexpected_client)
     monkeypatch.setitem(main.app.dependency_overrides, get_supabase_client, fresh_database)
-    for module in ("dependencies", "routers.admin", "routers.markets"):
-        monkeypatch.setattr(f"{module}.get_supabase_service_client", lambda: None)
+    monkeypatch.setitem(main.app.dependency_overrides, get_supabase_service_client, fresh_database)
 
     # Serve the actual app's schema on a test-only route even when production
     # settings have disabled /openapi.json on main.app.

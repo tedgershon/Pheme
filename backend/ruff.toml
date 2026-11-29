@@ -2,3 +2,6 @@ required-version = "==0.17.1"
 target-version = "py312"
 
 # Use the pinned version's full default rule set without overrides or ignores.
+
+[lint.isort]
+known-third-party = ["supabase"]

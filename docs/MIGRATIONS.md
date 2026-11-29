@@ -78,7 +78,7 @@ the chain and checks:
 
 - the recorded versions match the files and a repeat `migration up` is a no-op;
 - signup/domain enforcement, initial grant, binary and option bets, creator
-  proposal/dispute window, community vote, settlement and repeat rejection;
+  proposal/dispute window, community vote, atomic settlement, same-outcome automatic retries and conflicting-outcome rejection;
 - capped claims, New York date boundaries, unique-index enforcement and six
   concurrent claim sessions producing one credit;
 - all literal backend RPC names, leaderboard/badge queries, avatar ownership,

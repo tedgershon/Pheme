@@ -1,8 +1,9 @@
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import Depends, status
+from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from httpx import RequestError
 from postgrest.exceptions import APIError
 from supabase import Client, create_client
 from supabase_auth.errors import AuthApiError, AuthError
@@ -31,12 +32,12 @@ def get_supabase_client() -> Client:
     return _supabase_client
 
 
-def get_supabase_service_client() -> Client | None:
+def get_supabase_service_client() -> Client:
     """Supabase client with service role — bypasses RLS. Use for trusted server writes."""
     global _supabase_service_client
     s = get_settings()
     if not s.supabase_url or not s.supabase_service_role_key:
-        return None
+        raise AppError(503, ErrorCode.INTERNAL_ERROR, "Service temporarily unavailable.")
     if _supabase_service_client is None:
         _supabase_service_client = create_client(
             s.supabase_url,
@@ -45,9 +46,9 @@ def get_supabase_service_client() -> Client | None:
     return _supabase_service_client
 
 
-# Auth status codes that mean the token itself was rejected (bad, expired or
-# for a user that no longer exists). Anything else is an Auth service failure.
-_REJECTED_TOKEN_STATUSES = {400, 401, 403, 404}
+# An unavailable gateway can also respond with a 4xx (for example, a missing
+# Auth endpoint). Only credential rejections should trigger session recovery.
+_REJECTED_CREDENTIALS = {"bad_jwt", "session_expired", "session_not_found", "user_banned", "user_not_found"}
 
 
 def _resolve_user(token: str, supabase: Client) -> dict:
@@ -55,7 +56,7 @@ def _resolve_user(token: str, supabase: Client) -> dict:
     try:
         user = supabase.auth.get_user(token).user
     except AuthApiError as exc:
-        if exc.status in _REJECTED_TOKEN_STATUSES:
+        if exc.status == 401 or exc.code in _REJECTED_CREDENTIALS:
             raise AppError(
                 status.HTTP_401_UNAUTHORIZED,
                 ErrorCode.UNAUTHORIZED,
@@ -67,7 +68,7 @@ def _resolve_user(token: str, supabase: Client) -> dict:
             "Service temporarily unavailable.",
             original=exc,
         ) from exc
-    except AuthError as exc:
+    except (AuthError, RequestError) as exc:
         raise AppError(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             ErrorCode.INTERNAL_ERROR,
@@ -170,21 +171,15 @@ async def require_super_admin(
 
 
 async def get_current_user_optional(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
 ) -> dict | None:
-    """Public routes: no token, or a token Auth rejects, browses anonymously.
-
-    An Auth service failure or a missing profile is not a rejection: it is
-    raised (503/400) rather than silently treated as a guest request.
-    """
+    """Allow guests without a bearer. A rejected bearer triggers session recovery."""
     if credentials is None:
+        if "authorization" in request.headers:
+            raise AppError(401, ErrorCode.UNAUTHORIZED, "Invalid or expired token.")
         return None
-    try:
-        profile = _resolve_user(credentials.credentials, supabase)
-    except AppError as exc:
-        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
-            return None
-        raise
+    profile = _resolve_user(credentials.credentials, supabase)
     set_user_context(profile["id"])
     return profile

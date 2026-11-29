@@ -15,7 +15,12 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 from observability import AppError, ErrorCode
 
 
@@ -28,6 +33,7 @@ def api(monkeypatch, sentry_events):
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": "test-user"},
         get_supabase_client: lambda: Mock(),
+        get_supabase_service_client: lambda: Mock(),
         get_user_token: lambda: None,
     })
     return main.app
@@ -115,6 +121,7 @@ def test_market_rpc_errors_capture_tagged_private_context(
     query.execute.return_value = SimpleNamespace(data={"id": "d1"})
     monkeypatch.setattr(markets, "normalize_market_state", Mock())
     api.dependency_overrides[get_supabase_client] = lambda: supabase
+    api.dependency_overrides[get_supabase_service_client] = lambda: supabase
     error = APIError({
         "code": sql_code, "message": f"{message}: private diagnostic", "details": "private detail", "hint": "private hint",
     }) if sql_code else RuntimeError("private diagnostic")
@@ -271,3 +278,20 @@ def test_fallback_handler_reraises_http_errors_without_recapture(api, sentry_eve
 
     assert raised.value is error
     assert sentry_events == []
+
+def test_outer_middleware_failure_uses_global_safe_response(api, monkeypatch, sentry_events):
+    from fastapi.middleware.cors import CORSMiddleware
+
+    original = CORSMiddleware.__call__
+
+    async def unavailable(self, scope, receive, send):
+        if scope["type"] == "http":
+            raise RuntimeError("private middleware diagnostic")
+        return await original(self, scope, receive, send)
+
+    monkeypatch.setattr(CORSMiddleware, "__call__", unavailable)
+    with TestClient(api, raise_server_exceptions=False) as client:
+        response = client.get("/")
+    assert response.status_code == 500
+    assert response.json() == {"detail": {"code": "INTERNAL_ERROR", "message": "Internal server error."}}
+    assert len(sentry_events) == 1

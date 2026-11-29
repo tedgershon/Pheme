@@ -21,7 +21,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
 from config import get_settings
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 from observability import AppError, ErrorCode
 
 # Generated so that no secret appears literally in source context lines.
@@ -46,6 +51,7 @@ def api(monkeypatch, sentry_events):
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: _sign_in,
         get_supabase_client: lambda: Mock(),
+        get_supabase_service_client: lambda: Mock(),
         get_user_token: lambda: None,
     })
     return main.app
@@ -231,19 +237,15 @@ def test_remaining_captured_codes_emit_tagged_events(
     from postgrest.exceptions import APIError
 
     from dependencies import require_admin
-    from routers import admin, markets
+    from routers import markets
 
-    future = "2999-01-01T00:00:00+00:00"
     monkeypatch.setattr(markets, "normalize_market_state", Mock())
-    monkeypatch.setattr(admin, "get_supabase_service_client", lambda: None)
-    monkeypatch.setattr(admin, "normalize_market_state", lambda *_: {
-        "id": "m1", "status": "pending_review", "close_at": future,
-    })
     supabase = Mock()
     supabase.rpc.return_value.execute.side_effect = APIError({
         "code": "P0001", "message": f"{message}: private diagnostic", "details": None, "hint": None,
     })
     api.dependency_overrides[get_supabase_client] = lambda: supabase
+    api.dependency_overrides[get_supabase_service_client] = lambda: supabase
     api.dependency_overrides[require_admin] = _sign_in
 
     with TestClient(api) as client:

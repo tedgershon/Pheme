@@ -31,7 +31,7 @@ A request authenticates a Supabase JWT, then reads the role from the matching da
 
 | Role ID | Detection | Notes |
 |---|---|---|
-| `anon` | No `Authorization: Bearer …` header, or a token that `supabase.auth.get_user` rejects. Backend dependency: `get_current_user` raises 401; `get_current_user_optional` returns `None`. An Auth service failure is never treated as anonymous: both dependencies return a reported 503. | Used for the public landing/markets list. Cannot mutate. |
+| `anon` | No bearer credentials. Required authentication returns 401 and optional authentication allows public browsing. Both dependencies return 401 for a rejected token and 503 when Auth is unavailable. | Used for the public landing/markets list. Cannot mutate. |
 | `demo` | Frontend-only sentinel: `user.id === "00000000-0000-0000-0000-000000000000"`. Created by `SessionProvider` when no Supabase session exists, so the UI can render the same shell for signed-out users. **No backend role exists for this.** Any actual API call from the demo client is `anon` from the backend's perspective. | Demo is a *frontend illusion*. The backend never sees a "demo user." |
 | `user` | Valid JWT, `profiles.role = 'user'`. Backend: `get_current_user` returns the row. | Default role for any signed-up CMU user. |
 | `admin` | Valid JWT, `profiles.role = 'admin'`. Backend: `require_admin` accepts. | Can review markets, run admin tools, backroll. |
@@ -58,7 +58,7 @@ An `admin` or `super_admin` can use the role-preview toggle in the account dropd
 
 `401` means the request has no usable identity; `403` means the identity lacks the role or context. Role and context failures never return `401`, because the client treats a `401` as a dead session ([#86](https://github.com/tedgershon/Pheme/issues/86)).
 
-- **Signed-in client, `401` from the API.** `apiFetch` refreshes the Supabase session once and retries the request with the new token. If the refresh fails or the retry also gets `401`, it signs out this session only (`signOut({ scope: "local" })`, which also deletes the cookie) and loads `/sign-in?next=<current path>&reason=session_expired`. The sign-in page then says the session has ended. Concurrent `401`s share one refresh and one redirect.
+- **Signed-in client, `401` from the API.** `apiFetch` refreshes the Supabase session once and retries the request with the new token. If Auth rejects the refresh credential or the retry also gets `401`, it signs out this session only (`signOut({ scope: "local" })`, which also deletes the cookie) and loads `/sign-in?next=<current path>&reason=session_expired`. The sign-in page then says the session has ended. Concurrent `401`s share one refresh and one redirect. A temporary identity-service failure preserves the session and surfaces an unavailable state.
 - **Request without a token.** A `401` goes to the caller as an ordinary error. Anonymous and demo browsing of public pages never refreshes or redirects.
 - **No redirect loop.** The proxy renders `/sign-in` with a `reason` parameter even when Auth still accepts the session cookie, so a session the API rejects but Auth accepts stops on the sign-in page instead of bouncing back to the failing page.
 - **Return after sign-in.** Member pages redirect anonymous visitors to `/sign-in?next=<path>` (path only, no query string). The sign-in page keeps `next` in a 10-minute `pheme-auth-next` cookie for the OAuth round trip, so no Supabase redirect allow-list entry has to match a query string. The callback redirects to it and deletes it. A signed-in visitor on `/sign-in?next=<path>` is redirected to that path. `next` must be a same-origin path other than `/sign-in`; anything else becomes `/`. Without `next`, admins land on `/admin` and everyone else on `/`.
@@ -161,8 +161,7 @@ rendering: Supabase Auth `getUser()` validates identity, and admin routes read
 `profiles.role` for that identity. `/admin/users` (including descendants) requires
 `super_admin`; other admin routes accept `admin` or `super_admin`. Anonymous
 member pages redirect to `/sign-in?next=<path>`; anonymous/unauthorized admin
-requests redirect to `/`. Missing Supabase configuration is anonymous, and
-identity or role lookup failures cannot grant protected access. Signed-in
+requests redirect to `/`. Missing service configuration or an unavailable identity or required role lookup produces an unavailable state. Protected pages require a confirmed identity and role. Signed-in
 `/sign-in` requests redirect to a safe `next` path or `/`, except with a `reason`
 parameter (§2 rejected sessions); the OAuth callback remains accessible. Session-cookie updates are preserved
 on redirects. Client-side visibility/preview controls supplement these checks;
@@ -290,7 +289,7 @@ Listed by router. Path prefix shown above each table. `M` = path-param market.
 
 **Market visibility:** the default list excludes `pending_review` and `denied`
 for every role. Explicit filters for either status return an empty list to
-anonymous/invalid-token callers, only the creator's records to ordinary users,
+anonymous callers, only the creator's records to ordinary users,
 and all matching records to admins and super-admins. Category and pagination
 apply after the ownership restriction. Detail requests for those private states
 return the same `404 MARKET_NOT_FOUND` as a missing ID unless the caller is the
@@ -524,5 +523,7 @@ Dispute filing allows active and refunded bettors, enforces creator exclusion, b
 Active/refunded bettors may submit explanations but remain excluded from dispute voting; filing never grants a vote. Submissions are grouped under the market's case for admin review (#49).
 
 Refunding and deleting a bet does not restore voting neutrality: dispute voting checks both current bets and historical bet-placement ledger entries. Refunded bettors may still file explanations.
+
+Browser database roles can read permitted rows under RLS. Wallet, review and lifecycle functions that take a server-validated actor require the backend service credential. User-bound dispute and admin adjudication functions verify the forwarded identity.
 
 Community voter rewards are paid only inside the settlement transaction, at a fixed 4% of the pool; no API role can call the reward routine. The settlement transaction checks the expired community window, three-vote quorum and majority.

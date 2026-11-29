@@ -19,7 +19,6 @@ from dependencies import (
 from notification_service import (
     notify_market_approved,
     notify_market_denied,
-    send_resolution_reminders_for_closed_markets,
 )
 from observability import AppError, ErrorCode
 from schemas.admin import (
@@ -38,9 +37,7 @@ from schemas.market import (
     ReviewMarketRequest,
 )
 from services.market_state_machine import (
-    normalize_market_state,
     normalize_markets,
-    parse_timestamp,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,10 +49,10 @@ EASTERN_TZ = ZoneInfo("America/New_York")
 @router.post("/markets/resolution-reminders/run")
 async def run_resolution_reminders(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Run reminder dispatch for unresolved closed markets (admin-only trigger)."""
-    reminders_sent = send_resolution_reminders_for_closed_markets(supabase)
+    reminders_sent = supabase.rpc("send_resolution_reminders", {}).execute().data
     return {"status": "ok", "reminders_sent": reminders_sent}
 
 
@@ -87,12 +84,13 @@ async def get_stats(
         markets_by_status[s] = markets_by_status.get(s, 0) + 1
     total_markets = sum(markets_by_status.values())
 
-    txn_data = (
-        supabase.table("transactions")
-        .select("amount")
-        .eq("transaction_type", "bet_placement")
-        .execute()
-    )
+    with user_auth(supabase, token):
+        txn_data = (
+            supabase.table("transactions")
+            .select("amount")
+            .eq("transaction_type", "bet_placement")
+            .execute()
+        )
     total_tartan_coins_traded = sum(abs(row["amount"]) for row in (txn_data.data or []))
 
     active_statuses = ("open", "closed", "pending_resolution", "disputed")
@@ -137,8 +135,7 @@ async def update_user_role(
     user_id: str,
     body: UpdateRoleRequest,
     current_user: Annotated[dict, Depends(require_super_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Change a user's role (super admin only)."""
     if user_id == current_user["id"]:
@@ -169,13 +166,12 @@ async def update_user_role(
             "User not found.",
         )
 
-    with user_auth(supabase, token):
-        result = (
-            supabase.table("profiles")
-            .update({"role": body.role})
-            .eq("id", user_id)
-            .execute()
-        )
+    result = (
+        supabase.table("profiles")
+        .update({"role": body.role})
+        .eq("id", user_id)
+        .execute()
+    )
 
     if not result.data:
         raise AppError(
@@ -192,7 +188,7 @@ async def backroll_market(
     market_id: str,
     body: BackrollRequest,
     current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Admin backroll: cancel bets placed after a cutoff date and refund bettors."""
     try:
@@ -289,13 +285,14 @@ def _submissions_by_market(supabase: Client, market_ids: list[str]) -> dict[str,
 
 def _normalize_for_listing(supabase: Client) -> None:
     # Expired dispute/community windows escalate lazily; apply them before listing.
-    normalize_markets(get_supabase_service_client() or supabase)
+    normalize_markets(supabase)
 
 
 @router.get("/markets/disputes", response_model=AdminDisputeCasePage)
 async def list_dispute_cases(
     _current_user: Annotated[dict, Depends(require_admin)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     token: str | None = Depends(get_user_token),
     market_status: Annotated[Literal["disputed", "admin_review"] | None, Query(alias="status")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
@@ -309,7 +306,7 @@ async def list_dispute_cases(
     """
     statuses = [market_status] if market_status else ["disputed", "admin_review"]
     with user_auth(supabase, token):
-        _normalize_for_listing(supabase)
+        _normalize_for_listing(service)
         page = (
             supabase.table("disputes")
             .select(
@@ -377,11 +374,12 @@ async def list_dispute_cases(
 async def list_admin_review_queue(
     _current_user: Annotated[dict, Depends(require_admin)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     token: str | None = Depends(get_user_token),
 ):
     """Escalated markets awaiting an admin decision, oldest close date first."""
     with user_auth(supabase, token):
-        _normalize_for_listing(supabase)
+        _normalize_for_listing(service)
 
         markets = (
             supabase.table("markets")
@@ -467,11 +465,11 @@ async def list_admin_review_queue(
 async def list_markets_for_review(
     _current_user: Annotated[dict, Depends(require_admin)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     token: str | None = Depends(get_user_token),
 ):
     """List all markets organized by review status."""
     with user_auth(supabase, token):
-        state_client = get_supabase_service_client() or supabase
         pending_for_normalization = (
             supabase.table("markets")
             .select("id")
@@ -480,7 +478,7 @@ async def list_markets_for_review(
         )
         pending_ids = [row["id"] for row in (pending_for_normalization.data or []) if row.get("id")]
         if pending_ids:
-            normalize_markets(state_client, market_ids=pending_ids)
+            normalize_markets(service, market_ids=pending_ids)
 
         review_select = "*, profiles!creator_id(andrew_id, display_name), reviewer:profiles!reviewed_by(andrew_id, display_name)"
 
@@ -525,111 +523,43 @@ async def review_market(
     market_id: str,
     body: ReviewMarketRequest,
     current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Admin reviews a proposed market — approve or deny."""
-    with user_auth(supabase, token):
-        state_client = get_supabase_service_client() or supabase
-        market = normalize_market_state(state_client, market_id)
-        if not market:
-            raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
+    if body.action == "deny" and not body.notes:
+        raise AppError(400, ErrorCode.VALIDATION_FAILED, "Notes are required when denying a market.")
 
-        if market.get("status") != "pending_review":
-            raise AppError(400, ErrorCode.MARKET_NOT_PENDING_REVIEW, "Market is not pending review.")
+    edits = body.model_dump(mode="json", exclude={"action", "notes"}, exclude_none=True)
+    try:
+        market = supabase.rpc("review_market", {
+            "p_market_id": market_id,
+            "p_admin_id": current_user["id"],
+            "p_action": body.action,
+            "p_notes": body.notes,
+            "p_edits": edits,
+        }).execute().data
+    except APIError as exc:
+        msg = exc.message.lower() if exc.code == "P0001" else ""
+        if "not found" in msg:
+            raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.", original=exc) from exc
+        if "not pending" in msg:
+            raise AppError(400, ErrorCode.MARKET_NOT_PENDING_REVIEW, "Market is not pending review.", original=exc) from exc
+        if "close date has passed" in msg:
+            raise AppError(409, ErrorCode.MARKET_CLOSE_DATE_PASSED, "Market close date has passed.", original=exc) from exc
+        raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to review market.", original=exc) from exc
 
-        close_at = parse_timestamp(market["close_at"])
-        if close_at <= datetime.now(tz=UTC):
-            raise AppError(
-                409,
-                ErrorCode.MARKET_CLOSE_DATE_PASSED,
-                "Market close date has passed.",
-            )
-
-        updates = {}
-        for field in ("title", "description", "resolution_criteria", "close_at", "category", "link"):
-            val = getattr(body, field, None)
-            if val is not None:
-                if field == "close_at":
-                    updates[field] = _to_eastern(val).isoformat()
-                else:
-                    updates[field] = val
-
-        if updates:
-            state_client.table("markets").update(updates).eq("id", market_id).execute()
-
+    try:
         if body.action == "approve":
-            try:
-                result = supabase.rpc("approve_market", {
-                    "p_market_id": market_id,
-                    "p_admin_id": current_user["id"],
-                    "p_notes": body.notes,
-                }).execute()
-            except APIError as e:
-                msg = e.message.lower() if e.code == "P0001" else ""
-                if "not found" in msg:
-                    raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.", original=e) from e
-                if "not pending" in msg:
-                    raise AppError(400, ErrorCode.MARKET_NOT_PENDING_REVIEW, "Market is not pending review.", original=e) from e
-                if "close date has passed" in msg:
-                    raise AppError(
-                        409,
-                        ErrorCode.MARKET_CLOSE_DATE_PASSED,
-                        "Market close date has passed.",
-                        original=e,
-                    ) from e
-                raise AppError(
-                    500,
-                    ErrorCode.INTERNAL_ERROR,
-                    "Failed to approve market.",
-                    original=e,
-                ) from e
+            notify_market_approved(supabase, market, body.notes)
         else:
-            notes = (body.notes or "").strip()
-            if not notes:
-                raise AppError(400, ErrorCode.VALIDATION_FAILED, "Notes are required when denying a market.")
-
-            result = (
-                state_client.table("markets")
-                .update(
-                    {
-                        "status": "denied",
-                        "reviewed_by": current_user["id"],
-                        "review_date": datetime.now(tz=UTC).isoformat(),
-                        "review_notes": notes,
-                    }
-                )
-                .eq("id", market_id)
-                .eq("status", "pending_review")
-                .execute()
-            )
-            if not result.data:
-                raise AppError(400, ErrorCode.MARKET_NOT_PENDING_REVIEW, "Market is not pending review.")
-
-        market = (
-            state_client.table("markets")
-            .select("*")
-            .eq("id", market_id)
-            .single()
-            .execute()
-        )
+            notify_market_denied(supabase, market, body.notes)
+    except Exception:
+        logger.warning("Review notification failed for market %s", market_id, exc_info=True)
 
     if body.action == "approve":
         try:
-            notify_market_approved(supabase, market.data, body.notes)
+            supabase.rpc("check_and_award_badges", {"p_user_id": market["creator_id"]}).execute()
         except Exception:
-            logger.warning("Failed to send market-approved notification for %s", market_id, exc_info=True)
-
-        try:
-            supabase.rpc("check_and_award_badges", {
-                "p_user_id": market.data["creator_id"],
-            }).execute()
-        except Exception:
-            logger.warning("Badge check failed for creator %s", market.data["creator_id"], exc_info=True)
-    else:
-        try:
-            notify_market_denied(supabase, market.data, body.notes or "")
-        except Exception:
-            logger.warning("Failed to send market-denied notification for %s", market_id, exc_info=True)
-
-    return result.data
+            logger.warning("Badge check failed for creator %s", market["creator_id"], exc_info=True)
+        return {"market_id": market_id, "status": market["status"], "reviewed_by": market["reviewed_by"]}
+    return [market]

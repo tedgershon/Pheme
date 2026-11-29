@@ -17,6 +17,7 @@ from dependencies import (
     get_current_user,
     get_current_user_optional,
     get_supabase_client,
+    get_supabase_service_client,
     get_user_token,
 )
 
@@ -40,6 +41,7 @@ def api(monkeypatch):
             get_current_user: lambda: user or {"id": "u1", "role": "user"},
             get_current_user_optional: lambda: user,
             get_supabase_client: lambda: supabase,
+            get_supabase_service_client: lambda: supabase,
             get_user_token: lambda: None,
         })
         return TestClient(main.app)
@@ -137,6 +139,7 @@ def test_eligibility_mirrors_the_vote_rules_for_the_caller_only(monkeypatch, use
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": user_id, "role": "user"},
         get_supabase_client: lambda: database,
+        get_supabase_service_client: lambda: database,
         get_user_token: lambda: None,
     })
 
@@ -154,6 +157,7 @@ def test_eligibility_for_an_unknown_market_is_404(monkeypatch):
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": "neutral", "role": "user"},
         get_supabase_client: lambda: database,
+        get_supabase_service_client: lambda: database,
         get_user_token: lambda: None,
     })
     response = TestClient(main.app).get("/api/markets/missing/dispute/eligibility")
@@ -258,13 +262,13 @@ def queue_api(monkeypatch):
     import routers.admin
 
     monkeypatch.setattr(routers.admin, "normalize_markets", lambda client: None)
-    monkeypatch.setattr(routers.admin, "get_supabase_service_client", lambda: None)
 
     def build(rows, role="admin"):
         database = Database(rows)
         monkeypatch.setattr(main.app, "dependency_overrides", {
             get_current_user: lambda: {"id": "admin-id", "role": role},
             get_supabase_client: lambda: database,
+            get_supabase_service_client: lambda: database,
             get_user_token: lambda: None,
         })
         return SimpleNamespace(client=TestClient(main.app), database=database)
@@ -357,7 +361,7 @@ def test_admin_queue_requires_authentication(monkeypatch):
 
     # Stub only the client so the real auth dependency runs without Supabase settings.
     database = Database(ROWS)
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database})
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
     response = TestClient(main.app).get("/api/admin/markets/disputes")
     assert response.status_code == 401
     assert database.calls == []

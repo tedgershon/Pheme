@@ -100,6 +100,7 @@ async def list_markets(
     offset: int = Query(0, ge=0),
     *,
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     current_user: Annotated[dict | None, Depends(get_current_user_optional)],
     token: str | None = Depends(get_user_token),
 ):
@@ -109,7 +110,7 @@ async def list_markets(
     owner_only = private and current_user.get("role") not in {"admin", "super_admin"}
 
     # Scope before normalization and pagination, including when the server key
-    # bypasses RLS. A rejected token browses anonymously and must not reach RLS.
+    # bypasses RLS. Only caller-visible IDs enter privileged normalization.
     with user_auth(supabase, token if current_user else None):
         if private:
             pending = supabase.table("markets").select("id").eq("status", "pending_review")
@@ -117,7 +118,7 @@ async def list_markets(
                 pending = pending.eq("creator_id", current_user["id"])
             pending_ids = [row["id"] for row in (pending.execute().data or [])]
             if pending_ids:
-                normalize_markets(get_supabase_service_client() or supabase, market_ids=pending_ids)
+                normalize_markets(service, market_ids=pending_ids)
 
         query = supabase.table("markets").select("*")
         if market_status:
@@ -130,7 +131,7 @@ async def list_markets(
             query = query.eq("category", category)
         result = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
 
-        markets = _normalize_for_response(result.data or [], supabase)
+        markets = _normalize_for_response(result.data or [], service)
         markets = [market for market in markets if _can_read_market(market, current_user)]
         if market_status:
             markets = [market for market in markets if market.get("status") == market_status]
@@ -146,6 +147,7 @@ async def get_hot_markets(
     limit: int = Query(5, ge=1, le=10),
     *,
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Top markets by total coin volume (yes_pool + no_pool)."""
@@ -157,7 +159,7 @@ async def get_hot_markets(
     )
     markets = result.data or []
     markets.sort(key=lambda m: m["yes_pool_total"] + m["no_pool_total"], reverse=True)
-    transitioned = _normalize_for_response(markets[:limit], supabase)
+    transitioned = _normalize_for_response(markets[:limit], service)
     return _attach_options(transitioned, supabase)
 
 
@@ -166,6 +168,7 @@ async def get_trending_markets(
     limit: int = Query(3, ge=1, le=10),
     *,
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Trending markets: recently created + minimum activity threshold."""
@@ -188,7 +191,7 @@ async def get_trending_markets(
         remaining.sort(key=lambda m: m["created_at"], reverse=True)
         qualified.extend(remaining[:limit - len(qualified)])
 
-    transitioned = _normalize_for_response(qualified[:limit], supabase)
+    transitioned = _normalize_for_response(qualified[:limit], service)
     return _attach_options(transitioned, supabase)
 
 
@@ -197,6 +200,7 @@ async def get_top_markets(
     limit: int = Query(3, ge=1, le=10),
     *,
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Top markets by total coin investment volume."""
@@ -208,7 +212,7 @@ async def get_top_markets(
     )
     markets = result.data or []
     markets.sort(key=lambda m: m["yes_pool_total"] + m["no_pool_total"], reverse=True)
-    transitioned = _normalize_for_response(markets[:limit], supabase)
+    transitioned = _normalize_for_response(markets[:limit], service)
     return _attach_options(transitioned, supabase)
 
 
@@ -216,6 +220,7 @@ async def get_top_markets(
 async def get_market(
     market_id: str,
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     current_user: Annotated[dict | None, Depends(get_current_user_optional)],
     token: str | None = Depends(get_user_token),
 ):
@@ -230,7 +235,7 @@ async def get_market(
         if not result.data or not _can_read_market(result.data, current_user):
             raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
 
-        markets = _normalize_for_response([result.data], supabase)
+        markets = _normalize_for_response([result.data], service)
         if not _can_read_market(markets[0], current_user):
             raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
         return _attach_options(markets, supabase)[0]
@@ -242,6 +247,7 @@ async def get_market(
 async def create_market(
     body: CreateMarketRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
     token: str | None = Depends(get_user_token),
 ):
@@ -266,14 +272,12 @@ async def create_market(
         "market_type": linted.market_type,
     }
 
+    result = service.table("markets").insert(market_row).execute()
+    if not result.data:
+        raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to create market.")
+
+    market = result.data[0]
     with user_auth(supabase, token):
-        result = supabase.table("markets").insert(market_row).execute()
-
-        if not result.data:
-            raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to create market.")
-
-        market = result.data[0]
-
         try:
             supabase.rpc(
                 "notify_admins_market_submitted",
@@ -295,41 +299,39 @@ async def propose_resolution(
     market_id: str,
     body: ProposeResolutionRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    service: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Creator proposes an outcome. Starts 24h dispute window — no payout yet."""
-    normalize_market_state(supabase, market_id)
-    with user_auth(supabase, token):
-        try:
-            result = supabase.rpc("propose_resolution", {
-                "p_market_id": market_id,
-                "p_outcome": body.outcome,
-                "p_proposer_id": current_user["id"],
-            }).execute()
-            return result.data
-        except APIError as exc:
-            msg = exc.message.lower() if exc.code == "P0001" else ""
-            extras = {"market_id": market_id, "outcome": body.outcome}
-            if "not found" in msg:
-                raise AppError(
-                    404, ErrorCode.MARKET_NOT_FOUND, "Market not found.",
-                    original=exc, extras=extras,
-                ) from exc
-            if "creator" in msg:
-                raise AppError(
-                    403, ErrorCode.RESOLUTION_NOT_CREATOR, "Only the market creator can do this.",
-                    original=exc, extras=extras,
-                ) from exc
-            if "closed" in msg:
-                raise AppError(
-                    400, ErrorCode.MARKET_NOT_CLOSED, "Market must be closed before it can be resolved.",
-                    original=exc, extras=extras,
-                ) from exc
+    normalize_market_state(service, market_id)
+    try:
+        result = service.rpc("propose_resolution", {
+            "p_market_id": market_id,
+            "p_outcome": body.outcome,
+            "p_proposer_id": current_user["id"],
+        }).execute()
+        return result.data
+    except APIError as exc:
+        msg = exc.message.lower() if exc.code == "P0001" else ""
+        extras = {"market_id": market_id, "outcome": body.outcome}
+        if "not found" in msg:
             raise AppError(
-                500, ErrorCode.INTERNAL_ERROR, "Failed to propose resolution.",
+                404, ErrorCode.MARKET_NOT_FOUND, "Market not found.",
                 original=exc, extras=extras,
             ) from exc
+        if "creator" in msg:
+            raise AppError(
+                403, ErrorCode.RESOLUTION_NOT_CREATOR, "Only the market creator can do this.",
+                original=exc, extras=extras,
+            ) from exc
+        if "closed" in msg:
+            raise AppError(
+                400, ErrorCode.MARKET_NOT_CLOSED, "Market must be closed before it can be resolved.",
+                original=exc, extras=extras,
+            ) from exc
+        raise AppError(
+            500, ErrorCode.INTERNAL_ERROR, "Failed to propose resolution.",
+            original=exc, extras=extras,
+        ) from exc
 
 
 @router.post(
@@ -338,50 +340,47 @@ async def propose_resolution(
 async def start_community_resolution(
     market_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    service: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Creator starts the 24h community-resolution flow on a just-closed market."""
-    with user_auth(supabase, token):
-        market = normalize_market_state(supabase, market_id)
-        if not market:
-            raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
+    market = normalize_market_state(service, market_id)
+    if not market or not _can_read_market(market, current_user):
+        raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
 
-        if market.get("creator_id") != current_user.get("id"):
-            raise AppError(403, ErrorCode.RESOLUTION_NOT_CREATOR, "Only the market creator can do this.")
+    if market.get("creator_id") != current_user.get("id"):
+        raise AppError(403, ErrorCode.RESOLUTION_NOT_CREATOR, "Only the market creator can do this.")
 
-        if market.get("status") == "pending_resolution" and not market.get("proposed_outcome"):
-            return market
+    if market.get("status") == "pending_resolution" and not market.get("proposed_outcome"):
+        return market
 
-        if market.get("status") != "closed":
-            raise AppError(
-                400, ErrorCode.MARKET_NOT_CLOSED,
-                "Market must be closed before it can be resolved.",
-            )
-
-        update_payload: dict[str, str | None] = {
-            "status": "pending_resolution",
-            "proposed_outcome": None,
-            "proposed_at": None,
-            "dispute_deadline": None,
-            "resolution_window_end": (
-                datetime.now(tz=UTC) + timedelta(hours=24)
-            ).isoformat(),
-        }
-
-        # Creators have no UPDATE policy on markets, so the checked transition is
-        # a trusted server write; the status guard keeps it from racing another.
-        state_client = get_supabase_service_client() or supabase
-        updated = (
-            state_client.table("markets")
-            .update(update_payload)
-            .eq("id", market_id)
-            .eq("status", "closed")
-            .execute()
+    if market.get("status") != "closed":
+        raise AppError(
+            400, ErrorCode.MARKET_NOT_CLOSED,
+            "Market must be closed before it can be resolved.",
         )
-        if not updated.data:
-            raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to start community resolution.")
-        return updated.data[0]
+
+    update_payload: dict[str, str | None] = {
+        "status": "pending_resolution",
+        "proposed_outcome": None,
+        "proposed_at": None,
+        "dispute_deadline": None,
+        "resolution_window_end": (
+            datetime.now(tz=UTC) + timedelta(hours=24)
+        ).isoformat(),
+    }
+
+    # Creators have no UPDATE policy on markets, so the checked transition is
+    # a trusted server write; the status guard keeps it from racing another.
+    updated = (
+        service.table("markets")
+        .update(update_payload)
+        .eq("id", market_id)
+        .eq("status", "closed")
+        .execute()
+    )
+    if not updated.data:
+        raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to start community resolution.")
+    return updated.data[0]
 
 
 # ── Disputes ─────────────────────────────────────────────────
@@ -395,11 +394,12 @@ async def file_dispute(
     body: FileDisputeRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     token: str | None = Depends(get_user_token),
 ):
     """Submit a concern. The first one opens the market's dispute case; later ones
     join it until its voting deadline. One submission per user, never amended."""
-    normalize_market_state(supabase, market_id)
+    normalize_market_state(service, market_id)
     with user_auth(supabase, token):
         try:
             result = supabase.rpc("file_dispute", {
@@ -458,6 +458,18 @@ async def file_dispute(
             ) from exc
 
 
+def _market_dispute(supabase: Client, market_id: str, columns: str) -> dict:
+    try:
+        row = supabase.table("disputes").select(columns).eq("market_id", market_id).single().execute().data
+    except APIError as exc:
+        if exc.code != "PGRST116":
+            raise
+        row = None
+    if not row:
+        raise AppError(404, ErrorCode.DISPUTE_NOT_FOUND, "No dispute found for this market.")
+    return row
+
+
 @router.get("/{market_id}/dispute", response_model=DisputeResponse, responses=error_responses(404))
 async def get_dispute(
     market_id: str,
@@ -465,12 +477,7 @@ async def get_dispute(
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Get the active dispute for a market."""
-    result = (
-        supabase.table("disputes").select("*").eq("market_id", market_id).single().execute()
-    )
-    if not result.data:
-        raise AppError(404, ErrorCode.DISPUTE_NOT_FOUND, "No dispute found for this market.")
-    return result.data
+    return _market_dispute(supabase, market_id, "*")
 
 
 @router.get("/{market_id}/dispute/submissions", response_model=DisputeSubmissionList)
@@ -549,53 +556,48 @@ async def cast_vote(
     body: CastVoteRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    service: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Cast a vote on a dispute. Only neutral users (not creator, not bettors) can vote."""
-    normalize_market_state(supabase, market_id)
+    normalize_market_state(service, market_id)
     # Look up the dispute for this market
-    dispute = (
-        supabase.table("disputes").select("id").eq("market_id", market_id).single().execute()
-    )
-    if not dispute.data:
-        raise AppError(404, ErrorCode.DISPUTE_NOT_FOUND, "No dispute found for this market.")
+    dispute = _market_dispute(supabase, market_id, "id")
 
-    with user_auth(supabase, token):
-        try:
-            result = supabase.rpc("cast_dispute_vote", {
-                "p_dispute_id": dispute.data["id"],
-                "p_voter_id": current_user["id"],
-                "p_vote": body.vote,
-            }).execute()
-            return result.data
-        except APIError as exc:
-            msg = exc.message.lower() if exc.code == "P0001" else ""
-            extras = {"market_id": market_id, "dispute_id": dispute.data["id"], "vote": body.vote}
-            if "creator" in msg:
-                raise AppError(
-                    403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot file or vote on disputes for their own market.",
-                    original=exc, extras=extras,
-                ) from exc
-            if "bets" in msg or "bettor" in msg:
-                raise AppError(
-                    403, ErrorCode.DISPUTE_BETTOR_RESTRICTED,
-                    "Bettors cannot vote on disputes for markets they bet on.",
-                    original=exc, extras=extras,
-                ) from exc
-            if "expired" in msg:
-                raise AppError(
-                    409, ErrorCode.RESOLUTION_WINDOW_EXPIRED, "The resolution window has expired.",
-                    original=exc, extras=extras,
-                ) from exc
-            if exc.code == "23505" or "unique" in msg or "duplicate" in msg:
-                raise AppError(
-                    409, ErrorCode.DISPUTE_VOTE_DUPLICATE, "You've already voted.",
-                    original=exc, extras=extras,
-                ) from exc
+    try:
+        result = service.rpc("cast_dispute_vote", {
+            "p_dispute_id": dispute["id"],
+            "p_voter_id": current_user["id"],
+            "p_vote": body.vote,
+        }).execute()
+        return result.data
+    except APIError as exc:
+        msg = exc.message.lower() if exc.code == "P0001" else ""
+        extras = {"market_id": market_id, "dispute_id": dispute["id"], "vote": body.vote}
+        if "creator" in msg:
             raise AppError(
-                500, ErrorCode.INTERNAL_ERROR, "Failed to cast vote.",
+                403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot file or vote on disputes for their own market.",
                 original=exc, extras=extras,
             ) from exc
+        if "bets" in msg or "bettor" in msg:
+            raise AppError(
+                403, ErrorCode.DISPUTE_BETTOR_RESTRICTED,
+                "Bettors cannot vote on disputes for markets they bet on.",
+                original=exc, extras=extras,
+            ) from exc
+        if "expired" in msg:
+            raise AppError(
+                409, ErrorCode.RESOLUTION_WINDOW_EXPIRED, "The resolution window has expired.",
+                original=exc, extras=extras,
+            ) from exc
+        if exc.code == "23505" or "unique" in msg or "duplicate" in msg:
+            raise AppError(
+                409, ErrorCode.DISPUTE_VOTE_DUPLICATE, "You've already voted.",
+                original=exc, extras=extras,
+            ) from exc
+        raise AppError(
+            500, ErrorCode.INTERNAL_ERROR, "Failed to cast vote.",
+            original=exc, extras=extras,
+        ) from exc
 
 
 @router.get("/{market_id}/dispute/votes", response_model=list[VoteResponse], responses=error_responses(404))
@@ -605,16 +607,12 @@ async def list_votes(
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """List all votes on a market's dispute."""
-    dispute = (
-        supabase.table("disputes").select("id").eq("market_id", market_id).single().execute()
-    )
-    if not dispute.data:
-        raise AppError(404, ErrorCode.DISPUTE_NOT_FOUND, "No dispute found for this market.")
+    dispute = _market_dispute(supabase, market_id, "id")
 
     result = (
         supabase.table("resolution_votes")
         .select("*")
-        .eq("dispute_id", dispute.data["id"])
+        .eq("dispute_id", dispute["id"])
         .order("created_at", desc=False)
         .execute()
     )

@@ -107,7 +107,7 @@ transition that a concurrent request already applied is accepted.
 Binary winning stakes receive a proportional share of the full pool, truncated
 to two decimal places. If the winning pool is empty, SQL refunds all stakes.
 Community winners also receive a reward based on 4% of
-the pool (rounded per winning voter to two decimals). Community settlement validates the expired window, quorum and majority in SQL, then pays bettors and winning voters in one transaction. Any reward failure rolls back the entire settlement, and a repeat settlement of a resolved market is rejected without credits. The reward percentage is fixed at 4%.
+the pool (rounded per winning voter to two decimals). Community settlement validates the expired window, quorum and majority in SQL, then pays bettors and winning voters in one transaction. Any reward failure rolls back the entire settlement, and an automatic retry for the same recorded outcome acknowledges the commit without new credits. Conflicting outcomes and duplicate admin decisions are rejected. The reward percentage is fixed at 4%.
 Settlement must not be bypassed by direct edits to outcomes or balances.
 
 Option-based governance and settlement are tracked in

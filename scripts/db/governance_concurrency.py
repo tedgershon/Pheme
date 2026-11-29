@@ -19,15 +19,10 @@ def verify(psql, read_sql):
           '{bettor}','90000000-0000-0000-0000-000000000003','90000000-0000-0000-0000-000000000005');
     """)
     def finalize(_):
-        try:
-            psql(f"SET statement_timeout='15s'; SELECT finalize_resolution('{market}','YES');")
-            return True
-        except RuntimeError as error:
-            assert 'cannot be finalized' in str(error), error
-            return False
+        return psql(f"SET statement_timeout='15s'; SELECT finalize_resolution('{market}','YES')->>'outcome';")
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        assert sum(pool.map(finalize, range(6))) == 1
+        assert list(pool.map(finalize, range(6))) == ['YES'] * 6
         list(pool.map(lambda _: psql(f"SET statement_timeout='15s'; SELECT admin_backroll_market('{option_market}','{admin}',now()-interval '1 hour',false);"), range(6)))
     assert psql(f"SELECT count(*) FROM transactions WHERE market_id='{market}' AND transaction_type='payout'") == '1'
     assert psql(f"SELECT count(*) FROM transactions WHERE market_id='{market}' AND transaction_type='resolution_vote_reward'") == '3'
@@ -85,6 +80,37 @@ def verify(psql, read_sql):
     assert psql(f"SELECT count(*) FROM disputes WHERE market_id='{dispute_market}'") == '1'
     assert psql(f"SELECT count(*) FROM dispute_submissions WHERE market_id='{dispute_market}'") == str(len(filers))
     assert psql(f"SELECT status FROM markets WHERE id='{dispute_market}'") == 'disputed'
+
+    # The winning review is the only request that may update proposal fields.
+    proposal = '91000000-0000-0000-0000-000000000005'
+    psql(f"""
+        INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
+        VALUES ('{proposal}','Proposal','Fixture','90000000-0000-0000-0000-000000000001',
+                now()+interval '1 day','Fixture','pending_review','binary');
+    """)
+
+    def review(request):
+        try:
+            title = psql(f"""
+                SET statement_timeout='15s';
+                SELECT review_market('{proposal}', '{admin}', 'approve', NULL,
+                                     jsonb_build_object('title', 'Review {request}'))->>'title';
+            """)
+            return title
+        except RuntimeError as error:
+            assert 'not pending' in str(error), error
+            return None
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        approved_titles = [title for title in pool.map(review, range(6)) if title is not None]
+    assert len(approved_titles) == 1
+    assert psql(f"SELECT title FROM markets WHERE id='{proposal}' AND status='open'") == approved_titles[0]
+
+    psql(f"UPDATE markets SET status='closed' WHERE id='{proposal}'")
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        counts = pool.map(lambda _: psql("SET statement_timeout='15s'; SELECT send_resolution_reminders();"), range(6))
+        assert sorted(counts) == ['0', '0', '0', '0', '0', '1']
+    assert psql(f"SELECT count(*) FROM notifications WHERE market_id='{proposal}' AND type='resolution_reminder'") == '1'
 
     # Concurrent badge checks must report an award only for the caller that wrote it.
     psql(f"UPDATE profiles SET tartan_coin_balance=5000 WHERE id='{bettor}'")

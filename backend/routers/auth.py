@@ -7,9 +7,7 @@ from supabase import Client
 
 from dependencies import (
     get_current_user,
-    get_supabase_client,
-    get_user_token,
-    user_auth,
+    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.dispute import ClaimResponse
@@ -51,7 +49,7 @@ def _sanitize_display_name(raw_name: str) -> str:
 @router.get("/me", response_model=UserProfileResponse)
 async def get_me(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Return the authenticated user's profile with daily claim status."""
     eligibility = supabase.rpc("check_claim_eligibility", {
@@ -74,16 +72,9 @@ async def get_me(
 async def create_or_update_profile(
     body: CreateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
-    """
-    Upsert the profile for the authenticated user.
-
-    Called by the frontend after first Google sign-in to set andrew_id and
-    display_name.  If a profile already exists (created by the DB trigger),
-    this updates it; otherwise it inserts a new row.
-    """
+    """Set profile details on the signup-trigger row verified by get_current_user."""
     if not body.andrew_id.strip():
         raise AppError(
             status.HTTP_400_BAD_REQUEST,
@@ -91,25 +82,23 @@ async def create_or_update_profile(
             'Andrew ID must not be empty.',
         )
 
-    with user_auth(supabase, token):
-        result = (
-            supabase.table("profiles")
-            .upsert(
-                {
-                    "id": current_user["id"],
-                    "andrew_id": body.andrew_id.strip(),
-                    "display_name": _sanitize_display_name(body.display_name),
-                },
-                on_conflict="id",
-            )
-            .execute()
+    result = (
+        supabase.table("profiles")
+        .update(
+            {
+                "andrew_id": body.andrew_id.strip(),
+                "display_name": _sanitize_display_name(body.display_name),
+            },
         )
+        .eq("id", current_user["id"])
+        .execute()
+    )
 
     if not result.data:
         raise AppError(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             ErrorCode.INTERNAL_ERROR,
-            'Failed to upsert profile',
+            'Failed to update profile',
         )
 
     return result.data[0]
@@ -119,8 +108,7 @@ async def create_or_update_profile(
 async def update_profile(
     body: UpdateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Update mutable profile fields (display_name, equipped badges, avatar_url)."""
     updates: dict = {}
@@ -208,13 +196,12 @@ async def update_profile(
     if not updates:
         raise AppError(status.HTTP_400_BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "No fields to update")
 
-    with user_auth(supabase, token):
-        result = (
-            supabase.table("profiles")
-            .update(updates)
-            .eq("id", current_user["id"])
-            .execute()
-        )
+    result = (
+        supabase.table("profiles")
+        .update(updates)
+        .eq("id", current_user["id"])
+        .execute()
+    )
 
     if not result.data:
         raise AppError(
@@ -229,7 +216,7 @@ async def update_profile(
 @router.post("/claim-daily", response_model=ClaimResponse, responses=error_responses(409))
 async def claim_daily_tartan_coins(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Claim daily Tartan Coins (up to 1000, capped at 5000 balance)."""
     try:

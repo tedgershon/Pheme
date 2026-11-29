@@ -46,7 +46,7 @@ failures outside that middleware.
 Every router and shared authentication use the envelope; no router raises a
 plain `HTTPException`. Portfolio and leaderboard need no local error wrapper:
 unexpected failures use the safe 500 path above. Framework errors such as an
-unmatched route or unsupported HTTP method retain FastAPI's default format.
+unmatched route or unsupported HTTP method use the same envelope and retain framework headers.
 
 Missing or rejected credentials return 401 `UNAUTHORIZED`, which the frontend
 handles by refreshing or ending the session rather than showing the message
@@ -126,7 +126,7 @@ notes. The bet form's balance check uses the backend's
 
 Public community-vote and badge reads resolve optional authentication, and
 their local failure handlers capture the signed-in user with the event.
-Anonymous and rejected-token reads remain public. An Auth service failure is a
+Anonymous reads remain public. A rejected bearer returns 401 so the browser can refresh its session. An Auth service failure is a
 reported `503 INTERNAL_ERROR` on public and protected routes alike.
 
 ## Frontend

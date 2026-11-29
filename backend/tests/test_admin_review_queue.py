@@ -5,7 +5,12 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 
 MARKET = {
     "id": "m-dispute", "title": "Disputed", "description": "d", "creator_id": "creator",
@@ -74,13 +79,13 @@ def queue_api(monkeypatch):
 
     normalized = []
     monkeypatch.setattr(routers.admin, "normalize_markets", lambda client: normalized.append(client))
-    monkeypatch.setattr(routers.admin, "get_supabase_service_client", lambda: None)
 
     def build(rows, role="admin"):
         database = Database(rows)
         monkeypatch.setattr(main.app, "dependency_overrides", {
             get_current_user: lambda: {"id": "admin-id", "role": role},
             get_supabase_client: lambda: database,
+            get_supabase_service_client: lambda: database,
             get_user_token: lambda: None,
         })
         return SimpleNamespace(client=TestClient(main.app), database=database, normalized=normalized)

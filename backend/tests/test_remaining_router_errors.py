@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -10,7 +11,12 @@ from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError, AuthRetryableError
 
 import observability
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 from routers import notifications
 
 
@@ -29,7 +35,7 @@ def api_database(monkeypatch, test_profiles, sentry_events):
         getattr(profile_query, method).return_value = profile_query
     profile_query.execute.return_value = SimpleNamespace(data=test_profiles["user"])
     database.table.side_effect = lambda name: profile_query if name == "profiles" else query
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database})
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
     with TestClient(main.app, raise_server_exceptions=False) as client:
         yield SimpleNamespace(client=client, database=database, query=query, profile_query=profile_query)
 
@@ -55,19 +61,21 @@ def test_public_reads_attribute_failures_without_requiring_auth(api_database, se
     api.query.execute.side_effect = None
     assert api.client.get(path).json() == []
     api.database.auth.get_user.return_value = SimpleNamespace(user=None)
-    assert api.client.get(path, headers={"Authorization": "Bearer invalid"}).json() == []
+    assert api.client.get(path, headers={"Authorization": "Bearer invalid"}).status_code == 401
 
 
-def test_public_read_with_a_rejected_token_is_anonymous(api_database, sentry_events):
+def test_public_read_with_a_rejected_token_requests_refresh(api_database, sentry_events):
     api_database.database.auth.get_user.side_effect = AuthApiError("invalid JWT", 401, "bad_jwt")
     response = api_database.client.get("/api/markets/m1/community-votes", headers={"Authorization": "Bearer stale"})
-    assert response.status_code == 200
-    assert response.json() == []
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "UNAUTHORIZED"
     assert sentry_events == []
 
 
 @pytest.mark.parametrize("error", [
     AuthApiError("upstream failure", 500, None),
+    AuthApiError("Auth route unavailable", 404, None),
+    httpx.ConnectError("Auth unavailable"),
     AuthRetryableError("connection reset", 0),
 ])
 @pytest.mark.parametrize("path", ["/api/markets/m1/community-votes", "/api/notifications"])
@@ -164,6 +172,7 @@ def test_notification_owner_and_missing_contract(method, suffix, role, sentry_ev
     app.dependency_overrides = {
         get_current_user: lambda: actor,
         get_supabase_client: lambda: database,
+        get_supabase_service_client: lambda: database,
         get_user_token: lambda: None,
     }
     with TestClient(app) as client:
@@ -234,3 +243,8 @@ def test_unknown_bet_database_failures_are_internal(api_database, sentry_events,
     assert response.status_code == 500
     assert response.json() == {"detail": {"code": "INTERNAL_ERROR", "message": "Failed to place bet."}}
     assert len(sentry_events) == 1
+
+def test_malformed_authorization_cannot_become_a_guest(api_database):
+    response = api_database.client.get("/api/markets", headers={"Authorization": "Bearer"})
+    assert response.status_code == 401
+    api_database.database.table.assert_not_called()

@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from supabase import Client
 
 from dependencies import get_current_user_optional, get_supabase_client
 from schemas.user import LeaderboardEntry
-from supabase import Client
 
 router = APIRouter(prefix="/api", tags=["leaderboard"])
 

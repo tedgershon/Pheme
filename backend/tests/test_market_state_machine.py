@@ -345,3 +345,19 @@ def test_transition_applied_by_a_concurrent_request_is_accepted():
     _failing_rpc(supabase, "close_expired_market", concurrent_status="closed")
 
     assert msm.normalize_market_state(supabase, "m7", now=now)["status"] == "closed"
+
+def test_badge_failure_for_one_participant_allows_remaining_checks(caplog):
+    db = FakeSupabase(markets=[{"id": "m", "creator_id": "creator"}])
+    db._tables["bets"] = lambda: [{"market_id": "m", "user_id": "bettor"}]
+    attempted = []
+
+    def award(_name, params):
+        attempted.append(params["p_user_id"])
+        if len(attempted) == 1:
+            raise RuntimeError("Award unavailable")
+        return SimpleNamespace(execute=lambda: None)
+
+    db.rpc = award
+    msm._check_badges_for_market_participants(db, "m")
+    assert set(attempted) == {"creator", "bettor"}
+    assert "Badge check failed" in caplog.text

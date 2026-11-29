@@ -71,4 +71,6 @@ SELECT pg_temp.check_true((SELECT count(*) FILTER (WHERE type='market_resolved')
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=1100 FROM profiles WHERE id='90000000-0000-0000-0000-000000000002'),'bettor wallet: 1000-125-100-30+125+30+200');
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=900 FROM profiles WHERE id='90000000-0000-0000-0000-000000000003'),'losing bettor not paid');
 SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-0000-000000000003','NO','90000000-0000-0000-0000-000000000006')$q$,'already resolved');
+SELECT pg_temp.reject_sql($q$SELECT finalize_resolution('91000000-0000-0000-0000-000000000003','YES')$q$,
+    'cannot be finalized');
 ROLLBACK;

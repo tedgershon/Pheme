@@ -9,6 +9,7 @@ from dependencies import (
     get_current_user,
     get_current_user_optional,
     get_supabase_client,
+    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.bet import (
@@ -42,7 +43,7 @@ async def place_bet(
     market_id: str,
     body: PlaceBetRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """
     Place a YES or NO bet on a market.

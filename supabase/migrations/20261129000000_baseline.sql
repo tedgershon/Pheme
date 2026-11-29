@@ -20,7 +20,7 @@ ALTER SCHEMA "private" OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "private"."create_market_notification"("p_user_id" "uuid", "p_type" "text", "p_title" "text", "p_body" "text", "p_market_id" "uuid", "p_metadata" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 DECLARE
     v_id uuid;
@@ -239,7 +239,8 @@ BEGIN
     UPDATE markets SET
         status           = 'resolved',
         resolved_outcome = p_outcome,
-        resolved_at      = now()
+        resolved_at      = now(),
+        resolved_automatically = v_status <> 'admin_review'
     WHERE id = p_market_id;
 
     v_total_pool := v_yes_pool + v_no_pool;
@@ -434,9 +435,9 @@ BEGIN
     END IF;
 
     -- API calls carry the acting admin's JWT; a client cannot name another admin.
-    IF v_claims IS NOT NULL
-       AND coalesce(v_claims ->> 'role', '') <> 'service_role'
-       AND (v_claims ->> 'sub') IS DISTINCT FROM p_admin_id::text THEN
+    IF (current_setting('role', true) = 'authenticated'
+        OR (v_claims IS NOT NULL AND coalesce(v_claims ->> 'role', '') <> 'service_role'))
+       AND (auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM p_admin_id) THEN
         RAISE EXCEPTION 'Only admins can resolve markets in admin review';
     END IF;
     IF NOT EXISTS (
@@ -516,36 +517,61 @@ $$;
 
 ALTER FUNCTION "public"."admin_resolve_market"("p_market_id" "uuid", "p_outcome" "text", "p_admin_id" "uuid") OWNER TO "postgres";
 
-CREATE OR REPLACE FUNCTION "public"."approve_market"("p_market_id" "uuid", "p_admin_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "jsonb"
-    LANGUAGE "plpgsql" SECURITY DEFINER
+CREATE FUNCTION public.review_market(
+    p_market_id uuid, p_admin_id uuid, p_action text,
+    p_notes text DEFAULT NULL, p_edits jsonb DEFAULT '{}'::jsonb
+) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
     AS $$
 DECLARE
-    v_status TEXT;
+    v_market markets%ROWTYPE;
+    v_now timestamptz;
+    v_close_at timestamptz;
 BEGIN
-    SELECT status INTO v_status FROM markets WHERE id = p_market_id FOR UPDATE;
+    IF NOT EXISTS (SELECT 1 FROM profiles WHERE id = p_admin_id AND role IN ('admin', 'super_admin')) THEN
+        RAISE EXCEPTION 'Only admins can review markets';
+    END IF;
+    IF p_action IS NULL OR p_action NOT IN ('approve', 'deny') THEN
+        RAISE EXCEPTION 'Invalid market review action';
+    END IF;
+    IF p_action = 'deny' AND nullif(btrim(p_notes), '') IS NULL THEN
+        RAISE EXCEPTION 'Notes are required when denying a market';
+    END IF;
+    IF jsonb_typeof(p_edits) IS DISTINCT FROM 'object'
+       OR p_edits - ARRAY['title', 'description', 'resolution_criteria', 'close_at', 'category', 'link'] <> '{}'::jsonb THEN
+        RAISE EXCEPTION 'Invalid market review edits';
+    END IF;
 
+    SELECT * INTO v_market FROM markets WHERE id = p_market_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Market not found'; END IF;
+    IF v_market.status <> 'pending_review' THEN RAISE EXCEPTION 'Market is not pending review'; END IF;
 
-    IF v_status != 'pending_review' THEN
-        RAISE EXCEPTION 'Market is not pending review (current status: %)', v_status;
+    v_now := clock_timestamp();
+    v_close_at := coalesce((p_edits->>'close_at')::timestamptz, v_market.close_at);
+    IF v_market.close_at <= v_now OR v_close_at <= v_now THEN
+        RAISE EXCEPTION 'Market close date has passed';
     END IF;
 
     UPDATE markets SET
-        status = 'open',
+        title = coalesce(p_edits->>'title', title),
+        description = coalesce(p_edits->>'description', description),
+        resolution_criteria = coalesce(p_edits->>'resolution_criteria', resolution_criteria),
+        close_at = v_close_at,
+        category = coalesce(p_edits->>'category', category),
+        link = coalesce(p_edits->>'link', link),
+        status = CASE WHEN p_action = 'approve' THEN 'open' ELSE 'denied' END,
         reviewed_by = p_admin_id,
-        review_date = now(),
-        review_notes = p_notes
-    WHERE id = p_market_id;
+        review_date = v_now,
+        review_notes = CASE WHEN p_action = 'deny' THEN btrim(p_notes) ELSE p_notes END
+    WHERE id = p_market_id
+    RETURNING * INTO v_market;
 
-    RETURN jsonb_build_object(
-        'market_id', p_market_id,
-        'status', 'open',
-        'reviewed_by', p_admin_id
-    );
+    RETURN to_jsonb(v_market);
 END;
 $$;
 
-ALTER FUNCTION "public"."approve_market"("p_market_id" "uuid", "p_admin_id" "uuid", "p_notes" "text") OWNER TO "postgres";
+ALTER FUNCTION public.review_market(uuid, uuid, text, text, jsonb) OWNER TO postgres;
 
 CREATE OR REPLACE FUNCTION "public"."cast_community_vote"("p_market_id" "uuid", "p_voter_id" "uuid", "p_vote" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -623,12 +649,12 @@ BEGIN
         RAISE EXCEPTION 'Dispute not found';
     END IF;
 
-    IF now() >= v_voting_deadline THEN
-        RAISE EXCEPTION 'Voting window has expired';
-    END IF;
-
     SELECT status, creator_id INTO v_market_status, v_creator_id
     FROM markets WHERE id = v_market_id FOR UPDATE;
+
+    IF clock_timestamp() >= v_voting_deadline THEN
+        RAISE EXCEPTION 'Voting window has expired';
+    END IF;
 
     IF v_market_status != 'disputed' THEN
         RAISE EXCEPTION 'Market is not in disputed status';
@@ -742,6 +768,7 @@ ALTER FUNCTION "public"."check_and_award_badges"("p_user_id" "uuid") OWNER TO "p
 
 CREATE OR REPLACE FUNCTION "public"."check_claim_eligibility"("p_user_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 DECLARE
     v_today DATE;
@@ -785,6 +812,7 @@ ALTER FUNCTION "public"."check_claim_eligibility"("p_user_id" "uuid") OWNER TO "
 
 CREATE OR REPLACE FUNCTION "public"."claim_daily_tartan_coins"("p_user_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 DECLARE
     v_today   DATE;
@@ -845,7 +873,7 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Market not found';
     END IF;
-    IF v_market.status <> 'open' OR v_market.close_at > now() THEN
+    IF v_market.status <> 'open' OR v_market.close_at > clock_timestamp() THEN
         RAISE EXCEPTION 'Market has not reached its close time';
     END IF;
 
@@ -871,40 +899,37 @@ $$;
 
 ALTER FUNCTION "public"."create_market_notification"("p_user_id" "uuid", "p_type" "text", "p_title" "text", "p_body" "text", "p_market_id" "uuid", "p_metadata" "jsonb") OWNER TO "postgres";
 
-CREATE OR REPLACE FUNCTION "public"."deny_market"("p_market_id" "uuid", "p_admin_id" "uuid", "p_notes" "text") RETURNS "jsonb"
-    LANGUAGE "plpgsql" SECURITY DEFINER
+CREATE FUNCTION public.send_resolution_reminders() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
     AS $$
 DECLARE
-    v_status TEXT;
+    v_market markets%ROWTYPE;
+    v_now timestamptz;
+    v_sent integer := 0;
 BEGIN
-    SELECT status INTO v_status FROM markets WHERE id = p_market_id FOR UPDATE;
-
-    IF NOT FOUND THEN RAISE EXCEPTION 'Market not found'; END IF;
-
-    IF v_status != 'pending_review' THEN
-        RAISE EXCEPTION 'Market is not pending review (current status: %)', v_status;
-    END IF;
-
-    IF p_notes IS NULL OR trim(p_notes) = '' THEN
-        RAISE EXCEPTION 'Notes are required when denying a market';
-    END IF;
-
-    UPDATE markets SET
-        status = 'denied',
-        reviewed_by = p_admin_id,
-        review_date = now(),
-        review_notes = p_notes
-    WHERE id = p_market_id;
-
-    RETURN jsonb_build_object(
-        'market_id', p_market_id,
-        'status', 'denied',
-        'reviewed_by', p_admin_id
-    );
+    FOR v_market IN
+        SELECT * FROM markets
+        WHERE status = 'closed'
+          AND (resolution_reminder_sent_at IS NULL OR resolution_reminder_sent_at <= statement_timestamp() - interval '24 hours')
+        ORDER BY id FOR UPDATE
+    LOOP
+        v_now := clock_timestamp();
+        INSERT INTO notifications (user_id, type, title, body, metadata, created_at)
+        VALUES (
+            v_market.creator_id, 'resolution_reminder', 'Reminder: Resolve Your Market',
+            format('Reminder: Your market "%s" is still awaiting resolution. Please visit the market page and propose a resolution.',
+                   v_market.title),
+            jsonb_build_object('market_id', v_market.id), v_now
+        );
+        UPDATE markets SET resolution_reminder_sent_at = v_now WHERE id = v_market.id;
+        v_sent := v_sent + 1;
+    END LOOP;
+    RETURN v_sent;
 END;
 $$;
 
-ALTER FUNCTION "public"."deny_market"("p_market_id" "uuid", "p_admin_id" "uuid", "p_notes" "text") OWNER TO "postgres";
+ALTER FUNCTION public.send_resolution_reminders() OWNER TO postgres;
 
 CREATE OR REPLACE FUNCTION "public"."enforce_cmu_email_domain"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -982,7 +1007,7 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Market not found';
     END IF;
-    IF v_market.status <> 'pending_review' OR v_market.close_at > now() THEN
+    IF v_market.status <> 'pending_review' OR v_market.close_at > clock_timestamp() THEN
         RAISE EXCEPTION 'Market proposal has not expired';
     END IF;
 
@@ -1011,9 +1036,9 @@ DECLARE
     v_opened        BOOLEAN := FALSE;
 BEGIN
     -- API calls carry the submitter's JWT; a client cannot file as someone else.
-    IF v_claims IS NOT NULL
-       AND coalesce(v_claims ->> 'role', '') <> 'service_role'
-       AND (v_claims ->> 'sub') IS DISTINCT FROM p_submitter_id::text THEN
+    IF (current_setting('role', true) = 'authenticated'
+        OR (v_claims IS NOT NULL AND coalesce(v_claims ->> 'role', '') <> 'service_role'))
+       AND (auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM p_submitter_id) THEN
         RAISE EXCEPTION 'Disputes can only be filed as the signed-in user';
     END IF;
 
@@ -1083,24 +1108,55 @@ $$;
 
 ALTER FUNCTION "public"."file_dispute"("p_market_id" "uuid", "p_submitter_id" "uuid", "p_explanation" "text") OWNER TO "postgres";
 
-CREATE OR REPLACE FUNCTION "public"."finalize_resolution"("p_market_id" "uuid", "p_outcome" "text") RETURNS "jsonb"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public', 'pg_temp'
+CREATE OR REPLACE FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
     AS $$
 DECLARE
-    v_status TEXT;
+    v_market markets%ROWTYPE;
+    v_dispute disputes%ROWTYPE;
+    v_yes integer;
+    v_no integer;
 BEGIN
-    SELECT status INTO v_status FROM markets WHERE id = p_market_id FOR UPDATE;
-    -- Lifecycle settlement (creator proposal, dispute vote, community vote).
-    -- Escalated markets settle only through admin_resolve_market.
-    IF v_status = 'admin_review' THEN
+    IF p_outcome IS NULL OR p_outcome NOT IN ('YES', 'NO') THEN
+        RAISE EXCEPTION 'Invalid outcome: must be YES or NO';
+    END IF;
+
+    SELECT * INTO v_market FROM markets WHERE id = p_market_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Market not found'; END IF;
+    IF v_market.market_type <> 'binary' THEN
+        RAISE EXCEPTION 'Automatic resolution requires a binary market';
+    END IF;
+    IF v_market.status = 'admin_review' THEN
         RAISE EXCEPTION 'Markets in admin_review require admin resolution';
+    ELSIF v_market.status = 'resolved' THEN
+        IF v_market.resolved_automatically AND v_market.resolved_outcome = p_outcome THEN
+            RETURN jsonb_build_object('market_id', p_market_id, 'status', 'resolved', 'outcome', p_outcome);
+        END IF;
+        RAISE EXCEPTION 'Market cannot be finalized with this outcome after resolution';
+    ELSIF v_market.status = 'pending_resolution' AND v_market.proposed_outcome IS NOT NULL THEN
+        IF v_market.dispute_deadline IS NULL OR clock_timestamp() < v_market.dispute_deadline THEN
+            RAISE EXCEPTION 'Creator proposal dispute window has not ended';
+        END IF;
+        IF v_market.proposed_outcome <> p_outcome THEN
+            RAISE EXCEPTION 'Settlement outcome must match the creator proposal';
+        END IF;
+    ELSIF v_market.status = 'disputed' THEN
+        SELECT * INTO v_dispute FROM disputes WHERE market_id = p_market_id;
+        IF NOT FOUND OR v_dispute.voting_deadline IS NULL OR clock_timestamp() < v_dispute.voting_deadline THEN
+            RAISE EXCEPTION 'Dispute voting window has not ended';
+        END IF;
+        SELECT count(*) FILTER (WHERE selected_outcome = 'YES'), count(*) FILTER (WHERE selected_outcome = 'NO')
+        INTO v_yes, v_no FROM resolution_votes WHERE dispute_id = v_dispute.id;
+        IF v_yes + v_no < 3 OR v_yes = v_no OR p_outcome <> (CASE WHEN v_yes > v_no THEN 'YES' ELSE 'NO' END) THEN
+            RAISE EXCEPTION 'Dispute quorum and majority must match outcome';
+        END IF;
     END IF;
     RETURN private.settle_binary_market(p_market_id, p_outcome);
 END;
 $$;
 
-ALTER FUNCTION "public"."finalize_resolution"("p_market_id" "uuid", "p_outcome" "text") OWNER TO "postgres";
+ALTER FUNCTION public.finalize_resolution(uuid, text) OWNER TO postgres;
 
 CREATE OR REPLACE FUNCTION "public"."get_gains_leaderboard"("p_since" timestamp with time zone, "p_limit" integer) RETURNS TABLE("id" "uuid", "andrew_id" "text", "display_name" "text", "tartan_coin_balance" numeric, "gains" numeric)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
@@ -1132,7 +1188,7 @@ ALTER FUNCTION "public"."get_gains_leaderboard"("p_since" timestamp with time zo
 
 CREATE OR REPLACE FUNCTION "public"."get_networth_leaderboard"("p_limit" integer) RETURNS TABLE("id" "uuid", "andrew_id" "text", "display_name" "text", "tartan_coin_balance" numeric, "gain" numeric, "equipped_badges" "jsonb", "avatar_url" "text")
     LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public'
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
     WITH open_stakes AS (
         SELECT b.user_id, COALESCE(SUM(b.amount), 0) AS stake
@@ -1165,8 +1221,8 @@ $$;
 ALTER FUNCTION "public"."get_networth_leaderboard"("p_limit" integer) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."get_unread_notification_count"("p_user_id" "uuid") RETURNS integer
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
+    LANGUAGE "plpgsql" STABLE SECURITY INVOKER
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 BEGIN
     RETURN (
@@ -1265,7 +1321,7 @@ ALTER FUNCTION "public"."list_dispute_submissions"("p_market_id" "uuid", "p_limi
 
 CREATE OR REPLACE FUNCTION "public"."notify_admins_market_submitted"("p_market_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 DECLARE
   m markets%ROWTYPE;
@@ -1348,15 +1404,11 @@ BEGIN
         RAISE EXCEPTION 'Market is not open for betting';
     END IF;
 
-    IF v_close_at <= now() THEN
-        UPDATE markets SET status = 'closed' WHERE id = p_market_id;
-        RAISE EXCEPTION 'Market has closed';
-    END IF;
-
     SELECT tartan_coin_balance INTO v_balance
     FROM profiles WHERE id = p_user_id FOR UPDATE;
 
     IF NOT FOUND THEN RAISE EXCEPTION 'User not found'; END IF;
+    IF v_close_at <= clock_timestamp() THEN RAISE EXCEPTION 'Market has closed'; END IF;
     IF v_balance < p_amount THEN RAISE EXCEPTION 'Insufficient balance'; END IF;
 
     UPDATE profiles SET tartan_coin_balance = tartan_coin_balance - p_amount WHERE id = p_user_id;
@@ -1473,6 +1525,7 @@ ALTER FUNCTION "public"."prevent_resolved_market_update"() OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."propose_resolution"("p_market_id" "uuid", "p_outcome" "text", "p_proposer_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 DECLARE
     v_status     TEXT;
@@ -1517,6 +1570,7 @@ ALTER FUNCTION "public"."propose_resolution"("p_market_id" "uuid", "p_outcome" "
 
 CREATE OR REPLACE FUNCTION "public"."resolve_multichoice_market"("p_market_id" "uuid", "p_winning_option_ids" "uuid"[]) RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 DECLARE
     v_market_type TEXT;
@@ -1698,6 +1752,8 @@ CREATE TABLE IF NOT EXISTS "public"."markets" (
     "no_pool_total" numeric DEFAULT 0 NOT NULL,
     "resolved_outcome" "text",
     "resolved_at" timestamp with time zone,
+    "resolved_automatically" boolean DEFAULT false NOT NULL,
+    "resolution_reminder_sent_at" timestamp with time zone,
     "official_source" "text",
     "yes_criteria" "text",
     "no_criteria" "text",
@@ -1963,19 +2019,9 @@ ALTER TABLE ONLY "public"."user_badges"
 
 ALTER TABLE "private"."signup_email_exceptions" ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Admins can update any market" ON "public"."markets" FOR UPDATE USING ((EXISTS ( SELECT 1
-   FROM "public"."profiles"
-  WHERE (("profiles"."id" = "auth"."uid"()) AND ("profiles"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
-
 CREATE POLICY "Admins can view all transactions" ON "public"."transactions" FOR SELECT USING ((("auth"."uid"() = "user_id") OR (EXISTS ( SELECT 1
    FROM "public"."profiles"
   WHERE (("profiles"."id" = "auth"."uid"()) AND ("profiles"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"])))))));
-
-CREATE POLICY "Authenticated users can cast community votes" ON "public"."community_votes" FOR INSERT WITH CHECK (("auth"."uid"() = "voter_id"));
-
-CREATE POLICY "Authenticated users can create markets" ON "public"."markets" FOR INSERT WITH CHECK ((("auth"."uid"() = "creator_id") AND ("market_type" = 'binary'::"text") AND ("multichoice_type" IS NULL)));
-
-CREATE POLICY "Authenticated users can vote" ON "public"."resolution_votes" FOR INSERT WITH CHECK (("auth"."uid"() = "voter_id"));
 
 CREATE POLICY "Badge definitions are viewable by everyone" ON "public"."badge_definitions" FOR SELECT USING (true);
 
@@ -1997,21 +2043,11 @@ CREATE POLICY "Profiles are viewable by everyone" ON "public"."profiles" FOR SEL
 
 CREATE POLICY "Resolution votes are viewable by everyone" ON "public"."resolution_votes" FOR SELECT USING (true);
 
-CREATE POLICY "Super admin can update any profile" ON "public"."profiles" FOR UPDATE USING ((("auth"."uid"() = "id") OR (EXISTS ( SELECT 1
-   FROM "public"."profiles" "profiles_1"
-  WHERE (("profiles_1"."id" = "auth"."uid"()) AND ("profiles_1"."role" = 'super_admin'::"text"))))));
-
-CREATE POLICY "System can insert transactions" ON "public"."transactions" FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "System can manage user badges" ON "public"."user_badges" WITH CHECK (true);
-
 CREATE POLICY "User badges are viewable by everyone" ON "public"."user_badges" FOR SELECT USING (true);
 
 CREATE POLICY "Users can delete own notifications" ON "public"."notifications" FOR DELETE TO "authenticated" USING (("auth"."uid"() = "user_id"));
 
 CREATE POLICY "Users can mark own notifications read" ON "public"."notifications" FOR UPDATE TO "authenticated" USING (("auth"."uid"() = "user_id")) WITH CHECK ((("auth"."uid"() = "user_id") AND ("is_read" = true)));
-
-CREATE POLICY "Users can update own profile" ON "public"."profiles" FOR UPDATE USING (("auth"."uid"() = "id"));
 
 CREATE POLICY "Users can view own notifications" ON "public"."notifications" FOR SELECT USING (("auth"."uid"() = "user_id"));
 
@@ -2088,196 +2124,98 @@ INSERT INTO "public"."badge_definitions" ("track", "tier", "name", "description"
 -- object to anon, authenticated and service_role; these statements replace
 -- them with the intended access.
 REVOKE ALL ON TABLE private.signup_email_exceptions FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON TABLE public.badge_definitions FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.badge_definitions TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.badge_definitions TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.badge_definitions TO service_role;
-REVOKE ALL ON TABLE public.bets FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.bets TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.bets TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.bets TO service_role;
-REVOKE ALL ON TABLE public.community_votes FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.community_votes TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.community_votes TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.community_votes TO service_role;
-REVOKE ALL ON TABLE public.dispute_submissions FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.dispute_submissions TO service_role;
-REVOKE ALL ON TABLE public.disputes FROM PUBLIC, anon, authenticated, service_role;
-GRANT MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE ON TABLE public.disputes TO anon;
-GRANT MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE ON TABLE public.disputes TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.disputes TO service_role;
-REVOKE ALL ON TABLE public.market_options FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.market_options TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.market_options TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.market_options TO service_role;
-REVOKE ALL ON TABLE public.markets FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.markets TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.markets TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.markets TO service_role;
-REVOKE ALL ON TABLE public.notifications FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.notifications TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE ON TABLE public.notifications TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.notifications TO service_role;
-REVOKE ALL ON TABLE public.profiles FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.profiles TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.profiles TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.profiles TO service_role;
-REVOKE ALL ON TABLE public.resolution_votes FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.resolution_votes TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.resolution_votes TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.resolution_votes TO service_role;
-REVOKE ALL ON TABLE public.transactions FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.transactions TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.transactions TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.transactions TO service_role;
-REVOKE ALL ON TABLE public.user_badges FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.user_badges TO anon;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.user_badges TO authenticated;
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.user_badges TO service_role;
+REVOKE ALL ON TABLE
+    public.badge_definitions, public.bets, public.community_votes, public.dispute_submissions,
+    public.disputes, public.market_options, public.markets, public.notifications, public.profiles,
+    public.resolution_votes, public.transactions, public.user_badges
+FROM PUBLIC, anon, authenticated, service_role;
+
+GRANT SELECT ON TABLE
+    public.badge_definitions, public.bets, public.community_votes, public.disputes,
+    public.market_options, public.markets, public.profiles, public.resolution_votes, public.user_badges
+TO anon, authenticated;
+GRANT SELECT ON TABLE public.notifications, public.transactions TO authenticated;
+GRANT UPDATE (is_read) ON TABLE public.notifications TO authenticated;
+GRANT DELETE ON TABLE public.notifications TO authenticated;
+
+GRANT SELECT ON TABLE
+    public.badge_definitions, public.bets, public.community_votes, public.dispute_submissions,
+    public.disputes, public.market_options, public.markets, public.notifications, public.profiles,
+    public.resolution_votes, public.transactions, public.user_badges
+TO service_role;
+GRANT INSERT ON TABLE public.markets TO service_role;
+GRANT UPDATE (status, proposed_outcome, proposed_at, dispute_deadline, resolution_window_end)
+ON TABLE public.markets TO service_role;
+GRANT UPDATE (andrew_id, display_name, avatar_url, equipped_badges, role) ON TABLE public.profiles TO service_role;
+
+-- The local browser harness uses the service role to seed and remove fixtures.
+GRANT UPDATE (close_at, resolved_outcome, resolved_at) ON TABLE public.markets TO service_role;
+GRANT UPDATE (tartan_coin_balance) ON TABLE public.profiles TO service_role;
+GRANT INSERT ON TABLE public.market_options, public.notifications TO service_role;
+GRANT DELETE ON TABLE public.profiles, public.markets, public.dispute_submissions, public.resolution_votes,
+    public.community_votes, public.disputes, public.bets, public.transactions, public.notifications
+TO service_role;
+
 REVOKE ALL ON FUNCTION private.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.guard_market_type() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION private.guard_market_type() TO PUBLIC;
 REVOKE ALL ON FUNCTION private.distribute_voter_rewards(p_market_id uuid, p_winning_outcome text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.notify_badge_earned(p_user_id uuid, p_track text, p_tier integer, p_name text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.notify_market_resolved(p_market_id uuid, p_market_title text, p_creator_id uuid, p_outcome text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.notify_market_settlement(p_user_id uuid, p_market_id uuid, p_market_title text, p_outcome text, p_amount numeric, p_is_refund boolean) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.settle_binary_market(p_market_id uuid, p_outcome text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.admin_backroll_market(p_market_id uuid, p_admin_id uuid, p_cutoff_date timestamp with time zone, p_close_market boolean) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.admin_backroll_market(p_market_id uuid, p_admin_id uuid, p_cutoff_date timestamp with time zone, p_close_market boolean) TO anon;
-GRANT EXECUTE ON FUNCTION public.admin_backroll_market(p_market_id uuid, p_admin_id uuid, p_cutoff_date timestamp with time zone, p_close_market boolean) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_backroll_market(p_market_id uuid, p_admin_id uuid, p_cutoff_date timestamp with time zone, p_close_market boolean) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_backroll_market(p_market_id uuid, p_admin_id uuid, p_cutoff_date timestamp with time zone, p_close_market boolean) TO service_role;
 REVOKE ALL ON FUNCTION public.admin_dispute_submissions(p_market_ids uuid[]) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.admin_dispute_submissions(p_market_ids uuid[]) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_dispute_submissions(p_market_ids uuid[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_dispute_submissions(p_market_ids uuid[]) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.admin_resolve_market(p_market_id uuid, p_outcome text, p_admin_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.admin_resolve_market(p_market_id uuid, p_outcome text, p_admin_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_resolve_market(p_market_id uuid, p_outcome text, p_admin_id uuid) TO service_role;
-REVOKE ALL ON FUNCTION public.approve_market(p_market_id uuid, p_admin_id uuid, p_notes text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.approve_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO anon;
-GRANT EXECUTE ON FUNCTION public.approve_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.approve_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.approve_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_resolve_market(p_market_id uuid, p_outcome text, p_admin_id uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.cast_community_vote(p_market_id uuid, p_voter_id uuid, p_vote text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.cast_community_vote(p_market_id uuid, p_voter_id uuid, p_vote text) TO anon;
-GRANT EXECUTE ON FUNCTION public.cast_community_vote(p_market_id uuid, p_voter_id uuid, p_vote text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.cast_community_vote(p_market_id uuid, p_voter_id uuid, p_vote text) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cast_community_vote(p_market_id uuid, p_voter_id uuid, p_vote text) TO service_role;
 REVOKE ALL ON FUNCTION public.cast_dispute_vote(p_dispute_id uuid, p_voter_id uuid, p_vote text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.cast_dispute_vote(p_dispute_id uuid, p_voter_id uuid, p_vote text) TO anon;
-GRANT EXECUTE ON FUNCTION public.cast_dispute_vote(p_dispute_id uuid, p_voter_id uuid, p_vote text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.cast_dispute_vote(p_dispute_id uuid, p_voter_id uuid, p_vote text) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cast_dispute_vote(p_dispute_id uuid, p_voter_id uuid, p_vote text) TO service_role;
 REVOKE ALL ON FUNCTION public.check_and_award_badges(p_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.check_and_award_badges(p_user_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.check_and_award_badges(p_user_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.check_and_award_badges(p_user_id uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.check_and_award_badges(p_user_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.check_claim_eligibility(p_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.check_claim_eligibility(p_user_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.check_claim_eligibility(p_user_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.check_claim_eligibility(p_user_id uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.check_claim_eligibility(p_user_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.close_expired_market(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.close_expired_market(p_market_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.close_expired_market(p_market_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.close_expired_market(p_market_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) TO anon;
-GRANT EXECUTE ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) TO service_role;
-REVOKE ALL ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO anon;
-GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.deny_market(p_market_id uuid, p_admin_id uuid, p_notes text) TO service_role;
 REVOKE ALL ON FUNCTION public.enforce_cmu_email_domain() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO anon;
-GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO service_role;
 REVOKE ALL ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.escalate_to_admin_review(p_market_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.expire_market_proposal(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO anon;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) TO anon;
-GRANT EXECUTE ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.finalize_resolution(p_market_id uuid, p_outcome text) TO service_role;
 REVOKE ALL ON FUNCTION public.get_gains_leaderboard(p_since timestamp with time zone, p_limit integer) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.get_gains_leaderboard(p_since timestamp with time zone, p_limit integer) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_gains_leaderboard(p_since timestamp with time zone, p_limit integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_gains_leaderboard(p_since timestamp with time zone, p_limit integer) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.get_gains_leaderboard(p_since timestamp with time zone, p_limit integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_gains_leaderboard(p_since timestamp with time zone, p_limit integer) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.get_networth_leaderboard(p_limit integer) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.get_networth_leaderboard(p_limit integer) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_networth_leaderboard(p_limit integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_networth_leaderboard(p_limit integer) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.get_networth_leaderboard(p_limit integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_networth_leaderboard(p_limit integer) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.get_unread_notification_count(p_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.get_unread_notification_count(p_user_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_unread_notification_count(p_user_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_unread_notification_count(p_user_id uuid) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.get_unread_notification_count(p_user_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_unread_notification_count(p_user_id uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.get_user_badge_stats(p_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.get_user_badge_stats(p_user_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_user_badge_stats(p_user_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_user_badge_stats(p_user_id uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_user_badge_stats(p_user_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.handle_new_user() TO anon;
-GRANT EXECUTE ON FUNCTION public.handle_new_user() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.handle_new_user() TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.handle_new_user() TO service_role;
 REVOKE ALL ON FUNCTION public.list_dispute_submissions(p_market_id uuid, p_limit integer, p_offset integer) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.list_dispute_submissions(p_market_id uuid, p_limit integer, p_offset integer) TO anon;
-GRANT EXECUTE ON FUNCTION public.list_dispute_submissions(p_market_id uuid, p_limit integer, p_offset integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.list_dispute_submissions(p_market_id uuid, p_limit integer, p_offset integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.list_dispute_submissions(p_market_id uuid, p_limit integer, p_offset integer) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.notify_admins_market_submitted(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.notify_admins_market_submitted(p_market_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.notify_admins_market_submitted(p_market_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.notify_admins_market_submitted(p_market_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.notify_admins_market_submitted(p_market_id uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.place_bet(p_user_id uuid, p_market_id uuid, p_side text, p_amount numeric) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.place_bet(p_user_id uuid, p_market_id uuid, p_side text, p_amount numeric) TO anon;
-GRANT EXECUTE ON FUNCTION public.place_bet(p_user_id uuid, p_market_id uuid, p_side text, p_amount numeric) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.place_bet(p_user_id uuid, p_market_id uuid, p_side text, p_amount numeric) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.place_bet(p_user_id uuid, p_market_id uuid, p_side text, p_amount numeric) TO service_role;
 REVOKE ALL ON FUNCTION public.place_multichoice_bet(p_user_id uuid, p_market_id uuid, p_option_id uuid, p_amount numeric) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.prevent_resolved_market_update() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO anon;
-GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO service_role;
 REVOKE ALL ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.resolve_multichoice_market(p_market_id uuid, p_winning_option_ids uuid[]) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.resolve_multichoice_market(p_market_id uuid, p_winning_option_ids uuid[]) TO anon;
-GRANT EXECUTE ON FUNCTION public.resolve_multichoice_market(p_market_id uuid, p_winning_option_ids uuid[]) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.resolve_multichoice_market(p_market_id uuid, p_winning_option_ids uuid[]) TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.resolve_multichoice_market(p_market_id uuid, p_winning_option_ids uuid[]) TO service_role;
 REVOKE ALL ON FUNCTION public.set_resolution_window() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.set_resolution_window() TO anon;
-GRANT EXECUTE ON FUNCTION public.set_resolution_window() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.set_resolution_window() TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.set_resolution_window() TO service_role;
-GRANT UPDATE (is_read) ON TABLE public.notifications TO authenticated;
+REVOKE ALL ON FUNCTION public.review_market(uuid, uuid, text, text, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.review_market(uuid, uuid, text, text, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.send_resolution_reminders() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.send_resolution_reminders() TO service_role;
 
 RESET ALL;

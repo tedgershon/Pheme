@@ -20,7 +20,8 @@ SELECT pg_temp.check_true(NOT EXISTS (SELECT FROM notifications WHERE market_id=
  'failure rolls back settlement notifications, including a payout prepared before the reward failed');
 DROP TRIGGER injected_reward_failure ON transactions;
 SELECT finalize_resolution('91000000-0000-0000-0000-000000000001','YES');
-SELECT pg_temp.reject_sql($q$SELECT finalize_resolution('91000000-0000-0000-0000-000000000001','YES')$q$,'cannot be finalized');
+SELECT finalize_resolution('91000000-0000-0000-0000-000000000001','YES');
+SELECT pg_temp.reject_sql($q$SELECT finalize_resolution('91000000-0000-0000-0000-000000000001','NO')$q$,'cannot be finalized');
 SELECT pg_temp.check_true(NOT has_function_privilege('authenticated','private.distribute_voter_rewards(uuid,text)','EXECUTE')
  AND NOT EXISTS (SELECT FROM pg_proc WHERE proname='distribute_voter_rewards' AND pronamespace='public'::regnamespace),
  'voter rewards are paid only inside settlement');

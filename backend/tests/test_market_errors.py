@@ -15,6 +15,7 @@ from dependencies import (
     get_current_user,
     get_current_user_optional,
     get_supabase_client,
+    get_supabase_service_client,
     get_user_token,
 )
 from routers import markets
@@ -30,7 +31,6 @@ def market_api(monkeypatch):
     normalize = Mock(return_value=None)
     monkeypatch.setattr(markets, "normalize_market_state", normalize)
     # Tests opt in to a server-role client; none may reach a configured project.
-    monkeypatch.setattr(markets, "get_supabase_service_client", lambda: None)
     captured = Mock()
     monkeypatch.setattr(observability.sentry_sdk, "capture_exception", captured)
     app = FastAPI()
@@ -39,6 +39,7 @@ def market_api(monkeypatch):
         get_current_user: lambda: {"id": "u1"},
         get_current_user_optional: lambda: None,
         get_supabase_client: lambda: supabase,
+        get_supabase_service_client: lambda: supabase,
         get_user_token: lambda: None,
     }
     with TestClient(app) as client:
@@ -91,7 +92,7 @@ def test_community_resolution_start_is_a_guarded_server_write(market_api, monkey
         "yes_pool_total": 0, "no_pool_total": 0, "market_type": "binary",
     }
     query.execute.return_value = SimpleNamespace(data=[started])
-    monkeypatch.setattr(markets, "get_supabase_service_client", lambda: service)
+    monkeypatch.setitem(market_api.client.app.dependency_overrides, get_supabase_service_client, lambda: service)
     market_api.normalize.return_value = {"id": "m1", "creator_id": "u1", "status": "closed"}
 
     response = market_api.client.post("/api/markets/m1/community-resolution")
@@ -141,3 +142,12 @@ def test_file_dispute_preserves_its_own_app_errors(market_api, rpc_data, message
     assert response.status_code == 500
     assert response.json() == {"detail": {"code": "INTERNAL_ERROR", "message": message}}
     market_api.captured.assert_not_called()
+
+@pytest.mark.parametrize("suffix", ["/dispute", "/dispute/votes"])
+def test_missing_dispute_row_from_postgrest(market_api, suffix):
+    market_api.supabase.table.return_value.execute.side_effect = APIError({
+        "code": "PGRST116", "message": "No rows", "details": None, "hint": None,
+    })
+    response = market_api.client.get(f"/api/markets/m1{suffix}")
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "DISPUTE_NOT_FOUND"

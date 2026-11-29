@@ -57,7 +57,7 @@ USER_FACING_MESSAGES = {
 VARIANT_MESSAGES = {
     "INTERNAL_ERROR": {
         "Backroll failed.",
-        "Failed to approve market.",
+        "Failed to review market.",
         "Failed to cast vote.",
         "Failed to claim.",
         "Failed to create market.",
@@ -71,7 +71,6 @@ VARIANT_MESSAGES = {
         "Failed to start community resolution.",
         "Failed to update profile",
         "Failed to update role.",
-        "Failed to upsert profile",
         "Service temporarily unavailable.",
     },
     "NOT_FOUND": {"Market or user not found.", "Not found.", "User not found."},

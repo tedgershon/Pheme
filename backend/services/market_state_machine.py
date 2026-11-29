@@ -227,8 +227,12 @@ def normalize_market_state(
     market_id: str,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
-    result = supabase.table("markets").select("*").eq("id", market_id).single().execute()
-    market = result.data
+    try:
+        market = supabase.table("markets").select("*").eq("id", market_id).single().execute().data
+    except APIError as exc:
+        if exc.code == "PGRST116":
+            return None
+        raise
     if not market:
         return None
 

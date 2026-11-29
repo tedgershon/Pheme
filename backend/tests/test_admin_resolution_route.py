@@ -7,7 +7,12 @@ import pytest
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 
 
 @pytest.fixture
@@ -22,6 +27,7 @@ def resolution_api(monkeypatch):
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: actor,
         get_supabase_client: lambda: database,
+        get_supabase_service_client: lambda: database,
         get_user_token: lambda: None,
     })
     with TestClient(main.app) as client:

@@ -13,12 +13,17 @@ from postgrest.exceptions import APIError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 from routers import admin, auth, bets, markets, resolution
 
 RPC_CASES = {
     "backroll": (admin, "/api/admin/markets/m1/backroll", {"cutoff_date": "2026-01-01T00:00:00Z"}, "admin_backroll_market", "Backroll failed."),
-    "approve": (admin, "/api/admin/markets/m1/review", {"action": "approve"}, "approve_market", "Failed to approve market."),
+    "approve": (admin, "/api/admin/markets/m1/review", {"action": "approve"}, "review_market", "Failed to review market."),
     "claim": (auth, "/api/auth/claim-daily", None, "claim_daily_tartan_coins", "Failed to claim."),
     "propose": (markets, "/api/markets/m1/resolve", {"outcome": "YES"}, "propose_resolution", "Failed to propose resolution."),
     "dispute_vote": (markets, "/api/markets/m1/dispute/vote", {"vote": "YES"}, "cast_dispute_vote", "Failed to cast vote."),
@@ -41,9 +46,8 @@ def rpc_endpoint(request, monkeypatch):
         "proposed_outcome": None,
         "close_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
     }
-    for router_module in (admin, markets, resolution):
+    for router_module in (markets, resolution):
         monkeypatch.setattr(router_module, "normalize_market_state", Mock(return_value=market))
-    monkeypatch.setattr(admin, "get_supabase_service_client", lambda: None)
     monkeypatch.setattr(admin, "notify_market_approved", Mock())
     captured = Mock()
     monkeypatch.setattr(observability.sentry_sdk, "capture_exception", captured)
@@ -53,6 +57,7 @@ def rpc_endpoint(request, monkeypatch):
     actor = {"id": "u1", "role": "admin"}
     app.dependency_overrides[get_current_user] = lambda: actor
     app.dependency_overrides[get_supabase_client] = lambda: supabase
+    app.dependency_overrides[get_supabase_service_client] = lambda: supabase
     app.dependency_overrides[get_user_token] = lambda: None
     with TestClient(app) as client:
         yield SimpleNamespace(
@@ -105,9 +110,9 @@ def test_expected_database_errors_keep_client_status(rpc_endpoint, code, message
         ("cast_community_vote", "Market creators cannot cast community votes on their own market"): "COMMUNITY_VOTE_CREATOR_RESTRICTED",
         ("admin_backroll_market", "Market not found"): "MARKET_NOT_FOUND",
         ("admin_backroll_market", "Cannot backroll a resolved market"): "MARKET_ALREADY_RESOLVED",
-        ("approve_market", "Market not found"): "MARKET_NOT_FOUND",
-        ("approve_market", "Market is not pending review"): "MARKET_NOT_PENDING_REVIEW",
-        ("approve_market", "Market close date has passed"): "MARKET_CLOSE_DATE_PASSED",
+        ("review_market", "Market not found"): "MARKET_NOT_FOUND",
+        ("review_market", "Market is not pending review"): "MARKET_NOT_PENDING_REVIEW",
+        ("review_market", "Market close date has passed"): "MARKET_CLOSE_DATE_PASSED",
         ("admin_resolve_market", "Market not found"): "MARKET_NOT_FOUND",
         ("admin_resolve_market", "Market is not in admin_review status"): "MARKET_NOT_ADMIN_REVIEW",
     }
@@ -176,6 +181,7 @@ def test_admin_error_envelopes_cover_super_admin_and_self_role_checks():
     actor = {"id": "u1", "role": "admin"}
     app.dependency_overrides[get_current_user] = lambda: actor
     app.dependency_overrides[get_supabase_client] = lambda: Mock()
+    app.dependency_overrides[get_supabase_service_client] = lambda: Mock()
 
     with TestClient(app) as client:
         response = client.get("/api/admin/users/search", params={"q": "user"})
@@ -198,7 +204,7 @@ def test_admin_error_envelopes_cover_super_admin_and_self_role_checks():
 def test_successful_rpc_responses_are_preserved(rpc_endpoint):
     case = rpc_endpoint
     data = {
-        "id": "v1", "dispute_id": "d1", "market_id": "m1", "voter_id": "u1",
+        "reviewed_by": "u1", "creator_id": "u2", "id": "v1", "dispute_id": "d1", "market_id": "m1", "voter_id": "u1",
         "selected_outcome": "YES", "created_at": "2026-01-01T00:00:00Z",
         "status": "pending_resolution", "proposed_outcome": "YES", "outcome": "YES",
         "dispute_deadline": "2026-01-02T00:00:00Z", "new_balance": 1000,
@@ -220,9 +226,48 @@ def test_option_bet_is_rejected_without_database_writes():
     app.dependency_overrides = {
         get_current_user: lambda: {"id": "u1"},
         get_supabase_client: lambda: database,
+        get_supabase_service_client: lambda: database,
     }
     with TestClient(app) as client:
         response = client.post("/api/markets/m1/bets/option", json={"option_id": "o1", "amount": 10})
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "MULTICHOICE_DISABLED"
     assert database.mock_calls == []
+
+def test_committed_bet_succeeds_when_badge_award_fails(caplog):
+    database = Mock()
+    calls = []
+
+    def rpc(name, params):
+        calls.append(name)
+        result = Mock()
+        if name == "place_bet":
+            result.execute.return_value = SimpleNamespace(data={"bet_id": "b1", "new_balance": 950})
+        else:
+            result.execute.side_effect = RuntimeError("Badge service unavailable")
+        return result
+
+    database.rpc.side_effect = rpc
+    app = FastAPI()
+    app.include_router(bets.router)
+    app.dependency_overrides[get_current_user] = lambda: {"id": "u1"}
+    app.dependency_overrides[get_supabase_service_client] = lambda: database
+    response = TestClient(app).post("/api/markets/m1/bets", json={"side": "YES", "amount": 50})
+    assert response.status_code == 201
+    assert response.json()["new_balance"] == 950
+    assert calls == ["place_bet", "check_and_award_badges"]
+    assert "Badge check failed" in caplog.text
+
+
+def test_trusted_write_requires_a_configured_service_client(monkeypatch):
+    import dependencies
+
+    monkeypatch.setattr(dependencies, "get_settings", lambda: SimpleNamespace(
+        supabase_url="http://localhost", supabase_service_role_key="",
+    ))
+    app = FastAPI()
+    app.include_router(bets.router)
+    app.dependency_overrides[get_current_user] = lambda: {"id": "u1"}
+    response = TestClient(app).post("/api/markets/m1/bets", json={"side": "YES", "amount": 50})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "INTERNAL_ERROR"
