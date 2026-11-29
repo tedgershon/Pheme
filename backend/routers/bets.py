@@ -63,6 +63,8 @@ async def place_bet(
         ).execute()
     except APIError as exc:
         detail = exc.message if exc.code == "P0001" else ""
+        if detail == "Only binary YES/NO markets are supported.":
+            raise AppError(400, ErrorCode.MULTICHOICE_DISABLED, "Only binary YES/NO markets are supported.") from exc
         if "creators cannot place bets" in detail.lower():
             raise AppError(
                 status.HTTP_403_FORBIDDEN,
@@ -126,111 +128,15 @@ async def place_bet(
 
 @router.post(
     "/{market_id}/bets/option",
-    responses=error_responses(400, 401, 403, 404, 409),
-    response_model=PlaceBetResponse,
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_400_BAD_REQUEST,
+    responses=error_responses(400, 401),
 )
 async def place_multichoice_bet(
     market_id: str,
     body: PlaceMultichoiceBetRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
 ):
-    try:
-        result = supabase.rpc(
-            "place_multichoice_bet",
-            {
-                "p_user_id": current_user["id"],
-                "p_market_id": market_id,
-                "p_option_id": body.option_id,
-                "p_amount": body.amount,
-            },
-        ).execute()
-    except APIError as exc:
-        detail = exc.message if exc.code == "P0001" else ""
-        if "creators cannot" in detail:
-            raise AppError(
-                403,
-                ErrorCode.BET_CREATOR_RESTRICTED,
-                'You cannot bet on a market you created.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "Market has closed" in detail:
-            raise AppError(
-                409,
-                ErrorCode.MARKET_CLOSE_DATE_PASSED,
-                'Market close date has passed.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "Insufficient balance" in detail:
-            raise AppError(
-                status.HTTP_409_CONFLICT,
-                ErrorCode.BET_INSUFFICIENT_BALANCE,
-                'Insufficient Tartan Coin balance.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "Market is not open" in detail:
-            raise AppError(
-                status.HTTP_409_CONFLICT,
-                ErrorCode.MARKET_NOT_OPEN,
-                'Market is not open for betting.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "amount must be positive" in detail.lower():
-            raise AppError(
-                400,
-                ErrorCode.BET_INVALID_AMOUNT,
-                'Bet amount must be positive.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "option not found" in detail.lower():
-            raise AppError(
-                400,
-                ErrorCode.BET_INVALID_OPTION,
-                'Invalid market option.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "not found" in detail.lower():
-            raise AppError(
-                status.HTTP_404_NOT_FOUND,
-                ErrorCode.NOT_FOUND,
-                'Market, option, or user not found.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "not multichoice" in detail.lower():
-            raise AppError(
-                status.HTTP_400_BAD_REQUEST,
-                ErrorCode.MARKET_NOT_MULTICHOICE,
-                'Market is not a multichoice market.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        if "does not belong" in detail.lower():
-            raise AppError(
-                status.HTTP_400_BAD_REQUEST,
-                ErrorCode.BET_INVALID_OPTION,
-                'Invalid market option.',
-                original=exc,
-                extras={'market_id': market_id},
-            ) from exc
-        raise AppError(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            ErrorCode.INTERNAL_ERROR,
-            'Failed to place bet.',
-            original=exc,
-            extras={'market_id': market_id},
-        ) from exc
-
-    _check_badges_safe(supabase, current_user["id"])
-
-    return result.data
+    raise AppError(400, ErrorCode.MULTICHOICE_DISABLED, "Only binary YES/NO markets are supported.")
 
 
 @router.get("/{market_id}/bets", response_model=list[BetResponse])

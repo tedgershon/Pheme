@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Info, Plus, X } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CharacterCounter } from "@/components/character-counter";
@@ -13,7 +13,6 @@ import {
   MAX_MARKET_DESCRIPTION_LENGTH,
   MAX_MARKET_LINK_LENGTH,
   MAX_MARKET_OFFICIAL_SOURCE_LENGTH,
-  MAX_MARKET_OPTION_LENGTH,
   MAX_MARKET_RESOLUTION_LENGTH,
   MAX_MARKET_TITLE_LENGTH,
   TIME_ZONE_OPTIONS,
@@ -22,8 +21,6 @@ import { zonedLocalDateTimeToUtcDate } from "@/lib/datetime";
 import {
   closeAtPickerBounds,
   type FieldErrors,
-  MAX_OPTIONS,
-  MIN_OPTIONS,
   mapFieldErrors,
   normalizeMarketLink,
   validateMarketForm,
@@ -89,13 +86,6 @@ export default function CreateMarketPage() {
   const [ambiguityCriteria, setAmbiguityCriteria] = useState("");
   const [category, setCategory] = useState("General");
   const [link, setLink] = useState("");
-  const [marketType, setMarketType] = useState<"binary" | "multichoice">(
-    "binary",
-  );
-  const [multichoiceType, setMultichoiceType] = useState<
-    "exclusive" | "non_exclusive"
-  >("exclusive");
-  const [options, setOptions] = useState<string[]>(["", ""]);
   const [errorsByField, setErrorsByField] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   // Picker bounds depend on "now", which differs between server and client
@@ -132,25 +122,6 @@ export default function CreateMarketPage() {
     };
   }
 
-  function addOption() {
-    if (options.length < MAX_OPTIONS) {
-      setOptions([...options, ""]);
-    }
-  }
-
-  function removeOption(index: number) {
-    if (options.length > MIN_OPTIONS) {
-      setOptions(options.filter((_, i) => i !== index));
-    }
-  }
-
-  function updateOption(index: number, value: string) {
-    const next = [...options];
-    next[index] = value;
-    setOptions(next);
-    clearError("options", `options.${index}`);
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
@@ -167,8 +138,6 @@ export default function CreateMarketPage() {
         noCriteria,
         ambiguityCriteria,
         link,
-        marketType,
-        options,
       },
       new Date(),
     );
@@ -183,7 +152,7 @@ export default function CreateMarketPage() {
 
     setSubmitting(true);
     try {
-      const base = {
+      await createMarket.mutateAsync({
         title: title.trim(),
         description: description.trim(),
         close_at: convertedCloseAt.toISOString(),
@@ -192,23 +161,11 @@ export default function CreateMarketPage() {
         category,
         official_source: officialSource.trim(),
         link: normalizeMarketLink(link) || undefined,
-        market_type: marketType,
-      };
-
-      if (marketType === "binary") {
-        await createMarket.mutateAsync({
-          ...base,
-          yes_criteria: yesCriteria.trim(),
-          no_criteria: noCriteria.trim(),
-          ambiguity_criteria: ambiguityCriteria.trim(),
-        });
-      } else {
-        await createMarket.mutateAsync({
-          ...base,
-          multichoice_type: multichoiceType,
-          options: options.filter((o) => o.trim()).map((o) => o.trim()),
-        });
-      }
+        market_type: "binary",
+        yes_criteria: yesCriteria.trim(),
+        no_criteria: noCriteria.trim(),
+        ambiguity_criteria: ambiguityCriteria.trim(),
+      });
       setSubmitted(true);
     } catch (err) {
       const { code, message, fieldErrors } = parseApiError(
@@ -271,34 +228,6 @@ export default function CreateMarketPage() {
         className="grid gap-8 lg:grid-cols-[2fr_1fr] lg:gap-12"
       >
         <div className="space-y-6">
-          {/* Market type selector */}
-          <FormSection title="Market Type">
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="marketType"
-                  value="binary"
-                  checked={marketType === "binary"}
-                  onChange={() => setMarketType("binary")}
-                  className="accent-primary"
-                />
-                <span className="text-sm font-medium">Binary (Yes / No)</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="marketType"
-                  value="multichoice"
-                  checked={marketType === "multichoice"}
-                  onChange={() => setMarketType("multichoice")}
-                  className="accent-primary"
-                />
-                <span className="text-sm font-medium">Multiple Choice</span>
-              </label>
-            </div>
-          </FormSection>
-
           {/* Public-facing fields */}
           <FormSection title="Market Details" note="(Public)">
             <div className="space-y-1.5">
@@ -422,103 +351,6 @@ export default function CreateMarketPage() {
             </div>
           </FormSection>
 
-          {/* Multichoice options */}
-          {marketType === "multichoice" && (
-            <FormSection title="Multiple Choice Settings">
-              <div className="space-y-1.5">
-                <span className="text-sm font-medium text-foreground">
-                  Outcome Type
-                </span>
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="multichoiceType"
-                      value="exclusive"
-                      checked={multichoiceType === "exclusive"}
-                      onChange={() => setMultichoiceType("exclusive")}
-                      className="accent-primary"
-                    />
-                    <span className="text-sm">Mutually Exclusive</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="multichoiceType"
-                      value="non_exclusive"
-                      checked={multichoiceType === "non_exclusive"}
-                      onChange={() => setMultichoiceType("non_exclusive")}
-                      className="accent-primary"
-                    />
-                    <span className="text-sm">Multiple Can Win</span>
-                  </label>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {multichoiceType === "exclusive"
-                    ? "Exactly one option wins (e.g., election, competition)"
-                    : "Any number of options can be true (e.g., threshold events)"}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-foreground">
-                    Options
-                    <RequiredMark />
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {options.length} of {MAX_OPTIONS} options
-                  </span>
-                </div>
-                {options.map((opt, idx) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: options list is reordered by user
-                  <div key={idx} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder={`Option ${idx + 1}`}
-                        value={opt}
-                        onChange={(e) => updateOption(idx, e.target.value)}
-                        maxLength={MAX_MARKET_OPTION_LENGTH}
-                        className={inputClassFor(`options.${idx}`)}
-                        {...invalid(`options.${idx}`)}
-                      />
-                      {options.length > MIN_OPTIONS && (
-                        <button
-                          type="button"
-                          onClick={() => removeOption(idx)}
-                          className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                        >
-                          <X className="size-4" />
-                        </button>
-                      )}
-                    </div>
-                    <FieldError
-                      id={`options.${idx}`}
-                      message={errorsByField[`options.${idx}`]}
-                    />
-                    <CharacterCounter
-                      value={opt}
-                      max={MAX_MARKET_OPTION_LENGTH}
-                    />
-                  </div>
-                ))}
-                <FieldError id="options" message={errorsByField.options} />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={addOption}
-                  disabled={options.length >= MAX_OPTIONS}
-                >
-                  <Plus className="mr-1 size-4" />
-                  Add Option
-                </Button>
-              </div>
-            </FormSection>
-          )}
-
           {/* Admin-only fields */}
           <FormSection title="Review Information" note="(Admin Only)">
             <div className="flex items-start gap-2 rounded-md bg-brand-tint px-3 py-2 text-xs text-brand-tint-foreground">
@@ -559,108 +391,101 @@ export default function CreateMarketPage() {
               />
             </div>
 
-            {marketType === "binary" && (
-              <>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="yesCriteria"
-                    className="text-sm font-medium text-foreground"
-                  >
-                    Yes Criteria
-                    <RequiredMark />
-                  </label>
-                  <textarea
-                    id="yesCriteria"
-                    placeholder="What counts as YES?"
-                    rows={2}
-                    value={yesCriteria}
-                    onChange={(e) => {
-                      setYesCriteria(e.target.value);
-                      clearError("yes_criteria");
-                    }}
-                    maxLength={MAX_MARKET_CRITERIA_LENGTH}
-                    className={inputClassFor("yes_criteria", " resize-none")}
-                    aria-required="true"
-                    {...invalid("yes_criteria")}
-                  />
-                  <FieldError
-                    id="yes_criteria"
-                    message={errorsByField.yes_criteria}
-                  />
-                  <CharacterCounter
-                    value={yesCriteria}
-                    max={MAX_MARKET_CRITERIA_LENGTH}
-                  />
-                </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="yesCriteria"
+                className="text-sm font-medium text-foreground"
+              >
+                Yes Criteria
+                <RequiredMark />
+              </label>
+              <textarea
+                id="yesCriteria"
+                placeholder="What counts as YES?"
+                rows={2}
+                value={yesCriteria}
+                onChange={(e) => {
+                  setYesCriteria(e.target.value);
+                  clearError("yes_criteria");
+                }}
+                maxLength={MAX_MARKET_CRITERIA_LENGTH}
+                className={inputClassFor("yes_criteria", " resize-none")}
+                aria-required="true"
+                {...invalid("yes_criteria")}
+              />
+              <FieldError
+                id="yes_criteria"
+                message={errorsByField.yes_criteria}
+              />
+              <CharacterCounter
+                value={yesCriteria}
+                max={MAX_MARKET_CRITERIA_LENGTH}
+              />
+            </div>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="noCriteria"
-                    className="text-sm font-medium text-foreground"
-                  >
-                    No Criteria
-                    <RequiredMark />
-                  </label>
-                  <textarea
-                    id="noCriteria"
-                    placeholder="What counts as NO?"
-                    rows={2}
-                    value={noCriteria}
-                    onChange={(e) => {
-                      setNoCriteria(e.target.value);
-                      clearError("no_criteria");
-                    }}
-                    maxLength={MAX_MARKET_CRITERIA_LENGTH}
-                    className={inputClassFor("no_criteria", " resize-none")}
-                    aria-required="true"
-                    {...invalid("no_criteria")}
-                  />
-                  <FieldError
-                    id="no_criteria"
-                    message={errorsByField.no_criteria}
-                  />
-                  <CharacterCounter
-                    value={noCriteria}
-                    max={MAX_MARKET_CRITERIA_LENGTH}
-                  />
-                </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="noCriteria"
+                className="text-sm font-medium text-foreground"
+              >
+                No Criteria
+                <RequiredMark />
+              </label>
+              <textarea
+                id="noCriteria"
+                placeholder="What counts as NO?"
+                rows={2}
+                value={noCriteria}
+                onChange={(e) => {
+                  setNoCriteria(e.target.value);
+                  clearError("no_criteria");
+                }}
+                maxLength={MAX_MARKET_CRITERIA_LENGTH}
+                className={inputClassFor("no_criteria", " resize-none")}
+                aria-required="true"
+                {...invalid("no_criteria")}
+              />
+              <FieldError
+                id="no_criteria"
+                message={errorsByField.no_criteria}
+              />
+              <CharacterCounter
+                value={noCriteria}
+                max={MAX_MARKET_CRITERIA_LENGTH}
+              />
+            </div>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="ambiguityCriteria"
-                    className="text-sm font-medium text-foreground"
-                  >
-                    Ambiguity Criteria
-                    <RequiredMark />
-                  </label>
-                  <textarea
-                    id="ambiguityCriteria"
-                    placeholder="How should ambiguous or partial outcomes be handled?"
-                    rows={2}
-                    value={ambiguityCriteria}
-                    onChange={(e) => {
-                      setAmbiguityCriteria(e.target.value);
-                      clearError("ambiguity_criteria");
-                    }}
-                    maxLength={MAX_MARKET_CRITERIA_LENGTH}
-                    className={inputClassFor(
-                      "ambiguity_criteria",
-                      " resize-none",
-                    )}
-                    aria-required="true"
-                    {...invalid("ambiguity_criteria")}
-                  />
-                  <FieldError
-                    id="ambiguity_criteria"
-                    message={errorsByField.ambiguity_criteria}
-                  />
-                  <CharacterCounter
-                    value={ambiguityCriteria}
-                    max={MAX_MARKET_CRITERIA_LENGTH}
-                  />
-                </div>
-              </>
-            )}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="ambiguityCriteria"
+                className="text-sm font-medium text-foreground"
+              >
+                Ambiguity Criteria
+                <RequiredMark />
+              </label>
+              <textarea
+                id="ambiguityCriteria"
+                placeholder="How should ambiguous or partial outcomes be handled?"
+                rows={2}
+                value={ambiguityCriteria}
+                onChange={(e) => {
+                  setAmbiguityCriteria(e.target.value);
+                  clearError("ambiguity_criteria");
+                }}
+                maxLength={MAX_MARKET_CRITERIA_LENGTH}
+                className={inputClassFor("ambiguity_criteria", " resize-none")}
+                aria-required="true"
+                {...invalid("ambiguity_criteria")}
+              />
+              <FieldError
+                id="ambiguity_criteria"
+                message={errorsByField.ambiguity_criteria}
+              />
+              <CharacterCounter
+                value={ambiguityCriteria}
+                max={MAX_MARKET_CRITERIA_LENGTH}
+              />
+            </div>
           </FormSection>
         </div>
 

@@ -29,10 +29,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import { useBackrollMarket } from "@/lib/query/mutations/admin";
-import {
-  usePlaceBet,
-  usePlaceMultichoiceBet,
-} from "@/lib/query/mutations/bets";
+import { usePlaceBet } from "@/lib/query/mutations/bets";
 import {
   useCastCommunityVote,
   useCastDisputeVote,
@@ -170,7 +167,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
 
   // mutation hooks, optimistic helpers under the hood
   const placeBetMut = usePlaceBet(id);
-  const placeMultichoiceMut = usePlaceMultichoiceBet(id);
   const resolveMut = useResolveMarket();
   const disputeMut = useDisputeMarket();
   const castDisputeMut = useCastDisputeVote();
@@ -187,8 +183,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const [backrollResult, setBackrollResult] = useState<string | null>(null);
   const [backrollError, setBackrollError] = useState<string | null>(null);
   const [communityError, setCommunityError] = useState<string | null>(null);
-  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
-  const [showAllOptions, setShowAllOptions] = useState(false);
   const [chartOptionDropdownOpen, setChartOptionDropdownOpen] = useState(false);
   const [visibleOptionIds, setVisibleOptionIds] = useState<string[]>([]);
   const [pendingConfirmation, setPendingConfirmation] =
@@ -305,7 +299,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canBackroll = isAdmin && market.status !== "resolved";
   const voterRewardPool = Math.round(total * 0.04);
-  const topOptions = showAllOptions ? sortedOptions : sortedOptions.slice(0, 3);
 
   function toggleChartOption(optId: string) {
     setVisibleOptionIds((prev) =>
@@ -319,7 +312,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
       : 0;
   }
 
-  // shared bet-amount validation so binary + multichoice don't duplicate it
   function validateAmount(): number | null {
     const amount = Number(betAmount);
     if (!betAmount || Number.isNaN(amount) || amount <= 0) {
@@ -331,23 +323,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
       return null;
     }
     return amount;
-  }
-
-  async function handleMultichoiceBet(optionId: string) {
-    setBetError(null);
-    setBetSuccess(null);
-    const amount = validateAmount();
-    if (amount === null) return;
-    try {
-      await placeMultichoiceMut.mutateAsync({ optionId, amount });
-      const optLabel =
-        marketOptions.find((o) => o.id === optionId)?.label ?? "option";
-      setBetSuccess(`Placed ${amount} on ${optLabel}!`);
-      setBetAmount("");
-      setSelectedOptionId(null);
-    } catch (err) {
-      setBetError(parseApiError(err, "Failed to place bet.").message);
-    }
   }
 
   async function handleBet(side: BetSide) {
@@ -528,7 +503,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   });
 
   const voting = castDisputeMut.isPending;
-  const betting = placeBetMut.isPending || placeMultichoiceMut.isPending;
+  const betting = placeBetMut.isPending;
   const resolving = resolveMut.isPending;
   const disputing = disputeMut.isPending;
   const communityVoting = castCommunityMut.isPending;
@@ -819,7 +794,11 @@ export default function MarketDetailClient({ id }: { id: string }) {
                 <p className="text-xs font-medium text-success">{betSuccess}</p>
               )}
 
-              {isOpen ? (
+              {isMultichoice ? (
+                <p className="text-sm text-muted-foreground">
+                  Only binary YES/NO markets are supported for betting.
+                </p>
+              ) : isOpen ? (
                 isDemo ? (
                   <p className="text-sm text-muted-foreground">
                     Sign in with your CMU email address to place a bet.
@@ -830,102 +809,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     You will be able to propose a resolution once the market
                     closes.
                   </p>
-                ) : isMultichoice ? (
-                  <>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      Your balance: <TartanCoin size={12} />
-                      <span className="font-medium text-foreground">
-                        {user.tartan_coin_balance.toLocaleString()}
-                      </span>
-                    </div>
-                    {selectedOptionId && (
-                      <div className="space-y-2">
-                        <input
-                          type="number"
-                          placeholder="Amount"
-                          min={1}
-                          value={betAmount}
-                          onChange={(e) => {
-                            setBetAmount(e.target.value);
-                            setBetError(null);
-                            setBetSuccess(null);
-                          }}
-                          className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                        />
-                        <div className="flex gap-2">
-                          <Button
-                            className="flex-1"
-                            onClick={() =>
-                              handleMultichoiceBet(selectedOptionId)
-                            }
-                            disabled={betting}
-                          >
-                            {betting ? (
-                              <Spinner className="size-4" />
-                            ) : (
-                              `Confirm Bet`
-                            )}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            onClick={() => setSelectedOptionId(null)}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                    <div className="space-y-1.5">
-                      {topOptions.map((opt) => {
-                        const pct = getOptionPct(opt);
-                        const originalIdx = marketOptions.findIndex(
-                          (o) => o.id === opt.id,
-                        );
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={cn(
-                              "flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-sm transition-colors hover:bg-muted",
-                              selectedOptionId === opt.id &&
-                                "border-primary ring-2 ring-primary/20",
-                            )}
-                            onClick={() => {
-                              setSelectedOptionId(
-                                selectedOptionId === opt.id ? null : opt.id,
-                              );
-                              setBetError(null);
-                              setBetSuccess(null);
-                            }}
-                          >
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{
-                                backgroundColor: getOptionColor(originalIdx),
-                              }}
-                            />
-                            <span className="flex-1 text-left font-medium truncate">
-                              {opt.label}
-                            </span>
-                            <span className="text-muted-foreground">
-                              {pct}%
-                            </span>
-                          </button>
-                        );
-                      })}
-                      {sortedOptions.length > 3 && (
-                        <button
-                          type="button"
-                          className="w-full text-center text-xs text-primary hover:underline py-1"
-                          onClick={() => setShowAllOptions(!showAllOptions)}
-                        >
-                          {showAllOptions
-                            ? "Show fewer options"
-                            : `Show all ${sortedOptions.length} options`}
-                        </button>
-                      )}
-                    </div>
-                  </>
                 ) : (
                   <>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">

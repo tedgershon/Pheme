@@ -27,7 +27,6 @@ USER_FACING_MESSAGES = {
     "BET_CREATOR_RESTRICTED": "You cannot bet on a market you created.",
     "BET_INSUFFICIENT_BALANCE": "Insufficient Tartan Coin balance.",
     "BET_INVALID_AMOUNT": "Bet amount must be positive.",
-    "BET_INVALID_OPTION": "Invalid market option.",
     "CLAIM_ALREADY_TODAY": "Already claimed today.",
     "CLAIM_AT_BALANCE_CAP": "Balance is at or above the 5,000 coin daily claim cap.",
     "COMMUNITY_VOTE_CREATOR_RESTRICTED": "Market creators cannot cast community votes on their own market.",
@@ -44,7 +43,7 @@ USER_FACING_MESSAGES = {
     "MARKET_NOT_BINARY": "Multiple-choice markets can only be resolved as ambiguous here.",
     "MARKET_NOT_CLOSED": "Market must be closed before it can be resolved.",
     "MARKET_NOT_FOUND": "Market not found.",
-    "MARKET_NOT_MULTICHOICE": "Market is not a multichoice market.",
+    "MULTICHOICE_DISABLED": "Only binary YES/NO markets are supported.",
     "MARKET_NOT_OPEN": "Market is not open for betting.",
     "MARKET_NOT_PENDING_RESOLUTION": "Market is not in its resolution period.",
     "MARKET_NOT_PENDING_REVIEW": "Market is not pending review.",
@@ -74,7 +73,7 @@ VARIANT_MESSAGES = {
         "Failed to upsert profile",
         "Service temporarily unavailable.",
     },
-    "NOT_FOUND": {"Market or user not found.", "Market, option, or user not found.", "User not found."},
+    "NOT_FOUND": {"Market or user not found.", "User not found."},
     "UNAUTHORIZED": {"Invalid or expired token.", "Not authenticated."},
 }
 

@@ -144,29 +144,6 @@ def multichoice_option(status="open", creator="other") -> Setup:
     return setup
 
 
-def binary_with_option() -> Setup:
-    def setup(w: World) -> dict:
-        m = w.market("open", "other")
-        return {"market_id": m["id"], "option_id": w.row("market_options", market_id=m["id"], label="A")["id"]}
-
-    return setup
-
-
-def foreign_option() -> Setup:
-    """An option that belongs to a different market than the one in the path."""
-
-    def setup(w: World) -> dict:
-        other = w.market("open", "other", market_type="multichoice")
-        option = w.row("market_options", market_id=other["id"], label="A")
-        return {"market_id": w.market("open", "other", market_type="multichoice")["id"], "option_id": option["id"]}
-
-    return setup
-
-
-def unknown_option() -> Setup:
-    return lambda w: {"market_id": w.market("open", "other", market_type="multichoice")["id"],
-                      "option_id": UNKNOWN_ID}
-
 
 # ── cell builders ────────────────────────────────────────────
 
@@ -296,6 +273,9 @@ MATRIX_CELLS += [
     *each(["anon"], "POST", _M, 401, "UNAUTHORIZED", body=valid_market_body),
     *each(MEMBERS, "POST", _M, 201, body=valid_market_body,
           check=expect(lambda r, c: r.json()["status"] == "pending_review")),
+    *each(MEMBERS, "POST", _M, 400, "MULTICHOICE_DISABLED",
+          body=lambda c: {**valid_market_body(c), "market_type": "multichoice",
+                          "multichoice_type": "exclusive", "options": ["Alpha", "Beta"]}),
     *each(["user"], "POST", _M, 422, "VALIDATION_FAILED", body={}, note="request-schema validation"),
     *each(["user"], "POST", _M, 422, "VALIDATION_FAILED",
           body=lambda c: {**valid_market_body(), "title": "T" * 121}, note="title over limit"),
@@ -403,23 +383,10 @@ MATRIX_CELLS += [
     *each(["user"], "POST", _B, 422, "VALIDATION_FAILED", body={"side": "MAYBE", "amount": 5}, setup=market("open"),
           note="side must be YES or NO"),
     *each(["anon"], "POST", f"{_B}/option", 401, "UNAUTHORIZED", body={"option_id": "o", "amount": 10}),
-    *each(MEMBERS, "POST", f"{_B}/option", 201, body=lambda c: {"option_id": c["option_id"], "amount": 10},
-          setup=multichoice_option("open", "other")),
-    *each(MEMBERS, "POST", f"{_B}/option", 403, "BET_CREATOR_RESTRICTED",
-          body=lambda c: {"option_id": c["option_id"], "amount": 10}, setup=multichoice_option("open", "self")),
-    *each(["user"], "POST", f"{_B}/option", 409, "MARKET_NOT_OPEN",
-          body=lambda c: {"option_id": c["option_id"], "amount": 10}, setup=multichoice_option("closed", "other")),
-    *each(["user"], "POST", f"{_B}/option", 409, "BET_INSUFFICIENT_BALANCE",
-          body=lambda c: {"option_id": c["option_id"], "amount": 10},
-          setup=balance(0, multichoice_option("open", "other"))),
-    *each(["user"], "POST", f"{_B}/option", 400, "MARKET_NOT_MULTICHOICE",
-          body=lambda c: {"option_id": c["option_id"], "amount": 10}, setup=binary_with_option()),
-    *each(["user"], "POST", f"{_B}/option", 400, "BET_INVALID_OPTION",
-          body=lambda c: {"option_id": c["option_id"], "amount": 10}, setup=foreign_option(),
-          note="option belongs to another market"),
-    *each(["user"], "POST", f"{_B}/option", 400, "BET_INVALID_OPTION",
-          body=lambda c: {"option_id": c["option_id"], "amount": 10}, setup=unknown_option(),
-          note="unknown option"),
+    *each(MEMBERS, "POST", f"{_B}/option", 400, "MULTICHOICE_DISABLED",
+          body=lambda c: {"option_id": c["option_id"], "amount": 10}, setup=multichoice_option()),
+    *each(MEMBERS, "POST", _B, 400, "MULTICHOICE_DISABLED",
+          body=_BET, setup=market("open", "other", market_type="multichoice")),
     *each(ALL_ROLES, "GET", _B, 200, setup=_bet_listing,
           check=expect(lambda r, c: len(r.json()) == 1)),
 ]

@@ -75,6 +75,9 @@ Stores the market question, timing, pool totals, review state, and settlement st
 
 ### MarketOption (multichoice markets only)
 
+The first release accepts only binary proposals and bets. The schema retains
+option data for existing markets and their governed refunds.
+
 - `id` — UUID, PK
 - `market_id` — FK to `markets`
 - `label` — option text

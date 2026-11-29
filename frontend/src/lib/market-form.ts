@@ -4,15 +4,11 @@ import {
   MAX_MARKET_DESCRIPTION_LENGTH,
   MAX_MARKET_LINK_LENGTH,
   MAX_MARKET_OFFICIAL_SOURCE_LENGTH,
-  MAX_MARKET_OPTION_LENGTH,
   MAX_MARKET_RESOLUTION_LENGTH,
   MAX_MARKET_TITLE_LENGTH,
   MIN_CLOSE_AT_HOURS,
 } from "./constants";
 import { formatInstantInZone, zonedLocalDateTimeToUtcDate } from "./datetime";
-
-export const MAX_OPTIONS = 10;
-export const MIN_OPTIONS = 2;
 
 const URL_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/;
 // A leading "name:" is a scheme unless digits follow, as in a "host:8080" port.
@@ -40,10 +36,7 @@ const FORM_FIELDS = new Set([
   "no_criteria",
   "ambiguity_criteria",
   "link",
-  "options",
 ]);
-
-const OPTION_FIELD = /^options\.\d+$/;
 
 export type FieldErrors = Record<string, string>;
 
@@ -66,14 +59,6 @@ export function closeAtPickerBounds(now: Date, timeZone: string) {
   };
 }
 
-/**
- * Map a backend field path to a form key: "body.title" -> "title",
- * "body.options.2.label" -> "options.2".
- */
-export function normalizeFieldPath(field: string): string {
-  return field.replace(/^body\./, "").replace(/^(options\.\d+)\.label$/, "$1");
-}
-
 /** Pydantic prefixes validator messages with "Value error, "; users should not see it. */
 function cleanMessage(message: string): string {
   return message.replace(/^Value error,\s*/, "");
@@ -90,9 +75,9 @@ export function mapFieldErrors(
   const byField: FieldErrors = {};
   const unmapped: string[] = [];
   for (const { field, message } of fieldErrors) {
-    const key = normalizeFieldPath(field);
+    const key = field.replace(/^body\./, "");
     const text = cleanMessage(message);
-    if (FORM_FIELDS.has(key) || OPTION_FIELD.test(key)) {
+    if (FORM_FIELDS.has(key)) {
       byField[key] ??= text;
     } else {
       unmapped.push(text);
@@ -112,8 +97,6 @@ export interface MarketFormValues {
   noCriteria: string;
   ambiguityCriteria: string;
   link: string;
-  marketType: "binary" | "multichoice";
-  options: string[];
 }
 
 function requiredText(
@@ -189,47 +172,27 @@ export function validateMarketForm(
     errors.link = "Invalid URL. Must start with http:// or https://";
   }
 
-  if (values.marketType === "binary") {
-    requiredText(
-      errors,
-      "yes_criteria",
-      "Yes criteria",
-      values.yesCriteria,
-      MAX_MARKET_CRITERIA_LENGTH,
-    );
-    requiredText(
-      errors,
-      "no_criteria",
-      "No criteria",
-      values.noCriteria,
-      MAX_MARKET_CRITERIA_LENGTH,
-    );
-    requiredText(
-      errors,
-      "ambiguity_criteria",
-      "Ambiguity criteria",
-      values.ambiguityCriteria,
-      MAX_MARKET_CRITERIA_LENGTH,
-    );
-  } else {
-    const filled = values.options
-      .map((label, index) => ({ label: label.trim(), index }))
-      .filter((option) => option.label);
-    if (filled.length < MIN_OPTIONS) {
-      errors.options = `At least ${MIN_OPTIONS} options are required.`;
-    } else if (
-      new Set(filled.map((option) => option.label.toLowerCase())).size !==
-      filled.length
-    ) {
-      errors.options = "Option labels must be unique.";
-    }
-    for (const { label, index } of filled) {
-      if (label.length > MAX_MARKET_OPTION_LENGTH) {
-        errors[`options.${index}`] =
-          `Option must be ${MAX_MARKET_OPTION_LENGTH} characters or fewer.`;
-      }
-    }
-  }
+  requiredText(
+    errors,
+    "yes_criteria",
+    "Yes criteria",
+    values.yesCriteria,
+    MAX_MARKET_CRITERIA_LENGTH,
+  );
+  requiredText(
+    errors,
+    "no_criteria",
+    "No criteria",
+    values.noCriteria,
+    MAX_MARKET_CRITERIA_LENGTH,
+  );
+  requiredText(
+    errors,
+    "ambiguity_criteria",
+    "Ambiguity criteria",
+    values.ambiguityCriteria,
+    MAX_MARKET_CRITERIA_LENGTH,
+  );
 
   return errors;
 }

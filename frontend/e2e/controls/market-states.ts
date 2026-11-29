@@ -43,10 +43,7 @@ export interface MarketSetup {
 
 export const OPTION_LABELS = ["Alpha", "Beta", "Gamma"];
 
-export interface StatedMarket extends SeededMarket {
-  /** Option IDs in OPTION_LABELS order (multichoice only). */
-  optionIds: string[];
-}
+export type StatedMarket = SeededMarket;
 
 async function update(market: SeededMarket, fields: Record<string, unknown>) {
   const { error } = await serviceClient()
@@ -85,9 +82,8 @@ export const test = base.extend<{
       });
       const marketPath = `/api/markets/${market.id}`;
 
-      let optionIds: string[] = [];
       if (setup.multichoice) {
-        const { data, error } = await serviceClient()
+        const { error } = await serviceClient()
           .from("market_options")
           .insert(
             OPTION_LABELS.map((label, sort_order) => ({
@@ -95,24 +91,15 @@ export const test = base.extend<{
               label,
               sort_order,
             })),
-          )
-          .select("id");
+          );
         if (error) throw new Error(`Option insert failed: ${error.message}`);
-        optionIds = data.map((row) => row.id);
       }
 
       async function bet(role: Role) {
-        if (setup.multichoice) {
-          await call(role, "POST", `${marketPath}/bets/option`, {
-            option_id: optionIds[0],
-            amount: 10,
-          });
-        } else {
-          await call(role, "POST", `${marketPath}/bets`, {
-            side: "YES",
-            amount: 10,
-          });
-        }
+        await call(role, "POST", `${marketPath}/bets`, {
+          side: "YES",
+          amount: 10,
+        });
       }
 
       for (const role of setup.bettors ?? []) await bet(role);
@@ -188,7 +175,7 @@ export const test = base.extend<{
           await update(market, { status: "admin_review" });
           break;
       }
-      return { ...market, optionIds };
+      return market;
     });
   },
 });

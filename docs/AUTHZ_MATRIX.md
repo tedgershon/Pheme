@@ -188,7 +188,7 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | Control | `anon` / `demo` | `user` (no overlay) | `user+creator(M)` | `user+bettor(M)` | `admin` | `super_admin` |
 |---|---|---|---|---|---|---|
 | Place Bet (binary YES/NO) | `hidden` (sign-in CTA) | `visible` if `M.status='open'`, else `hidden` (status note explains why betting stopped) | `hidden` (creators can't bet on own markets) | `visible` if `M.status='open'`, else `hidden` (status note) | same as `user` | same as `user` |
-| Place Bet (multichoice) | `hidden` | options `visible` if `M.status='open'` (Confirm Bet once one is selected), else `hidden` (status note) | `hidden` | `visible` if `M.status='open'` | same as `user` | same as `user` |
+| Place Bet (multichoice) | `hidden` | `hidden` | `hidden` | `hidden` | `hidden` | `hidden` |
 | Propose Resolution (YES / NO) | `hidden` | `hidden` | `visible` if `M.status='closed'` | `hidden` | same creator restriction | same creator restriction |
 | Start Community Resolution | `hidden` | `hidden` | `visible` if `M.status='closed'` | `hidden` | same creator restriction | same creator restriction |
 | Submit Dispute / Concern | `hidden` (sign-in note) | `visible` if proposal and dispute window active, or `M.status='disputed'`, voting not ended and not `submitter(D)` | `hidden` (explanatory note instead) | same as `user` (active and refunded bettors may submit) | same as `user` | same as `user` |
@@ -276,7 +276,7 @@ Listed by router. Path prefix shown above each table. `M` = path-param market.
 | GET | `/trending` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/top` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/{id}` | `200` / `404` | `200` / `404` | `200` | `200` | `200` |
-| POST | `` | `401` | `201` / `422` | `201` / `422` | `201` / `422` | `201` / `422` |
+| POST | `` | `401` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` |
 | POST | `/{id}/resolve` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
 | POST | `/{id}/community-resolution` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
 | POST | `/{id}/dispute` | `401` | `200` if eligible else `400`/`403`/`409` | `403` (creator cannot dispute) | `200` if eligible else `400`/`403`/`409` | `200` if eligible else `400`/`403`/`409` |
@@ -304,8 +304,8 @@ or account changes, including private market details and admin review results.
 
 | Method | Path | `anon` | `user` | `user+creator(M)` | `admin` | `super_admin` |
 |---|---|---|---|---|---|---|
-| POST | `/{id}/bets` | `401` | `201` if `M.status='open'` and balance OK; `409` otherwise | `403` (creators cannot bet) | same as `user` | same as `user` |
-| POST | `/{id}/bets/option` | `401` | `201` if conditions OK; `409` / `400` otherwise | `403` | same as `user` | same as `user` |
+| POST | `/{id}/bets` | `401` | `201` for an open binary market with sufficient balance, `400` for multichoice, `409` for a closed market or insufficient balance | `403` on own binary market, `400` for multichoice | same as `user` | same as `user` |
+| POST | `/{id}/bets/option` | `401` | `400` | `400` | `400` | `400` |
 | GET | `/{id}/bets` | `200` | `200` | `200` | `200` | `200` |
 
 ### 7d. `resolution.py` — `/api/markets`
@@ -517,7 +517,7 @@ Likewise, UI redirect destinations do not conceal the existence of route URLs.
 - [Home/browse layout work](https://github.com/tedgershon/Pheme/issues/19)
 - [Input-validation work](https://github.com/tedgershon/Pheme/issues/20)
 
-Dispute filing allows active and refunded bettors, enforces creator exclusion, binds the submitter to the caller's JWT and requires a creator proposal with an active deadline (or an open case, for additional submissions). Multichoice betting enforces creator exclusion and close_at in SQL, including for admin creators.
+Dispute filing allows active and refunded bettors, enforces creator exclusion, binds the submitter to the caller's JWT and requires a creator proposal with an active deadline (or an open case, for additional submissions). The release accepts binary proposals and bets only. Direct Supabase market inserts follow the same scope, and bets must go through the transactional engine.
 
 Active/refunded bettors may submit explanations but remain excluded from dispute voting; filing never grants a vote. Submissions are grouped under the market's case for admin review (#49).
 

@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAX_MARKET_OPTION_LENGTH,
-  MAX_MARKET_TITLE_LENGTH,
-} from "../constants";
+import { MAX_MARKET_TITLE_LENGTH } from "../constants";
 import { formatInstantInZone, zonedLocalDateTimeToUtcDate } from "../datetime";
 import {
   closeAtPickerBounds,
   type MarketFormValues,
   mapFieldErrors,
-  normalizeFieldPath,
   normalizeMarketLink,
   validateMarketForm,
 } from "../market-form";
@@ -27,20 +23,9 @@ function values(overrides: Partial<MarketFormValues> = {}): MarketFormValues {
     noCriteria: "No",
     ambiguityCriteria: "Unclear",
     link: "",
-    marketType: "binary",
-    options: ["", ""],
     ...overrides,
   };
 }
-
-describe("normalizeFieldPath", () => {
-  it("strips the body prefix and option label suffix", () => {
-    expect(normalizeFieldPath("body.title")).toBe("title");
-    expect(normalizeFieldPath("body.options")).toBe("options");
-    expect(normalizeFieldPath("body.options.2.label")).toBe("options.2");
-    expect(normalizeFieldPath("body.close_at")).toBe("close_at");
-  });
-});
 
 describe("mapFieldErrors", () => {
   it("maps backend errors to inputs and strips the Pydantic prefix", () => {
@@ -54,10 +39,9 @@ describe("mapFieldErrors", () => {
     ]);
     expect(byField).toEqual({
       title: "Title must be 120 characters or fewer",
-      "options.1": "Bad option",
       close_at: "close_at must be soon",
     });
-    expect(unmapped).toEqual([]);
+    expect(unmapped).toEqual(["Bad option"]);
   });
 
   it("keeps the first message per field and surfaces unknown fields", () => {
@@ -183,35 +167,5 @@ describe("validateMarketForm", () => {
     expect(
       validateMarketForm({ ...ok, closeTimezone: "UTC" }, NOW).close_at,
     ).toBeDefined();
-  });
-
-  it("validates multichoice options per index and as a list", () => {
-    const base = values({ marketType: "multichoice" });
-    expect(
-      validateMarketForm({ ...base, options: ["A", ""] }, NOW).options,
-    ).toBe("At least 2 options are required.");
-    expect(
-      validateMarketForm({ ...base, options: ["Yes", "yes"] }, NOW).options,
-    ).toBe("Option labels must be unique.");
-    const errors = validateMarketForm(
-      { ...base, options: ["A", "B".repeat(MAX_MARKET_OPTION_LENGTH + 1)] },
-      NOW,
-    );
-    expect(errors["options.1"]).toBe("Option must be 80 characters or fewer.");
-    expect(errors["options.0"]).toBeUndefined();
-  });
-
-  it("does not require binary criteria for multichoice markets", () => {
-    const errors = validateMarketForm(
-      values({
-        marketType: "multichoice",
-        options: ["A", "B"],
-        yesCriteria: "",
-        noCriteria: "",
-        ambiguityCriteria: "",
-      }),
-      NOW,
-    );
-    expect(errors).toEqual({});
   });
 });

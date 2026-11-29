@@ -208,102 +208,25 @@ describeControl("6a", "Place Bet (binary YES/NO)", () => {
 });
 
 describeControl("6a", "Place Bet (multichoice)", () => {
-  const multichoice = (extra: MarketSetup = {}): MarketSetup => ({
-    multichoice: true,
-    ...extra,
-  });
-  const optionButtons = (page: Page) =>
-    OPTION_LABELS.map((label) => button(page, new RegExp(`^${label}\\b`)));
-
   controlCases(
-    [
-      {
-        viewer: "anon",
-        state: "open",
-        setup: multichoice(),
-        expected: "hidden",
-        marker: NOTES.signInToBet,
+    (["anon", "user", "admin", "super_admin"] as const).map((viewer) => ({
+      viewer,
+      state: "open",
+      setup: { multichoice: true, creator: "super_admin" },
+      expected: "hidden",
+      marker: /Only binary YES\/NO markets are supported for betting/,
+      api: {
+        ...BET,
+        status: viewer === "anon" ? 401 : 400,
       },
-      {
-        viewer: "user",
-        overlay: "creator",
-        state: "open",
-        setup: multichoice({ creator: "user" }),
-        expected: "hidden",
-        marker: NOTES.creatorCannotBet,
-        api: {
-          method: "POST",
-          path: "/api/markets/:id/bets/option",
-          body: (market: StatedMarket) => ({
-            option_id: market.optionIds[0],
-            amount: 1,
-          }),
-          status: 403,
-        },
-      },
-      {
-        viewer: "user",
-        state: "closed",
-        setup: multichoice(),
-        expected: "hidden",
-        marker: NOTES.closed,
-      },
+    })),
+    (page) => [
+      ...OPTION_LABELS.map((label) => button(page, new RegExp(`^${label}\\b`))),
+      button(page, "Confirm Bet"),
+      button(page, /^Yes \d+%$/),
+      button(page, /^No \d+%$/),
     ],
-    optionButtons,
   );
-
-  // Visible cells: the options are choices; Confirm Bet appears once one is selected.
-  const visibleCases: Case[] = [
-    {
-      viewer: "user",
-      state: "open",
-      setup: multichoice(),
-      expected: "visible",
-      marker: NOTES.balance,
-    },
-    {
-      viewer: "user",
-      overlay: "bettor",
-      state: "open",
-      setup: multichoice({ bettors: ["user"] }),
-      expected: "visible",
-      marker: NOTES.balance,
-    },
-    {
-      viewer: "admin",
-      state: "open",
-      setup: multichoice({ creator: "super_admin" }),
-      expected: "visible",
-      marker: NOTES.balance,
-    },
-    {
-      viewer: "super_admin",
-      state: "open",
-      setup: multichoice(),
-      expected: "visible",
-      marker: NOTES.balance,
-    },
-  ];
-  for (const c of visibleCases) {
-    test(`${title(c)} once an option is selected`, async ({
-      page,
-      signInAs,
-      marketIn,
-    }) => {
-      const market = await marketIn(c.state, c.setup);
-      await openAs(page, signInAs, c.viewer, market, c.marker);
-      const confirm = button(page, "Confirm Bet");
-      await expectCell("visible", ...optionButtons(page));
-      await expectCell("hidden", confirm);
-      // A click before hydration is lost; the option toggles, so click only
-      // while nothing is selected.
-      await expect(async () => {
-        if (!(await confirm.isVisible())) await optionButtons(page)[1].click();
-        await expect(confirm).toBeVisible({ timeout: 1_000 });
-      }).toPass();
-      await expectCell("visible", confirm);
-    });
-  }
 });
 
 const RESOLVE = {
