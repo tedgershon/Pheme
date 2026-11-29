@@ -15,11 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
-import type {
-  EquippedBadgesMap,
-  RewardsResponse,
-  TrackProgress,
-} from "@/lib/types";
+import type { EquippedBadgesMap, TrackProgress } from "@/lib/types";
 
 function normalizeEquippedBadges(
   source: EquippedBadgesMap | null | undefined,
@@ -32,21 +28,6 @@ function normalizeEquippedBadges(
     normalized[track] = badgeId;
   }
   return normalized;
-}
-
-function inferTrackForBadge(
-  rewardsData: RewardsResponse | null,
-  badgeId: string | null,
-): string | null {
-  if (!rewardsData || !badgeId) return null;
-
-  for (const track of rewardsData.tracks) {
-    if (track.tiers.some((tier) => tier.id === badgeId)) {
-      return track.track;
-    }
-  }
-
-  return null;
 }
 
 function TrackCard({
@@ -240,24 +221,6 @@ export default function RewardsPage() {
   useEffect(() => {
     setEquippedByTrack(normalizeEquippedBadges(user.equipped_badges));
   }, [user.equipped_badges]);
-
-  // legacy backfill — if the old equipped_badge_id is set but no map exists,
-  // infer the track it belongs to once rewards data loads
-  useEffect(() => {
-    const rewardsData = data ?? null;
-    const legacyEquippedBadgeId = user.equipped_badge_id;
-    if (!rewardsData || !legacyEquippedBadgeId) return;
-
-    setEquippedByTrack((prev) => {
-      if (Object.keys(prev).length > 0) return prev;
-      const inferredTrack = inferTrackForBadge(
-        rewardsData,
-        legacyEquippedBadgeId,
-      );
-      if (!inferredTrack) return prev;
-      return { ...prev, [inferredTrack]: legacyEquippedBadgeId };
-    });
-  }, [data, user.equipped_badge_id]);
 
   async function handleEquip(track: string, badgeId: string | null) {
     const prev = { ...equippedByTrack };
