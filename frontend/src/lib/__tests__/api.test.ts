@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   type ApiErrorBody,
+  INVALID_RESPONSE,
   listMarkets,
   parseApiError,
 } from "../api";
@@ -12,21 +13,7 @@ vi.mock("@sentry/nextjs", () => ({ captureException }));
 vi.mock("../supabase", () => ({ supabase: null }));
 
 describe("ApiError", () => {
-  it("uses a safe message for legacy plain-text responses", () => {
-    const error = new ApiError(500, "Internal server error.");
-
-    expect(error).toBeInstanceOf(Error);
-    expect(error.name).toBe("ApiError");
-    expect(error.status).toBe(500);
-    expect(error.code).toBe("UNKNOWN");
-    expect(error.userMessage).toBe("Request failed (500).");
-    expect(error.message).toBe(error.userMessage);
-    expect(error.fieldErrors).toEqual([]);
-    expect(error.raw).toBe("Internal server error.");
-    expect(error.body).toBe(error.raw);
-  });
-
-  it("exposes the envelope message to existing Error.message readers", () => {
+  it("exposes the envelope code and message", () => {
     const detail: ApiErrorBody = {
       code: "BET_INSUFFICIENT_BALANCE",
       message: "Not enough.",
@@ -34,25 +21,23 @@ describe("ApiError", () => {
     const raw = JSON.stringify({ detail });
     const error = new ApiError(409, raw);
 
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe("ApiError");
+    expect(error.status).toBe(409);
     expect(error.code).toBe(detail.code);
     expect(error.userMessage).toBe(detail.message);
     expect(error.message).toBe(detail.message);
     expect(error.fieldErrors).toEqual([]);
     expect(error.raw).toBe(raw);
-    expect(error.body).toBe(raw);
   });
 
-  it("extracts validation fields including nested option paths", () => {
+  it("extracts validation fields", () => {
     const detail: ApiErrorBody = {
       code: "VALIDATION_FAILED",
       message: "Validation failed.",
       errors: [
-        { field: "title", message: "required", type: "missing" },
-        {
-          field: "options.2.label",
-          message: "Label is too long.",
-          type: "value_error",
-        },
+        { field: "body.title", message: "required", type: "missing" },
+        { field: "body.amount", message: "too small", type: "value_error" },
       ],
     };
     const error = new ApiError(422, JSON.stringify({ detail }));
@@ -60,79 +45,31 @@ describe("ApiError", () => {
     expect(error.code).toBe("VALIDATION_FAILED");
     expect(error.message).toBe("Validation failed.");
     expect(error.fieldErrors).toEqual([
-      { field: "title", message: "required" },
-      { field: "options.2.label", message: "Label is too long." },
+      { field: "body.title", message: "required" },
+      { field: "body.amount", message: "too small" },
     ]);
   });
 
   it.each([
     "",
+    "Internal server error.",
     "<html>Proxy error</html>",
     '{"detail":',
     "null",
-    "42",
-    "true",
-    '"Internal server error."',
     "[]",
     "{}",
-    '{"detail":"private database error"}',
-    '{"detail":null}',
-    '{"detail":[]}',
+    '{"detail":"Not Found"}',
     '{"detail":{"code":5,"message":"private database error"}}',
-    '{"detail":{"code":"INTERNAL_ERROR","message":{}}}',
     '{"detail":{"message":"private database error"}}',
-  ])("falls back without throwing or exposing malformed body %j", (raw) => {
+    '{"detail":{"code":"VALIDATION_FAILED","message":"Validation failed.","errors":{}}}',
+    '{"detail":{"code":"VALIDATION_FAILED","message":"Validation failed.","errors":[{"field":1}]}}',
+  ])("rejects a body outside the error contract %j", (raw) => {
     const error = new ApiError(500, raw);
 
-    expect(error.code).toBe("UNKNOWN");
-    expect(error.message).toBe("Request failed (500).");
-    expect(error.userMessage).toBe(error.message);
+    expect(error.code).toBe(INVALID_RESPONSE);
+    expect(error.message).toBe("The server sent an unexpected response.");
     expect(error.fieldErrors).toEqual([]);
     expect(error.raw).toBe(raw);
-  });
-
-  it.each([null, "invalid", {}, 42])(
-    "ignores a malformed errors collection %j without losing the message",
-    (errors) => {
-      const error = new ApiError(
-        422,
-        JSON.stringify({
-          detail: {
-            code: "VALIDATION_FAILED",
-            message: "Validation failed.",
-            errors,
-          },
-        }),
-      );
-
-      expect(error.code).toBe("VALIDATION_FAILED");
-      expect(error.message).toBe("Validation failed.");
-      expect(error.fieldErrors).toEqual([]);
-    },
-  );
-
-  it("keeps valid field errors and skips malformed entries", () => {
-    const error = new ApiError(
-      422,
-      JSON.stringify({
-        detail: {
-          code: "VALIDATION_FAILED",
-          message: "Validation failed.",
-          errors: [
-            null,
-            "invalid",
-            {},
-            { field: 1, message: "invalid" },
-            { field: "title", message: {} },
-            { field: "title", message: "required", type: "missing" },
-          ],
-        },
-      }),
-    );
-
-    expect(error.fieldErrors).toEqual([
-      { field: "title", message: "required" },
-    ]);
   });
 });
 
@@ -156,10 +93,10 @@ describe("parseApiError", () => {
     });
   });
 
-  it("uses the safe status message for a legacy ApiError", () => {
+  it("keeps private text out of a response outside the contract", () => {
     expect(parseApiError(new ApiError(500, "private database error"))).toEqual({
-      code: "UNKNOWN",
-      message: "Request failed (500).",
+      code: INVALID_RESPONSE,
+      message: "The server sent an unexpected response.",
       fieldErrors: [],
     });
   });
@@ -233,7 +170,6 @@ describe("ApiError through the fetch helper", () => {
       status: 500,
       code: "INTERNAL_ERROR",
       message: "Please try again.",
-      body: raw,
       raw,
     });
   });
@@ -273,6 +209,18 @@ describe("ApiError through the fetch helper", () => {
       },
       extra: { path: "/api/markets" },
     });
+  });
+
+  it("reports a client response outside the error contract", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("Not Found", { status: 404 })),
+    );
+
+    const error = await listMarkets().catch((e) => e);
+
+    expect(error).toMatchObject({ status: 404, code: INVALID_RESPONSE });
+    expect(captureException).toHaveBeenCalledTimes(1);
   });
 
   it("does not report expected client errors", async () => {

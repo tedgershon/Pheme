@@ -125,10 +125,12 @@ Anonymous and invalid-token reads remain public.
 ## Frontend
 
 `frontend/src/lib/api.ts` exposes `ApiError` and `parseApiError`.
-Structured responses expose `code`, `userMessage` and `fieldErrors`.
-Non-envelope text or malformed responses use `Request failed (<status>).` rather
-than displaying the raw body. The `raw` and compatibility `body` properties
-are diagnostic data; do not render them.
+Every backend error is the envelope `{"detail": {"code", "message", "errors"?}}`;
+`ApiError` exposes its `code`, `userMessage` and `fieldErrors`. A body outside
+that contract (plain text, malformed JSON or another shape) is a contract
+violation: it gets code `INVALID_RESPONSE` and the message "The server sent an
+unexpected response." and is reported. The `raw` property is diagnostic data;
+do not render it.
 
 Use `parseApiError(error, fallback)` to normalize API errors, cancellations,
 network failures and unknown exceptions. Consumers must map full
@@ -145,10 +147,10 @@ older `sentry.client.config.ts` name. Server and edge runtimes use
 `src/app/global-error.tsx` reports React render errors. `SessionProvider`
 attaches only the user UUID and clears it on sign-out.
 
-The fetch helper reports 5xx API responses with `error_code`, `http_status`
-and `request_id` tags; the last matches `extra.request_id` on the backend
-event for the same request. 4xx responses are expected outcomes and are not
-reported. The reported path omits the query string. `ApiError.requestId`
+The fetch helper reports 5xx API responses and any `INVALID_RESPONSE` with
+`error_code`, `http_status` and `request_id` tags; the last matches
+`extra.request_id` on the backend event for the same request. Other 4xx
+responses are expected outcomes and are not reported. The reported path omits the query string. `ApiError.requestId`
 exposes the ID to callers.
 
 `withSentryConfig` uploads source maps when `SENTRY_AUTH_TOKEN` is set at build

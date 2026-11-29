@@ -56,67 +56,82 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isFieldError(
+  value: unknown,
+): value is { field: string; message: string } {
+  return (
+    isRecord(value) &&
+    typeof value.field === "string" &&
+    typeof value.message === "string"
+  );
+}
+
+/** Parse the backend error envelope `{ detail: { code, message, errors? } }`. */
+function parseErrorBody(raw: string): ApiErrorBody | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const detail = isRecord(parsed) ? parsed.detail : undefined;
+  if (
+    !isRecord(detail) ||
+    typeof detail.code !== "string" ||
+    typeof detail.message !== "string"
+  ) {
+    return null;
+  }
+  if (detail.errors === undefined) {
+    return { code: detail.code, message: detail.message };
+  }
+  if (!Array.isArray(detail.errors) || !detail.errors.every(isFieldError)) {
+    return null;
+  }
+  return {
+    code: detail.code,
+    message: detail.message,
+    errors: detail.errors as ApiErrorBody["errors"],
+  };
+}
+
+/** Code for a response that does not follow the backend error contract. */
+export const INVALID_RESPONSE = "INVALID_RESPONSE";
+
 export class ApiError extends Error {
   public readonly code: string;
   public readonly userMessage: string;
   public readonly fieldErrors: { field: string; message: string }[];
-  public readonly raw: string;
   /** Backend `x-request-id`, matching `extra.request_id` on its Sentry event. */
   public readonly requestId: string | null;
 
   constructor(
-    public status: number,
-    // Preserve body for existing callers until their error handling is migrated.
-    public body: string,
+    public readonly status: number,
+    public readonly raw: string,
     requestId: string | null = null,
   ) {
-    let code = "UNKNOWN";
-    let userMessage = `Request failed (${status}).`;
-    const fieldErrors: { field: string; message: string }[] = [];
-
-    try {
-      const parsed: unknown = JSON.parse(body);
-      const detail = isRecord(parsed) ? parsed.detail : undefined;
-      if (
-        isRecord(detail) &&
-        typeof detail.code === "string" &&
-        typeof detail.message === "string"
-      ) {
-        code = detail.code;
-        userMessage = detail.message;
-        if (Array.isArray(detail.errors)) {
-          for (const error of detail.errors) {
-            if (
-              isRecord(error) &&
-              typeof error.field === "string" &&
-              typeof error.message === "string"
-            ) {
-              fieldErrors.push({ field: error.field, message: error.message });
-            }
-          }
-        }
-      }
-    } catch {
-      // Legacy text and malformed responses use the safe status-based fallback.
-    }
-
-    super(userMessage);
+    const body = parseErrorBody(raw);
+    const message = body?.message ?? "The server sent an unexpected response.";
+    super(message);
     this.name = "ApiError";
-    this.code = code;
-    this.userMessage = userMessage;
-    this.fieldErrors = fieldErrors;
-    this.raw = body;
+    this.code = body?.code ?? INVALID_RESPONSE;
+    this.userMessage = message;
+    this.fieldErrors = (body?.errors ?? []).map(({ field, message }) => ({
+      field,
+      message,
+    }));
     this.requestId = requestId;
   }
 }
 
 /**
- * Report a server failure so the browser event can be matched to the backend
- * event by request ID. Expected 4xx responses are not reported. The path omits
- * the query string, which can carry search text.
+ * Report a server failure or a response outside the error contract so the
+ * browser event can be matched to the backend event by request ID. Expected
+ * 4xx responses are not reported. The path omits the query string, which can
+ * carry search text.
  */
 function reportServerError(error: ApiError, path: string) {
-  if (error.status < 500) return;
+  if (error.status < 500 && error.code !== INVALID_RESPONSE) return;
   Sentry.captureException(error, {
     tags: {
       error_code: error.code,
