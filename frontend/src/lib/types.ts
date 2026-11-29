@@ -16,7 +16,7 @@ export type BetSide = "YES" | "NO";
 export type ResolvedOutcome = BetSide | "AMBIGUOUS";
 
 export type UserRole = "user" | "admin" | "super_admin";
-export type EquippedBadgesMap = Record<string, string | null>;
+export type EquippedBadgesMap = Record<string, string>;
 
 export interface UserProfile {
   id: string;

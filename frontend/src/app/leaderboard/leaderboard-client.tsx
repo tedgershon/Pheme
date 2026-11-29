@@ -21,50 +21,15 @@ const TRACK_ORDER = [
 ] as const;
 
 function getEquippedIds(entry: LeaderboardEntry): string[] {
-  const selected = Object.values(entry.equipped_badges ?? {}).filter(
-    (value): value is string => Boolean(value),
-  );
-
-  if (selected.length > 0) {
-    return selected;
-  }
-
-  return entry.equipped_badge_id ? [entry.equipped_badge_id] : [];
-}
-
-function getSelectedByTrack(
-  entry: LeaderboardEntry,
-  userBadges: UserBadge[],
-): Record<string, string> {
-  const selected: Record<string, string> = {};
-
-  for (const track of TRACK_ORDER) {
-    const badgeId = entry.equipped_badges?.[track];
-    if (badgeId) {
-      selected[track] = badgeId;
-    }
-  }
-
-  if (Object.keys(selected).length === 0 && entry.equipped_badge_id) {
-    const legacy = userBadges.find(
-      (badge) => badge.badge_id === entry.equipped_badge_id,
-    );
-    if (legacy) {
-      selected[legacy.track] = legacy.badge_id;
-    }
-  }
-
-  return selected;
+  return Object.values(entry.equipped_badges);
 }
 
 function getEquippedBadges(
   entry: LeaderboardEntry,
   userBadges: UserBadge[],
 ): UserBadge[] {
-  const selectedByTrack = getSelectedByTrack(entry, userBadges);
-
   return TRACK_ORDER.map((track) => {
-    const selectedBadgeId = selectedByTrack[track];
+    const selectedBadgeId = entry.equipped_badges[track];
     if (!selectedBadgeId) return null;
 
     return (
