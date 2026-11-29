@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PhemeMark } from "@/components/pheme-logo";
 import { Button } from "@/components/ui/button";
@@ -113,12 +112,7 @@ export default function SignInPage() {
         </Button>
 
         <p className="text-center text-xs text-muted-foreground">
-          Pheme uses your Google email and profile to check eligibility and
-          create your account.{" "}
-          <Link href="/privacy" className="underline">
-            Read the privacy policy
-          </Link>
-          .
+          Only @andrew.cmu.edu Google accounts are allowed.
         </p>
       </div>
     </div>

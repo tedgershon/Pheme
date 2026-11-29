@@ -104,9 +104,11 @@ that owns or edits the OAuth project. Keep the tag configured for rechecks.
 In the Google web client, confirm the production JavaScript origin and the
 exact Supabase callback `https://frwdnjkeubdueibzmjjv.supabase.co/auth/v1/callback`.
 Supabase then returns the browser to `https://pheme-us.vercel.app/sign-in/callback`.
-After Google approves the branding, publish it and test the displayed name
-and return path with an eligible account that has not previously granted
-consent. Record the result in [#44](https://github.com/tedgershon/Pheme/issues/44).
+After Google approves the branding, publish it. From the production sign-in
+page, choose **Continue with Google** and check that Google's **Choose an
+account** screen identifies **Pheme** in its “to continue to” line. Complete
+sign-in with an eligible account and check the return path and role. Record
+the chooser wording in [#44](https://github.com/tedgershon/Pheme/issues/44).
 
 ## Configure and run the local applications
 

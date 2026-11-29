@@ -39,15 +39,9 @@ export default function HomeClient() {
 
   return (
     <div className="space-y-6 pb-10 pt-2 sm:pt-4">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          What&apos;s happening at CMU?
-        </h1>
-        <p className="text-muted-foreground">
-          Pheme is a campus prediction market. Use virtual Tartan Coins to
-          predict yes-or-no outcomes for events in the CMU community.
-        </p>
-      </header>
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        What&apos;s happening at CMU?
+      </h1>
 
       {/* DOM order is the phone order (featured, open, pending). From xl up
           the pending rail moves beside the featured market; narrower, the
