@@ -45,54 +45,6 @@ linked-project `supabase db push` workflow after reviewing its dry run.
 Hosted deployment remains an operator action; the verification below uses
 local Supabase, not a production project.
 
-## Existing deployment: adopt, then upgrade
-
-1. Back up the database and restore it to a disposable Supabase project.
-   Stop application writers while adopting and upgrading. Record current
-   migration history and inspect the intended target before running commands.
-2. Run [adopt_legacy.sql](../scripts/db/adopt_legacy.sql) as the database owner,
-   using `psql` connection environment variables (`PGHOST`, `PGPORT`,
-   `PGDATABASE`, `PGUSER`, and `PGPASSWORD` or a password file):
-
-   ```sh
-   psql -X -v ON_ERROR_STOP=1 -f scripts/db/adopt_legacy.sql
-   ```
-
-   The script compares columns, types, defaults, nullability, constraints,
-   indexes, RLS, policies, triggers and function definitions with the frozen
-   consolidated baseline. It also checks the avatar bucket and badge catalog.
-   Only known differences repaired by the next migration are excluded. It
-   records `20261114000000` in a transaction **only after** the checks pass;
-   it does not recreate tables or change application data. Repeating it is safe.
-3. On the disposable local copy, apply forward migrations and inspect history:
-
-   ```sh
-   npx --no-install supabase migration up --local
-   npx --no-install supabase migration list --local
-   ```
-
-   For a hosted target, configure the corresponding linked project, inspect
-   `supabase db push --dry-run`, then use `supabase db push`. It must list only
-   forward migrations, never the baseline. Preserve pre-existing migration
-   history; do not delete or indiscriminately repair versions to bypass errors.
-4. Verify application behavior and data preservation on the restored copy.
-   Repeat the reviewed procedure on the deployment during its maintenance
-   window, then resume writers.
-
-The supported starting point is the consolidated-equivalent schema, optionally
-with later notification/net-worth/proposal patches. Earlier, customized or
-incomplete installations fail with a catalog-difference list. They need a
-reviewed, deployment-specific forward repair before adoption; do not mark the
-baseline applied manually. Function fingerprints are deliberately conservative:
-even a changed body requires review. The contract was captured on PostgreSQL 17.
-
-Duplicate lifecycle notifications or invalid `metadata.market_id` UUIDs make
-the forward repair fail atomically, leaving its version unapplied. Inspect and
-reconcile those notification records on the restored copy first. The migration
-never silently deletes records to make an index succeed. A missing daily-claim
-uniqueness index is a schema mismatch, not permission to delete monetary
-ledger entries.
-
 ## Initial super-admin
 
 Create and confirm the intended account through Auth first. Ordinary signup
@@ -111,7 +63,7 @@ promote a different account if a super-admin already exists; repeating the same
 assignment is safe. It updates `role`, letting the existing trigger synchronize
 `is_admin`, and prints the resulting identity and role. Retain the operator
 execution record. Later role changes use the authorized admin workflow. No
-bootstrap RPC is exposed to clients. Existing roles survive adoption unchanged.
+bootstrap RPC is exposed to clients.
 
 ## Historical reconciliation decisions
 
@@ -154,13 +106,10 @@ never reads application environment files or accepts a remote database URL.
 It resets **only that project**, leaving the normal development project alone.
 A failed run leaves the project available for inspection.
 
-The same command runs in CI. It exercises an empty Supabase bootstrap, the
-original consolidated schema with persisted users/bets/claims/notifications,
-and a legacy schema with later patches already installed. Checks include:
+The same command runs in CI. It bootstraps an empty Supabase project from
+the chain and checks:
 
-- unchanged application rows, roles, balances and ledger across adoption;
-- matching fresh/upgraded schema dumps and recorded versions;
-- refusal of unsupported drift and atomic failure on duplicate events;
+- the recorded versions match the files and a repeat `migration up` is a no-op;
 - signup/domain enforcement, initial grant, binary and option bets, creator
   proposal/dispute window, community vote, settlement and repeat rejection;
 - capped claims, New York date boundaries, unique-index enforcement and six
@@ -173,9 +122,7 @@ and a legacy schema with later patches already installed. Checks include:
   metadata-based bypasses and unapproved email changes, and client/service-role
   denial of access to the exception list.
 
-Verified locally on 2026-11-14 with CLI 2.84.5, PostgreSQL 17.6, Docker Desktop
-and Python 3.14 on Windows. All three database scenarios passed; backend Ruff
-and 114 unit tests also passed. CI runs the harness on Linux with Python 3.12.
+CI runs the harness on Linux with Python 3.12.
 
 SQL tests call settlement where the backend would invoke it after a resolution
 window. They do not claim legacy RPCs independently enforce every application
@@ -232,7 +179,7 @@ and into B in the same browser to verify cached private content disappears.
 
 The automated checks cover HTTP ownership/404 contracts, cache clearing and
 request cancellation, and real database SELECT policies for anonymous users,
-both creators, admins and super-admins on fresh and legacy-upgraded schemas.
+both creators, admins and super-admins on a fresh schema.
 
 ## Deploying admin resolution (#31)
 
@@ -265,8 +212,7 @@ case per market, unmoved deadlines, duplicate/closed-window/escalated refusals,
 bettor filing with voting still refused, public anonymity, admin-only
 submitter data and table/function grants. The concurrency harness files eight
 overlapping submissions from four users and requires one case and four
-submissions; the legacy-upgrade scenarios require a pre-existing dispute's
-explanation to survive byte-for-byte.
+submissions.
 
 ## Deploying Steel Baron and Tartan Coins
 

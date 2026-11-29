@@ -32,8 +32,8 @@ Vercel previews; it must match the whole origin and should be anchored to your
 own project and team. See
 [HOSTED_DEVELOPMENT.md](../docs/HOSTED_DEVELOPMENT.md#deploy-to-vercel).
 
-Use [MIGRATIONS.md](../docs/MIGRATIONS.md) for the canonical bootstrap and
-checked legacy upgrade procedure. Do not replay the archived SQL iterations.
+Use [MIGRATIONS.md](../docs/MIGRATIONS.md) for the canonical bootstrap.
+Do not replay the archived SQL iterations.
 Auth signups are restricted to `@andrew.cmu.edu` by the domain trigger.
 
 ```sh

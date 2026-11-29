@@ -35,8 +35,7 @@ npx --no-install supabase migration list --linked
 
 The second command must show matching local/remote migration versions. These
 commands were used for the initial hosted bootstrap on 2026-11-15. Never apply
-the fresh baseline to an existing application schema; use the documented
-[legacy adoption procedure](MIGRATIONS.md) where applicable. Do not use a hosted
+the fresh baseline to an existing application schema. Do not use a hosted
 reset to apply an upgrade.
 
 ### Enable the binary-only release

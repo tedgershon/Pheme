@@ -1,16 +1,14 @@
-"""Exercise fresh bootstrap and legacy adoption on an isolated local Supabase.
+"""Exercise a fresh Supabase bootstrap on an isolated local project.
 
 Requires Docker, Python 3.12+, and `npm ci` at the repository root. Never reads
 application .env files or accepts a remote database URL. The only reset target
 is the harness-owned project `pheme-issue36` in `.migration-test/`.
 """
 
-import json
 import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from decimal import Decimal
 from pathlib import Path
 
 from governance_concurrency import verify as verify_governance_concurrency
@@ -22,7 +20,6 @@ CLI = ROOT / "node_modules/supabase/bin/supabase"
 if not CLI.exists():
     CLI = CLI.with_suffix(".exe")
 MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
-BASELINE, REPAIR = MIGRATIONS[:2]
 
 
 def run(args, *, sql=None, fail=False):
@@ -90,55 +87,6 @@ def reset(files):
     for path in files:
         shutil.copyfile(path, folder / path.name)
     cli("db", "reset", "--local")
-
-
-def catalog():
-    # Complete public schema dump includes repaired objects, grants and policies.
-    dump = run(
-        [
-            "docker",
-            "exec",
-            CONTAINER,
-            "pg_dump",
-            "-U",
-            "postgres",
-            "-d",
-            "postgres",
-            "--schema-only",
-            "--schema=public",
-            "--no-owner",
-        ]
-    )
-    return "\n".join(
-        line
-        for line in dump.splitlines()
-        if not line.startswith(("--", "\\restrict", "\\unrestrict"))
-    )
-
-
-def preserved_rows(*, legacy=False):
-    snapshot = psql("""
-        SELECT jsonb_build_object(
-            'profiles', (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM profiles p),
-            'badges', (SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM user_badges b),
-            'markets', (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM markets m),
-            'disputes', (SELECT jsonb_agg(to_jsonb(d) ORDER BY id) FROM disputes d),
-            'bets', (SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM bets b),
-            'ledger', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM transactions t),
-            'notifications', (SELECT jsonb_agg(to_jsonb(n) - 'market_id' ORDER BY id) FROM notifications n)
-        );
-    """)
-    rows = json.loads(snapshot, parse_float=Decimal)
-    if legacy:
-        for profile in rows['profiles']:
-            profile['tartan_coin_balance'] = profile.pop('banana_balance')
-            equipped = profile['equipped_badges']
-            if 'banana_baron' in equipped:
-                equipped['steel_baron'] = equipped.pop('banana_baron')
-        for badge in rows['badges']:
-            if badge['track'] == 'banana_baron':
-                badge['track'] = 'steel_baron'
-    return rows
 
 
 def verify():
@@ -286,64 +234,10 @@ def main():
     )
     print("Fresh bootstrap via supabase db reset", flush=True)
     reset(MIGRATIONS)
-    fresh = catalog()
     verify()
     verify_operator_bootstrap()
-    for patched in (False, True):
-        print(f"Legacy upgrade (later patches already applied: {patched})", flush=True)
-        reset([])
-        psql(read_sql("backend/supabase/migrations/consolidated_all_migrations.sql"))
-        psql(read_sql("supabase/tests/legacy_fixture.sql"))
-        if patched:
-            # Existing deployments may have any subset of the later fixes.
-            psql("BEGIN;\n" + REPAIR.read_text(encoding="utf-8") + "\nCOMMIT;")
-        before = preserved_rows(legacy=True)
-        # Unsupported schemas must fail before recording any adopted version.
-        psql("ALTER TABLE profiles ADD COLUMN unexpected_drift text;")
-        error = psql(read_sql("scripts/db/adopt_legacy.sql"), fail=True)
-        assert "Unsupported legacy schema" in error, error
-        assert (
-            psql("SELECT to_regclass('supabase_migrations.schema_migrations') IS NULL")
-            == "t"
-        )
-        psql("ALTER TABLE profiles DROP COLUMN unexpected_drift;")
-        psql(read_sql("scripts/db/adopt_legacy.sql"))
-        psql(read_sql("scripts/db/adopt_legacy.sql"))  # safe retry
-        for path in MIGRATIONS:
-            shutil.copyfile(path, WORK / "supabase/migrations" / path.name)
-        if not patched:
-            psql("""INSERT INTO notifications (id, user_id, type, title, body, metadata)
-                SELECT '70000000-0000-0000-0000-000000000001', user_id, type, title, body, metadata
-                FROM notifications LIMIT 1;""")
-            error = cli("migration", "up", "--local", fail=True)
-            assert "idx_notifications_one_per_market_event" in error, error
-            assert (
-                psql("SELECT count(*) FROM supabase_migrations.schema_migrations")
-                == "1"
-            )
-            assert (
-                psql(
-                    "SELECT attnotnull FROM pg_attribute WHERE attrelid = 'bets'::regclass AND attname = 'side'"
-                )
-                == "t"
-            )
-            psql(
-                "DELETE FROM notifications WHERE id = '70000000-0000-0000-0000-000000000001';"
-            )
-        cli("migration", "up", "--local")
-        assert before == preserved_rows(), "Upgrade changed existing application data"
-        # Dispute explanations move into the submissions table unchanged.
-        assert (
-            psql(
-                "SELECT count(*) || ':' || min(explanation) || ':' || min(submitter_id::text) "
-                "FROM dispute_submissions WHERE dispute_id = '61000000-0000-0000-0000-000000000001'"
-            )
-            == "1:  Legacy concern.  :50000000-0000-0000-0000-000000000002"
-        ), "Legacy dispute explanation was not preserved"
-        assert fresh == catalog(), "Fresh and upgraded schemas differ"
-        verify()
-        cli("migration", "up", "--local")  # no pending versions, no replay
-    print("All migration scenarios passed.", flush=True)
+    cli("migration", "up", "--local")  # no pending versions, no replay
+    print("Fresh bootstrap passed.", flush=True)
 
 
 if __name__ == "__main__":

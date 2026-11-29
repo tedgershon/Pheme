@@ -64,8 +64,7 @@ public Supabase URL/key in that file. The frontend is at
 `http://localhost:3000`; the API defaults to `http://localhost:8000`.
 
 Use [MIGRATIONS.md](docs/MIGRATIONS.md) for database bootstrap and upgrades.
-Existing databases must pass legacy adoption before applying the canonical
-chain; never reset an existing deployment to install these migrations.
+Never reset an existing deployment to install these migrations.
 
 ## Development references
 

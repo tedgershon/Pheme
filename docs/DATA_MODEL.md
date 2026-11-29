@@ -7,7 +7,7 @@ permits signup but does not grant a role. No exceptions are seeded by migrations
 
 This describes the repository schema, not a verified deployed database. Exact
 constraints and RPC definitions live in `supabase/migrations/`; read
-[MIGRATIONS.md](MIGRATIONS.md) for bootstrap and checked legacy upgrades.
+[MIGRATIONS.md](MIGRATIONS.md) for bootstrap.
 
 ## Core Entities
 

@@ -17,7 +17,7 @@ env:
 
 jobs:
   database:
-    name: Database (bootstrap and legacy upgrade)
+    name: Database (fresh bootstrap)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
