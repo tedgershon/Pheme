@@ -8,8 +8,6 @@ class TransactionType(str, Enum):
     INITIAL_GRANT = "initial_grant"
     BET_PLACEMENT = "bet_placement"
     PAYOUT = "payout"
-    VOTER_STAKE = "voter_stake"
-    VOTER_REWARD = "voter_reward"
     DAILY_CLAIM = "daily_claim"
     RESOLUTION_VOTE_REWARD = "resolution_vote_reward"
     REFUND = "refund"

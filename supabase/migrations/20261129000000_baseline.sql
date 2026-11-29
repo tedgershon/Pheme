@@ -1712,7 +1712,7 @@ CREATE TABLE IF NOT EXISTS "public"."transactions" (
     "transaction_type" "text" NOT NULL,
     "amount" numeric NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "transactions_transaction_type_check" CHECK (("transaction_type" = ANY (ARRAY['initial_grant'::"text", 'bet_placement'::"text", 'payout'::"text", 'voter_stake'::"text", 'voter_reward'::"text", 'daily_claim'::"text", 'resolution_vote_reward'::"text", 'refund'::"text"])))
+    CONSTRAINT "transactions_transaction_type_check" CHECK (("transaction_type" = ANY (ARRAY['initial_grant'::"text", 'bet_placement'::"text", 'payout'::"text", 'daily_claim'::"text", 'resolution_vote_reward'::"text", 'refund'::"text"])))
 );
 
 ALTER TABLE "public"."transactions" OWNER TO "postgres";

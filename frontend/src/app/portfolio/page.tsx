@@ -17,15 +17,13 @@ import {
   proposedMarketsQuery,
   transactionsQuery,
 } from "@/lib/query/queries/portfolio";
-import type { Market } from "@/lib/types";
+import type { Market, TransactionType } from "@/lib/types";
 import { getMarketProbability } from "@/lib/types";
 
-const TX_LABELS: Record<string, string> = {
+const TX_LABELS: Record<TransactionType, string> = {
   initial_grant: "Initial Grant",
   bet_placement: "Bet Placed",
   payout: "Payout",
-  voter_stake: "Voter Stake",
-  voter_reward: "Voter Reward",
   daily_claim: "Daily Claim",
   resolution_vote_reward: "Voter Reward",
   refund: "Refund",
@@ -344,7 +342,7 @@ export default function PortfolioPage() {
                 >
                   <div>
                     <p className="text-sm font-medium">
-                      {TX_LABELS[tx.transaction_type] ?? tx.transaction_type}
+                      {TX_LABELS[tx.transaction_type]}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {market ? market.title : "Account"}

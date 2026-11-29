@@ -113,8 +113,6 @@ export type TransactionType =
   | "initial_grant"
   | "bet_placement"
   | "payout"
-  | "voter_stake"
-  | "voter_reward"
   | "daily_claim"
   | "resolution_vote_reward"
   | "refund";

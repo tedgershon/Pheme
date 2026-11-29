@@ -179,7 +179,7 @@ submitter identity is admin-only via `admin_dispute_submissions`.
 - `amount` — signed amount (positive = credit, negative = debit)
 - `created_at` — timestamp
 
-Transaction types: `initial_grant`, `bet_placement`, `payout`, `voter_stake`, `voter_reward`, `daily_claim`, `resolution_vote_reward`, `refund`
+Transaction types: `initial_grant`, `bet_placement`, `payout`, `daily_claim`, `resolution_vote_reward`, `refund`
 
 `refund` is written only by AMBIGUOUS admin resolution: one entry per bettor
 equal to that bettor's total stake on the market. It is not a gain, so the
@@ -262,7 +262,7 @@ Tracks which badges each user has earned (highest tier per track)
 
 - `Market.status` captures the full lifecycle: `pending_review` → `open` → `closed` → resolution → `resolved` (or `denied`)
 - `Bet.side` captures `YES` or `NO` for binary markets; `Bet.option_id` captures the chosen option for multichoice markets
-- `Transaction.transaction_type` distinguishes wallet events: initial grant, bet placement, payout, voter stake, voter reward, daily claim, resolution vote reward, and ambiguous-outcome refund
+- `Transaction.transaction_type` distinguishes wallet events: initial grant, bet placement, payout, daily claim, resolution vote reward, and ambiguous-outcome refund
 - Portfolio state is derived from `Bet` and `Transaction` records
 - The `role` column on `profiles` is the only source of access-control roles
 - Community votes (resolution voting) are separate from resolution votes (dispute voting) to support the dual-track resolution model
@@ -279,8 +279,8 @@ Tracks which badges each user has earned (highest tier per track)
 - Labels such as "internal criteria" in a form do not guarantee confidentiality.
   Market response models include source and criteria fields; review serialization
   and database policy before describing any field as admin-only.
-- The ledger records signed wallet changes. `voter_stake` and `voter_reward`
-  remain accepted legacy types; their presence does not imply current vote staking.
+- The ledger records signed wallet changes. Voting never stakes coins; winning
+  community voters receive `resolution_vote_reward` entries.
 - Balance and ledger changes must stay together in transactional RPCs. Separate
   settlement and reward RPC calls are not one transaction; retry/concurrency
   behavior must be verified when changing the lifecycle engine.
