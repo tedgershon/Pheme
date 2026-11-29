@@ -6,6 +6,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | Version | Purpose |
 | --- | --- |
 | `20261129000000` | Baseline: the complete current schema, transactional betting and settlement engine, row-level security, exact API-role privileges, Auth signup hooks, the avatar bucket and the badge catalog. |
+| `20261130000000` | Once-per-market backroll: the market's backroll record columns, and `admin_backroll_market` refusing a second backroll under the market row lock. |
 
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 A database created from that chain must be rebuilt rather than migrated; see

@@ -21,9 +21,20 @@ def verify(psql, read_sql):
     def finalize(_):
         return psql(f"SET statement_timeout='15s'; SELECT finalize_resolution('{market}','YES')->>'outcome';")
 
+    def backroll(hours):
+        # Later requests use earlier cutoffs; none may cancel more or move close_at.
+        try:
+            psql(f"SET statement_timeout='15s'; SELECT admin_backroll_market('{option_market}','{admin}',now()-interval '{hours} hours',{str(hours > 3).lower()});")
+            return True
+        except RuntimeError as error:
+            assert 'already been backrolled' in str(error), error
+            return False
+
     with ThreadPoolExecutor(max_workers=6) as pool:
         assert list(pool.map(finalize, range(6))) == ['YES'] * 6
-        list(pool.map(lambda _: psql(f"SET statement_timeout='15s'; SELECT admin_backroll_market('{option_market}','{admin}',now()-interval '1 hour',false);"), range(6)))
+        assert sum(pool.map(backroll, range(1, 7))) == 1
+    assert psql(f"SELECT backrolled_at IS NOT NULL AND backroll_bets_cancelled=1 AND backroll_total_refunded=30 FROM markets WHERE id='{option_market}'") == 't'
+    assert psql(f"SELECT (status='closed') = (close_at=backroll_cutoff_at) FROM markets WHERE id='{option_market}'") == 't'
     assert psql(f"SELECT count(*) FROM transactions WHERE market_id='{market}' AND transaction_type='payout'") == '1'
     assert psql(f"SELECT count(*) FROM transactions WHERE market_id='{market}' AND transaction_type='resolution_vote_reward'") == '3'
     assert psql(f"SELECT count(*) FROM notifications WHERE market_id='{market}' AND type='market_resolved'") == '4'
