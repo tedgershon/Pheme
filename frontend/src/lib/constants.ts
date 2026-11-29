@@ -52,5 +52,5 @@ export const MAX_MARKET_OFFICIAL_SOURCE_LENGTH = 200;
 export const MAX_MARKET_CRITERIA_LENGTH = 400;
 export const MAX_MARKET_LINK_LENGTH = 500;
 export const MIN_CLOSE_AT_HOURS = 1;
-export const MAX_CLOSE_AT_DAYS = 180;
+export const MAX_CLOSE_AT_YEARS = 2;
 export const MAX_MARKET_REVIEW_NOTES_LENGTH = 1000;

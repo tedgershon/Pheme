@@ -1,5 +1,5 @@
 import {
-  MAX_CLOSE_AT_DAYS,
+  MAX_CLOSE_AT_YEARS,
   MAX_MARKET_CRITERIA_LENGTH,
   MAX_MARKET_DESCRIPTION_LENGTH,
   MAX_MARKET_LINK_LENGTH,
@@ -21,7 +21,22 @@ export function normalizeMarketLink(raw: string): string {
   return `https://${link}`;
 }
 const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * The same UTC month, day and time `years` later (the anniversary). February 29
+ * has no anniversary in a non-leap year, so it falls back to February 28.
+ * Mirrors `add_calendar_years` in `backend/schemas/market.py`.
+ */
+export function addCalendarYears(moment: Date, years: number): Date {
+  const result = new Date(moment.getTime());
+  result.setUTCFullYear(moment.getUTCFullYear() + years);
+  if (result.getUTCMonth() !== moment.getUTCMonth()) {
+    // Feb 29 rolled over into March; use Feb 28 instead.
+    result.setTime(moment.getTime());
+    result.setUTCFullYear(moment.getUTCFullYear() + years, 1, 28);
+  }
+  return result;
+}
 
 /** Form fields that have an inline error slot on the create-market page. */
 const FORM_FIELDS = new Set([
@@ -42,7 +57,7 @@ export type FieldErrors = Record<string, string>;
 
 /**
  * The picker bounds for close_at, as wall-clock strings in `timeZone`.
- * The backend window is absolute (now + 1h .. now + 180d), so it is computed
+ * The backend window is absolute (now + 1h .. two calendar years), so it is computed
  * on the instant and only then rendered in the selected zone; this stays
  * correct across DST changes.
  */
@@ -53,7 +68,7 @@ export function closeAtPickerBounds(now: Date, timeZone: string) {
       timeZone,
     ),
     max: formatInstantInZone(
-      new Date(now.getTime() + MAX_CLOSE_AT_DAYS * DAY_MS),
+      addCalendarYears(now, MAX_CLOSE_AT_YEARS),
       timeZone,
     ),
   };
@@ -158,10 +173,9 @@ export function validateMarketForm(
     ) {
       errors.close_at = `Close date must be at least ${MIN_CLOSE_AT_HOURS} hour from now.`;
     } else if (
-      closeDate.getTime() >
-      now.getTime() + MAX_CLOSE_AT_DAYS * DAY_MS
+      closeDate.getTime() > addCalendarYears(now, MAX_CLOSE_AT_YEARS).getTime()
     ) {
-      errors.close_at = `Close date must be within ${MAX_CLOSE_AT_DAYS} days from now.`;
+      errors.close_at = `Close date must be no more than ${MAX_CLOSE_AT_YEARS} years from now.`;
     }
   }
 
