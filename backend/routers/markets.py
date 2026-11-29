@@ -248,6 +248,9 @@ async def create_market(
     supabase: Annotated[Client, Depends(get_supabase_client)],
     token: str | None = Depends(get_user_token),
 ):
+    if body.market_type == "multichoice":
+        raise AppError(400, ErrorCode.MULTICHOICE_DISABLED, "Only binary YES/NO markets are supported.")
+
     linted = lint_market_fields(body)
 
     market_row = {
@@ -266,9 +269,6 @@ async def create_market(
         "market_type": linted.market_type,
     }
 
-    if linted.market_type == "multichoice":
-        market_row["multichoice_type"] = linted.multichoice_type
-
     with user_auth(supabase, token):
         result = supabase.table("markets").insert(market_row).execute()
 
@@ -276,18 +276,6 @@ async def create_market(
             raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to create market.")
 
         market = result.data[0]
-
-        if linted.market_type == "multichoice" and linted.options:
-            option_rows = [
-                {
-                    "market_id": market["id"],
-                    "label": label,
-                    "sort_order": idx,
-                }
-                for idx, label in enumerate(linted.options)
-            ]
-            options_result = supabase.table("market_options").insert(option_rows).execute()
-            market["options"] = options_result.data or []
 
         try:
             supabase.rpc(

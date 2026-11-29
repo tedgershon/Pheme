@@ -44,31 +44,12 @@ def place_bet(db, p):
     if p["p_amount"] <= 0:
         raise sql_error("Bet amount must be positive")
     market = _market(db, p["p_market_id"])
+    if market.get("market_type", "binary") != "binary":
+        raise sql_error("Only binary YES/NO markets are supported.")
     if p["p_user_id"] == market["creator_id"]:
         raise sql_error("Market creators cannot place bets on their own markets")
     if market["status"] != "open":
         raise sql_error("Market is not open for betting")
-    balance = _find(db, "profiles", id=p["p_user_id"])["tartan_coin_balance"]
-    if balance < p["p_amount"]:
-        raise sql_error("Insufficient balance")
-    return {"bet_id": str(uuid4()), "new_balance": balance - p["p_amount"]}
-
-
-def place_multichoice_bet(db, p):
-    if p["p_amount"] <= 0:
-        raise sql_error("Bet amount must be positive")
-    option = _find(db, "market_options", id=p["p_option_id"])
-    if option is None:
-        raise sql_error("Option not found")
-    if option["market_id"] != p["p_market_id"]:
-        raise sql_error("Option does not belong to this market")
-    market = _market(db, p["p_market_id"])
-    if market["status"] != "open":
-        raise sql_error("Market is not open for betting")
-    if market.get("market_type") != "multichoice":
-        raise sql_error("Market is not multichoice")
-    if p["p_user_id"] == market["creator_id"]:
-        raise sql_error("Market creators cannot place bets on their own markets")
     balance = _find(db, "profiles", id=p["p_user_id"])["tartan_coin_balance"]
     if balance < p["p_amount"]:
         raise sql_error("Insufficient balance")
@@ -221,7 +202,6 @@ def _empty_list(_db, _p):
 
 RPC_HANDLERS = {
     "place_bet": place_bet,
-    "place_multichoice_bet": place_multichoice_bet,
     "propose_resolution": propose_resolution,
     "file_dispute": file_dispute,
     "cast_dispute_vote": cast_dispute_vote,

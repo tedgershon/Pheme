@@ -191,26 +191,17 @@ BET_ERRORS = [
 ]
 
 
-@pytest.mark.parametrize("suffix,body", [("", {"side": "YES", "amount": 10}), ("/option", {"option_id": "o1", "amount": 10})])
 @pytest.mark.parametrize("message,status,code", BET_ERRORS)
-def test_bet_errors_capture_safe_codes(api_database, sentry_events, suffix, body, message, status, code):
+def test_bet_errors_capture_safe_codes(api_database, sentry_events, message, status, code):
     error = APIError({"code": "P0001", "message": message, "details": "private details", "hint": "private hint"})
     api_database.database.rpc.return_value.execute.side_effect = error
-    response = api_database.client.post(f"/api/markets/m1/bets{suffix}", json=body, headers={"Authorization": "Bearer fixture-user"})
+    response = api_database.client.post("/api/markets/m1/bets", json={"side": "YES", "amount": 10}, headers={"Authorization": "Bearer fixture-user"})
     assert response.status_code == status
     assert response.json()["detail"]["code"] == code
     assert "private" not in response.text
     assert len(sentry_events) == 1
     assert sentry_events[0]["tags"]["error_code"] == code
     assert sentry_events[0]["extra"]["market_id"] == "m1"
-
-
-@pytest.mark.parametrize("message,code", [("Option not found", "BET_INVALID_OPTION"), ("Option does not belong to this market", "BET_INVALID_OPTION"), ("Market is not multichoice", "MARKET_NOT_MULTICHOICE")])
-def test_option_bet_validation(api_database, message, code):
-    api_database.database.rpc.return_value.execute.side_effect = APIError({"code": "P0001", "message": message, "details": None, "hint": None})
-    response = api_database.client.post("/api/markets/m1/bets/option", json={"option_id": "o1", "amount": 10}, headers={"Authorization": "Bearer fixture-user"})
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == code
 
 
 @pytest.mark.parametrize("sql_code", ["XX000", "P0001"])
