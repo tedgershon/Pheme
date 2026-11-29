@@ -55,7 +55,7 @@ async def run_resolution_reminders(
     supabase: Annotated[Client, Depends(get_supabase_client)],
 ):
     """Run reminder dispatch for unresolved closed markets (admin-only trigger)."""
-    reminders_sent = await send_resolution_reminders_for_closed_markets(supabase)
+    reminders_sent = send_resolution_reminders_for_closed_markets(supabase)
     return {"status": "ok", "reminders_sent": reminders_sent}
 
 
@@ -616,7 +616,7 @@ async def review_market(
 
     if body.action == "approve":
         try:
-            await notify_market_approved(supabase, market.data, body.notes)
+            notify_market_approved(supabase, market.data, body.notes)
         except Exception:
             logger.warning("Failed to send market-approved notification for %s", market_id, exc_info=True)
 
@@ -628,7 +628,7 @@ async def review_market(
             logger.warning("Badge check failed for creator %s", market.data["creator_id"], exc_info=True)
     else:
         try:
-            await notify_market_denied(supabase, market.data, body.notes or "")
+            notify_market_denied(supabase, market.data, body.notes or "")
         except Exception:
             logger.warning("Failed to send market-denied notification for %s", market_id, exc_info=True)
 

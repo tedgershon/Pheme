@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -97,11 +96,7 @@ def _execute_close_transition(supabase: Client, market: dict[str, Any], now: dat
     market = supabase.table("markets").select("*").eq("id", market["id"]).single().execute().data
     _log_transition(market["id"], "open", "closed", "close_at_elapsed", now)
 
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(notify_market_closed(supabase, market))
-    except RuntimeError:
-        asyncio.run(notify_market_closed(supabase, market))
+    notify_market_closed(supabase, market)
 
     return market
 
@@ -121,24 +116,7 @@ def _execute_pending_review_expired_auto_close_transition(
         now,
     )
 
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(notify_market_denied(supabase, market, market["review_notes"]))
-    except RuntimeError:
-        try:
-            asyncio.run(notify_market_denied(supabase, market, market["review_notes"]))
-        except Exception:
-            logger.warning(
-                "Failed to send auto-denied notification for market %s",
-                market["id"],
-                exc_info=True,
-            )
-    except Exception:
-        logger.warning(
-            "Failed to send auto-denied notification for market %s",
-            market["id"],
-            exc_info=True,
-        )
+    notify_market_denied(supabase, market, market["review_notes"])
     return market
 
 

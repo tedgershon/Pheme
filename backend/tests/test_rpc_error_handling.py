@@ -2,7 +2,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -44,7 +44,7 @@ def rpc_endpoint(request, monkeypatch):
     for router_module in (admin, markets, resolution):
         monkeypatch.setattr(router_module, "normalize_market_state", Mock(return_value=market))
     monkeypatch.setattr(admin, "get_supabase_service_client", lambda: None)
-    monkeypatch.setattr(admin, "notify_market_approved", AsyncMock())
+    monkeypatch.setattr(admin, "notify_market_approved", Mock())
     captured = Mock()
     monkeypatch.setattr(observability.sentry_sdk, "capture_exception", captured)
 

@@ -154,7 +154,7 @@ def test_apply_transition_rules_pending_review_auto_deny_boundary():
 
 
 def test_creator_resolution_without_dispute_auto_finalizes(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -180,7 +180,7 @@ def test_creator_resolution_without_dispute_auto_finalizes(monkeypatch):
 
 
 def test_creator_resolution_with_dispute_auto_tallies_to_resolution(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -216,7 +216,7 @@ def test_creator_resolution_with_dispute_auto_tallies_to_resolution(monkeypatch)
 
 
 def test_explicit_community_resolution_flow_tallies_after_window(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -248,7 +248,7 @@ def test_explicit_community_resolution_flow_tallies_after_window(monkeypatch):
 
 
 def test_closed_open_race_path_is_normalized_before_action(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -271,7 +271,7 @@ def test_closed_open_race_path_is_normalized_before_action(monkeypatch):
 
 
 def test_pending_review_market_is_auto_denied_after_close(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)

@@ -30,7 +30,7 @@ def _db_for_notifications(supabase: Client) -> Client:
     return svc if svc is not None else supabase
 
 
-async def create_notification(
+def create_notification(
     supabase: Client,
     user_id: str,
     notification_type: str,
@@ -63,7 +63,7 @@ async def create_notification(
         )
 
 
-async def _create_market_notification(
+def _create_market_notification(
     supabase: Client,
     user_id: str,
     notification_type: str,
@@ -98,7 +98,7 @@ async def _create_market_notification(
         )
 
 
-async def notify_market_approved(
+def notify_market_approved(
     supabase: Client,
     market: dict,
     review_notes: str | None,
@@ -115,7 +115,7 @@ async def notify_market_approved(
     if review_notes:
         body_parts.append(f"\nAdmin Notes: {review_notes}")
 
-    await _create_market_notification(
+    _create_market_notification(
         supabase=supabase,
         user_id=market["creator_id"],
         notification_type="market_approved",
@@ -125,7 +125,7 @@ async def notify_market_approved(
     )
 
 
-async def notify_market_denied(
+def notify_market_denied(
     supabase: Client,
     market: dict,
     review_notes: str,
@@ -137,7 +137,7 @@ async def notify_market_denied(
         "Please review the feedback and consider resubmitting with the suggested changes."
     )
 
-    await _create_market_notification(
+    _create_market_notification(
         supabase=supabase,
         user_id=market["creator_id"],
         notification_type="market_denied",
@@ -147,7 +147,7 @@ async def notify_market_denied(
     )
 
 
-async def notify_market_closed(
+def notify_market_closed(
     supabase: Client,
     market: dict,
 ):
@@ -164,7 +164,7 @@ async def notify_market_closed(
         "Please visit the market page to review the results and propose your resolution."
     )
 
-    await _create_market_notification(
+    _create_market_notification(
         supabase=supabase,
         user_id=market["creator_id"],
         notification_type="market_closed",
@@ -174,7 +174,7 @@ async def notify_market_closed(
     )
 
 
-async def notify_resolution_reminder(
+def notify_resolution_reminder(
     supabase: Client,
     market: dict,
 ):
@@ -193,7 +193,7 @@ async def notify_resolution_reminder(
         "If you don't resolve the market, it may be escalated to community voting or admin review."
     )
 
-    await create_notification(
+    create_notification(
         supabase=supabase,
         user_id=creator_id,
         notification_type="resolution_reminder",
@@ -203,7 +203,7 @@ async def notify_resolution_reminder(
     )
 
 
-async def send_resolution_reminders_for_closed_markets(supabase: Client) -> int:
+def send_resolution_reminders_for_closed_markets(supabase: Client) -> int:
     """
     Check for closed markets that haven't been resolved and send reminders.
     Called periodically (e.g., by a cron job or background task).
@@ -242,7 +242,7 @@ async def send_resolution_reminders_for_closed_markets(supabase: Client) -> int:
         )
 
         if not recent_reminder:
-            await notify_resolution_reminder(supabase, market)
+            notify_resolution_reminder(supabase, market)
             reminders_sent += 1
 
     return reminders_sent
