@@ -14,8 +14,8 @@ SELECT pg_temp.reject_sql($q$
     INSERT INTO markets (title, description, creator_id, close_at, resolution_criteria, market_type, multichoice_type)
     VALUES ('New options', 'Fixture', auth.uid(), now() + interval '1 day', 'Fixture', 'multichoice', 'exclusive')
 $q$, 'row-level security');
-INSERT INTO markets (title, description, creator_id, close_at, resolution_criteria)
-VALUES ('New binary', 'Fixture', auth.uid(), now() + interval '1 day', 'Fixture');
+INSERT INTO markets (title, description, creator_id, close_at, resolution_criteria, market_type)
+VALUES ('New binary', 'Fixture', auth.uid(), now() + interval '1 day', 'Fixture', 'binary');
 
 SELECT pg_temp.reject_sql($q$
     INSERT INTO bets (user_id, market_id, option_id, amount)

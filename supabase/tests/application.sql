@@ -29,9 +29,12 @@ SELECT pg_temp.assert((SELECT bool_and(role = 'user') FROM profiles WHERE id::te
     'no implicit privileged account');
 UPDATE profiles SET role = 'admin' WHERE id = '10000000-0000-0000-0000-000000000004';
 
-INSERT INTO markets (id, title, description, creator_id, close_at, resolution_criteria, status) VALUES
+INSERT INTO markets (id, title, description, creator_id, close_at, resolution_criteria, status, market_type) VALUES
     ('20000000-0000-0000-0000-000000000001', 'Binary', 'Fixture',
-    '10000000-0000-0000-0000-000000000001', now() + interval '1 day', 'Fixture', 'open');
+    '10000000-0000-0000-0000-000000000001', now() + interval '1 day', 'Fixture', 'open', 'binary');
+SELECT pg_temp.reject($q$INSERT INTO markets (title, description, creator_id, close_at, resolution_criteria)
+    VALUES ('Untyped', 'Fixture', '10000000-0000-0000-0000-000000000001', now() + interval '1 day', 'Fixture')$q$,
+    'market_type');
 SELECT place_bet('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'YES', 100);
 SELECT place_bet('10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 'NO', 200);
 SELECT pg_temp.reject($q$SELECT place_bet('10000000-0000-0000-0000-000000000002',

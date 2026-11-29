@@ -40,9 +40,9 @@ def verify(psql, read_sql):
     # Concurrent admin submissions: exactly one AMBIGUOUS settlement and one refund per bettor.
     review_market = '91000000-0000-0000-0000-000000000003'
     psql(f"""
-        INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status)
+        INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
         VALUES ('{review_market}','Review','Fixture','90000000-0000-0000-0000-000000000001',
-                now()+interval '1 day','Fixture','open');
+                now()+interval '1 day','Fixture','open','binary');
         SELECT place_bet('{bettor}','{review_market}','YES',40);
         SELECT place_bet('90000000-0000-0000-0000-000000000003','{review_market}','NO',60);
         UPDATE markets SET status='admin_review' WHERE id='{review_market}';
@@ -67,9 +67,9 @@ def verify(psql, read_sql):
     filers = [f'90000000-0000-0000-0000-00000000000{i}' for i in (2, 3, 5, 6)]
     psql(f"""
         INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,
-                             proposed_outcome,dispute_deadline)
+                             proposed_outcome,dispute_deadline,market_type)
         VALUES ('{dispute_market}','Dispute','Fixture','90000000-0000-0000-0000-000000000001',
-                now()+interval '1 day','Fixture','pending_resolution','YES',now()+interval '1 day');
+                now()+interval '1 day','Fixture','pending_resolution','YES',now()+interval '1 day','binary');
     """)
 
     def submit(user):

@@ -36,7 +36,7 @@ Stores the identity, wallet state, and role of each user
 - `status` — lifecycle state (see Status Values below)
 - `resolution_criteria` — how the market is resolved
 - `category` — market category (e.g., General, Academics, Sports)
-- `market_type` — `'binary'` or `'multichoice'` (default: `'binary'`)
+- `market_type` — `'binary'` or `'multichoice'`, required with no default; new proposals must be `'binary'`
 - `multichoice_type` — `'exclusive'` or `'non_exclusive'` (nullable, required for multichoice)
 - `yes_pool_total` — total coins bet on YES (binary markets)
 - `no_pool_total` — total coins bet on NO (binary markets)

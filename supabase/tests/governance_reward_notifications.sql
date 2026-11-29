@@ -47,8 +47,8 @@ SELECT set_config('request.jwt.claim.sub', '', true);
 -- Inject notification failure during a second market's payout. Settlement still commits
 -- its status and wallet changes, and other recipients still receive their outcome.
 \set second_market 91000000-0000-0000-0000-000000000003
-INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status)
-VALUES (:'second_market','Delivery test','Fixture',:'creator',now()+interval '1 day','Fixture','open');
+INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
+VALUES (:'second_market','Delivery test','Fixture',:'creator',now()+interval '1 day','Fixture','open','binary');
 SELECT place_bet(:'bettor', :'second_market', 'YES', 25);
 SELECT place_bet(:'submitter', :'second_market', 'NO', 75);
 UPDATE markets SET status='pending_resolution', proposed_outcome='YES', dispute_deadline=now()-interval '1 second'

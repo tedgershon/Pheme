@@ -1,9 +1,9 @@
 \ir governance_fixture.sql
 -- Users: 1 creates binary market 1; 4 (admin) creates option market 2; 6 is promoted to admin.
 UPDATE profiles SET role = 'admin' WHERE id = '90000000-0000-0000-0000-000000000006';
-INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status)
+INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
 VALUES ('91000000-0000-0000-0000-000000000003','Payout','Fixture',
- '90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','open');
+ '90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','open','binary');
 
 SELECT place_bet('90000000-0000-0000-0000-000000000002','91000000-0000-0000-0000-000000000001','YES',100);
 SELECT place_bet('90000000-0000-0000-0000-000000000002','91000000-0000-0000-0000-000000000001','NO',25);

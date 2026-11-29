@@ -165,7 +165,7 @@ export interface CreateMarketRequest {
   no_criteria?: string;
   ambiguity_criteria?: string;
   link?: string;
-  market_type?: "binary";
+  market_type: "binary";
 }
 
 export interface ReviewMarketRequest {

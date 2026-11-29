@@ -274,6 +274,7 @@ def seed_market(fixture_database):
             "category": "General",
             "yes_pool_total": 0,
             "no_pool_total": 0,
+            "market_type": "binary",
             "created_at": "2026-01-01T00:00:00+00:00",
             **fields,
         }

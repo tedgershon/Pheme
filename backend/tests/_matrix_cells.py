@@ -178,6 +178,7 @@ def valid_market_body(_ctx=None) -> dict:
         "resolution_criteria": "YES if an official announcement confirms it.",
         "category": "Academics",
         "official_source": "https://www.cmu.edu/news",
+        "market_type": "binary",
     }
 
 

@@ -89,31 +89,6 @@ confirmed in `supabase/.temp/project-ref` and the dashboard.
    once, and run `scripts/db/bootstrap_super_admin.sql` as described under
    [operator account and verification](#operator-account-and-verification).
 
-### Enable the binary-only release
-
-Before applying the binary-only migration, record the aggregate inventory for the
-intended project. Count remaining bets on unresolved markets as outstanding
-positions. Backroll removes the refunded bet rows and records the refund in the
-ledger.
-
-```sql
-SELECT m.status,
-       count(DISTINCT m.id) AS markets,
-       count(b.id) AS bet_rows,
-       count(b.id) FILTER (WHERE m.status <> 'resolved') AS outstanding_positions
-FROM public.markets AS m
-LEFT JOIN public.bets AS b ON b.market_id = m.id
-WHERE m.market_type = 'multichoice'
-GROUP BY m.status
-ORDER BY m.status;
-```
-
-If any positions exist, review them before cutover and use the governed
-transactional refund path for positions that need to be unwound. Apply the
-verified migration before deploying the matching backend and frontend. Use the
-linked-project dry run above and smoke-test binary creation and betting after
-deployment.
-
 ## Configure Google and application URLs
 
 Use an independent Google OAuth **Web application** client for Pheme. Select

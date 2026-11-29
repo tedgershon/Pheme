@@ -76,7 +76,7 @@ class CreateMarketRequest(BaseModel):
     no_criteria: str | None = None
     ambiguity_criteria: str | None = None
     link: str | None = None
-    market_type: Literal["binary", "multichoice"] = "binary"
+    market_type: Literal["binary", "multichoice"]
     multichoice_type: Literal["exclusive", "non_exclusive"] | None = None
     options: list[str] | None = None
 
@@ -236,8 +236,8 @@ class MarketResponse(BaseModel):
     review_date: datetime | None = None
     review_notes: str | None = None
     resolution_window_end: datetime | None = None
-    market_type: str = "binary"
-    multichoice_type: str | None = None
+    market_type: Literal["binary", "multichoice"]
+    multichoice_type: Literal["exclusive", "non_exclusive"] | None = None
     options: list[MarketOptionResponse] | None = None
 
 

@@ -147,7 +147,7 @@ def test_market_validation_returns_field_envelope(api, sentry_events):
     assert detail["message"] == "Validation failed."
     assert {error["field"] for error in detail["errors"]} == {
         "body.title", "body.description", "body.close_at",
-        "body.resolution_criteria", "body.official_source",
+        "body.resolution_criteria", "body.official_source", "body.market_type",
     }
     assert all(error["type"] == "missing" for error in detail["errors"])
     assert all(set(error) == {"field", "message", "type"} for error in detail["errors"])
@@ -161,6 +161,7 @@ def test_custom_validator_errors_do_not_serialize_input_or_exception_context(api
         "close_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
         "resolution_criteria": "Official announcement.",
         "official_source": "https://example.com",
+        "market_type": "binary",
     }
     with TestClient(api) as client:
         response = client.post("/api/markets", json=payload)

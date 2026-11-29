@@ -1,8 +1,8 @@
 \ir governance_fixture.sql
 -- Time-based lifecycle transitions run in the database under a market lock.
-INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status)
+INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
 VALUES ('91000000-0000-0000-0000-000000000010','Unreviewed','Fixture',
- '90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','pending_review');
+ '90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','pending_review','binary');
 
 -- An unexpired proposal stays in review.
 SELECT pg_temp.reject_sql($q$SELECT expire_market_proposal('91000000-0000-0000-0000-000000000010')$q$,'has not expired');

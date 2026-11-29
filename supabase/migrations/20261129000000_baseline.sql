@@ -1709,7 +1709,7 @@ CREATE TABLE IF NOT EXISTS "public"."markets" (
     "review_date" timestamp with time zone,
     "review_notes" "text",
     "link" "text",
-    "market_type" "text" DEFAULT 'binary'::"text" NOT NULL,
+    "market_type" "text" NOT NULL,
     "multichoice_type" "text",
     "resolution_window_end" timestamp with time zone,
     CONSTRAINT "markets_market_type_check" CHECK (("market_type" = ANY (ARRAY['binary'::"text", 'multichoice'::"text"]))),

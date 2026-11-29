@@ -260,6 +260,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
             ).toISOString(),
             creator_id: ROLE_IDS[creatorRole],
             status,
+            market_type: "binary",
             ...fields,
           })
           .select()
