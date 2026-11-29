@@ -428,7 +428,6 @@ DECLARE
     v_refund       RECORD;
     v_refunded     NUMERIC := 0;
     v_refund_users INTEGER := 0;
-    v_result       JSONB;
 BEGIN
     IF p_outcome IS NULL OR p_outcome NOT IN ('YES', 'NO', 'AMBIGUOUS') THEN
         RAISE EXCEPTION 'Invalid outcome: must be YES, NO or AMBIGUOUS';
@@ -511,10 +510,7 @@ BEGIN
         RAISE EXCEPTION 'YES/NO admin resolution requires a binary market';
     END IF;
 
-    PERFORM set_config('pheme.admin_resolution', p_market_id::text, true);
-    v_result := finalize_resolution(p_market_id, p_outcome);
-    PERFORM set_config('pheme.admin_resolution', '', true);
-    RETURN v_result;
+    RETURN private.settle_binary_market(p_market_id, p_outcome);
 END;
 $$;
 
@@ -999,9 +995,9 @@ DECLARE
     v_status TEXT;
 BEGIN
     SELECT status INTO v_status FROM markets WHERE id = p_market_id FOR UPDATE;
-    -- admin_resolve_market marks its own transaction; nothing else may settle here.
-    IF v_status = 'admin_review'
-       AND current_setting('pheme.admin_resolution', true) IS DISTINCT FROM p_market_id::text THEN
+    -- Lifecycle settlement (creator proposal, dispute vote, community vote).
+    -- Escalated markets settle only through admin_resolve_market.
+    IF v_status = 'admin_review' THEN
         RAISE EXCEPTION 'Markets in admin_review require admin resolution';
     END IF;
     RETURN private.settle_binary_market(p_market_id, p_outcome);

@@ -99,22 +99,6 @@ For recovery, restore the verified backup or apply a reviewed forward repair.
 Do not replay initial table creation, erase migration history, or improvise
 balance adjustments outside the transactional engine.
 
-## Deploying admin resolution (#31)
-
-Apply `20261117000000_admin_review_resolution.sql` **before** deploying the API
-that sends `AMBIGUOUS`; the old function rejects it as an invalid outcome. Use
-the same linked-project dry run and push as above. The migration renames the
-verified #38 settlement body to `private.settle_binary_market` (not executable
-by API roles) behind a new public `finalize_resolution` wrapper, so lifecycle
-callers are unchanged. `admin_resolve_market` is no longer executable by
-`anon`; the API calls it with the admin's JWT.
-
-[governance_admin_resolution.sql](../supabase/tests/governance_admin_resolution.sql)
-covers role/JWT/creator rejection, direct-finalize bypass, wrong state,
-YES payout, binary and option AMBIGUOUS refunds, and replay rejection. The
-concurrency harness submits six simultaneous AMBIGUOUS calls and requires one
-settlement and one refund per bettor.
-
 ## Deploying dispute submissions (#49)
 
 Apply `20261117000100_dispute_submissions.sql` **before** deploying the API

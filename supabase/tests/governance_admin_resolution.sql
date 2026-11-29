@@ -70,6 +70,5 @@ SELECT pg_temp.check_true((SELECT count(*) FILTER (WHERE type='market_resolved')
  FROM notifications WHERE market_id='91000000-0000-0000-0000-000000000003'), 'admin YES uses the same resolution and payout delivery');
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=1100 FROM profiles WHERE id='90000000-0000-0000-0000-000000000002'),'bettor wallet: 1000-125-100-30+125+30+200');
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=900 FROM profiles WHERE id='90000000-0000-0000-0000-000000000003'),'losing bettor not paid');
-SELECT pg_temp.check_true(current_setting('pheme.admin_resolution',true)='','admin marker cleared after settlement');
 SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-0000-000000000003','NO','90000000-0000-0000-0000-000000000006')$q$,'already resolved');
 ROLLBACK;
