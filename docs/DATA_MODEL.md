@@ -18,7 +18,6 @@ constraints and RPC definitions live in `supabase/migrations/`; read
 - `display_name` — user's display name
 - `tartan_coin_balance` — current coin balance (excludes coins locked in active bets)
 - `role` — `'user'`, `'admin'`, or `'super_admin'` (default: `'user'`)
-- `is_admin` — boolean, auto-synced from `role` for backward compatibility
 - `avatar_url` — optional profile image URL; uploads use the public `avatars` storage bucket under `<user id>/`. Removing a photo deletes that folder's files, then sets this to null so the initials fallback shows
 - `equipped_badge_id` — legacy single equipped badge FK (nullable)
 - `equipped_badges` — JSONB map of track to equipped badge ID, default `{}`
@@ -266,7 +265,7 @@ Tracks which badges each user has earned (highest tier per track)
 - `Bet.side` captures `YES` or `NO` for binary markets; `Bet.option_id` captures the chosen option for multichoice markets
 - `Transaction.transaction_type` distinguishes wallet events: initial grant, bet placement, payout, voter stake, voter reward, daily claim, resolution vote reward, and ambiguous-outcome refund
 - Portfolio state is derived from `Bet` and `Transaction` records
-- The `role` column on `profiles` replaces the older `is_admin` boolean for access control, with `is_admin` kept in sync via trigger for backward compatibility
+- The `role` column on `profiles` is the only source of access-control roles
 - Community votes (resolution voting) are separate from resolution votes (dispute voting) to support the dual-track resolution model
 - Badge progression within a track replaces the previous badge (only the highest tier is stored)
 

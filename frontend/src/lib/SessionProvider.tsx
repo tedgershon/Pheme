@@ -32,7 +32,6 @@ export const GUEST_USER: UserProfile = {
   created_at: new Date().toISOString(),
   claimed_today: false,
   role: "user",
-  is_admin: false,
   claim_eligible: false,
   claim_amount: 0,
   above_cap: false,

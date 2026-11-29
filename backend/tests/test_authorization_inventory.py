@@ -104,7 +104,7 @@ def test_admin_routes_reject_regular_user_before_data_access(monkeypatch, method
     database = Mock()
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_supabase_client: lambda: database,
-        get_current_user: lambda: {"id": "u1", "role": "user", "is_admin": False},
+        get_current_user: lambda: {"id": "u1", "role": "user"},
     })
     with TestClient(main.app) as client:
         response = client.request(method, path)

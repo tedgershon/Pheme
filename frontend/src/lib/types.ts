@@ -26,7 +26,6 @@ export interface UserProfile {
   created_at: string;
   claimed_today: boolean;
   role: UserRole;
-  is_admin: boolean;
   claim_eligible: boolean;
   claim_amount: number;
   above_cap: boolean;

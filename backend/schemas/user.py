@@ -11,7 +11,6 @@ class UserProfileResponse(BaseModel):
     created_at: datetime
     claimed_today: bool = False
     role: str = "user"
-    is_admin: bool = False
     claim_eligible: bool = True
     claim_amount: float = 1000
     above_cap: bool = False

@@ -11,8 +11,8 @@ export function isAdminRole(role: UserProfile["role"]): boolean {
 }
 
 /**
- * Returns the profile as the previewed role would see it. Only the role and
- * `is_admin` change; identity (id, balance, name, badges) stays the real
+ * Returns the profile as the previewed role would see it. Only the role
+ * changes; identity (id, balance, name, badges) stays the real
  * one, so creator, bettor and voter overlays keep following the real user.
  * A preview is ignored unless the real role is admin or super_admin, so
  * users and the guest sentinel always get their real profile back.
@@ -22,5 +22,5 @@ export function applyRolePreview(
   preview: RolePreview,
 ): UserProfile {
   if (preview !== "user" || !isAdminRole(profile.role)) return profile;
-  return { ...profile, role: "user", is_admin: false };
+  return { ...profile, role: "user" };
 }

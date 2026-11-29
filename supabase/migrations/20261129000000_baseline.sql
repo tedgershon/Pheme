@@ -1398,17 +1398,6 @@ $$;
 
 ALTER FUNCTION "public"."prevent_resolved_market_update"() OWNER TO "postgres";
 
-CREATE OR REPLACE FUNCTION "public"."profiles_is_admin_sync"() RETURNS "trigger"
-    LANGUAGE "plpgsql"
-    AS $$
-BEGIN
-    NEW.is_admin := NEW.role IN ('admin', 'super_admin');
-    RETURN NEW;
-END;
-$$;
-
-ALTER FUNCTION "public"."profiles_is_admin_sync"() OWNER TO "postgres";
-
 CREATE OR REPLACE FUNCTION "public"."propose_resolution"("p_market_id" "uuid", "p_outcome" "text", "p_proposer_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1697,7 +1686,6 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "display_name" "text" NOT NULL,
     "tartan_coin_balance" numeric DEFAULT 1000 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "is_admin" boolean DEFAULT false NOT NULL,
     "role" "text" DEFAULT 'user'::"text" NOT NULL,
     "equipped_badge_id" "uuid",
     "avatar_url" "text",
@@ -1857,8 +1845,6 @@ CREATE OR REPLACE TRIGGER "auto_set_resolution_window" BEFORE UPDATE ON "public"
 CREATE OR REPLACE TRIGGER "guard_market_type" BEFORE UPDATE OF "market_type" ON "public"."markets" FOR EACH ROW WHEN (("old"."market_type" IS DISTINCT FROM "new"."market_type")) EXECUTE FUNCTION "private"."guard_market_type"();
 
 CREATE OR REPLACE TRIGGER "guard_resolved_market" BEFORE UPDATE ON "public"."markets" FOR EACH ROW EXECUTE FUNCTION "public"."prevent_resolved_market_update"();
-
-CREATE OR REPLACE TRIGGER "sync_is_admin" BEFORE INSERT OR UPDATE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."profiles_is_admin_sync"();
 
 ALTER TABLE ONLY "private"."community_settlements"
     ADD CONSTRAINT "community_settlements_market_id_fkey" FOREIGN KEY ("market_id") REFERENCES "public"."markets"("id");
@@ -2227,11 +2213,6 @@ GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO anon;
 GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.prevent_resolved_market_update() TO service_role;
-REVOKE ALL ON FUNCTION public.profiles_is_admin_sync() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.profiles_is_admin_sync() TO anon;
-GRANT EXECUTE ON FUNCTION public.profiles_is_admin_sync() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.profiles_is_admin_sync() TO PUBLIC;
-GRANT EXECUTE ON FUNCTION public.profiles_is_admin_sync() TO service_role;
 REVOKE ALL ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) TO anon;
 GRANT EXECUTE ON FUNCTION public.propose_resolution(p_market_id uuid, p_outcome text, p_proposer_id uuid) TO authenticated;

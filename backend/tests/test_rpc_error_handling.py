@@ -50,7 +50,7 @@ def rpc_endpoint(request, monkeypatch):
 
     app = FastAPI()
     app.include_router(module.router)
-    actor = {"id": "u1", "role": "admin", "is_admin": True}
+    actor = {"id": "u1", "role": "admin"}
     app.dependency_overrides[get_current_user] = lambda: actor
     app.dependency_overrides[get_supabase_client] = lambda: supabase
     app.dependency_overrides[get_user_token] = lambda: None
@@ -162,7 +162,7 @@ def test_mutations_still_require_authentication(rpc_endpoint):
 @pytest.mark.parametrize("rpc_endpoint", ["backroll", "approve", "admin_resolve"], indirect=True)
 def test_admin_operations_still_reject_regular_users(rpc_endpoint):
     case = rpc_endpoint
-    case.actor.update(role="user", is_admin=False)
+    case.actor.update(role="user")
     response = case.client.post(case.path, json=case.body)
     assert response.status_code == 403
     if case.path.startswith("/api/admin/"):

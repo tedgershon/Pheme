@@ -78,7 +78,7 @@ class Query:
 def privacy_api(monkeypatch):
     import main
 
-    profiles = [{"id": name, "role": role, "is_admin": role != "user"}
+    profiles = [{"id": name, "role": role}
                 for name, role in [("a", "user"), ("b", "user"), ("admin", "admin"), ("super", "super_admin")]]
     rows = []
     for profile in profiles:

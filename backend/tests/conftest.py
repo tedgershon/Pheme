@@ -198,7 +198,6 @@ def test_profiles():
             "tartan_coin_balance": 1000,
             "created_at": "2026-01-01T00:00:00+00:00",
             "role": role,
-            "is_admin": role != "user",
         }
         for role, user_id in ROLE_IDS.items()
     }

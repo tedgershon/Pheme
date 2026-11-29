@@ -173,9 +173,9 @@ def verify_operator_bootstrap():
     psql(f"\\set user_id {target}\n" + script)
     assert (
         psql(
-            f"SELECT role || ':' || is_admin::text FROM profiles WHERE id = '{target}'"
+            f"SELECT role FROM profiles WHERE id = '{target}'"
         )
-        == "super_admin:true"
+        == "super_admin"
     )
     error = psql(f"\\set user_id {other}\n" + script, fail=True)
     assert "super-admin already exists" in error, error

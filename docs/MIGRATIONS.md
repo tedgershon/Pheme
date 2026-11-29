@@ -53,8 +53,8 @@ psql -X -v ON_ERROR_STOP=1 -v user_id=CONFIRMED_USER_UUID -f scripts/db/bootstra
 
 The script requires an existing confirmed CMU or operator-approved user and profile. It refuses to
 promote a different account if a super-admin already exists; repeating the same
-assignment is safe. It updates `role`, letting the existing trigger synchronize
-`is_admin`, and prints the resulting identity and role. Retain the operator
+assignment is safe. It updates `role` and prints the resulting identity and
+role. Retain the operator
 execution record. Later role changes use the authorized admin workflow. No
 bootstrap RPC is exposed to clients.
 

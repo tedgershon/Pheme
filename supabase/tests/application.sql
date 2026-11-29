@@ -28,8 +28,6 @@ SELECT pg_temp.assert((SELECT count(*) = 4 FROM transactions WHERE transaction_t
 SELECT pg_temp.assert((SELECT bool_and(role = 'user') FROM profiles WHERE id::text LIKE '10000000-%'),
     'no implicit privileged account');
 UPDATE profiles SET role = 'admin' WHERE id = '10000000-0000-0000-0000-000000000004';
-SELECT pg_temp.assert((SELECT is_admin FROM profiles WHERE id = '10000000-0000-0000-0000-000000000004'),
-    'role sync');
 
 INSERT INTO markets (id, title, description, creator_id, close_at, resolution_criteria, status) VALUES
     ('20000000-0000-0000-0000-000000000001', 'Binary', 'Fixture',

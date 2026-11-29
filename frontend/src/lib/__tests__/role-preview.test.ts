@@ -26,37 +26,33 @@ describe("applyRolePreview", () => {
   it.each(["admin", "super_admin"] as const)(
     "renders a %s as a user while a preview is set",
     (role) => {
-      const profile = { ...PROFILE, role, is_admin: true };
+      const profile = { ...PROFILE, role };
       const previewed = applyRolePreview(profile, "user");
       expect(previewed.role).toBe("user");
-      expect(previewed.is_admin).toBe(false);
     },
   );
 
-  it("changes only role and is_admin, so identity overlays keep the real id", () => {
+  it("changes only the role, so identity overlays keep the real id", () => {
     const profile = {
       ...PROFILE,
       role: "super_admin" as const,
-      is_admin: true,
     };
     const previewed = applyRolePreview(profile, "user");
     expect({
       ...previewed,
       role: profile.role,
-      is_admin: profile.is_admin,
     }).toEqual(profile);
     expect(previewed.id).toBe(profile.id);
   });
 
   it("does not mutate the real profile", () => {
-    const profile = { ...PROFILE, role: "admin" as const, is_admin: true };
+    const profile = { ...PROFILE, role: "admin" as const };
     applyRolePreview(profile, "user");
     expect(profile.role).toBe("admin");
-    expect(profile.is_admin).toBe(true);
   });
 
   it("returns an admin's profile untouched when no preview is set", () => {
-    const profile = { ...PROFILE, role: "admin" as const, is_admin: true };
+    const profile = { ...PROFILE, role: "admin" as const };
     expect(applyRolePreview(profile, null)).toBe(profile);
   });
 
