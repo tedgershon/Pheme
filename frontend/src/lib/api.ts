@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { isRejectedSession } from "./auth-errors";
 import { SESSION_EXPIRED, signInPath } from "./sign-in-redirect";
 import { supabase } from "./supabase";
 import type {
@@ -20,6 +21,7 @@ import type {
   DisputeResponse,
   DisputeSubmissionList,
   DisputeSubmissionResponse,
+  EquippedBadgesMap,
   FileDisputeRequest,
   LeaderboardEntry,
   Market,
@@ -38,7 +40,6 @@ import type {
   WeeklyLeaderboardResponse,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const MAX_PROFILE_AVATAR_BYTES = 5 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
@@ -55,67 +56,82 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isFieldError(
+  value: unknown,
+): value is { field: string; message: string } {
+  return (
+    isRecord(value) &&
+    typeof value.field === "string" &&
+    typeof value.message === "string"
+  );
+}
+
+/** Parse the backend error envelope `{ detail: { code, message, errors? } }`. */
+function parseErrorBody(raw: string): ApiErrorBody | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const detail = isRecord(parsed) ? parsed.detail : undefined;
+  if (
+    !isRecord(detail) ||
+    typeof detail.code !== "string" ||
+    typeof detail.message !== "string"
+  ) {
+    return null;
+  }
+  if (detail.errors === undefined) {
+    return { code: detail.code, message: detail.message };
+  }
+  if (!Array.isArray(detail.errors) || !detail.errors.every(isFieldError)) {
+    return null;
+  }
+  return {
+    code: detail.code,
+    message: detail.message,
+    errors: detail.errors as ApiErrorBody["errors"],
+  };
+}
+
+/** Code for a response that does not follow the backend error contract. */
+export const INVALID_RESPONSE = "INVALID_RESPONSE";
+
 export class ApiError extends Error {
   public readonly code: string;
   public readonly userMessage: string;
   public readonly fieldErrors: { field: string; message: string }[];
-  public readonly raw: string;
   /** Backend `x-request-id`, matching `extra.request_id` on its Sentry event. */
   public readonly requestId: string | null;
 
   constructor(
-    public status: number,
-    // Preserve body for existing callers until their error handling is migrated.
-    public body: string,
+    public readonly status: number,
+    public readonly raw: string,
     requestId: string | null = null,
   ) {
-    let code = "UNKNOWN";
-    let userMessage = `Request failed (${status}).`;
-    const fieldErrors: { field: string; message: string }[] = [];
-
-    try {
-      const parsed: unknown = JSON.parse(body);
-      const detail = isRecord(parsed) ? parsed.detail : undefined;
-      if (
-        isRecord(detail) &&
-        typeof detail.code === "string" &&
-        typeof detail.message === "string"
-      ) {
-        code = detail.code;
-        userMessage = detail.message;
-        if (Array.isArray(detail.errors)) {
-          for (const error of detail.errors) {
-            if (
-              isRecord(error) &&
-              typeof error.field === "string" &&
-              typeof error.message === "string"
-            ) {
-              fieldErrors.push({ field: error.field, message: error.message });
-            }
-          }
-        }
-      }
-    } catch {
-      // Legacy text and malformed responses use the safe status-based fallback.
-    }
-
-    super(userMessage);
+    const body = parseErrorBody(raw);
+    const message = body?.message ?? "The server sent an unexpected response.";
+    super(message);
     this.name = "ApiError";
-    this.code = code;
-    this.userMessage = userMessage;
-    this.fieldErrors = fieldErrors;
-    this.raw = body;
+    this.code = body?.code ?? INVALID_RESPONSE;
+    this.userMessage = message;
+    this.fieldErrors = (body?.errors ?? []).map(({ field, message }) => ({
+      field,
+      message,
+    }));
     this.requestId = requestId;
   }
 }
 
 /**
- * Report a server failure so the browser event can be matched to the backend
- * event by request ID. Expected 4xx responses are not reported. The path omits
- * the query string, which can carry search text.
+ * Report a server failure or a response outside the error contract so the
+ * browser event can be matched to the backend event by request ID. Expected
+ * 4xx responses are not reported. The path omits the query string, which can
+ * carry search text.
  */
 function reportServerError(error: ApiError, path: string) {
-  if (error.status < 500) return;
+  if (error.status < 500 && error.code !== INVALID_RESPONSE) return;
   Sentry.captureException(error, {
     tags: {
       error_code: error.code,
@@ -153,16 +169,30 @@ export function parseApiError(
 async function accessToken(): Promise<string | null> {
   // browser client can't read cookies on the server — skip auth there
   // (server prefetch only hits public endpoints anyway)
-  if (!supabase || typeof window === "undefined") return null;
+  if (typeof window === "undefined") return null;
+  if (!supabase) throw authUnavailable();
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    return session?.access_token ?? null;
+    const { data, error } = await supabase.auth.getSession();
+    if (!error) {
+      if (!data.session) return null;
+      if (data.session.access_token) return data.session.access_token;
+    }
   } catch {
-    // session lookup failed — fall back to unauthenticated request
-    return null;
+    throw authUnavailable();
   }
+  throw authUnavailable();
+}
+
+function authUnavailable() {
+  return new ApiError(
+    503,
+    JSON.stringify({
+      detail: {
+        code: "AUTH_UNAVAILABLE",
+        message: "The sign-in service is unavailable. Try again shortly.",
+      },
+    }),
+  );
 }
 
 // Session-expiry handling (#86, docs/AUTHZ_MATRIX.md section 2). A 401 to a
@@ -178,9 +208,18 @@ function refreshAccessToken(): Promise<string | null> {
   if (!client || sessionEnded) return Promise.resolve(null);
   refreshing ??= Promise.resolve()
     .then(() => client.auth.refreshSession())
-    .then(({ data, error }) => (error ? null : data.session?.access_token))
-    .catch(() => null)
-    .then((token) => token ?? null)
+    .then(({ data, error }) => {
+      if (error) {
+        if (isRejectedSession(error)) return null;
+        throw error;
+      }
+      if (!data.session) return null;
+      if (data.session.access_token) return data.session.access_token;
+      throw authUnavailable();
+    })
+    .catch(() => {
+      throw authUnavailable();
+    })
     .finally(() => {
       refreshing = null;
     });
@@ -202,6 +241,7 @@ async function endRejectedSession() {
 }
 
 function send(
+  apiBase: string,
   path: string,
   options: RequestInit | undefined,
   token: string | null,
@@ -210,21 +250,33 @@ function send(
     "Content-Type": "application/json",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(`${API_BASE}${path}`, {
+  return fetch(`${apiBase}${path}`, {
     ...options,
     headers: { ...headers, ...options?.headers },
   });
 }
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const apiBase = process.env.NEXT_PUBLIC_API_URL;
+  if (!apiBase) {
+    throw new ApiError(
+      503,
+      JSON.stringify({
+        detail: {
+          code: "API_UNAVAILABLE",
+          message: "The Pheme API is unavailable.",
+        },
+      }),
+    );
+  }
   const token = await accessToken();
-  let res = await send(path, options, token);
+  let res = await send(apiBase, path, options, token);
 
   // Without a token a 401 is ordinary (anonymous browsing): no refresh, no
   // redirect. A 401 is sent before the handler runs, so a retry is safe.
   if (res.status === 401 && token) {
     const refreshed = await refreshAccessToken();
-    if (refreshed) res = await send(path, options, refreshed);
+    if (refreshed) res = await send(apiBase, path, options, refreshed);
     if (res.status === 401) await endRejectedSession();
   }
 
@@ -276,8 +328,7 @@ export function createProfile(
 
 export function updateProfile(body: {
   display_name?: string;
-  equipped_badge_id?: string | null;
-  equipped_badges?: Record<string, string | null> | null;
+  equipped_badges?: EquippedBadgesMap;
   avatar_url?: string | null;
 }): Promise<UserProfile> {
   return apiFetch("/api/auth/profile", {

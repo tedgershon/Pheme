@@ -16,7 +16,7 @@ export type BetSide = "YES" | "NO";
 export type ResolvedOutcome = BetSide | "AMBIGUOUS";
 
 export type UserRole = "user" | "admin" | "super_admin";
-export type EquippedBadgesMap = Record<string, string | null>;
+export type EquippedBadgesMap = Record<string, string>;
 
 export interface UserProfile {
   id: string;
@@ -26,11 +26,9 @@ export interface UserProfile {
   created_at: string;
   claimed_today: boolean;
   role: UserRole;
-  is_admin: boolean;
   claim_eligible: boolean;
   claim_amount: number;
   above_cap: boolean;
-  equipped_badge_id: string | null;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
 }
@@ -115,8 +113,6 @@ export type TransactionType =
   | "initial_grant"
   | "bet_placement"
   | "payout"
-  | "voter_stake"
-  | "voter_reward"
   | "daily_claim"
   | "resolution_vote_reward"
   | "refund";
@@ -136,7 +132,6 @@ export interface LeaderboardEntry {
   display_name: string;
   tartan_coin_balance: number;
   gain: number;
-  equipped_badge_id: string | null;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
 }
@@ -170,7 +165,7 @@ export interface CreateMarketRequest {
   no_criteria?: string;
   ambiguity_criteria?: string;
   link?: string;
-  market_type?: "binary";
+  market_type: "binary";
 }
 
 export interface ReviewMarketRequest {
@@ -245,10 +240,8 @@ export interface AdminReviewItem {
   escalation: "dispute" | "community";
   dispute: {
     id: string;
-    explanation: string;
     voting_deadline: string;
     created_at: string;
-    disputer: AdminReviewPerson | null;
     submission_count: number;
     submissions: AdminDisputeSubmission[];
   } | null;
@@ -315,8 +308,6 @@ export interface ClaimDailyResponse {
 export interface DisputeResponse {
   id: string;
   market_id: string;
-  disputer_id: string;
-  explanation: string;
   voting_deadline: string;
   resolved_by_admin: boolean;
   created_at: string;

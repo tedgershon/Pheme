@@ -49,11 +49,11 @@ const FEATURED_OUTCOMES = 4;
  */
 export function FeaturedMarket({ market }: { market: Market }) {
   const isBinary = market.market_type === "binary";
-  const { data: bets = [], isPending: betsPending } = useQuery({
+  const { data: bets, isPending: betsPending } = useQuery({
     ...betsForMarketQuery(market.id),
     enabled: isBinary,
   });
-  const history = isBinary ? buildPriceHistory(bets) : [];
+  const history = isBinary ? buildPriceHistory(bets ?? []) : [];
   const outcomes = getOutcomes(market);
   const hiddenOutcomes = outcomes.length - FEATURED_OUTCOMES;
   const pool = getMarketPool(market);
@@ -110,11 +110,15 @@ export function FeaturedMarket({ market }: { market: Market }) {
             ) : (
               // Same footprint as the chart, so the card keeps its shape.
               <div className="mt-4 hidden h-52 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed text-center text-sm text-muted-foreground @lg:flex">
-                {!betsPending && (
-                  <>
-                    <ChartLine aria-hidden="true" className="size-5" />
-                    <p>Chart appears after {MIN_CHART_POINTS} predictions</p>
-                  </>
+                {!bets && !betsPending ? (
+                  <p role="alert">Prediction history is unavailable.</p>
+                ) : (
+                  !betsPending && (
+                    <>
+                      <ChartLine aria-hidden="true" className="size-5" />
+                      <p>Chart appears after {MIN_CHART_POINTS} predictions</p>
+                    </>
+                  )
                 )}
               </div>
             ))}

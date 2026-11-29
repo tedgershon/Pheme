@@ -16,7 +16,7 @@ export default async function MarketDetailPage({
 }) {
   const { id } = await params;
   const qc = getQueryClient();
-  await Promise.allSettled([
+  await Promise.all([
     qc.prefetchQuery(marketQuery(id)),
     qc.prefetchQuery(betsForMarketQuery(id)),
   ]);

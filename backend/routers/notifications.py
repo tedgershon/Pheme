@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from supabase import Client
 
 from dependencies import (
     get_current_user,
@@ -10,7 +11,6 @@ from dependencies import (
 )
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
-from supabase import Client
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"], responses=error_responses(400, 401))
 
@@ -41,11 +41,13 @@ async def list_notifications(
 async def get_unread_count(
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    token: str | None = Depends(get_user_token),
 ):
     """Get the count of unread notifications."""
-    result = supabase.rpc("get_unread_notification_count", {
-        "p_user_id": current_user["id"],
-    }).execute()
+    with user_auth(supabase, token):
+        result = supabase.rpc("get_unread_notification_count", {
+            "p_user_id": current_user["id"],
+        }).execute()
     return {"count": result.data or 0}
 
 

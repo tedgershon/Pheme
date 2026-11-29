@@ -134,6 +134,7 @@ describe("server page gates (AUTHZ_MATRIX section 5)", () => {
       "//evil.example/",
       "/\\evil.example",
       "/\t/evil.example",
+      "/%2e%2e//evil.example",
       "@evil.example",
       "/sign-in",
       "/sign-in/callback?code=x",
@@ -176,17 +177,15 @@ describe("server page gates (AUTHZ_MATRIX section 5)", () => {
   );
 
   it.each(["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"])(
-    "still gates demo mode when %s is absent",
+    "reports unavailable Auth when %s is absent",
     async (env) => {
       vi.stubEnv(env, "");
-      for (const path of memberPages) {
-        expectRedirect(await proxy(request(path)), signInFor(path));
-      }
-      for (const path of adminPages) {
-        expectRedirect(await proxy(request(path)), "/");
+      for (const path of [...memberPages, ...adminPages, "/markets"]) {
+        const response = await proxy(request(path));
+        expect(response.status).toBe(503);
+        expect(response.headers.get("location")).toBeNull();
       }
       expect((await proxy(request("/sign-in"))).status).toBe(200);
-      expect((await proxy(request("/markets"))).status).toBe(200);
       expect(createServerClient).not.toHaveBeenCalled();
     },
   );
@@ -203,11 +202,11 @@ describe("server page gates (AUTHZ_MATRIX section 5)", () => {
       } else {
         getUser.mockRejectedValue(new Error("Network unavailable"));
       }
-      expectRedirect(
-        await proxy(request("/markets/create")),
-        signInFor("/markets/create"),
-      );
-      expectRedirect(await proxy(request("/admin")), "/");
+      for (const path of ["/markets/create", "/admin", "/markets"]) {
+        const response = await proxy(request(path));
+        expect(response.status).toBe(503);
+        expect(response.headers.get("location")).toBeNull();
+      }
       expect(from).not.toHaveBeenCalled();
     },
   );
@@ -227,9 +226,20 @@ describe("server page gates (AUTHZ_MATRIX section 5)", () => {
           error: failure === "error" ? new Error("Permission denied") : null,
         });
       }
-      expectRedirect(await proxy(request("/admin")), "/");
+      const response = await proxy(request("/admin"));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("x-middleware-next")).toBeNull();
     },
   );
+
+  it("treats the SDK's missing-session error as a confirmed guest", async () => {
+    getUser.mockResolvedValue({
+      data: { user: null },
+      error: { code: "session_not_found" },
+    });
+    expectRedirect(await proxy(request("/portfolio")), signInFor("/portfolio"));
+    expect((await proxy(request("/markets"))).status).toBe(200);
+  });
 });
 
 describe("cookie refresh and route matching", () => {

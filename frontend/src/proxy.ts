@@ -1,7 +1,14 @@
 import { type CookieOptions, createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
-import { SIGN_IN_PATH, safeNextPath, signInPath } from "./lib/sign-in-redirect";
+import { isRejectedSession } from "./lib/auth-errors";
+import {
+  isSignInPath,
+  SIGN_IN_PATH,
+  safeNextPath,
+  signInPath,
+} from "./lib/sign-in-redirect";
+import { supabaseFetch } from "./lib/supabase-fetch";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -19,13 +26,31 @@ export async function proxy(request: NextRequest) {
 
   let supabaseResponse = NextResponse.next({ request });
 
-  function redirectTo(destination: string) {
-    const response = NextResponse.redirect(new URL(destination, request.url));
+  function keepCookies(response: NextResponse) {
     // Keep token refreshes and expired-session cookie deletions on redirects.
     for (const cookie of supabaseResponse.cookies.getAll()) {
       response.cookies.set(cookie);
     }
     return response;
+  }
+
+  function redirectTo(destination: string) {
+    return keepCookies(
+      NextResponse.redirect(new URL(destination, request.url)),
+    );
+  }
+
+  function unavailable() {
+    if (isSignInPath(pathname)) return supabaseResponse;
+    return keepCookies(
+      new NextResponse(
+        "The sign-in service is unavailable. Try again shortly.",
+        {
+          status: 503,
+          headers: { "Cache-Control": "no-store" },
+        },
+      ),
+    );
   }
 
   function anonymousResponse() {
@@ -36,10 +61,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return anonymousResponse();
+    return unavailable();
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    global: { fetch: supabaseFetch },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -66,9 +92,10 @@ export async function proxy(request: NextRequest) {
   let user: User | null = null;
   try {
     const { data, error } = await supabase.auth.getUser();
+    if (error && !isRejectedSession(error)) return unavailable();
     if (!error) user = data.user;
   } catch {
-    // An unavailable identity service must not allow a protected page through.
+    return unavailable();
   }
 
   if (!user) return anonymousResponse();
@@ -91,9 +118,13 @@ export async function proxy(request: NextRequest) {
         .select("role")
         .eq("id", user.id)
         .single();
-      if (!error) role = data?.role;
+      if (error) return unavailable();
+      role = data?.role;
     } catch {
-      // Missing/unreadable roles fail closed, just like non-admin roles.
+      return unavailable();
+    }
+    if (role !== "user" && role !== "admin" && role !== "super_admin") {
+      return unavailable();
     }
     const allowed = isWithin("/admin/users")
       ? role === "super_admin"

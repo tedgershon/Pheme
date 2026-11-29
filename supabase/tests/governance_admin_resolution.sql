@@ -1,9 +1,9 @@
 \ir governance_fixture.sql
 -- Users: 1 creates binary market 1; 4 (admin) creates option market 2; 6 is promoted to admin.
 UPDATE profiles SET role = 'admin' WHERE id = '90000000-0000-0000-0000-000000000006';
-INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status)
+INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
 VALUES ('91000000-0000-0000-0000-000000000003','Payout','Fixture',
- '90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','open');
+ '90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','open','binary');
 
 SELECT place_bet('90000000-0000-0000-0000-000000000002','91000000-0000-0000-0000-000000000001','YES',100);
 SELECT place_bet('90000000-0000-0000-0000-000000000002','91000000-0000-0000-0000-000000000001','NO',25);
@@ -15,8 +15,8 @@ SELECT place_multichoice_bet('90000000-0000-0000-0000-000000000002','91000000-00
 -- Wrong state: an open market cannot be adjudicated.
 SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-0000-000000000003','YES','90000000-0000-0000-0000-000000000004')$q$,'not in admin_review');
 
-INSERT INTO disputes (market_id,disputer_id,explanation,voting_deadline)
-VALUES ('91000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000005','Evidence',now()-interval '1 hour');
+INSERT INTO disputes (market_id,voting_deadline)
+VALUES ('91000000-0000-0000-0000-000000000001',now()-interval '1 hour');
 UPDATE markets SET status = 'admin_review' WHERE id::text LIKE '91000000-%';
 
 -- Authorization, input and bypass checks leave every wallet untouched.
@@ -70,6 +70,7 @@ SELECT pg_temp.check_true((SELECT count(*) FILTER (WHERE type='market_resolved')
  FROM notifications WHERE market_id='91000000-0000-0000-0000-000000000003'), 'admin YES uses the same resolution and payout delivery');
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=1100 FROM profiles WHERE id='90000000-0000-0000-0000-000000000002'),'bettor wallet: 1000-125-100-30+125+30+200');
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=900 FROM profiles WHERE id='90000000-0000-0000-0000-000000000003'),'losing bettor not paid');
-SELECT pg_temp.check_true(current_setting('pheme.admin_resolution',true)='','admin marker cleared after settlement');
 SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-0000-000000000003','NO','90000000-0000-0000-0000-000000000006')$q$,'already resolved');
+SELECT pg_temp.reject_sql($q$SELECT finalize_resolution('91000000-0000-0000-0000-000000000003','YES')$q$,
+    'cannot be finalized');
 ROLLBACK;

@@ -51,10 +51,11 @@ export function NotificationsMenu() {
   }
   useClickOutside(menuRef, () => setMenuOpen(false));
 
-  const { data: unread } = useQuery(unreadCountQuery());
-  const unreadCount = unread?.count ?? 0;
+  const { data: unread, isError: unreadError } = useQuery(unreadCountQuery());
+  const unreadCount = unread?.count;
+  const hasUnread = unreadCount !== undefined && unreadCount > 0;
 
-  const { data: notifications = [], isLoading } = useQuery({
+  const { data: notifications, isPending } = useQuery({
     ...notificationsQuery({ limit: 20 }),
     enabled: open,
   });
@@ -65,7 +66,7 @@ export function NotificationsMenu() {
   // auto-mark on open: clears the unread badge as soon as the user sees the list
   // biome-ignore lint/correctness/useExhaustiveDependencies: only fire on open edge
   useEffect(() => {
-    if (open && unreadCount > 0) {
+    if (open && hasUnread) {
       markAll.mutate(undefined, {
         onError: (err) =>
           setError(
@@ -81,9 +82,7 @@ export function NotificationsMenu() {
         type="button"
         onClick={() => setMenuOpen(!open)}
         aria-label={
-          unreadCount > 0
-            ? `Notifications, ${unreadCount} unread`
-            : "Notifications"
+          hasUnread ? `Notifications, ${unreadCount} unread` : "Notifications"
         }
         className={cn(
           buttonVariants({ variant: "outline", size: "sm" }),
@@ -91,7 +90,7 @@ export function NotificationsMenu() {
         )}
       >
         <Bell size={16} />
-        {unreadCount > 0 && (
+        {hasUnread && (
           <span className="absolute -top-1.5 -right-1.5 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-destructive-foreground ring-2 ring-white">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
@@ -113,11 +112,24 @@ export function NotificationsMenu() {
             </p>
           )}
 
+          {!unread && unreadError && (
+            <output className="px-4 py-2 text-xs text-muted-foreground">
+              Unread count is unavailable.
+            </output>
+          )}
+
           <div className="h-72 overflow-y-auto">
-            {isLoading ? (
+            {isPending ? (
               <div className="flex h-full items-center justify-center">
                 <Spinner className="size-5 text-muted-foreground" />
               </div>
+            ) : !notifications ? (
+              <p
+                role="alert"
+                className="px-4 py-2 text-sm text-muted-foreground"
+              >
+                Notifications are unavailable.
+              </p>
             ) : notifications.length === 0 ? (
               <p className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
                 No notifications yet.

@@ -11,7 +11,7 @@ SELECT pg_temp.check_true((SELECT sum(amount)=0 AND count(*)=4 FROM transactions
 SELECT pg_temp.check_true((SELECT count(*)=0 FROM bets WHERE market_id::text LIKE '91000000-%'),'refunded bets removed');
 UPDATE markets SET status='pending_resolution',proposed_outcome='YES',dispute_deadline=now()+interval '1 day' WHERE id='91000000-0000-0000-0000-000000000001';
 SELECT file_dispute('91000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000002','Refunded bettor requests review.');
-SELECT pg_temp.check_true((SELECT disputer_id='90000000-0000-0000-0000-000000000002' AND explanation='Refunded bettor requests review.' FROM disputes WHERE market_id='91000000-0000-0000-0000-000000000001'),'refunded bettor can file an explanation under the market');
+SELECT pg_temp.check_true((SELECT submitter_id='90000000-0000-0000-0000-000000000002' AND explanation='Refunded bettor requests review.' FROM dispute_submissions WHERE market_id='91000000-0000-0000-0000-000000000001'),'refunded bettor can file an explanation under the market');
 SELECT pg_temp.reject_sql(format('SELECT cast_dispute_vote(%L,%L,%L)',(SELECT id FROM disputes WHERE market_id='91000000-0000-0000-0000-000000000001'),'90000000-0000-0000-0000-000000000002','YES'),'placed bets cannot');
 SELECT cast_dispute_vote(id,'90000000-0000-0000-0000-000000000005','YES') FROM disputes WHERE market_id='91000000-0000-0000-0000-000000000001';
 ROLLBACK;

@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import asyncio
 import logging
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from notification_service import notify_market_closed, notify_market_denied
+from postgrest.exceptions import APIError
 from supabase import Client
+
+from notification_service import notify_market_closed, notify_market_denied
 
 logger = logging.getLogger(__name__)
 
@@ -23,19 +23,13 @@ class TransitionRule:
     requires_community_tally: bool = False
 
 
-# postgres can return fractional seconds with anywhere from 1-6 digits
-# python 3.10's fromisoformat only accepts 0/3/6, so pad to 6 first
-_FRACTIONAL_RE = re.compile(r"\.(\d{1,6})")
-
-
-def _parse_dt(value: str | None) -> datetime | None:
-    if not value:
+def parse_timestamp(value: str | None) -> datetime | None:
+    """Parse a PostgREST ``timestamptz`` value, which always carries an offset."""
+    if value is None:
         return None
-    s = value.replace("Z", "+00:00")
-    s = _FRACTIONAL_RE.sub(lambda m: "." + m.group(1).ljust(6, "0"), s, count=1)
-    parsed = datetime.fromisoformat(s)
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
+        raise ValueError(f"Timestamp without a time zone: {value!r}")
     return parsed
 
 
@@ -74,18 +68,18 @@ def apply_transition_rules(market_row: dict[str, Any], now: datetime) -> list[Tr
     rules: list[TransitionRule] = []
 
     if status == "pending_review":
-        close_at = _parse_dt(market_row.get("close_at"))
+        close_at = parse_timestamp(market_row.get("close_at"))
         if close_at and close_at <= now:
             rules.append(TransitionRule(trigger="pending_review_expired_auto_close"))
 
     elif status == "open":
-        close_at = _parse_dt(market_row.get("close_at"))
+        close_at = parse_timestamp(market_row.get("close_at"))
         if close_at and close_at <= now:
             rules.append(TransitionRule(trigger="close_at_elapsed"))
 
     elif status == "pending_resolution":
-        dispute_deadline = _parse_dt(market_row.get("dispute_deadline"))
-        resolution_window_end = _parse_dt(market_row.get("resolution_window_end"))
+        dispute_deadline = parse_timestamp(market_row.get("dispute_deadline"))
+        resolution_window_end = parse_timestamp(market_row.get("resolution_window_end"))
         if market_row.get("proposed_outcome") and dispute_deadline and dispute_deadline <= now:
             rules.append(TransitionRule(trigger="dispute_deadline_elapsed_finalize_creator"))
         elif (not market_row.get("proposed_outcome")) and resolution_window_end and resolution_window_end <= now:
@@ -98,21 +92,11 @@ def apply_transition_rules(market_row: dict[str, Any], now: datetime) -> list[Tr
 
 
 def _execute_close_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
-    updated = (
-        supabase.table("markets")
-        .update({"status": "closed"})
-        .eq("id", market["id"])
-        .execute()
-    )
-    if updated.data:
-        market = updated.data[0]
+    supabase.rpc("close_expired_market", {"p_market_id": market["id"]}).execute()
+    market = supabase.table("markets").select("*").eq("id", market["id"]).single().execute().data
     _log_transition(market["id"], "open", "closed", "close_at_elapsed", now)
 
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(notify_market_closed(supabase, market))
-    except RuntimeError:
-        asyncio.run(notify_market_closed(supabase, market))
+    notify_market_closed(supabase, market)
 
     return market
 
@@ -122,78 +106,17 @@ def _execute_pending_review_expired_auto_close_transition(
     market: dict[str, Any],
     now: datetime,
 ) -> dict[str, Any]:
-    auto_deny_notes = (
-        "Market expired before review. Sorry we could not review your market in time. "
-        "For best results, propose markets at least 72 hours before close time."
+    supabase.rpc("expire_market_proposal", {"p_market_id": market["id"]}).execute()
+    market = supabase.table("markets").select("*").eq("id", market["id"]).single().execute().data
+    _log_transition(
+        market["id"],
+        "pending_review",
+        "denied",
+        "pending_review_close_at_elapsed_auto_close",
+        now,
     )
-    transitioned = False
-    reviewer_id = market.get("reviewed_by") or market.get("creator_id")
 
-    # Prefer SECURITY DEFINER RPC so auto-deny works even when row-level updates are blocked.
-    if reviewer_id:
-        try:
-            supabase.rpc(
-                "deny_market",
-                {
-                    "p_market_id": market["id"],
-                    "p_admin_id": reviewer_id,
-                    "p_notes": auto_deny_notes,
-                },
-            ).execute()
-            transitioned = True
-        except Exception:
-            logger.warning(
-                "deny_market RPC failed during auto-deny for market %s",
-                market["id"],
-                exc_info=True,
-            )
-
-    if not transitioned:
-        updated = (
-            supabase.table("markets")
-            .update(
-                {
-                    "status": "denied",
-                    "review_date": now.isoformat(),
-                    "review_notes": auto_deny_notes,
-                }
-            )
-            .eq("id", market["id"])
-            .eq("status", "pending_review")
-            .execute()
-        )
-        transitioned = bool(updated.data)
-
-    if transitioned:
-        refreshed = supabase.table("markets").select("*").eq("id", market["id"]).single().execute()
-        if refreshed.data:
-            market = refreshed.data
-        _log_transition(
-            market["id"],
-            "pending_review",
-            "denied",
-            "pending_review_close_at_elapsed_auto_close",
-            now,
-        )
-
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(notify_market_denied(supabase, market, auto_deny_notes))
-        except RuntimeError:
-            try:
-                asyncio.run(notify_market_denied(supabase, market, auto_deny_notes))
-            except Exception:
-                logger.warning(
-                    "Failed to send auto-denied notification for market %s",
-                    market["id"],
-                    exc_info=True,
-                )
-        except Exception:
-            logger.warning(
-                "Failed to send auto-denied notification for market %s",
-                market["id"],
-                exc_info=True,
-            )
+    notify_market_denied(supabase, market, market["review_notes"])
     return market
 
 
@@ -222,10 +145,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
         .single()
         .execute()
     )
-    if not dispute.data:
-        return market
-
-    voting_deadline = _parse_dt(dispute.data.get("voting_deadline"))
+    voting_deadline = parse_timestamp(dispute.data.get("voting_deadline"))
     if not voting_deadline or voting_deadline > now:
         return market
 
@@ -253,7 +173,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
         _check_badges_for_market_participants(supabase, market["id"])
         _log_transition(market["id"], "disputed", "resolved", "dispute_voting_deadline_elapsed", now)
     else:
-        supabase.table("markets").update({"status": "admin_review"}).eq("id", market["id"]).execute()
+        supabase.rpc("escalate_to_admin_review", {"p_market_id": market["id"]}).execute()
         market["status"] = "admin_review"
         _log_transition(market["id"], "disputed", "admin_review", "dispute_voting_deadline_elapsed", now)
 
@@ -286,11 +206,20 @@ def _execute_community_tally_transition(supabase: Client, market: dict[str, Any]
         _check_badges_for_market_participants(supabase, market["id"])
         _log_transition(market["id"], "pending_resolution", "resolved", "community_resolution_window_elapsed", now)
     else:
-        supabase.table("markets").update({"status": "admin_review"}).eq("id", market["id"]).execute()
+        supabase.rpc("escalate_to_admin_review", {"p_market_id": market["id"]}).execute()
         market["status"] = "admin_review"
         _log_transition(market["id"], "pending_resolution", "admin_review", "community_resolution_window_elapsed", now)
 
     return market
+
+
+_TRANSITIONS = {
+    "pending_review_expired_auto_close": _execute_pending_review_expired_auto_close_transition,
+    "close_at_elapsed": _execute_close_transition,
+    "dispute_deadline_elapsed_finalize_creator": _execute_finalize_creator_transition,
+    "dispute_voting_deadline_check": _execute_disputed_tally_transition,
+    "community_resolution_window_elapsed": _execute_community_tally_transition,
+}
 
 
 def normalize_market_state(
@@ -298,8 +227,12 @@ def normalize_market_state(
     market_id: str,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
-    result = supabase.table("markets").select("*").eq("id", market_id).single().execute()
-    market = result.data
+    try:
+        market = supabase.table("markets").select("*").eq("id", market_id).single().execute().data
+    except APIError as exc:
+        if exc.code == "PGRST116":
+            return None
+        raise
     if not market:
         return None
 
@@ -307,28 +240,18 @@ def normalize_market_state(
     rules = apply_transition_rules(market, effective_now)
 
     for rule in rules:
+        status_before = market["status"]
         try:
-            if rule.trigger == "pending_review_expired_auto_close":
-                market = _execute_pending_review_expired_auto_close_transition(supabase, market, effective_now)
-            elif rule.trigger == "close_at_elapsed":
-                market = _execute_close_transition(supabase, market, effective_now)
-            elif rule.trigger == "dispute_deadline_elapsed_finalize_creator":
-                market = _execute_finalize_creator_transition(supabase, market, effective_now)
-            elif rule.trigger == "dispute_voting_deadline_check":
-                market = _execute_disputed_tally_transition(supabase, market, effective_now)
-            elif rule.trigger == "community_resolution_window_elapsed":
-                market = _execute_community_tally_transition(supabase, market, effective_now)
-        except Exception:
-            logger.warning(
-                "market_transition_failed market_id=%s trigger=%s timestamp=%s",
-                market_id,
-                rule.trigger,
-                effective_now.isoformat(),
-                exc_info=True,
-            )
+            market = _TRANSITIONS[rule.trigger](supabase, market, effective_now)
+        except APIError:
+            # Each transition re-checks its precondition under a row lock. When a
+            # concurrent request applied it first, the market has already moved on.
+            current = supabase.table("markets").select("*").eq("id", market_id).single().execute().data
+            if current["status"] == status_before:
+                raise
+            market = current
 
-    refreshed = supabase.table("markets").select("*").eq("id", market_id).single().execute()
-    return refreshed.data or market
+    return supabase.table("markets").select("*").eq("id", market_id).single().execute().data
 
 
 def normalize_markets(
@@ -356,9 +279,7 @@ def normalize_markets(
         rules = apply_transition_rules(market, effective_now)
         if not rules:
             continue
-        normalized_market = normalize_market_state(supabase, market["id"], now=effective_now)
-        if normalized_market:
-            normalized_by_id[market["id"]] = normalized_market
+        normalized_by_id[market["id"]] = normalize_market_state(supabase, market["id"], now=effective_now)
 
     if market_ids:
         return [normalized_by_id[mid] for mid in market_ids if mid in normalized_by_id]

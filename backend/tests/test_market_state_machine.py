@@ -5,7 +5,10 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 # Make backend modules importable when tests run from repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,11 +35,16 @@ class FakeRpc:
             market["status"] = "resolved"
             market["resolved_outcome"] = self.args["p_outcome"]
 
-        if self.fn_name == "deny_market":
+        if self.fn_name == "escalate_to_admin_review":
+            self.supabase.markets[self.args["p_market_id"]]["status"] = "admin_review"
+
+        if self.fn_name == "close_expired_market":
+            self.supabase.markets[self.args["p_market_id"]]["status"] = "closed"
+
+        if self.fn_name == "expire_market_proposal":
             market = self.supabase.markets[self.args["p_market_id"]]
             market["status"] = "denied"
-            market["reviewed_by"] = self.args["p_admin_id"]
-            market["review_notes"] = self.args["p_notes"]
+            market["review_notes"] = "Market expired before review. Sorry we could not review your market in time. For best results, propose markets at least 72 hours before close time."
 
         return FakeResult({})
 
@@ -146,7 +154,7 @@ def test_apply_transition_rules_pending_review_auto_deny_boundary():
 
 
 def test_creator_resolution_without_dispute_auto_finalizes(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -172,7 +180,7 @@ def test_creator_resolution_without_dispute_auto_finalizes(monkeypatch):
 
 
 def test_creator_resolution_with_dispute_auto_tallies_to_resolution(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -208,7 +216,7 @@ def test_creator_resolution_with_dispute_auto_tallies_to_resolution(monkeypatch)
 
 
 def test_explicit_community_resolution_flow_tallies_after_window(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -240,7 +248,7 @@ def test_explicit_community_resolution_flow_tallies_after_window(monkeypatch):
 
 
 def test_closed_open_race_path_is_normalized_before_action(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -263,7 +271,7 @@ def test_closed_open_race_path_is_normalized_before_action(monkeypatch):
 
 
 def test_pending_review_market_is_auto_denied_after_close(monkeypatch):
-    async def _noop_notify(*_args, **_kwargs):
+    def _noop_notify(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(msm, "notify_market_closed", _noop_notify)
@@ -286,3 +294,70 @@ def test_pending_review_market_is_auto_denied_after_close(monkeypatch):
     assert market is not None
     assert market["status"] == "denied"
     assert market["review_notes"] == "Market expired before review. Sorry we could not review your market in time. For best results, propose markets at least 72 hours before close time."
+
+
+@pytest.mark.parametrize("value", [
+    "2026-11-01T12:00:00.1+00:00",
+    "2026-11-01T12:00:00.123456Z",
+    "2026-11-01T07:00:00-05:00",
+])
+def test_parse_timestamp_reads_postgrest_timestamps(value):
+    parsed = msm.parse_timestamp(value)
+    assert parsed.utcoffset() is not None
+    assert parsed.astimezone(UTC).replace(microsecond=0) == datetime(2026, 11, 1, 12, tzinfo=UTC)
+
+
+def test_parse_timestamp_rejects_values_without_a_time_zone():
+    with pytest.raises(ValueError, match="without a time zone"):
+        msm.parse_timestamp("2026-11-01T12:00:00")
+
+
+def _failing_rpc(supabase, fn_name, *, concurrent_status=None):
+    from postgrest.exceptions import APIError
+
+    original = supabase.rpc
+
+    def rpc(name, args):
+        if name != fn_name:
+            return original(name, args)
+        if concurrent_status:
+            supabase.markets[args["p_market_id"]]["status"] = concurrent_status
+        error = APIError({"message": "Market has not reached its close time", "code": "P0001"})
+        return SimpleNamespace(execute=lambda: (_ for _ in ()).throw(error))
+
+    supabase.rpc = rpc
+
+
+def test_failed_transition_propagates():
+    from postgrest.exceptions import APIError
+
+    now = datetime.now(tz=UTC)
+    supabase = FakeSupabase(markets=[{"id": "m6", "status": "open", "close_at": _iso(now - timedelta(seconds=1))}])
+    _failing_rpc(supabase, "close_expired_market")
+
+    with pytest.raises(APIError):
+        msm.normalize_market_state(supabase, "m6", now=now)
+
+
+def test_transition_applied_by_a_concurrent_request_is_accepted():
+    now = datetime.now(tz=UTC)
+    supabase = FakeSupabase(markets=[{"id": "m7", "status": "open", "close_at": _iso(now - timedelta(seconds=1))}])
+    _failing_rpc(supabase, "close_expired_market", concurrent_status="closed")
+
+    assert msm.normalize_market_state(supabase, "m7", now=now)["status"] == "closed"
+
+def test_badge_failure_for_one_participant_allows_remaining_checks(caplog):
+    db = FakeSupabase(markets=[{"id": "m", "creator_id": "creator"}])
+    db._tables["bets"] = lambda: [{"market_id": "m", "user_id": "bettor"}]
+    attempted = []
+
+    def award(_name, params):
+        attempted.append(params["p_user_id"])
+        if len(attempted) == 1:
+            raise RuntimeError("Award unavailable")
+        return SimpleNamespace(execute=lambda: None)
+
+    db.rpc = award
+    msm._check_badges_for_market_participants(db, "m")
+    assert set(attempted) == {"creator", "bettor"}
+    assert "Badge check failed" in caplog.text

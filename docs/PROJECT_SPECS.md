@@ -58,8 +58,8 @@ multichoice records remain readable under the usual visibility rules.
 The market-text limits live in `backend/schemas/market.py` and are mirrored
 in `frontend/src/lib/constants.ts`: title 120, description and resolution
 criteria 800, official source 200, individual criteria 400 and link 500
-characters. `close_at` must fall between one hour and 180 days after the request, on creation and when an admin edits it during review; existing
-markets are not migrated. The create-market form clamps its date picker to that
+characters. `close_at` must fall between one hour and 180 days after the request, on creation and when an admin edits it during review. A review
+that does not change the date keeps the proposal's date. The create-market form clamps its date picker to that
 window in the selected timezone, shows backend `VALIDATION_FAILED` messages
 under the matching inputs, and clears only the edited field's message.
 
@@ -67,11 +67,18 @@ under the matching inputs, and clears only the edited field's message.
 
 The lifecycle coordinator is `backend/services/market_state_machine.py`.
 Reads and actions normalize expired state; these transitions are not proof
-that a continuously running scheduler is deployed.
+that a continuously running scheduler is deployed. Each transition is a SQL
+function that re-checks its precondition under a market lock. If one fails,
+the request fails with a safe error rather than returning the stale state; a
+transition that a concurrent request already applied is accepted.
 
-1. An open market closes when its deadline passes. SQL sets a resolution
-   window on close, but the application does not automatically start every
-   closed market's community track.
+1. An open market closes when its deadline passes. Request-time
+   normalization closes it through `close_expired_market`, which refuses a
+   market that is not open or not yet due; it is the only close path apart
+   from admin backroll. `place_bet` checks `close_at` itself, so betting stops
+   at the deadline even before the status changes. SQL sets a resolution window
+   on close, but the application does not automatically start every closed
+   market's community track.
 2. The creator can propose YES/NO, entering `pending_resolution` with a
    24-hour dispute window. An uncontested proposal is finalized after expiry.
 3. Authenticated non-creators, including active and refunded bettors, may
@@ -100,7 +107,7 @@ that a continuously running scheduler is deployed.
 Binary winning stakes receive a proportional share of the full pool, truncated
 to two decimal places. If the winning pool is empty, SQL refunds all stakes.
 Community winners also receive a reward based on 4% of
-the pool (rounded per winning voter to two decimals). Community settlement validates the expired window, quorum and majority in SQL, then pays bettors and winning voters in one transaction. Any reward failure rolls back the entire settlement. A private receipt makes same-outcome retries harmless and rejects unrelated reward calls; the reward percentage remains fixed at 4%.
+the pool (rounded per winning voter to two decimals). Community settlement validates the expired window, quorum and majority in SQL, then pays bettors and winning voters in one transaction. Any reward failure rolls back the entire settlement, and an automatic retry for the same recorded outcome acknowledges the commit without new credits. Conflicting outcomes and duplicate admin decisions are rejected. The reward percentage is fixed at 4%.
 Settlement must not be bypassed by direct edits to outcomes or balances.
 
 Option-based governance and settlement are tracked in

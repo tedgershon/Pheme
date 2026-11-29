@@ -54,6 +54,7 @@ class ErrorCode(str, Enum):
     UNAUTHORIZED = "UNAUTHORIZED"
     FORBIDDEN = "FORBIDDEN"
     NOT_FOUND = "NOT_FOUND"
+    METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     VALIDATION_FAILED = "VALIDATION_FAILED"
     RATE_LIMITED = "RATE_LIMITED"        # reserved for feature 11
     INTERNAL_ERROR = "INTERNAL_ERROR"
@@ -194,6 +195,8 @@ def _before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] 
 
     exc_info = hint.get("exc_info") or (None, None, None)
     exc = exc_info[1]
+    if getattr(exc, "_pheme_reported", False):
+        return None
     if isinstance(exc, AppError):
         if exc.reported:
             return None  # Already captured through its original exception.
@@ -348,5 +351,8 @@ def report_and_safe_message(
         rid = _request_id.get()
         if rid:
             scope.set_extra("request_id", rid)
-        sentry_sdk.capture_exception(exc)
+        if sentry_sdk.capture_exception(exc):
+            # Starlette re-raises outer middleware errors after sending the 500.
+            # Its ASGI integration can then see the same exception a second time.
+            exc._pheme_reported = True
     return user_message

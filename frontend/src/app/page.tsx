@@ -9,7 +9,7 @@ import HomeClient from "./home-client";
 // markets after hydration.
 export default async function HomePage() {
   const queryClient = getQueryClient();
-  await Promise.allSettled([
+  await Promise.all([
     queryClient.prefetchQuery(marketsQuery()),
     queryClient.prefetchQuery(hotMarketsQuery()),
   ]);

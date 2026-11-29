@@ -54,9 +54,10 @@ function getDominantChoice(market: Market): { label: string; pct: number } {
 // one backend call ranks trending markets for us, no more client fan-out
 // over every open market to compute 7d volume
 function TrendingFeaturedMarkets() {
-  const { data: trendingMarkets = [], isLoading } = useQuery(
+  const { data, isPending } = useQuery(
     trendingMarketsQuery(MAX_TRENDING_MARKETS),
   );
+  const trendingMarkets = data ?? [];
   const [activeIndex, setActiveIndex] = useState(0);
 
   // clamp active index when the trending set shrinks
@@ -70,12 +71,14 @@ function TrendingFeaturedMarkets() {
 
   // chart for the currently-active trending market — same key as the
   // detail page and its SSR prefetch so cache is shared on navigation
-  const { data: activeBets = [] } = useQuery({
+  const { data: activeBets, isPending: betsPending } = useQuery({
     ...betsForMarketQuery(activeMarket?.id ?? ""),
     enabled: !!activeMarket && activeMarket.market_type === "binary",
   });
   const chartData =
-    activeMarket?.market_type === "binary" ? buildPriceHistory(activeBets) : [];
+    activeMarket?.market_type === "binary"
+      ? buildPriceHistory(activeBets ?? [])
+      : [];
 
   const hasTrendingMarkets = trendingMarkets.length > 0;
 
@@ -118,10 +121,14 @@ function TrendingFeaturedMarkets() {
       </CardHeader>
 
       <CardContent className="!pt-0 pb-0">
-        {isLoading ? (
+        {isPending ? (
           <div className="flex py-4 items-center justify-center">
             <Spinner className="size-6" />
           </div>
+        ) : !data ? (
+          <p role="alert" className="py-4 text-sm text-muted-foreground">
+            Trending markets are unavailable.
+          </p>
         ) : !activeMarket ? (
           <div className="flex py-4 items-center justify-center rounded-lg bg-muted/30 px-4 text-center text-sm text-muted-foreground">
             No trending markets yet.
@@ -169,7 +176,11 @@ function TrendingFeaturedMarkets() {
                 ) : (
                   <div className="flex h-full w-full items-center justify-center rounded-lg py-3 bg-muted/30 text-sm text-muted-foreground">
                     {activeMarket.market_type === "binary"
-                      ? "No bet history yet"
+                      ? activeBets
+                        ? "No bet history yet"
+                        : betsPending
+                          ? "Loading prediction history..."
+                          : "Prediction history is unavailable."
                       : "Multichoice market"}
                   </div>
                 )}
@@ -237,7 +248,8 @@ function NewestMarkets({ markets }: { markets: Market[] }) {
 }
 
 export default function MarketsClient() {
-  const { data: markets = [], isLoading } = useQuery(marketsQuery());
+  const { data, isPending } = useQuery(marketsQuery());
+  const markets = useMemo(() => data ?? [], [data]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const categories = useMemo(
@@ -280,18 +292,20 @@ export default function MarketsClient() {
       <div className="mt-4 space-y-5">
         <section className="space-y-2.5">
           <h1 className="text-3xl font-bold tracking-tight">Markets</h1>
-          {!isLoading && (
-            <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
-              <TrendingFeaturedMarkets />
-              <NewestMarkets markets={filtered} />
-            </div>
-          )}
+          <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
+            <TrendingFeaturedMarkets />
+            {data && <NewestMarkets markets={filtered} />}
+          </div>
         </section>
 
-        {isLoading ? (
+        {isPending ? (
           <div className="flex justify-center py-12">
             <Spinner className="size-6" />
           </div>
+        ) : !data ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            Market listings are unavailable.
+          </p>
         ) : (
           <>
             <section className="space-y-2.5">

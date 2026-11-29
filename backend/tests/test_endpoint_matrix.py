@@ -38,17 +38,12 @@ class _PathParams(dict):
 
 
 @pytest.fixture
-def matrix_world(monkeypatch, fixture_database, seed_market, seed_bet, sentry_events):
+def matrix_world(fixture_database, seed_market, seed_bet, sentry_events):
     """Factory for a World bound to the acting role; restores shared state after.
 
-    The server-role Supabase client is disabled so no cell can reach a real project,
+    Both Supabase clients use the fixture database,
     and Sentry events are captured in memory (sentry_events) instead of sent.
     """
-    import routers.admin
-    import routers.markets  # noqa: F401
-
-    for target in ("dependencies", "routers.admin", "routers.markets"):
-        monkeypatch.setattr(f"{target}.get_supabase_service_client", lambda: None)
     database = fixture_database
     database.rpc_handlers.update(RPC_HANDLERS)
     before = {name: list(rows) for name, rows in database.rows.items()}

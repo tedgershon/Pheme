@@ -17,7 +17,7 @@ env:
 
 jobs:
   database:
-    name: Database (bootstrap and legacy upgrade)
+    name: Database (fresh bootstrap)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -147,6 +147,8 @@ jobs:
         run: pnpm build
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-build-placeholder
 
   e2e:
     name: Browser (Playwright)

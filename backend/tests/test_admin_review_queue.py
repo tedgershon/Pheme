@@ -5,7 +5,12 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 
 MARKET = {
     "id": "m-dispute", "title": "Disputed", "description": "d", "creator_id": "creator",
@@ -74,13 +79,13 @@ def queue_api(monkeypatch):
 
     normalized = []
     monkeypatch.setattr(routers.admin, "normalize_markets", lambda client: normalized.append(client))
-    monkeypatch.setattr(routers.admin, "get_supabase_service_client", lambda: None)
 
     def build(rows, role="admin"):
         database = Database(rows)
         monkeypatch.setattr(main.app, "dependency_overrides", {
             get_current_user: lambda: {"id": "admin-id", "role": role},
             get_supabase_client: lambda: database,
+            get_supabase_service_client: lambda: database,
             get_user_token: lambda: None,
         })
         return SimpleNamespace(client=TestClient(main.app), database=database, normalized=normalized)
@@ -93,9 +98,8 @@ def test_queue_returns_evidence_for_each_escalation_track(queue_api, role):
     api = queue_api({
         "markets": [MARKET, COMMUNITY, {**MARKET, "id": "m-open", "status": "open"}],
         "disputes": [{
-            "id": "d1", "market_id": "m-dispute", "explanation": "Source says NO",
+            "id": "d1", "market_id": "m-dispute",
             "voting_deadline": "2026-11-05T00:00:00+00:00", "created_at": "2026-11-02T02:00:00+00:00",
-            "disputer": {"andrew_id": "disputer", "display_name": "Disputer"},
         }],
         "resolution_votes": [
             {"market_id": "m-dispute", "selected_outcome": "YES"},
@@ -124,8 +128,6 @@ def test_queue_returns_evidence_for_each_escalation_track(queue_api, role):
     assert disputed["market"]["proposed_outcome"] == "YES"
     assert disputed["creator"] == {"andrew_id": "creator", "display_name": "Creator"}
     assert disputed["escalation"] == "dispute"
-    assert disputed["dispute"]["explanation"] == "Source says NO"
-    assert disputed["dispute"]["disputer"]["andrew_id"] == "disputer"
     assert disputed["dispute_votes"] == {"yes": 1, "no": 1}
     assert disputed["bettor_count"] == 2
     assert community["escalation"] == "community"
@@ -143,7 +145,8 @@ def test_empty_queue_skips_evidence_queries(queue_api):
     assert api.database.calls == ["markets"]
 
 
-def test_normalization_failure_still_lists_queue(queue_api, monkeypatch):
+def test_normalization_failure_fails_the_queue_request(queue_api, monkeypatch):
+    import main
     import routers.admin
 
     def fail(_client):
@@ -151,6 +154,8 @@ def test_normalization_failure_still_lists_queue(queue_api, monkeypatch):
 
     monkeypatch.setattr(routers.admin, "normalize_markets", fail)
     api = queue_api({"markets": [MARKET]})
-    response = api.client.get("/api/admin/markets/admin-review")
-    assert response.status_code == 200
-    assert [item["market"]["id"] for item in response.json()] == ["m-dispute"]
+    client = TestClient(main.app, raise_server_exceptions=False)
+    response = client.get("/api/admin/markets/admin-review", headers=api.client.headers)
+    assert response.status_code == 500
+    assert response.json()["detail"]["code"] == "INTERNAL_ERROR"
+    assert api.database.calls == []

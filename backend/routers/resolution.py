@@ -2,17 +2,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from postgrest.exceptions import APIError
+from supabase import Client
 
 from dependencies import (
     get_current_user,
     get_current_user_optional,
     get_supabase_client,
+    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.dispute import CastVoteRequest
 from schemas.errors import error_responses
 from services.market_state_machine import normalize_market_state, normalize_markets
-from supabase import Client
 
 router = APIRouter(prefix="/api/markets", tags=["resolution"])
 
@@ -20,10 +21,11 @@ router = APIRouter(prefix="/api/markets", tags=["resolution"])
 @router.get("/resolutions")
 async def list_resolution_markets(
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """List all markets in community resolution or dispute status."""
-    normalize_markets(supabase)
+    normalize_markets(service)
 
     community_result = (
         supabase.table("markets")
@@ -66,7 +68,7 @@ async def cast_community_vote(
     market_id: str,
     body: CastVoteRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """Cast a community resolution vote during the 24h resolution window."""
     market = normalize_market_state(supabase, market_id)

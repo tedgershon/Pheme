@@ -34,6 +34,7 @@ export function safeNextPath(value: string | null | undefined): string {
     return "/";
   }
   if (url.origin !== BASE) return "/";
+  if (url.pathname.startsWith("//")) return "/";
   if (isSignInPath(url.pathname)) return "/";
   return url.pathname + url.search + url.hash;
 }

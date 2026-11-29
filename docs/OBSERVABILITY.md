@@ -46,7 +46,7 @@ failures outside that middleware.
 Every router and shared authentication use the envelope; no router raises a
 plain `HTTPException`. Portfolio and leaderboard need no local error wrapper:
 unexpected failures use the safe 500 path above. Framework errors such as an
-unmatched route or unsupported HTTP method retain FastAPI's default format.
+unmatched route or unsupported HTTP method use the same envelope and retain framework headers.
 
 Missing or rejected credentials return 401 `UNAUTHORIZED`, which the frontend
 handles by refreshing or ending the session rather than showing the message
@@ -70,6 +70,11 @@ failing field, resource or action, such as `Failed to place bet.` or
 and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 503 when the database client is not configured and 500 otherwise.
 `MARKET_NOT_DISPUTED` and `RATE_LIMITED` are reserved and not raised.
+
+Every error response uses this envelope. Framework routing errors return
+`NOT_FOUND` (404, `Not found.`) for an unknown path and `METHOD_NOT_ALLOWED`
+for a wrong method. Any other `HTTPException` that is not an `AppError` is a
+bug: it is reported and answered as `INTERNAL_ERROR` (500).
 
 | Code | Status | Message |
 | --- | --- | --- |
@@ -98,6 +103,7 @@ and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 | `MARKET_NOT_OPEN` | 409 | Market is not open for betting. |
 | `MARKET_NOT_PENDING_RESOLUTION` | 400 | Market is not in its resolution period. |
 | `MARKET_NOT_PENDING_REVIEW` | 400 | Market is not pending review. |
+| `METHOD_NOT_ALLOWED` | 405 | Method not allowed. |
 | `MULTICHOICE_DISABLED` | 400 | Only binary YES/NO markets are supported. |
 | `NOTIFICATION_NOT_FOUND` | 404 | Notification not found. |
 | `RESOLUTION_NOT_CREATOR` | 403 | Only the market creator can do this. |
@@ -120,15 +126,18 @@ notes. The bet form's balance check uses the backend's
 
 Public community-vote and badge reads resolve optional authentication, and
 their local failure handlers capture the signed-in user with the event.
-Anonymous and invalid-token reads remain public.
+Anonymous reads remain public. A rejected bearer returns 401 so the browser can refresh its session. An Auth service failure is a
+reported `503 INTERNAL_ERROR` on public and protected routes alike.
 
 ## Frontend
 
 `frontend/src/lib/api.ts` exposes `ApiError` and `parseApiError`.
-Structured responses expose `code`, `userMessage` and `fieldErrors`.
-Non-envelope text or malformed responses use `Request failed (<status>).` rather
-than displaying the raw body. The `raw` and compatibility `body` properties
-are diagnostic data; do not render them.
+Every backend error is the envelope `{"detail": {"code", "message", "errors"?}}`;
+`ApiError` exposes its `code`, `userMessage` and `fieldErrors`. A body outside
+that contract (plain text, malformed JSON or another shape) is a contract
+violation: it gets code `INVALID_RESPONSE` and the message "The server sent an
+unexpected response." and is reported. The `raw` property is diagnostic data;
+do not render it.
 
 Use `parseApiError(error, fallback)` to normalize API errors, cancellations,
 network failures and unknown exceptions. Consumers must map full
@@ -145,10 +154,10 @@ older `sentry.client.config.ts` name. Server and edge runtimes use
 `src/app/global-error.tsx` reports React render errors. `SessionProvider`
 attaches only the user UUID and clears it on sign-out.
 
-The fetch helper reports 5xx API responses with `error_code`, `http_status`
-and `request_id` tags; the last matches `extra.request_id` on the backend
-event for the same request. 4xx responses are expected outcomes and are not
-reported. The reported path omits the query string. `ApiError.requestId`
+The fetch helper reports 5xx API responses and any `INVALID_RESPONSE` with
+`error_code`, `http_status` and `request_id` tags; the last matches
+`extra.request_id` on the backend event for the same request. Other 4xx
+responses are expected outcomes and are not reported. The reported path omits the query string. `ApiError.requestId`
 exposes the ID to callers.
 
 `withSentryConfig` uploads source maps when `SENTRY_AUTH_TOKEN` is set at build

@@ -27,6 +27,6 @@ BEGIN
     UPDATE public.profiles SET role = 'super_admin' WHERE id = target;
 END;
 $$;
-SELECT id, andrew_id, role, is_admin FROM public.profiles
+SELECT id, andrew_id, role FROM public.profiles
 WHERE id = current_setting('pheme.bootstrap_user_id')::uuid;
 COMMIT;

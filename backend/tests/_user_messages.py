@@ -20,6 +20,7 @@ docs/OBSERVABILITY.md in the same change.
 GENERIC_CODES = {"FORBIDDEN", "INTERNAL_ERROR", "NOT_FOUND", "UNAUTHORIZED", "VALIDATION_FAILED"}
 
 USER_FACING_MESSAGES = {
+    "METHOD_NOT_ALLOWED": "Method not allowed.",
     "ADMIN_CANNOT_CHANGE_OWN_ROLE": "Cannot change your own role.",
     "ADMIN_REQUIRED": "Admin access required.",
     "ADMIN_RESOLUTION_CREATOR_RESTRICTED": "You cannot resolve a market you created.",
@@ -56,7 +57,7 @@ USER_FACING_MESSAGES = {
 VARIANT_MESSAGES = {
     "INTERNAL_ERROR": {
         "Backroll failed.",
-        "Failed to approve market.",
+        "Failed to review market.",
         "Failed to cast vote.",
         "Failed to claim.",
         "Failed to create market.",
@@ -70,10 +71,9 @@ VARIANT_MESSAGES = {
         "Failed to start community resolution.",
         "Failed to update profile",
         "Failed to update role.",
-        "Failed to upsert profile",
         "Service temporarily unavailable.",
     },
-    "NOT_FOUND": {"Market or user not found.", "User not found."},
+    "NOT_FOUND": {"Market or user not found.", "Not found.", "User not found."},
     "UNAUTHORIZED": {"Invalid or expired token.", "Not authenticated."},
 }
 
@@ -83,7 +83,6 @@ DYNAMIC_CODES = {
         "Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.",
         "Display name must not be empty.",
         "Explanation must be 1 to 1000 characters.",
-        "Invalid equipped_badge_id",
         "No fields to update",
         "Notes are required when denying a market.",
         "One or more equipped badge ids are invalid",

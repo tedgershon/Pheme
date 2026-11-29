@@ -6,6 +6,7 @@ import {
   SIGN_IN_PATH,
   safeNextPath,
 } from "@/lib/sign-in-redirect";
+import { supabaseFetch } from "@/lib/supabase-fetch";
 
 function readNext(raw: string | undefined): string {
   if (!raw) return "/";
@@ -17,11 +18,7 @@ function readNext(raw: string | undefined): string {
 }
 
 export async function GET(request: NextRequest) {
-  const url = new URL(request.url);
-  const searchParams = url.searchParams;
-  // 0.0.0.0 is not a valid browser URL, replace with localhost
-  const origin = url.origin.replace("0.0.0.0", "localhost");
-  const code = searchParams.get("code");
+  const code = request.nextUrl.searchParams.get("code");
 
   const cookieStore = await cookies();
   // Set by the sign-in page; validated so the callback is never an open redirect.
@@ -29,9 +26,20 @@ export async function GET(request: NextRequest) {
   cookieStore.delete(NEXT_COOKIE);
 
   function failed(message: string) {
-    const params = new URLSearchParams({ error: message });
+    const params = new URLSearchParams({
+      error: message,
+      reason: "oauth_failed",
+    });
     if (next !== "/") params.set("next", next);
-    return NextResponse.redirect(`${origin}${SIGN_IN_PATH}?${params}`);
+    return redirect(`${SIGN_IN_PATH}?${params}`);
+  }
+
+  function redirect(destination: string) {
+    // A relative Location stays on the browser's origin behind a proxy.
+    return new NextResponse(null, {
+      status: 307,
+      headers: { Location: destination, "Cache-Control": "no-store" },
+    });
   }
 
   if (code) {
@@ -39,10 +47,11 @@ export async function GET(request: NextRequest) {
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !supabaseAnonKey) {
-      return failed("Auth not configured");
+      return failed("The sign-in service is unavailable.");
     }
 
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      global: { fetch: supabaseFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -61,37 +70,35 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-
-    if (!error) {
-      const forwardedHost = request.headers.get("x-forwarded-host");
-      const isLocal = process.env.NODE_ENV === "development";
-      const redirectBase =
-        isLocal || !forwardedHost ? origin : `https://${forwardedHost}`;
-
-      let destination = next;
-      if (destination === "/") {
-        try {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (user) {
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("role")
-              .eq("id", user.id)
-              .single();
-            if (profile?.role === "admin" || profile?.role === "super_admin") {
-              destination = "/admin";
-            }
-          }
-        } catch {
-          // fall through to default destination
-        }
-      }
-
-      return NextResponse.redirect(`${redirectBase}${destination}`);
+    try {
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) return failed("Could not authenticate");
+    } catch {
+      return failed("Could not authenticate");
     }
+
+    let destination = next;
+    if (destination === "/") {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (!error && data.user) {
+          const { data: profile, error: roleError } = await supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", data.user.id)
+            .single();
+          if (
+            !roleError &&
+            (profile?.role === "admin" || profile?.role === "super_admin")
+          ) {
+            destination = "/admin";
+          }
+        }
+      } catch {
+        // Auth succeeded, so an unavailable role lookup falls back to home.
+      }
+    }
+    return redirect(destination);
   }
 
   return failed("Could not authenticate");

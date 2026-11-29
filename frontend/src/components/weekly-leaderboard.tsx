@@ -14,7 +14,7 @@ const PERIOD_LABELS: Record<string, string> = {
 };
 
 export function WeeklyLeaderboard() {
-  const { data, isLoading } = useQuery(weeklyLeaderboardQuery(5));
+  const { data, isPending } = useQuery(weeklyLeaderboardQuery(5));
   const entries = data?.entries ?? [];
   const period = data?.period ?? "7d";
   const leaderGains = entries.length > 0 ? entries[0].gains : 1;
@@ -35,10 +35,14 @@ export function WeeklyLeaderboard() {
         </span>
       </div>
 
-      {isLoading ? (
+      {isPending ? (
         <div className="flex justify-center py-8">
           <Spinner className="size-6" />
         </div>
+      ) : !data ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Weekly rankings are unavailable.
+        </p>
       ) : entries.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted-foreground">
           No gains recorded yet.

@@ -1,16 +1,17 @@
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from httpx import RequestError
 from postgrest.exceptions import APIError
+from supabase import Client, create_client
+from supabase_auth.errors import AuthApiError, AuthError
 
 from config import get_settings
 from observability import AppError, ErrorCode, set_user_context
-from supabase import Client, create_client
 
 _security = HTTPBearer(auto_error=False)
-_security_optional = HTTPBearer(auto_error=False)
 
 _supabase_client: Client | None = None
 _supabase_service_client: Client | None = None
@@ -31,12 +32,12 @@ def get_supabase_client() -> Client:
     return _supabase_client
 
 
-def get_supabase_service_client() -> Client | None:
+def get_supabase_service_client() -> Client:
     """Supabase client with service role — bypasses RLS. Use for trusted server writes."""
     global _supabase_service_client
     s = get_settings()
     if not s.supabase_url or not s.supabase_service_role_key:
-        return None
+        raise AppError(503, ErrorCode.INTERNAL_ERROR, "Service temporarily unavailable.")
     if _supabase_service_client is None:
         _supabase_service_client = create_client(
             s.supabase_url,
@@ -45,25 +46,41 @@ def get_supabase_service_client() -> Client | None:
     return _supabase_service_client
 
 
+# An unavailable gateway can also respond with a 4xx (for example, a missing
+# Auth endpoint). Only credential rejections should trigger session recovery.
+_REJECTED_CREDENTIALS = {"bad_jwt", "session_expired", "session_not_found", "user_banned", "user_not_found"}
+
+
 def _resolve_user(token: str, supabase: Client) -> dict:
     """Validate a Supabase JWT and return the matching profile row."""
     try:
-        user_response = supabase.auth.get_user(token)
-        user = user_response.user
-        if user is None:
+        user = supabase.auth.get_user(token).user
+    except AuthApiError as exc:
+        if exc.status == 401 or exc.code in _REJECTED_CREDENTIALS:
             raise AppError(
                 status.HTTP_401_UNAUTHORIZED,
                 ErrorCode.UNAUTHORIZED,
                 "Invalid or expired token.",
-            )
-    except HTTPException:
-        raise
-    except Exception as exc:
+            ) from exc
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            "Service temporarily unavailable.",
+            original=exc,
+        ) from exc
+    except (AuthError, RequestError) as exc:
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            "Service temporarily unavailable.",
+            original=exc,
+        ) from exc
+    if user is None:
         raise AppError(
             status.HTTP_401_UNAUTHORIZED,
             ErrorCode.UNAUTHORIZED,
             "Invalid or expired token.",
-        ) from exc
+        )
 
     try:
         profile_response = (
@@ -154,15 +171,15 @@ async def require_super_admin(
 
 
 async def get_current_user_optional(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security_optional)],
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
 ) -> dict | None:
-    """Optional auth -- returns profile if a valid token is present, else None."""
+    """Allow guests without a bearer. A rejected bearer triggers session recovery."""
     if credentials is None:
+        if "authorization" in request.headers:
+            raise AppError(401, ErrorCode.UNAUTHORIZED, "Invalid or expired token.")
         return None
-    try:
-        profile = _resolve_user(credentials.credentials, supabase)
-        set_user_context(profile["id"])
-        return profile
-    except HTTPException:
-        return None
+    profile = _resolve_user(credentials.credentials, supabase)
+    set_user_context(profile["id"])
+    return profile

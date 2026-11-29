@@ -15,7 +15,12 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
-from dependencies import get_current_user, get_supabase_client, get_user_token
+from dependencies import (
+    get_current_user,
+    get_supabase_client,
+    get_supabase_service_client,
+    get_user_token,
+)
 from observability import AppError, ErrorCode
 
 
@@ -28,6 +33,7 @@ def api(monkeypatch, sentry_events):
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": "test-user"},
         get_supabase_client: lambda: Mock(),
+        get_supabase_service_client: lambda: Mock(),
         get_user_token: lambda: None,
     })
     return main.app
@@ -115,6 +121,7 @@ def test_market_rpc_errors_capture_tagged_private_context(
     query.execute.return_value = SimpleNamespace(data={"id": "d1"})
     monkeypatch.setattr(markets, "normalize_market_state", Mock())
     api.dependency_overrides[get_supabase_client] = lambda: supabase
+    api.dependency_overrides[get_supabase_service_client] = lambda: supabase
     error = APIError({
         "code": sql_code, "message": f"{message}: private diagnostic", "details": "private detail", "hint": "private hint",
     }) if sql_code else RuntimeError("private diagnostic")
@@ -147,7 +154,7 @@ def test_market_validation_returns_field_envelope(api, sentry_events):
     assert detail["message"] == "Validation failed."
     assert {error["field"] for error in detail["errors"]} == {
         "body.title", "body.description", "body.close_at",
-        "body.resolution_criteria", "body.official_source",
+        "body.resolution_criteria", "body.official_source", "body.market_type",
     }
     assert all(error["type"] == "missing" for error in detail["errors"])
     assert all(set(error) == {"field", "message", "type"} for error in detail["errors"])
@@ -161,6 +168,7 @@ def test_custom_validator_errors_do_not_serialize_input_or_exception_context(api
         "close_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
         "resolution_criteria": "Official announcement.",
         "official_source": "https://example.com",
+        "market_type": "binary",
     }
     with TestClient(api) as client:
         response = client.post("/api/markets", json=payload)
@@ -211,18 +219,52 @@ def test_unhandled_exception_returns_safe_envelope_and_reports_cause(api, sentry
     assert sentry_events[0]["exception"]["values"][-1]["value"] == "private SQL and stack details"
 
 
-def test_legacy_http_errors_keep_status_body_and_headers(api, sentry_events):
-    @api.get("/__test/legacy")
+def test_app_errors_keep_status_envelope_and_headers(api, sentry_events):
+    @api.get("/__test/app-error")
     def unauthorized():
-        raise HTTPException(401, "Sign in first.", headers={"WWW-Authenticate": "Bearer"})
+        error = AppError(401, ErrorCode.UNAUTHORIZED, "Not authenticated.")
+        error.headers = {"WWW-Authenticate": "Bearer"}
+        raise error
 
     with TestClient(api) as client:
-        response = client.get("/__test/legacy")
+        response = client.get("/__test/app-error")
 
     assert response.status_code == 401
-    assert response.json() == {"detail": "Sign in first."}
+    assert response.json() == {"detail": {"code": "UNAUTHORIZED", "message": "Not authenticated."}}
     assert response.headers["www-authenticate"] == "Bearer"
     assert sentry_events == []
+
+
+@pytest.mark.parametrize(("method", "status", "code", "message"), [
+    ("get", 404, "NOT_FOUND", "Not found."),
+    ("delete", 405, "METHOD_NOT_ALLOWED", "Method not allowed."),
+])
+def test_framework_errors_use_the_envelope(api, sentry_events, method, status, code, message):
+    @api.get("/__test/only-get")
+    def only_get():
+        return {}
+
+    path = "/__test/missing" if status == 404 else "/__test/only-get"
+    with TestClient(api) as client:
+        response = getattr(client, method)(path)
+
+    assert response.status_code == status
+    assert response.json() == {"detail": {"code": code, "message": message}}
+    assert sentry_events == []
+
+
+def test_raw_http_exceptions_are_reported_as_internal_errors(api, sentry_events):
+    @api.get("/__test/raw")
+    def raw():
+        raise HTTPException(409, "private conflict details")
+
+    with TestClient(api) as client:
+        response = client.get("/__test/raw")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": {"code": "INTERNAL_ERROR", "message": "Internal server error."}}
+    assert "private" not in response.text
+    assert len(sentry_events) == 1
 
 
 @pytest.mark.parametrize("error", [
@@ -236,3 +278,20 @@ def test_fallback_handler_reraises_http_errors_without_recapture(api, sentry_eve
 
     assert raised.value is error
     assert sentry_events == []
+
+def test_outer_middleware_failure_uses_global_safe_response(api, monkeypatch, sentry_events):
+    from fastapi.middleware.cors import CORSMiddleware
+
+    original = CORSMiddleware.__call__
+
+    async def unavailable(self, scope, receive, send):
+        if scope["type"] == "http":
+            raise RuntimeError("private middleware diagnostic")
+        return await original(self, scope, receive, send)
+
+    monkeypatch.setattr(CORSMiddleware, "__call__", unavailable)
+    with TestClient(api, raise_server_exceptions=False) as client:
+        response = client.get("/")
+    assert response.status_code == 500
+    assert response.json() == {"detail": {"code": "INTERNAL_ERROR", "message": "Internal server error."}}
+    assert len(sentry_events) == 1

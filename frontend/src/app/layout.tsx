@@ -3,7 +3,9 @@ import "./globals.css";
 import { DailyClaimBanner } from "@/components/daily-claim-banner";
 import { Navbar } from "@/components/navbar";
 import { RolePreviewBar } from "@/components/role-preview-bar";
+import { isRejectedSession } from "@/lib/auth-errors";
 import { QueryProvider } from "@/lib/query/QueryProvider";
+import { SessionGate } from "@/lib/SessionGate";
 import { SessionProvider } from "@/lib/SessionProvider";
 import { createServerSupabase } from "@/lib/supabase-server";
 import type { UserProfile } from "@/lib/types";
@@ -14,30 +16,36 @@ export const metadata: Metadata = {
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
 };
 
-async function getInitialUser(): Promise<UserProfile | null> {
+async function getInitialUser(): Promise<UserProfile | null | undefined> {
   try {
     const supabase = await createServerSupabase();
-    if (!supabase) return null;
+    if (!supabase) return undefined;
 
     const {
       data: { user },
+      error: userError,
     } = await supabase.auth.getUser();
+    if (userError) return isRejectedSession(userError) ? null : undefined;
     if (!user) return null;
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) return undefined;
     const session = await supabase.auth.getSession();
     const token = session.data.session?.access_token;
-    if (!token) return null;
+    if (session.error || !token || session.data.session?.user.id !== user.id) {
+      return undefined;
+    }
 
     const res = await fetch(`${apiUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
 
-    if (!res.ok) return null;
-    return res.json();
+    if (!res.ok) return undefined;
+    const profile: UserProfile = await res.json();
+    return profile?.id === user.id ? profile : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -53,10 +61,17 @@ export default async function RootLayout({
       <body className="min-h-screen bg-background font-sans antialiased">
         <QueryProvider>
           <SessionProvider initialUser={initialUser}>
-            <RolePreviewBar />
-            <DailyClaimBanner />
-            <Navbar />
-            <main className="mx-auto max-w-7xl px-4 pt-4 mb-4">{children}</main>
+            <SessionGate
+              shell={
+                <>
+                  <RolePreviewBar />
+                  <DailyClaimBanner />
+                  <Navbar />
+                </>
+              }
+            >
+              {children}
+            </SessionGate>
           </SessionProvider>
         </QueryProvider>
       </body>

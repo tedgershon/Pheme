@@ -20,9 +20,10 @@ export interface LocalStack {
 }
 
 function assertLocal(url: string): string {
-  if (url !== LOCAL_API_URL) {
+  // The migration harness owns the same disposable stack on ports offset by 10000.
+  if (url !== LOCAL_API_URL && url !== "http://127.0.0.1:55321") {
     throw new Error(
-      `Browser tests only run against the local Docker Supabase (${LOCAL_API_URL}); got ${url || "nothing"}. ` +
+      `Browser tests only run against the local Docker Supabase (${LOCAL_API_URL} or the migration harness on port 55321); got ${url || "nothing"}. ` +
         "Start it with `npx --no-install supabase start` from the repository root.",
     );
   }

@@ -3,11 +3,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from postgrest.exceptions import APIError
+from supabase import Client
 
 from dependencies import (
     get_current_user,
     get_current_user_optional,
     get_supabase_client,
+    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.bet import (
@@ -17,7 +19,6 @@ from schemas.bet import (
     PlaceMultichoiceBetRequest,
 )
 from schemas.errors import error_responses
-from supabase import Client
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ async def place_bet(
     market_id: str,
     body: PlaceBetRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
     """
     Place a YES or NO bet on a market.

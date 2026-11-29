@@ -1,9 +1,10 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { queryOptions } from "@tanstack/react-query";
+import { createContext, useContext, useMemo } from "react";
 import * as api from "@/lib/api";
 import { applyRolePreview } from "@/lib/role-preview";
-import { GUEST_USER, useSession } from "@/lib/SessionProvider";
+import { useSession } from "@/lib/SessionProvider";
 import { useUiStore } from "@/lib/stores/uiStore";
+import type { UserProfile } from "@/lib/types";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
 
@@ -14,31 +15,30 @@ export const meQuery = () =>
     queryKey: queryKeys.me,
     queryFn: () => api.getMe(),
     staleTime: STALE.ME,
-    // 401 when logged out shouldn't retry
+    // Auth recovery already handles one credential refresh per request.
     retry: false,
   });
 
-// thin wrapper that always returns a user shape so consumers don't have to
-// guard against undefined during the first render or logged-out state
-//
+export const ProfileContext = createContext<UserProfile | null>(null);
+
 // This is also the one place admin role preview is applied: while a preview
 // is on, `user` carries role "user" and every existing role check follows it.
 // `actualRole` is the real role, for the preview toggle and indicator only
 // (a preview never changes the server role or any API call). The demo
 // session ignores the store.
 export function useMe() {
-  const { data, isLoading, isFetching } = useQuery(meQuery());
   const { isDemo } = useSession();
   const preview = useUiStore((s) => s.rolePreview);
-  const profile = data ?? GUEST_USER;
+  const profile = useContext(ProfileContext);
   const user = useMemo(
-    () => applyRolePreview(profile, isDemo ? null : preview),
+    () => profile && applyRolePreview(profile, isDemo ? null : preview),
     [profile, isDemo, preview],
   );
+  if (!profile || !user) {
+    throw new Error("useMe requires SessionGate");
+  }
   return {
     user,
-    isLoading,
-    isFetching,
     actualRole: profile.role,
     isPreviewing: user !== profile,
   };

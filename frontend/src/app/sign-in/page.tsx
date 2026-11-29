@@ -40,22 +40,9 @@ export default function SignInPage() {
   if (!supabase) {
     return (
       <div className="mx-auto mt-8 max-w-md text-center">
-        <h1 className="mb-4 text-2xl font-bold">Auth Not Configured</h1>
+        <h1 className="mb-4 text-2xl font-bold">Sign-in unavailable</h1>
         <p className="text-muted-foreground">
-          Supabase environment variables are missing. The app is running in
-          demo-user mode. Set{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-            NEXT_PUBLIC_SUPABASE_URL
-          </code>{" "}
-          and{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-            NEXT_PUBLIC_SUPABASE_ANON_KEY
-          </code>{" "}
-          in{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-            .env.local
-          </code>{" "}
-          to enable authentication.
+          The sign-in service is unavailable. Try again shortly.
         </p>
       </div>
     );

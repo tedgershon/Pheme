@@ -72,7 +72,7 @@ def propose_resolution(db, p):
 
 def file_dispute(db, p):
     market = _market(db, p["p_market_id"])
-    if p["p_disputer_id"] == market["creator_id"]:
+    if p["p_submitter_id"] == market["creator_id"]:
         raise sql_error("Market creator cannot file disputes")
     if market["status"] == "pending_resolution":
         if not market.get("proposed_outcome") or not market.get("dispute_deadline"):
@@ -86,7 +86,7 @@ def file_dispute(db, p):
             raise sql_error("Dispute not found")
         if _past(dispute["voting_deadline"]):
             raise sql_error("Dispute submission window has expired")
-        if _find(db, "dispute_submissions", dispute_id=dispute["id"], submitter_id=p["p_disputer_id"]):
+        if _find(db, "dispute_submissions", dispute_id=dispute["id"], submitter_id=p["p_submitter_id"]):
             raise sql_error("You have already submitted a concern for this market")
         dispute_id, opened = dispute["id"], False
     else:
@@ -95,7 +95,7 @@ def file_dispute(db, p):
         "id": str(uuid4()),
         "dispute_id": dispute_id,
         "market_id": p["p_market_id"],
-        "submitter_id": p["p_disputer_id"],
+        "submitter_id": p["p_submitter_id"],
         "explanation": p["p_explanation"],
         "voting_deadline": FAR_FUTURE,
         "opened_case": opened,
@@ -165,12 +165,14 @@ def admin_backroll_market(db, p):
     return {"market_id": market["id"], "bets_cancelled": 0, "total_refunded": 0}
 
 
-def approve_market(db, p):
+def review_market(db, p):
     market = _market(db, p["p_market_id"])
     if market["status"] != "pending_review":
         raise sql_error(f"Market is not pending review (current status: {market['status']})")
-    market["status"] = "open"
-    return {"market_id": market["id"], "status": "open"}
+    if _past(market["close_at"]):
+        raise sql_error("Market close date has passed")
+    market.update(p["p_edits"], status="open" if p["p_action"] == "approve" else "denied", reviewed_by=p["p_admin_id"])
+    return dict(market)
 
 
 def claim_daily_tartan_coins(db, p):
@@ -208,7 +210,8 @@ RPC_HANDLERS = {
     "cast_community_vote": cast_community_vote,
     "admin_resolve_market": admin_resolve_market,
     "admin_backroll_market": admin_backroll_market,
-    "approve_market": approve_market,
+    "review_market": review_market,
+    "send_resolution_reminders": lambda _db, _p: 0,
     "claim_daily_tartan_coins": claim_daily_tartan_coins,
     "get_unread_notification_count": get_unread_notification_count,
     "list_dispute_submissions": list_dispute_submissions,

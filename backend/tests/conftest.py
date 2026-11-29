@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
-from dependencies import get_supabase_client
+from dependencies import get_supabase_client, get_supabase_service_client
 
 # Shared with the browser fixtures in frontend/e2e/ so both suites use the same
 # stable identities.
@@ -198,7 +198,6 @@ def test_profiles():
             "tartan_coin_balance": 1000,
             "created_at": "2026-01-01T00:00:00+00:00",
             "role": role,
-            "is_admin": role != "user",
         }
         for role, user_id in ROLE_IDS.items()
     }
@@ -215,6 +214,7 @@ def app_client(fixture_database):
 
     previous = main.app.dependency_overrides.copy()
     main.app.dependency_overrides[get_supabase_client] = lambda: fixture_database
+    main.app.dependency_overrides[get_supabase_service_client] = lambda: fixture_database
     try:
         with TestClient(main.app) as client:
             yield client
@@ -275,6 +275,7 @@ def seed_market(fixture_database):
             "category": "General",
             "yes_pool_total": 0,
             "no_pool_total": 0,
+            "market_type": "binary",
             "created_at": "2026-01-01T00:00:00+00:00",
             **fields,
         }

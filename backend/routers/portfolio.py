@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from supabase import Client
 
 from dependencies import (
     get_current_user,
@@ -12,7 +13,6 @@ from schemas.bet import BetResponse
 from schemas.errors import error_responses
 from schemas.market import MarketResponse
 from schemas.transaction import TransactionResponse
-from supabase import Client
 
 router = APIRouter(prefix="/api", tags=["portfolio"], responses=error_responses(400, 401))
 

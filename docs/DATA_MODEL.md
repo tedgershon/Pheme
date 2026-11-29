@@ -7,7 +7,7 @@ permits signup but does not grant a role. No exceptions are seeded by migrations
 
 This describes the repository schema, not a verified deployed database. Exact
 constraints and RPC definitions live in `supabase/migrations/`; read
-[MIGRATIONS.md](MIGRATIONS.md) for bootstrap and checked legacy upgrades.
+[MIGRATIONS.md](MIGRATIONS.md) for bootstrap.
 
 ## Core Entities
 
@@ -18,9 +18,7 @@ constraints and RPC definitions live in `supabase/migrations/`; read
 - `display_name` — user's display name
 - `tartan_coin_balance` — current coin balance (excludes coins locked in active bets)
 - `role` — `'user'`, `'admin'`, or `'super_admin'` (default: `'user'`)
-- `is_admin` — boolean, auto-synced from `role` for backward compatibility
 - `avatar_url` — optional profile image URL; uploads use the public `avatars` storage bucket under `<user id>/`. Removing a photo deletes that folder's files, then sets this to null so the initials fallback shows
-- `equipped_badge_id` — legacy single equipped badge FK (nullable)
 - `equipped_badges` — JSONB map of track to equipped badge ID, default `{}`
 - `created_at` — timestamp
 
@@ -38,7 +36,7 @@ Stores the identity, wallet state, and role of each user
 - `status` — lifecycle state (see Status Values below)
 - `resolution_criteria` — how the market is resolved
 - `category` — market category (e.g., General, Academics, Sports)
-- `market_type` — `'binary'` or `'multichoice'` (default: `'binary'`)
+- `market_type` — `'binary'` or `'multichoice'`, required with no default; new proposals must be `'binary'`
 - `multichoice_type` — `'exclusive'` or `'non_exclusive'` (nullable, required for multichoice)
 - `yes_pool_total` — total coins bet on YES (binary markets)
 - `no_pool_total` — total coins bet on NO (binary markets)
@@ -140,17 +138,14 @@ Represents a community vote during the 24-hour resolution period after market cl
 
 - `id` — UUID, PK
 - `market_id` — FK to `markets` (unique — one dispute case per market)
-- `disputer_id` — FK to `profiles`
-- `explanation` — reason for dispute
 - `voting_deadline` — deadline for dispute voting
 - `resolved_by_admin` — boolean
 - `created_at` — timestamp
 
 Purpose:
 The single market-level case for a creator's proposed resolution. It owns the
-voting lifecycle (one 48-hour `voting_deadline`, one tally). `disputer_id` and
-`explanation` record the first submission and are kept for compatibility; every
-concern, including that one, lives in `DisputeSubmission`.
+voting lifecycle (one 48-hour `voting_deadline`, one tally). Every concern,
+including the one that opened the case, lives in `DisputeSubmission`.
 
 ### DisputeSubmission
 
@@ -158,8 +153,7 @@ concern, including that one, lives in `DisputeSubmission`.
 - `dispute_id` — FK to `disputes`
 - `market_id` — FK to `markets` (denormalized for market-grouped reads)
 - `submitter_id` — FK to `profiles`
-- `explanation` — trimmed, 1 to 1,000 characters for new rows (migrated legacy
-  explanations are copied unchanged)
+- `explanation` — trimmed, 1 to 1,000 characters
 - `created_at` — timestamp
 - Unique constraint: `(dispute_id, submitter_id)` — one concern per user, never amended
 
@@ -181,7 +175,7 @@ submitter identity is admin-only via `admin_dispute_submissions`.
 - `amount` — signed amount (positive = credit, negative = debit)
 - `created_at` — timestamp
 
-Transaction types: `initial_grant`, `bet_placement`, `payout`, `voter_stake`, `voter_reward`, `daily_claim`, `resolution_vote_reward`, `refund`
+Transaction types: `initial_grant`, `bet_placement`, `payout`, `daily_claim`, `resolution_vote_reward`, `refund`
 
 `refund` is written only by AMBIGUOUS admin resolution: one entry per bettor
 equal to that bettor's total stake on the market. It is not a gain, so the
@@ -264,9 +258,9 @@ Tracks which badges each user has earned (highest tier per track)
 
 - `Market.status` captures the full lifecycle: `pending_review` → `open` → `closed` → resolution → `resolved` (or `denied`)
 - `Bet.side` captures `YES` or `NO` for binary markets; `Bet.option_id` captures the chosen option for multichoice markets
-- `Transaction.transaction_type` distinguishes wallet events: initial grant, bet placement, payout, voter stake, voter reward, daily claim, resolution vote reward, and ambiguous-outcome refund
+- `Transaction.transaction_type` distinguishes wallet events: initial grant, bet placement, payout, daily claim, resolution vote reward, and ambiguous-outcome refund
 - Portfolio state is derived from `Bet` and `Transaction` records
-- The `role` column on `profiles` replaces the older `is_admin` boolean for access control, with `is_admin` kept in sync via trigger for backward compatibility
+- The `role` column on `profiles` is the only source of access-control roles
 - Community votes (resolution voting) are separate from resolution votes (dispute voting) to support the dual-track resolution model
 - Badge progression within a track replaces the previous badge (only the highest tier is stored)
 
@@ -281,8 +275,8 @@ Tracks which badges each user has earned (highest tier per track)
 - Labels such as "internal criteria" in a form do not guarantee confidentiality.
   Market response models include source and criteria fields; review serialization
   and database policy before describing any field as admin-only.
-- The ledger records signed wallet changes. `voter_stake` and `voter_reward`
-  remain accepted legacy types; their presence does not imply current vote staking.
+- The ledger records signed wallet changes. Voting never stakes coins; winning
+  community voters receive `resolution_vote_reward` entries.
 - Balance and ledger changes must stay together in transactional RPCs. Separate
   settlement and reward RPC calls are not one transaction; retry/concurrency
   behavior must be verified when changing the lifecycle engine.

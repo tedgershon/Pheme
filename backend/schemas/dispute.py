@@ -21,8 +21,6 @@ class FileDisputeRequest(BaseModel):
 class DisputeResponse(BaseModel):
     id: str
     market_id: str
-    disputer_id: str
-    explanation: str
     voting_deadline: datetime
     resolved_by_admin: bool
     created_at: datetime

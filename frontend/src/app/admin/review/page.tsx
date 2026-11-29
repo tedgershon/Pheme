@@ -460,7 +460,7 @@ function AdminReviewPageContent() {
   const { user } = useMe();
   const qc = useQueryClient();
   const searchParams = useSearchParams();
-  const { data, isLoading } = useQuery({
+  const { data, isPending: isLoading } = useQuery({
     ...marketsForReviewQuery(),
     enabled: user.role !== "user",
   });
@@ -499,7 +499,7 @@ function AdminReviewPageContent() {
 
   if (user.role === "user") return null;
 
-  if (isLoading) {
+  if (!data) {
     return (
       <div className="space-y-5">
         <section>
@@ -507,16 +507,22 @@ function AdminReviewPageContent() {
             Approve New Markets
           </h1>
         </section>
-        <div className="flex justify-center py-12">
-          <Spinner className="size-6" />
-        </div>
+        {isLoading ? (
+          <div className="flex justify-center py-12">
+            <Spinner className="size-6" />
+          </div>
+        ) : (
+          <p role="alert" className="text-sm text-muted-foreground">
+            Market review is unavailable.
+          </p>
+        )}
       </div>
     );
   }
 
-  const pending = data?.pending ?? [];
-  const approved = data?.approved ?? [];
-  const denied = data?.denied ?? [];
+  const pending = data.pending;
+  const approved = data.approved;
+  const denied = data.denied;
   // Shown in the market's panel while it is still pending, and at the top of
   // the page once the refetch has taken it out of the queue.
   const orphanedError =

@@ -6,6 +6,7 @@
 \set admin 90000000-0000-0000-0000-000000000004
 \set voter 90000000-0000-0000-0000-000000000005
 \set outsider 90000000-0000-0000-0000-000000000006
+\set neutral_admin 90000000-0000-0000-0000-000000000004
 
 -- A prior backroll also uses the payout ledger type. Only settlement credits
 -- belong in the notification, even if both operations run in one transaction.
@@ -17,10 +18,17 @@ UPDATE markets SET status='pending_resolution', proposed_outcome='YES', dispute_
 WHERE id=:'market';
 SELECT file_dispute(:'market', :'submitter', 'Private concern');
 SELECT cast_dispute_vote(id, :'voter', 'NO') FROM disputes WHERE market_id=:'market';
--- Simulate the coordinator after tallying a quorate dispute.
+SELECT pg_temp.reject_sql(format('SELECT finalize_resolution(%L, %L)', :'market', 'NO'), 'window has not ended');
+UPDATE disputes SET voting_deadline=now()-interval '1 second' WHERE market_id=:'market';
+SELECT pg_temp.reject_sql(format('SELECT finalize_resolution(%L, %L)', :'market', 'NO'), 'quorum and majority');
+INSERT INTO resolution_votes (dispute_id, market_id, voter_id, selected_outcome)
+SELECT id, market_id, voter_id, 'NO'
+FROM disputes CROSS JOIN (VALUES (:'submitter'::uuid), (:'neutral_admin'::uuid)) voters(voter_id)
+WHERE market_id=:'market';
+SELECT pg_temp.reject_sql(format('SELECT finalize_resolution(%L, %L)', :'market', 'YES'), 'quorum and majority');
 SELECT finalize_resolution(:'market', 'NO');
 SELECT pg_temp.check_true((SELECT array_agg(user_id ORDER BY user_id) =
- ARRAY[:'creator', :'bettor', :'submitter', :'voter']::uuid[]
+ ARRAY[:'creator', :'bettor', :'submitter', :'neutral_admin', :'voter']::uuid[]
  AND bool_and(metadata = jsonb_build_object('market_id', :'market', 'outcome', 'NO'))
  FROM notifications WHERE market_id=:'market' AND type='market_resolved'),
  'dispute outcome goes to each participant, with no participant data in metadata');
@@ -47,8 +55,8 @@ SELECT set_config('request.jwt.claim.sub', '', true);
 -- Inject notification failure during a second market's payout. Settlement still commits
 -- its status and wallet changes, and other recipients still receive their outcome.
 \set second_market 91000000-0000-0000-0000-000000000003
-INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status)
-VALUES (:'second_market','Delivery test','Fixture',:'creator',now()+interval '1 day','Fixture','open');
+INSERT INTO markets (id,title,description,creator_id,close_at,resolution_criteria,status,market_type)
+VALUES (:'second_market','Delivery test','Fixture',:'creator',now()+interval '1 day','Fixture','open','binary');
 SELECT place_bet(:'bettor', :'second_market', 'YES', 25);
 SELECT place_bet(:'submitter', :'second_market', 'NO', 75);
 UPDATE markets SET status='pending_resolution', proposed_outcome='YES', dispute_deadline=now()-interval '1 second'
@@ -56,8 +64,7 @@ WHERE id=:'second_market';
 ALTER TABLE notifications ADD CONSTRAINT injected_payout_delivery_failure
 CHECK (market_id <> :'second_market' OR type <> 'payout_received') NOT VALID;
 SELECT finalize_resolution(:'second_market', 'YES');
-SELECT pg_temp.reject_sql(format('SELECT finalize_resolution(%L, %L)', :'second_market', 'YES'),
- 'cannot be finalized');
+SELECT finalize_resolution(:'second_market', 'YES');
 SELECT pg_temp.check_true((SELECT status='resolved' FROM markets WHERE id=:'second_market'),
  'notification failure does not reverse market settlement');
 SELECT pg_temp.check_true((SELECT tartan_coin_balance=1075 FROM profiles WHERE id=:'bettor'),

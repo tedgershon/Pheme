@@ -111,8 +111,7 @@ def disputed(creator="other", *, bettor=False, voted=False, submitted=False) -> 
     def setup(w: World) -> dict:
         m = w.market("disputed", creator, proposed_outcome="YES")
         case = w.row(
-            "disputes", market_id=m["id"], disputer_id=w.uid(w.other), explanation="The source disagrees.",
-            voting_deadline=FAR, resolved_by_admin=False,
+            "disputes", market_id=m["id"], voting_deadline=FAR, resolved_by_admin=False,
         )
         if bettor:
             w.bet(m, "self")
@@ -179,6 +178,7 @@ def valid_market_body(_ctx=None) -> dict:
         "resolution_criteria": "YES if an official announcement confirms it.",
         "category": "Academics",
         "official_source": "https://www.cmu.edu/news",
+        "market_type": "binary",
     }
 
 

@@ -21,50 +21,15 @@ const TRACK_ORDER = [
 ] as const;
 
 function getEquippedIds(entry: LeaderboardEntry): string[] {
-  const selected = Object.values(entry.equipped_badges ?? {}).filter(
-    (value): value is string => Boolean(value),
-  );
-
-  if (selected.length > 0) {
-    return selected;
-  }
-
-  return entry.equipped_badge_id ? [entry.equipped_badge_id] : [];
-}
-
-function getSelectedByTrack(
-  entry: LeaderboardEntry,
-  userBadges: UserBadge[],
-): Record<string, string> {
-  const selected: Record<string, string> = {};
-
-  for (const track of TRACK_ORDER) {
-    const badgeId = entry.equipped_badges?.[track];
-    if (badgeId) {
-      selected[track] = badgeId;
-    }
-  }
-
-  if (Object.keys(selected).length === 0 && entry.equipped_badge_id) {
-    const legacy = userBadges.find(
-      (badge) => badge.badge_id === entry.equipped_badge_id,
-    );
-    if (legacy) {
-      selected[legacy.track] = legacy.badge_id;
-    }
-  }
-
-  return selected;
+  return Object.values(entry.equipped_badges);
 }
 
 function getEquippedBadges(
   entry: LeaderboardEntry,
   userBadges: UserBadge[],
 ): UserBadge[] {
-  const selectedByTrack = getSelectedByTrack(entry, userBadges);
-
   return TRACK_ORDER.map((track) => {
-    const selectedBadgeId = selectedByTrack[track];
+    const selectedBadgeId = entry.equipped_badges[track];
     if (!selectedBadgeId) return null;
 
     return (
@@ -141,13 +106,15 @@ function UserAvatar({
 
 export default function LeaderboardPage() {
   const { user } = useMe();
-  const { data: rawEntries = [], isLoading } = useQuery(leaderboardQuery());
+  const { data: rawEntries, isPending } = useQuery(leaderboardQuery());
   const gainValue = (entry: LeaderboardEntry) =>
     Number.isFinite(entry.gain) ? entry.gain : 0;
 
   // sort by gain, and only fetch badges for users who have equipped any —
   // saves a ton of requests on a big leaderboard
-  const entries = [...rawEntries].sort((a, b) => gainValue(b) - gainValue(a));
+  const entries = [...(rawEntries ?? [])].sort(
+    (a, b) => gainValue(b) - gainValue(a),
+  );
   const withEquipped = entries.filter(
     (entry) => getEquippedIds(entry).length > 0,
   );
@@ -158,6 +125,11 @@ export default function LeaderboardPage() {
     })),
   });
 
+  const unavailableBadges = new Set(
+    withEquipped
+      .filter((_, i) => badgeResults[i]?.isError && !badgeResults[i]?.data)
+      .map((entry) => entry.id),
+  );
   const badgeMap: Record<string, UserBadge[]> = {};
   for (let i = 0; i < withEquipped.length; i++) {
     const entry = withEquipped[i];
@@ -176,10 +148,16 @@ export default function LeaderboardPage() {
         </p>
       </section>
 
-      {isLoading ? (
+      {isPending ? (
         <div className="flex justify-center py-12">
           <Spinner className="size-6" />
         </div>
+      ) : !rawEntries ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Leaderboard rankings are unavailable.
+        </p>
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No rankings yet.</p>
       ) : (
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="divide-y divide-border !p-0">
@@ -217,6 +195,11 @@ export default function LeaderboardPage() {
                       </p>
                     </div>
 
+                    {unavailableBadges.has(entry.id) && (
+                      <p className="text-xs text-muted-foreground">
+                        Equipped badges are unavailable.
+                      </p>
+                    )}
                     {equippedBadges.length > 0 && (
                       <div className="flex shrink-0 items-center justify-start gap-2">
                         {equippedBadges.map((badge) => (

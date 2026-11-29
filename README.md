@@ -18,9 +18,7 @@ limited polling. Redis and WebSockets are a proposed
 | [frontend/](frontend/README.md) | Next.js pages, components, authentication and query cache |
 | [docs/](docs/README.md) | Product behavior, authorization, data model and operations |
 | `supabase/migrations/` | Canonical, versioned SQL schema and transactional functions |
-| `backend/supabase/migrations/` | Archived SQL history; never replay as a chain |
 | `scripts/` | Development and maintenance helpers |
-| [seeds/](seeds/README.md) | Legacy fixture cleanup tooling |
 
 ## Local development
 
@@ -61,17 +59,13 @@ pnpm dev
 
 On PowerShell use `Copy-Item .env.local.example .env.local`. Configure the
 public Supabase URL/key in that file. The frontend is at
-`http://localhost:3000`; the API defaults to `http://localhost:8000`.
+`http://localhost:3000`; local setup configures the API at `http://localhost:8000`.
 
 Use [MIGRATIONS.md](docs/MIGRATIONS.md) for database bootstrap and upgrades.
-Existing databases must pass legacy adoption before applying the canonical
-chain; never reset an existing deployment to install these migrations.
+Never reset an existing deployment to install these migrations.
 
 ## Development references
 
 - [Documentation index](docs/README.md)
 - [Contribution workflow and checks](CONTRIBUTING.md)
 - [GitHub Issues](https://github.com/tedgershon/Pheme/issues) for planned work and acceptance criteria
-
-Existing service identifiers may still use the legacy product name; keep
-them aligned with their configured external resources.

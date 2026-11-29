@@ -219,7 +219,7 @@ test.describe("server failures", () => {
     const response = await betYes(page);
 
     expect(response.status()).toBe(500);
-    await expectSafeMessage(page, "Request failed (500).");
+    await expectSafeMessage(page, "The server sent an unexpected response.");
     const body = await page.locator("body").innerText();
     expect(body).not.toMatch(RAW_ERROR_MARKERS);
     expect(body).not.toContain("bets_amount_check");

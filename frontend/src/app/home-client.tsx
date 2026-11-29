@@ -22,10 +22,7 @@ export default function HomeClient() {
   const hot = useQuery(hotMarketsQuery());
 
   const allOpen = (markets ?? []).filter((market) => market.status === "open");
-  // The open market with the most coins staked leads; if that ranking is
-  // unavailable, fall back to the newest open market.
-  const featured =
-    hot.data?.find(isMarketOpen) ?? (hot.isPending ? undefined : allOpen[0]);
+  const featured = hot.data?.find(isMarketOpen);
   // The featured market is already on screen, so the grid skips it.
   const openMarkets = allOpen
     .filter((market) => market.id !== featured?.id)
@@ -34,7 +31,7 @@ export default function HomeClient() {
     .filter((market) => market.status === "pending_resolution")
     .slice(0, MAX_PENDING_RESOLUTION_MARKETS);
 
-  const showFeatured = isPending || allOpen.length > 0;
+  const showFeatured = Boolean(featured) || !hot.data;
   const hasPending = pendingResolutionMarkets.length > 0;
 
   return (
@@ -56,6 +53,10 @@ export default function HomeClient() {
           <div className="min-w-0 xl:col-start-1 xl:row-start-1">
             {featured ? (
               <FeaturedMarket market={featured} />
+            ) : hot.isError ? (
+              <p role="alert" className="rounded-xl border bg-card p-6 text-sm">
+                The featured market is unavailable right now.
+              </p>
             ) : (
               <FeaturedMarketSkeleton />
             )}

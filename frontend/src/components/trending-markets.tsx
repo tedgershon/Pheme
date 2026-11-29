@@ -36,7 +36,7 @@ function RankedMarketList({ markets }: { markets: Market[] }) {
   if (markets.length === 0) {
     return (
       <p className="py-4 text-center text-sm text-muted-foreground">
-        No trending markets yet.
+        No ranked markets yet.
       </p>
     );
   }
@@ -85,19 +85,15 @@ function RankedMarketList({ markets }: { markets: Market[] }) {
 
 export function TrendingTopMarkets() {
   const [activeTab, setActiveTab] = useState<"trending" | "top">("trending");
-  const { data: trendingMarkets = [], isLoading: loadingTrending } = useQuery(
-    trendingMarketsQuery(),
-  );
+  const trending = useQuery(trendingMarketsQuery());
   // top tab only fetches when the user clicks over to it
-  const { data: topMarkets = [], isLoading: loadingTop } = useQuery({
+  const top = useQuery({
     ...topMarketsQuery(),
     enabled: activeTab === "top",
   });
 
-  const isLoading =
-    (activeTab === "trending" && loadingTrending) ||
-    (activeTab === "top" && loadingTop);
-  const markets = activeTab === "trending" ? trendingMarkets : topMarkets;
+  const { data: markets, isPending } =
+    activeTab === "trending" ? trending : top;
 
   return (
     <section className="space-y-3">
@@ -118,10 +114,14 @@ export function TrendingTopMarkets() {
         </Button>
       </div>
 
-      {isLoading ? (
+      {isPending ? (
         <div className="flex justify-center py-8">
           <Spinner className="size-6" />
         </div>
+      ) : !markets ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Market rankings are unavailable.
+        </p>
       ) : (
         <RankedMarketList markets={markets} />
       )}

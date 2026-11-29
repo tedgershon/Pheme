@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { parseApiError } from "@/lib/api";
+import { ApiError, parseApiError } from "@/lib/api";
 import { useBackrollMarket } from "@/lib/query/mutations/admin";
 import { usePlaceBet } from "@/lib/query/mutations/bets";
 import {
@@ -134,33 +134,37 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const { isDemo } = useSession();
 
   // one useQuery per thing, RQ handles cancellation + dedup + refetch
-  const { data: market } = useQuery(marketQuery(id));
-  const { data: marketBets = [], isLoading: betsLoading } = useQuery(
+  const {
+    data: market,
+    isPending: marketPending,
+    error: marketError,
+  } = useQuery(marketQuery(id));
+  const { data: marketBets, isPending: betsLoading } = useQuery(
     betsForMarketQuery(id),
   );
   // dispute-related queries only run when relevant
-  const { data: disputeDetails = null } = useQuery({
+  const { data: disputeDetails, isPending: disputePending } = useQuery({
     ...disputeQuery(id),
     enabled: market?.status === "disputed",
   });
-  const { data: disputeVotes = [] } = useQuery({
+  const { data: disputeVotes, isPending: disputeVotesPending } = useQuery({
     ...disputeVotesQuery(id),
     enabled: market?.status === "disputed",
   });
-  const { data: disputeSubmissions } = useQuery({
+  const { data: disputeSubmissions, isPending: submissionsPending } = useQuery({
     ...disputeSubmissionsQuery(id),
     enabled: market?.status === "disputed",
   });
   const isCommunityResolutionMode =
     market?.status === "pending_resolution" && !market?.proposed_outcome;
-  const { data: communityVotes = [] } = useQuery({
+  const { data: communityVotes, isPending: communityVotesPending } = useQuery({
     ...communityVotesQuery(id),
     enabled: isCommunityResolutionMode && !!market?.resolution_window_end,
   });
 
   // the caller's own standing (creator, active/refunded bettor, existing vote)
   // so the vote buttons are disabled with a reason; the vote RPC is the gate
-  const { data: disputeEligibility } = useQuery({
+  const { data: disputeEligibility, isPending: eligibilityPending } = useQuery({
     ...disputeEligibilityQuery(id),
     enabled: market?.status === "disputed" && !isDemo,
   });
@@ -192,7 +196,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const voteTotals = useMemo(() => {
     let yes = 0;
     let no = 0;
-    for (const v of disputeVotes) {
+    for (const v of disputeVotes ?? []) {
       if (v.selected_outcome === "YES") yes += 1;
       else if (v.selected_outcome === "NO") no += 1;
     }
@@ -202,7 +206,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const communityTally = useMemo(() => {
     let yes = 0;
     let no = 0;
-    for (const v of communityVotes) {
+    for (const v of communityVotes ?? []) {
       if (v.selected_outcome === "YES") yes += 1;
       else no += 1;
     }
@@ -210,7 +214,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }, [communityVotes]);
 
   const userCommunityVote =
-    communityVotes.find((v) => v.voter_id === user.id)?.selected_outcome ??
+    communityVotes?.find((v) => v.voter_id === user.id)?.selected_outcome ??
     null;
 
   const countdown = useResolutionCountdown(market?.resolution_window_end);
@@ -225,7 +229,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const multiChartData = useMemo(
     () =>
       isMultichoice
-        ? buildMultiOptionPriceHistory(marketOptions, marketBets)
+        ? buildMultiOptionPriceHistory(marketOptions, marketBets ?? [])
         : [],
     [isMultichoice, marketOptions, marketBets],
   );
@@ -245,9 +249,22 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }, [isMultichoice, marketOptions, visibleOptionIds.length]);
 
   if (!market) {
+    if (marketPending) {
+      return (
+        <output className="block text-sm text-muted-foreground">
+          Loading market...
+        </output>
+      );
+    }
+    const notFound =
+      marketError instanceof ApiError && marketError.status === 404;
     return (
       <div className="space-y-4 py-12 text-center">
-        <h1 className="text-2xl font-bold">Market not found</h1>
+        <h1 className="text-2xl font-bold">
+          {notFound
+            ? "Market not found"
+            : "This market is unavailable right now."}
+        </h1>
         <Link href="/" className="text-primary underline">
           Back to markets
         </Link>
@@ -257,7 +274,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
 
   const probability = getMarketProbability(market);
   const total = market.yes_pool_total + market.no_pool_total;
-  const chartData = buildPriceHistory(marketBets);
+  const chartData = buildPriceHistory(marketBets ?? []);
   const isOpen = isMarketOpen(market);
   const isDisputed = market.status === "disputed";
   const isMarketCreator = user.id === market.creator_id;
@@ -269,7 +286,10 @@ export default function MarketDetailClient({ id }: { id: string }) {
   // stays false (buttons disabled) until eligibility loads, so nobody sees a
   // button flash enabled and then disable
   const canVoteInDispute =
-    !isMarketCreator && !votingClosed && !!disputeEligibility?.can_vote;
+    !isMarketCreator &&
+    Boolean(votingEndsAt) &&
+    !votingClosed &&
+    !!disputeEligibility?.can_vote;
   const disputeVoteNote = isMarketCreator
     ? "You created this market, so you cannot vote on its dispute."
     : disputeEligibility?.is_bettor
@@ -278,7 +298,11 @@ export default function MarketDetailClient({ id }: { id: string }) {
         ? `You voted ${disputeEligibility.vote}.`
         : votingClosed
           ? "Voting has ended."
-          : "Cast your vote on the final outcome.";
+          : !votingEndsAt || !disputeEligibility
+            ? disputePending || eligibilityPending
+              ? "Checking voting eligibility..."
+              : "Voting eligibility is unavailable."
+            : "Cast your vote on the final outcome.";
   const disputeDeadline = market.dispute_deadline
     ? new Date(market.dispute_deadline)
     : null;
@@ -360,7 +384,15 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }
 
   async function handleCommunityVote(side: BetSide) {
-    if (!market) return;
+    if (
+      !market ||
+      !communityVotes ||
+      isDemo ||
+      isCreator ||
+      userCommunityVote ||
+      resolutionWindowExpired
+    )
+      return;
     setCommunityError(null);
     try {
       await castCommunityMut.mutateAsync({ marketId: market.id, vote: side });
@@ -457,7 +489,17 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }
 
   async function handleDispute() {
-    if (!market) return;
+    if (
+      !market ||
+      isDemo ||
+      isMarketCreator ||
+      (isDisputed &&
+        (!disputeSubmissions ||
+          !votingEndsAt ||
+          votingClosed ||
+          hasSubmittedConcern))
+    )
+      return;
     const explanation = disputeExplanation.trim();
     if (!explanation) {
       setBetError("Please add a short explanation of your concern.");
@@ -573,7 +615,13 @@ export default function MarketDetailClient({ id }: { id: string }) {
               )}
             </CardHeader>
             <CardContent>
-              {isMultichoice ? (
+              {!marketBets ? (
+                <output className="block text-sm text-muted-foreground">
+                  {betsLoading
+                    ? "Loading prediction history..."
+                    : "Prediction history is unavailable."}
+                </output>
+              ) : isMultichoice ? (
                 multiChartData.length > 1 ? (
                   <div className="space-y-2">
                     <div className="h-[280px]">
@@ -905,21 +953,31 @@ export default function MarketDetailClient({ id }: { id: string }) {
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs">
-                        <span>YES votes: {communityTally.yes}</span>
-                        <span>NO votes: {communityTally.no}</span>
-                      </div>
+                      {communityVotes ? (
+                        <>
+                          <div className="flex items-center justify-between text-xs">
+                            <span>YES votes: {communityTally.yes}</span>
+                            <span>NO votes: {communityTally.no}</span>
+                          </div>
 
-                      <p className="text-xs text-muted-foreground">
-                        Earn ~
-                        {communityTally.yes + communityTally.no > 0
-                          ? Math.round(
-                              voterRewardPool /
-                                (communityTally.yes + communityTally.no),
-                            ).toLocaleString()
-                          : voterRewardPool.toLocaleString()}{" "}
-                        Tartan Coins for voting correctly
-                      </p>
+                          <p className="text-xs text-muted-foreground">
+                            Earn ~
+                            {communityTally.yes + communityTally.no > 0
+                              ? Math.round(
+                                  voterRewardPool /
+                                    (communityTally.yes + communityTally.no),
+                                ).toLocaleString()
+                              : voterRewardPool.toLocaleString()}{" "}
+                            Tartan Coins for voting correctly
+                          </p>
+                        </>
+                      ) : (
+                        <output className="text-xs text-muted-foreground">
+                          {communityVotesPending
+                            ? "Loading community votes..."
+                            : "Community votes are unavailable."}
+                        </output>
+                      )}
 
                       {isDemo ? (
                         resolutionWindowExpired ? (
@@ -958,14 +1016,14 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             <Button
                               className="h-12 text-sm bg-success text-success-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)] hover:bg-success/90"
                               onClick={() => handleCommunityVote("YES")}
-                              disabled={communityVoting}
+                              disabled={communityVoting || !communityVotes}
                             >
                               Vote YES
                             </Button>
                             <Button
                               className="h-12 text-sm bg-danger text-danger-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] hover:bg-danger/90"
                               onClick={() => handleCommunityVote("NO")}
-                              disabled={communityVoting}
+                              disabled={communityVoting || !communityVotes}
                             >
                               Vote NO
                             </Button>
@@ -1064,10 +1122,18 @@ export default function MarketDetailClient({ id }: { id: string }) {
                   {isDisputed && (
                     <div className="space-y-3 mt-4 pt-4 border-t">
                       <p className="text-sm font-medium">Submitted Concerns</p>
-                      <PublicDisputeSubmissions
-                        items={disputeSubmissions?.items ?? []}
-                        total={disputeSubmissions?.total ?? 0}
-                      />
+                      {disputeSubmissions ? (
+                        <PublicDisputeSubmissions
+                          items={disputeSubmissions.items}
+                          total={disputeSubmissions.total}
+                        />
+                      ) : (
+                        <output className="text-xs text-muted-foreground">
+                          {submissionsPending
+                            ? "Loading concerns..."
+                            : "Submitted concerns are unavailable."}
+                        </output>
+                      )}
                       {isDemo ? (
                         votingClosed ? null : (
                           <p className="text-xs text-muted-foreground">
@@ -1083,6 +1149,12 @@ export default function MarketDetailClient({ id }: { id: string }) {
                       ) : votingClosed ? (
                         <p className="text-xs italic text-muted-foreground">
                           The window for submitting concerns has closed.
+                        </p>
+                      ) : !disputeSubmissions || !votingEndsAt ? (
+                        <p className="text-xs text-muted-foreground">
+                          {disputePending || submissionsPending
+                            ? "Checking whether you can submit a concern..."
+                            : "Concern submission is unavailable."}
                         </p>
                       ) : hasSubmittedConcern ? (
                         <p className="text-xs italic text-muted-foreground">
@@ -1134,10 +1206,18 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             : "Sign in with your CMU email address to vote."
                           : disputeVoteNote}
                       </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span>YES votes: {voteTotals.yes}</span>
-                        <span>NO votes: {voteTotals.no}</span>
-                      </div>
+                      {disputeVotes ? (
+                        <div className="flex items-center justify-between text-xs">
+                          <span>YES votes: {voteTotals.yes}</span>
+                          <span>NO votes: {voteTotals.no}</span>
+                        </div>
+                      ) : (
+                        <output className="text-xs text-muted-foreground">
+                          {disputeVotesPending
+                            ? "Loading dispute votes..."
+                            : "Dispute votes are unavailable."}
+                        </output>
+                      )}
                       {!isDemo && (
                         <div className="grid grid-cols-2 gap-2">
                           <Button
@@ -1169,6 +1249,10 @@ export default function MarketDetailClient({ id }: { id: string }) {
               <div className="flex justify-center py-4">
                 <Spinner className="size-5" />
               </div>
+            ) : !marketBets ? (
+              <p role="alert" className="text-sm text-muted-foreground">
+                Recent activity is unavailable.
+              </p>
             ) : marketBets.length > 0 ? (
               <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-border bg-card p-3">
                 {marketBets.map((bet) => {

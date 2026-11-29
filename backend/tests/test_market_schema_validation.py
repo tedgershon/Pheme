@@ -29,6 +29,7 @@ def _valid_create_payload() -> dict:
         "no_criteria": "No official announcement by the close date.",
         "ambiguity_criteria": "If announcement language is unclear, admins review context and intent.",
         "link": "https://www.cmu.edu/news",
+        "market_type": "binary",
     }
 
 

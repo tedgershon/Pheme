@@ -46,6 +46,7 @@ async function loadApi() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:8000");
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("window", { location: { pathname: "/portfolio", assign } });
   auth.getSession.mockResolvedValue(session("stale-token"));
@@ -53,7 +54,10 @@ beforeEach(() => {
   auth.signOut.mockResolvedValue({ error: null });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("a 401 to a signed-in request", () => {
   it("refreshes once and retries with the new token", async () => {
@@ -83,17 +87,14 @@ describe("a 401 to a signed-in request", () => {
     );
   });
 
-  it.each([
-    [
-      "returns an error",
-      () => ({ data: { session: null }, error: new Error("revoked") }),
-    ],
-    ["throws", () => Promise.reject(new Error("network"))],
-  ])(
-    "ends the session without a retry when the refresh %s",
-    async (_case, refresh) => {
+  it.each(["refresh_token_not_found", "session_expired"])(
+    "ends the session without a retry when Auth returns %s",
+    async (code) => {
       const { getMe } = await loadApi();
-      auth.refreshSession.mockImplementation(refresh);
+      auth.refreshSession.mockResolvedValue({
+        data: { session: null },
+        error: { code },
+      });
       fetchMock.mockImplementation(async () => unauthorized());
 
       await expect(getMe()).rejects.toMatchObject({ status: 401 });
@@ -101,6 +102,37 @@ describe("a 401 to a signed-in request", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(auth.signOut).toHaveBeenCalledTimes(1);
       expect(assign).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["returned error", "thrown error"])(
+    "keeps the session when refresh fails with a %s during an outage",
+    async (failure) => {
+      const { getMe } = await loadApi();
+      const error = new Error("Auth network unavailable");
+      if (failure === "returned error") {
+        auth.refreshSession.mockResolvedValue({
+          data: { session: null },
+          error,
+        });
+      } else {
+        auth.refreshSession.mockRejectedValue(error);
+      }
+      fetchMock.mockResolvedValueOnce(unauthorized());
+
+      await expect(getMe()).rejects.toMatchObject({
+        status: 503,
+        code: "AUTH_UNAVAILABLE",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(assign).not.toHaveBeenCalled();
+
+      auth.refreshSession.mockResolvedValue(session("fresh-token"));
+      fetchMock
+        .mockResolvedValueOnce(unauthorized())
+        .mockResolvedValueOnce(ok());
+      await expect(getMe()).resolves.toEqual({ id: "me" });
     },
   );
 
@@ -140,6 +172,28 @@ describe("a 401 to a signed-in request", () => {
 });
 
 describe("requests without a token", () => {
+  it.each(["returned error", "thrown error"])(
+    "skips the API request when reading credentials produces a %s",
+    async (failure) => {
+      const { getMe } = await loadApi();
+      const error = new Error("Auth network unavailable");
+      if (failure === "returned error") {
+        auth.getSession.mockResolvedValue({ data: { session: null }, error });
+      } else {
+        auth.getSession.mockRejectedValue(error);
+      }
+      await expect(getMe()).rejects.toMatchObject({ code: "AUTH_UNAVAILABLE" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requires an explicit API URL", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "");
+    const { getMe } = await loadApi();
+    await expect(getMe()).rejects.toMatchObject({ code: "API_UNAVAILABLE" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("leave an anonymous 401 to the caller: no refresh, no redirect", async () => {
     const { getMe } = await loadApi();
     auth.getSession.mockResolvedValue(session(null));
@@ -148,6 +202,10 @@ describe("requests without a token", () => {
     await expect(getMe()).rejects.toMatchObject({ status: 401 });
 
     expect(sentTokens()).toEqual([null]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/auth/me",
+      expect.anything(),
+    );
     expect(auth.refreshSession).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
