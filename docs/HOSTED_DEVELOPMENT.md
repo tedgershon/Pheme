@@ -93,8 +93,8 @@ display the Supabase authentication domain on the consent screen.
 
 ### Production branding and consent
 
-Use `https://pheme-us.vercel.app` as the homepage, `/privacy` for the
-privacy policy and `/terms` for the terms of use on that same origin.
+Use `https://pheme-us.vercel.app` as the homepage, `/privacy-policy` for
+the privacy policy and `/terms-of-service` for the terms on that same origin.
 If Search Console supplies an HTML verification tag for the homepage
 URL-prefix property, set `GOOGLE_SITE_VERIFICATION` in the frontend Vercel
 Production environment to

@@ -39,9 +39,17 @@ export default function HomeClient() {
 
   return (
     <div className="space-y-6 pb-10 pt-2 sm:pt-4">
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-        What&apos;s happening at CMU?
-      </h1>
+      <header className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          What&apos;s happening at CMU?
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Predict campus events with virtual Tartan Coins on Pheme.{" "}
+          <Link href="/privacy-policy" className="underline">
+            Privacy policy
+          </Link>
+        </p>
+      </header>
 
       {/* DOM order is the phone order (featured, open, pending). From xl up
           the pending rail moves beside the featured market; narrower, the
