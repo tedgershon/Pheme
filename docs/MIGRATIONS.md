@@ -149,15 +149,3 @@ bettor filing with voting still refused, public anonymity, admin-only
 submitter data and table/function grants. The concurrency harness files eight
 overlapping submissions from four users and requires one case and four
 submissions.
-
-## Deploying Steel Baron and Tartan Coins
-
-Coordinate this migration with the API and frontend release. Pause traffic to the
-old application, review the linked dry run, apply the migration, deploy both
-updated services, and then resume traffic. API clients now read
-`tartan_coin_balance` and `total_tartan_coins_traded`. Direct database callers
-use `claim_daily_tartan_coins(uuid)` and the `steel_baron` badge track key.
-
-Verify a previously equipped balance badge still appears on the leaderboard and
-the same profile balance appears in the wallet. Badge UUIDs, tier thresholds,
-ledger amounts and claim eligibility carry over.
