@@ -30,6 +30,18 @@ class UpdateProfileRequest(BaseModel):
     avatar_url: str | None = None
 
 
+class PointsLeaderboardEntry(BaseModel):
+    """Public profile fields and net profit from bets; users with equal points share a rank."""
+
+    rank: int
+    id: str
+    andrew_id: str
+    display_name: str
+    points: float
+    equipped_badges: dict[str, str] = Field(default_factory=dict)
+    avatar_url: str | None = None
+
+
 class LeaderboardEntry(BaseModel):
     id: str
     andrew_id: str

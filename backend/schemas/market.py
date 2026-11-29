@@ -26,6 +26,8 @@ MARKET_CATEGORIES = (
     "Politics",
 )
 DEFAULT_MARKET_CATEGORY = MARKET_CATEGORIES[0]
+# Categories that name a topic, and so can be ranked on their own.
+TOPIC_CATEGORIES = MARKET_CATEGORIES[1:]
 # Existing clients still send the name that "All" replaced.
 _CATEGORY_ALIASES = {"General": DEFAULT_MARKET_CATEGORY}
 
@@ -63,6 +65,13 @@ def _validate_category(v: str) -> str:
     v = normalize_category(v)
     if v not in MARKET_CATEGORIES:
         raise ValueError(f"Category must be one of: {', '.join(MARKET_CATEGORIES)}")
+    return v
+
+
+def validate_topic_category(v: str) -> str:
+    v = normalize_category(v)
+    if v not in TOPIC_CATEGORIES:
+        raise ValueError(f"Category must be one of: {', '.join(TOPIC_CATEGORIES)}")
     return v
 
 

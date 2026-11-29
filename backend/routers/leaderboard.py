@@ -1,11 +1,13 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import AfterValidator
 from supabase import Client
 
 from dependencies import get_current_user_optional, get_supabase_client
-from schemas.user import LeaderboardEntry
+from schemas.market import validate_topic_category
+from schemas.user import LeaderboardEntry, PointsLeaderboardEntry
 
 router = APIRouter(prefix="/api", tags=["leaderboard"])
 
@@ -61,3 +63,24 @@ async def get_weekly_leaderboard(
 
     result = _get_gains_leaderboard(supabase, None, limit)
     return {"period": "all_time", "entries": result}
+
+
+@router.get("/leaderboard/points", response_model=list[PointsLeaderboardEntry])
+async def get_points_leaderboard(
+    period: Literal["daily", "weekly", "monthly", "all_time"] = "all_time",
+    category: Annotated[str, AfterValidator(validate_topic_category)] | None = None,
+    limit: int = Query(25, ge=1, le=100),
+    *,
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Users ranked by net profit from bets on markets resolved in the period.
+
+    Periods are the current calendar day, week (from Monday) or month in Eastern
+    time. Without a category every resolved market counts once.
+    """
+    result = supabase.rpc(
+        "get_points_leaderboard",
+        {"p_period": period, "p_category": category, "p_limit": limit},
+    ).execute()
+    return result.data or []
