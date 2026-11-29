@@ -902,6 +902,35 @@ $$;
 
 ALTER FUNCTION "public"."enforce_cmu_email_domain"() OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."expire_market_proposal"("p_market_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+-- Lifecycle transition: a proposal still unreviewed at its close time is denied.
+-- No reviewer is recorded because no admin reviewed it.
+DECLARE
+    v_market markets%ROWTYPE;
+BEGIN
+    SELECT * INTO v_market FROM markets WHERE id = p_market_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Market not found';
+    END IF;
+    IF v_market.status <> 'pending_review' OR v_market.close_at > now() THEN
+        RAISE EXCEPTION 'Market proposal has not expired';
+    END IF;
+
+    UPDATE markets SET
+        status       = 'denied',
+        review_date  = now(),
+        review_notes = 'Market expired before review. Sorry we could not review your market in time. For best results, propose markets at least 72 hours before close time.'
+    WHERE id = p_market_id;
+
+    RETURN jsonb_build_object('market_id', p_market_id, 'status', 'denied');
+END;
+$$;
+
+ALTER FUNCTION "public"."expire_market_proposal"("p_market_id" "uuid") OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."file_dispute"("p_market_id" "uuid", "p_submitter_id" "uuid", "p_explanation" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -2107,6 +2136,10 @@ GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO anon;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.enforce_cmu_email_domain() TO service_role;
+REVOKE ALL ON FUNCTION public.expire_market_proposal(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO anon;
+GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.expire_market_proposal(p_market_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO anon;
 GRANT EXECUTE ON FUNCTION public.file_dispute(p_market_id uuid, p_submitter_id uuid, p_explanation text) TO authenticated;

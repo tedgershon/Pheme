@@ -34,11 +34,10 @@ class FakeRpc:
             market["status"] = "resolved"
             market["resolved_outcome"] = self.args["p_outcome"]
 
-        if self.fn_name == "deny_market":
+        if self.fn_name == "expire_market_proposal":
             market = self.supabase.markets[self.args["p_market_id"]]
             market["status"] = "denied"
-            market["reviewed_by"] = self.args["p_admin_id"]
-            market["review_notes"] = self.args["p_notes"]
+            market["review_notes"] = "Market expired before review. Sorry we could not review your market in time. For best results, propose markets at least 72 hours before close time."
 
         return FakeResult({})
 
