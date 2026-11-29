@@ -223,6 +223,7 @@ RPC_HANDLERS = {
     "get_networth_leaderboard": _empty_list,
     "get_gains_leaderboard": _empty_list,
     "get_points_leaderboard": _empty_list,
+    "get_top_climbers": _empty_list,
     "notify_admins_market_submitted": _nothing,
     "create_market_notification": _nothing,
 }

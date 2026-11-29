@@ -42,6 +42,19 @@ class PointsLeaderboardEntry(BaseModel):
     avatar_url: str | None = None
 
 
+class ClimberEntry(BaseModel):
+    """Places gained on the cumulative points ranking since the period began."""
+
+    id: str
+    andrew_id: str
+    display_name: str
+    starting_rank: int
+    current_rank: int
+    places_gained: int
+    equipped_badges: dict[str, str] = Field(default_factory=dict)
+    avatar_url: str | None = None
+
+
 class LeaderboardEntry(BaseModel):
     id: str
     andrew_id: str

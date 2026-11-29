@@ -7,9 +7,12 @@ from supabase import Client
 
 from dependencies import get_current_user_optional, get_supabase_client
 from schemas.market import validate_topic_category
-from schemas.user import LeaderboardEntry, PointsLeaderboardEntry
+from schemas.user import ClimberEntry, LeaderboardEntry, PointsLeaderboardEntry
 
 router = APIRouter(prefix="/api", tags=["leaderboard"])
+
+# A ranking can be limited to one topic category.
+TopicCategory = Annotated[str, AfterValidator(validate_topic_category)] | None
 
 
 @router.get("/leaderboard", response_model=list[LeaderboardEntry])
@@ -68,7 +71,7 @@ async def get_weekly_leaderboard(
 @router.get("/leaderboard/points", response_model=list[PointsLeaderboardEntry])
 async def get_points_leaderboard(
     period: Literal["daily", "weekly", "monthly", "all_time"] = "all_time",
-    category: Annotated[str, AfterValidator(validate_topic_category)] | None = None,
+    category: TopicCategory = None,
     limit: int = Query(25, ge=1, le=100),
     *,
     supabase: Annotated[Client, Depends(get_supabase_client)],
@@ -81,6 +84,27 @@ async def get_points_leaderboard(
     """
     result = supabase.rpc(
         "get_points_leaderboard",
+        {"p_period": period, "p_category": category, "p_limit": limit},
+    ).execute()
+    return result.data or []
+
+
+@router.get("/leaderboard/climbers", response_model=list[ClimberEntry])
+async def get_top_climbers(
+    period: Literal["daily", "weekly", "monthly"] = "weekly",
+    category: TopicCategory = None,
+    limit: int = Query(25, ge=1, le=100),
+    *,
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Users who gained places on the cumulative points ranking in this period.
+
+    Ranks at the start of the current day, week or month (Eastern time) are
+    compared with ranks now. Users with no rank at the start are left out.
+    """
+    result = supabase.rpc(
+        "get_top_climbers",
         {"p_period": period, "p_category": category, "p_limit": limit},
     ).execute()
     return result.data or []

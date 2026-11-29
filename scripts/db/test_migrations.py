@@ -99,6 +99,7 @@ def verify():
     psql(read_sql("supabase/tests/signup_exceptions.sql"))
     psql(read_sql("supabase/tests/market_privacy.sql"))
     psql(read_sql("supabase/tests/points_leaderboard.sql"))
+    psql(read_sql("supabase/tests/top_climbers.sql"))
     # Check every literal app RPC exists in the database, including service calls.
     rpc_names = set()
     for path in (ROOT / "backend").rglob("*.py"):
