@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 # Make backend modules importable when tests run from repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -286,3 +288,19 @@ def test_pending_review_market_is_auto_denied_after_close(monkeypatch):
     assert market is not None
     assert market["status"] == "denied"
     assert market["review_notes"] == "Market expired before review. Sorry we could not review your market in time. For best results, propose markets at least 72 hours before close time."
+
+
+@pytest.mark.parametrize("value", [
+    "2026-11-01T12:00:00.1+00:00",
+    "2026-11-01T12:00:00.123456Z",
+    "2026-11-01T07:00:00-05:00",
+])
+def test_parse_timestamp_reads_postgrest_timestamps(value):
+    parsed = msm.parse_timestamp(value)
+    assert parsed.utcoffset() is not None
+    assert parsed.astimezone(UTC).replace(microsecond=0) == datetime(2026, 11, 1, 12, tzinfo=UTC)
+
+
+def test_parse_timestamp_rejects_values_without_a_time_zone():
+    with pytest.raises(ValueError, match="without a time zone"):
+        msm.parse_timestamp("2026-11-01T12:00:00")

@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from notification_service import notify_market_closed, notify_market_denied
 from supabase import Client
+
+from notification_service import notify_market_closed, notify_market_denied
 
 logger = logging.getLogger(__name__)
 
@@ -23,19 +23,13 @@ class TransitionRule:
     requires_community_tally: bool = False
 
 
-# postgres can return fractional seconds with anywhere from 1-6 digits
-# python 3.10's fromisoformat only accepts 0/3/6, so pad to 6 first
-_FRACTIONAL_RE = re.compile(r"\.(\d{1,6})")
-
-
-def _parse_dt(value: str | None) -> datetime | None:
-    if not value:
+def parse_timestamp(value: str | None) -> datetime | None:
+    """Parse a PostgREST ``timestamptz`` value, which always carries an offset."""
+    if value is None:
         return None
-    s = value.replace("Z", "+00:00")
-    s = _FRACTIONAL_RE.sub(lambda m: "." + m.group(1).ljust(6, "0"), s, count=1)
-    parsed = datetime.fromisoformat(s)
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
+        raise ValueError(f"Timestamp without a time zone: {value!r}")
     return parsed
 
 
@@ -74,18 +68,18 @@ def apply_transition_rules(market_row: dict[str, Any], now: datetime) -> list[Tr
     rules: list[TransitionRule] = []
 
     if status == "pending_review":
-        close_at = _parse_dt(market_row.get("close_at"))
+        close_at = parse_timestamp(market_row.get("close_at"))
         if close_at and close_at <= now:
             rules.append(TransitionRule(trigger="pending_review_expired_auto_close"))
 
     elif status == "open":
-        close_at = _parse_dt(market_row.get("close_at"))
+        close_at = parse_timestamp(market_row.get("close_at"))
         if close_at and close_at <= now:
             rules.append(TransitionRule(trigger="close_at_elapsed"))
 
     elif status == "pending_resolution":
-        dispute_deadline = _parse_dt(market_row.get("dispute_deadline"))
-        resolution_window_end = _parse_dt(market_row.get("resolution_window_end"))
+        dispute_deadline = parse_timestamp(market_row.get("dispute_deadline"))
+        resolution_window_end = parse_timestamp(market_row.get("resolution_window_end"))
         if market_row.get("proposed_outcome") and dispute_deadline and dispute_deadline <= now:
             rules.append(TransitionRule(trigger="dispute_deadline_elapsed_finalize_creator"))
         elif (not market_row.get("proposed_outcome")) and resolution_window_end and resolution_window_end <= now:
@@ -225,7 +219,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
     if not dispute.data:
         return market
 
-    voting_deadline = _parse_dt(dispute.data.get("voting_deadline"))
+    voting_deadline = parse_timestamp(dispute.data.get("voting_deadline"))
     if not voting_deadline or voting_deadline > now:
         return market
 

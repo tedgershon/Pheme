@@ -37,7 +37,11 @@ from schemas.market import (
     ResolveMarketResponse,
     ReviewMarketRequest,
 )
-from services.market_state_machine import normalize_market_state, normalize_markets
+from services.market_state_machine import (
+    normalize_market_state,
+    normalize_markets,
+    parse_timestamp,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,15 +57,6 @@ async def run_resolution_reminders(
     """Run reminder dispatch for unresolved closed markets (admin-only trigger)."""
     reminders_sent = await send_resolution_reminders_for_closed_markets(supabase)
     return {"status": "ok", "reminders_sent": reminders_sent}
-
-
-def _parse_dt(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed
 
 
 def _to_eastern(dt: datetime) -> datetime:
@@ -550,8 +545,8 @@ async def review_market(
         if market.get("status") != "pending_review":
             raise AppError(400, ErrorCode.MARKET_NOT_PENDING_REVIEW, "Market is not pending review.")
 
-        close_at = _parse_dt(market.get("close_at"))
-        if close_at and close_at <= datetime.now(tz=UTC):
+        close_at = parse_timestamp(market["close_at"])
+        if close_at <= datetime.now(tz=UTC):
             raise AppError(
                 409,
                 ErrorCode.MARKET_CLOSE_DATE_PASSED,
