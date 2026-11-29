@@ -44,10 +44,7 @@ export default function HomeClient() {
           What&apos;s happening at CMU?
         </h1>
         <p className="text-sm text-muted-foreground">
-          Predict campus events with virtual Tartan Coins on Pheme.{" "}
-          <Link href="/privacy-policy" className="underline">
-            Privacy policy
-          </Link>
+          Predict campus events with virtual Tartan Coins on Pheme.
         </p>
       </header>
 

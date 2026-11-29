@@ -139,7 +139,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
 | `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own profile only; no `/profile/[id]` route exists. |
 | `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking. |
-| `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from the homepage and sign-in. |
+| `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from sign-in. |
 | `/terms-of-service` | `render` | `render` | `render` | `render` | `render` | Public terms of service, linked from sign-in. |
 | `/resolutions` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Voting controls require auth. |
 | `/rewards` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Per-user badge progress. |

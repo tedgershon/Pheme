@@ -113,8 +113,7 @@ export default function SignInPage() {
         </Button>
 
         <p className="text-center text-xs text-muted-foreground">
-          Pheme uses your Google email and profile to check eligibility and
-          create your account. Read the{" "}
+          Pheme uses your @andrew.cmu.edu email to create your account. Read the{" "}
           <Link href="/privacy-policy" className="underline">
             privacy policy
           </Link>{" "}

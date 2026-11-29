@@ -10,14 +10,19 @@ test("guests can read each policy before Google sign-in", async ({
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("link", { name: "Privacy policy" }),
-  ).toHaveAttribute("href", "/privacy-policy");
+    page.locator('a[href="/privacy-policy"], a[href="/terms-of-service"]'),
+  ).toHaveCount(0);
 
   for (const [name, path] of [
     ["Privacy policy", "/privacy-policy"],
     ["Terms of service", "/terms-of-service"],
   ]) {
     await page.goto("/sign-in");
+    await expect(
+      page.getByRole("paragraph").filter({ hasText: "@andrew.cmu.edu" }),
+    ).toHaveText(
+      "Pheme uses your @andrew.cmu.edu email to create your account. Read the privacy policy and terms of service",
+    );
     const link = page.getByRole("link", {
       name: name.toLowerCase(),
       exact: true,
