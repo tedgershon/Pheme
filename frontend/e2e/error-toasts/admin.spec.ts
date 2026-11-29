@@ -5,6 +5,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../controls/market-states";
 import { ROLE_IDS } from "../support/local-stack";
+import { openResolveCard } from "../support/resolve-queue";
 import { serviceClient } from "../support/supabase";
 import {
   actAndAwaitResponse,
@@ -170,7 +171,7 @@ test("MARKET_ALREADY_RESOLVED on /admin/resolve → 'Market is already resolved.
   const market = await marketIn("admin_review", { creator: "user" });
   await signInAs("admin");
   await page.goto("/admin/resolve");
-  const card = page.locator(`#resolve-${market.id}`);
+  const card = await openResolveCard(page, market.id, market.title);
   await expect(card).toContainText(market.title);
 
   // Another admin settles the market while this page is open.

@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminDisputeSubmissions } from "@/components/admin-dispute-submissions";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import type {
   AdminReviewPerson,
   ResolvedOutcome,
 } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return "—";
@@ -30,6 +32,11 @@ function formatDate(dateStr: string | null | undefined): string {
     minute: "2-digit",
   });
 }
+
+const ESCALATION_LABEL: Record<AdminReviewItem["escalation"], string> = {
+  dispute: "Dispute unresolved",
+  community: "Community vote inconclusive",
+};
 
 function personName(person: AdminReviewPerson | null): string {
   return person?.andrew_id ?? person?.display_name ?? "Unknown";
@@ -93,13 +100,17 @@ interface ResolveError {
 function QueueItem({
   item,
   currentUserId,
+  expanded,
   error,
+  onToggle,
   onResolved,
   onError,
 }: {
   item: AdminReviewItem;
   currentUserId: string;
+  expanded: boolean;
   error: string | null;
+  onToggle: () => void;
   onResolved: (message: string) => void;
   onError: (error: ResolveError | null) => void;
 }) {
@@ -114,6 +125,11 @@ function QueueItem({
   const totalPool = isMultichoice
     ? (market.options ?? []).reduce((sum, o) => sum + o.pool_total, 0)
     : market.yes_pool_total + market.no_pool_total;
+
+  // A half-finished confirmation does not survive collapsing its row.
+  useEffect(() => {
+    if (!expanded) setPending(null);
+  }, [expanded]);
 
   async function confirm() {
     if (!pending) return;
@@ -141,181 +157,212 @@ function QueueItem({
 
   return (
     <Card size="sm" id={`resolve-${market.id}`}>
-      <CardHeader className="space-y-2 pb-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={
-              item.escalation === "dispute" ? "destructive" : "secondary"
-            }
-          >
-            {item.escalation === "dispute"
-              ? "Dispute unresolved"
-              : "Community vote inconclusive"}
-          </Badge>
-          {isMultichoice && <Badge variant="outline">Multiple choice</Badge>}
-          <Badge variant="outline">{market.category}</Badge>
-        </div>
-        <Link
-          href={`/markets/${market.id}`}
-          className="text-lg font-semibold hover:underline"
+      <CardHeader className="pb-0">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={`resolve-panel-${market.id}`}
+          onClick={onToggle}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-left hover:bg-muted/50"
         >
-          {market.title}
-        </Link>
-        <p className="text-sm text-muted-foreground">{market.description}</p>
+          <span className="min-w-0 space-y-1">
+            <span className="block truncate text-lg font-semibold">
+              {market.title}
+            </span>
+            <Badge
+              variant={
+                item.escalation === "dispute" ? "destructive" : "secondary"
+              }
+            >
+              {ESCALATION_LABEL[item.escalation]}
+            </Badge>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              expanded && "rotate-180",
+            )}
+          />
+        </button>
       </CardHeader>
-      <CardContent className="space-y-4 pt-3">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Resolution criteria">
-            {market.resolution_criteria}
-          </Field>
-          <Field label="Official source">
-            {market.official_source ?? "—"}
-            {market.link && (
+      {expanded && (
+        <CardContent
+          id={`resolve-panel-${market.id}`}
+          className="space-y-4 pt-3"
+        >
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {isMultichoice && (
+                <Badge variant="outline">Multiple choice</Badge>
+              )}
+              <Badge variant="outline">{market.category}</Badge>
+              <Link
+                href={`/markets/${market.id}`}
+                className="text-sm text-primary hover:underline"
+              >
+                View market page
+              </Link>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {market.description}
+            </p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="Resolution criteria">
+              {market.resolution_criteria}
+            </Field>
+            <Field label="Official source">
+              {market.official_source ?? "—"}
+              {market.link && (
+                <>
+                  {" · "}
+                  <a
+                    href={market.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    Source link
+                  </a>
+                </>
+              )}
+            </Field>
+            {!isMultichoice && (
               <>
-                {" · "}
-                <a
-                  href={market.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary hover:underline"
-                >
-                  Source link
-                </a>
+                <Field label="YES criteria">{market.yes_criteria ?? "—"}</Field>
+                <Field label="NO criteria">{market.no_criteria ?? "—"}</Field>
               </>
             )}
-          </Field>
-          {!isMultichoice && (
-            <>
-              <Field label="YES criteria">{market.yes_criteria ?? "—"}</Field>
-              <Field label="NO criteria">{market.no_criteria ?? "—"}</Field>
-            </>
-          )}
-          <Field label="Ambiguity criteria">
-            {market.ambiguity_criteria ?? "—"}
-          </Field>
-        </div>
-
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm md:grid-cols-4">
-          <dt className="text-muted-foreground">Creator</dt>
-          <dd className="font-medium">{personName(item.creator)}</dd>
-          <dt className="text-muted-foreground">Creator proposal</dt>
-          <dd className="font-medium">
-            {market.proposed_outcome
-              ? `${market.proposed_outcome} (${formatDate(market.proposed_at)})`
-              : "None — community track"}
-          </dd>
-          <dt className="text-muted-foreground">Closed</dt>
-          <dd className="font-medium">{formatDate(market.close_at)}</dd>
-          {market.proposed_outcome ? (
-            <>
-              <dt className="text-muted-foreground">Dispute deadline</dt>
-              <dd className="font-medium">
-                {formatDate(market.dispute_deadline)}
-              </dd>
-            </>
-          ) : (
-            <>
-              <dt className="text-muted-foreground">Community window ended</dt>
-              <dd className="font-medium">
-                {formatDate(market.resolution_window_end)}
-              </dd>
-            </>
-          )}
-          <dt className="text-muted-foreground">Total pool</dt>
-          <dd className="inline-flex items-center gap-0.5 font-medium">
-            <TartanCoin size={14} />
-            {totalPool.toLocaleString()}
-          </dd>
-          {!isMultichoice && (
-            <>
-              <dt className="text-muted-foreground">YES / NO pools</dt>
-              <dd className="font-medium">
-                {market.yes_pool_total.toLocaleString()} /{" "}
-                {market.no_pool_total.toLocaleString()}
-              </dd>
-            </>
-          )}
-          <dt className="text-muted-foreground">Bettors</dt>
-          <dd className="font-medium">{item.bettor_count}</dd>
-          <dt className="text-muted-foreground">
-            {item.escalation === "dispute"
-              ? "Dispute votes"
-              : "Community votes"}
-          </dt>
-          <dd className="font-medium">
-            {item.escalation === "dispute"
-              ? `YES ${item.dispute_votes.yes} · NO ${item.dispute_votes.no}`
-              : `YES ${item.community_votes.yes} · NO ${item.community_votes.no}`}
-          </dd>
-        </dl>
-
-        {isMultichoice && (market.options ?? []).length > 0 && (
-          <Field label="Option pools">
-            {(market.options ?? [])
-              .map((o) => `${o.label}: ${o.pool_total.toLocaleString()}`)
-              .join(" · ")}
-          </Field>
-        )}
-
-        {item.dispute && (
-          <div className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">
-              {`${item.dispute.submission_count} submitted concern${item.dispute.submission_count === 1 ? "" : "s"} · case opened ${formatDate(item.dispute.created_at)} · voting ended ${formatDate(item.dispute.voting_deadline)}`}
-            </span>
-            <AdminDisputeSubmissions submissions={item.dispute.submissions} />
+            <Field label="Ambiguity criteria">
+              {market.ambiguity_criteria ?? "—"}
+            </Field>
           </div>
-        )}
 
-        <div className="space-y-2 border-t pt-3">
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm md:grid-cols-4">
+            <dt className="text-muted-foreground">Creator</dt>
+            <dd className="font-medium">{personName(item.creator)}</dd>
+            <dt className="text-muted-foreground">Creator proposal</dt>
+            <dd className="font-medium">
+              {market.proposed_outcome
+                ? `${market.proposed_outcome} (${formatDate(market.proposed_at)})`
+                : "None — community track"}
+            </dd>
+            <dt className="text-muted-foreground">Closed</dt>
+            <dd className="font-medium">{formatDate(market.close_at)}</dd>
+            {market.proposed_outcome ? (
+              <>
+                <dt className="text-muted-foreground">Dispute deadline</dt>
+                <dd className="font-medium">
+                  {formatDate(market.dispute_deadline)}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt className="text-muted-foreground">
+                  Community window ended
+                </dt>
+                <dd className="font-medium">
+                  {formatDate(market.resolution_window_end)}
+                </dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">Total pool</dt>
+            <dd className="inline-flex items-center gap-0.5 font-medium">
+              <TartanCoin size={14} />
+              {totalPool.toLocaleString()}
+            </dd>
+            {!isMultichoice && (
+              <>
+                <dt className="text-muted-foreground">YES / NO pools</dt>
+                <dd className="font-medium">
+                  {market.yes_pool_total.toLocaleString()} /{" "}
+                  {market.no_pool_total.toLocaleString()}
+                </dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">Bettors</dt>
+            <dd className="font-medium">{item.bettor_count}</dd>
+            <dt className="text-muted-foreground">
+              {item.escalation === "dispute"
+                ? "Dispute votes"
+                : "Community votes"}
+            </dt>
+            <dd className="font-medium">
+              {item.escalation === "dispute"
+                ? `YES ${item.dispute_votes.yes} · NO ${item.dispute_votes.no}`
+                : `YES ${item.community_votes.yes} · NO ${item.community_votes.no}`}
+            </dd>
+          </dl>
+
+          {isMultichoice && (market.options ?? []).length > 0 && (
+            <Field label="Option pools">
+              {(market.options ?? [])
+                .map((o) => `${o.label}: ${o.pool_total.toLocaleString()}`)
+                .join(" · ")}
+            </Field>
           )}
-          {isOwnMarket ? (
-            <p className="text-sm italic text-muted-foreground">
-              You created this market, so another admin must resolve it.
-            </p>
-          ) : pending ? (
-            <div className="space-y-2 rounded-lg border border-border p-3">
-              <p className="text-sm">{OUTCOME_COPY[pending].confirm}</p>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setPending(null)}>
-                  Cancel
-                </Button>
-                <Button onClick={confirm}>Confirm</Button>
-              </div>
+
+          {item.dispute && (
+            <div className="space-y-1">
+              <span className="text-xs font-medium text-muted-foreground">
+                {`${item.dispute.submission_count} submitted concern${item.dispute.submission_count === 1 ? "" : "s"} · case opened ${formatDate(item.dispute.created_at)} · voting ended ${formatDate(item.dispute.voting_deadline)}`}
+              </span>
+              <AdminDisputeSubmissions submissions={item.dispute.submissions} />
             </div>
-          ) : (
-            <>
-              {isMultichoice && (
-                <p className="text-xs text-muted-foreground">
-                  Option-based settlement is not available yet; this market can
-                  only be refunded here.
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {outcomes.map((outcome) => (
-                  <Button
-                    key={outcome}
-                    variant="outline"
-                    className={OUTCOME_COPY[outcome].className}
-                    disabled={resolve.isPending}
-                    onClick={() => setPending(outcome)}
-                  >
-                    {resolve.isPending &&
-                    resolve.variables?.outcome === outcome ? (
-                      <Spinner />
-                    ) : (
-                      OUTCOME_COPY[outcome].label
-                    )}
-                  </Button>
-                ))}
-              </div>
-            </>
           )}
-        </div>
-      </CardContent>
+
+          <div className="space-y-2 border-t pt-3">
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            {isOwnMarket ? (
+              <p className="text-sm italic text-muted-foreground">
+                You created this market, so another admin must resolve it.
+              </p>
+            ) : pending ? (
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <p className="text-sm">{OUTCOME_COPY[pending].confirm}</p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setPending(null)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={confirm}>Confirm</Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {isMultichoice && (
+                  <p className="text-xs text-muted-foreground">
+                    Option-based settlement is not available yet; this market
+                    can only be refunded here.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {outcomes.map((outcome) => (
+                    <Button
+                      key={outcome}
+                      variant="outline"
+                      className={OUTCOME_COPY[outcome].className}
+                      disabled={resolve.isPending}
+                      onClick={() => setPending(outcome)}
+                    >
+                      {resolve.isPending &&
+                      resolve.variables?.outcome === outcome ? (
+                        <Spinner />
+                      ) : (
+                        OUTCOME_COPY[outcome].label
+                      )}
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </CardContent>
+      )}
     </Card>
   );
 }
@@ -325,6 +372,7 @@ export default function AdminResolutionQueuePage() {
   const { user } = useMe();
   const [notice, setNotice] = useState<string | null>(null);
   const [resolveError, setResolveError] = useState<ResolveError | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     ...adminReviewQueueQuery(),
@@ -336,9 +384,28 @@ export default function AdminResolutionQueuePage() {
     if (user.role === "user") router.replace("/");
   }, [user.role, router]);
 
+  const items = data ?? [];
+
+  // Open the market named by /admin/resolve#resolve-<market-id> once the queue
+  // has loaded. Links from the disputes page and the market banner use it.
+  const hashHandled = useRef<string | null>(null);
+  useEffect(() => {
+    function openHashTarget() {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#resolve-") || hashHandled.current === hash) return;
+      const marketId = hash.slice("#resolve-".length);
+      if (!data?.some((item) => item.market.id === marketId)) return;
+      hashHandled.current = hash;
+      setExpandedId(marketId);
+      document.getElementById(`resolve-${marketId}`)?.scrollIntoView();
+    }
+    openHashTarget();
+    window.addEventListener("hashchange", openHashTarget);
+    return () => window.removeEventListener("hashchange", openHashTarget);
+  }, [data]);
+
   if (!isAdmin) return null;
 
-  const items = data ?? [];
   // Shown on the market's card while it is still queued, and at the top of the
   // page once the refetch has taken it out of the queue.
   const orphanedError =
@@ -416,6 +483,12 @@ export default function AdminResolutionQueuePage() {
               key={item.market.id}
               item={item}
               currentUserId={user.id}
+              expanded={expandedId === item.market.id}
+              onToggle={() =>
+                setExpandedId(
+                  expandedId === item.market.id ? null : item.market.id,
+                )
+              }
               error={
                 resolveError?.marketId === item.market.id
                   ? resolveError.message
