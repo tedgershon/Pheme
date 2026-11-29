@@ -17,9 +17,11 @@ import {
 import { useMe } from "@/lib/query/queries/auth";
 import {
   communityVotesQuery,
+  disputeEligibilityQuery,
   disputeVotesQuery,
   resolutionMarketsQuery,
 } from "@/lib/query/queries/markets";
+import { useSession } from "@/lib/SessionProvider";
 import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -63,9 +65,11 @@ function useCountdown(targetDate: string | null | undefined) {
 function ResolutionCard({
   market,
   userId,
+  isDemo,
 }: {
   market: Market;
   userId: string;
+  isDemo: boolean;
 }) {
   const isDisputeMode = market.status === "disputed";
   const targetDate = isDisputeMode
@@ -75,17 +79,24 @@ function ResolutionCard({
 
   // each card fetches its own votes via RQ — dedup + cache share if the
   // user opens the market detail page right after
-  const { data: disputeVotes = [] } = useQuery({
+  const { data: disputeVotes, isPending: disputeVotesPending } = useQuery({
     ...disputeVotesQuery(market.id),
     enabled: isDisputeMode,
   });
-  const { data: communityVotes = [] } = useQuery({
+  const { data: communityVotes, isPending: communityVotesPending } = useQuery({
     ...communityVotesQuery(market.id),
     enabled: !isDisputeMode,
   });
 
+  const { data: eligibility, isPending: eligibilityPending } = useQuery({
+    ...disputeEligibilityQuery(market.id),
+    enabled: isDisputeMode && !isDemo,
+  });
+  const votesPending = isDisputeMode
+    ? disputeVotesPending
+    : communityVotesPending;
   const votes = isDisputeMode ? disputeVotes : communityVotes;
-  const tally = votes.reduce(
+  const tally = votes?.reduce(
     (acc, v) => {
       if (v.selected_outcome === "YES") acc.yes += 1;
       else acc.no += 1;
@@ -94,7 +105,9 @@ function ResolutionCard({
     { yes: 0, no: 0 },
   );
   const userVote =
-    votes.find((v) => v.voter_id === userId)?.selected_outcome ?? null;
+    (isDisputeMode
+      ? eligibility?.vote
+      : votes?.find((v) => v.voter_id === userId)?.selected_outcome) ?? null;
 
   const disputeMut = useCastDisputeVote();
   const communityMut = useCastCommunityVote();
@@ -161,15 +174,27 @@ function ResolutionCard({
           )}
         </div>
 
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-success font-medium">YES: {tally.yes}</span>
-          <span className="text-danger font-medium">NO: {tally.no}</span>
-        </div>
+        {tally ? (
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-success font-medium">YES: {tally.yes}</span>
+            <span className="text-danger font-medium">NO: {tally.no}</span>
+          </div>
+        ) : (
+          <output className="block text-sm text-muted-foreground">
+            {votesPending ? "Loading votes..." : "Vote totals are unavailable."}
+          </output>
+        )}
 
         <div className="flex items-center gap-2 text-sm">
           <Timer className="size-4 text-muted-foreground" />
           <span className={cn("font-medium", urgent && "text-danger")}>
-            {isExpired ? "Expired" : `Resolves in ${remaining}`}
+            {!targetDate
+              ? "Voting deadline unavailable"
+              : isExpired
+                ? "Expired"
+                : remaining
+                  ? `Resolves in ${remaining}`
+                  : "Loading voting deadline..."}
           </span>
         </div>
 
@@ -190,6 +215,22 @@ function ResolutionCard({
         ) : isExpired ? (
           <p className="text-xs italic text-muted-foreground">
             Resolution window has expired
+          </p>
+        ) : isDemo ? (
+          <p className="text-xs text-muted-foreground">
+            Sign in with your CMU email address to vote.
+          </p>
+        ) : !targetDate ||
+          (isDisputeMode && !eligibility) ||
+          (!isDisputeMode && !votes) ? (
+          <p className="text-xs text-muted-foreground">
+            {targetDate && (isDisputeMode ? eligibilityPending : votesPending)
+              ? "Checking voting eligibility..."
+              : "Voting eligibility is unavailable."}
+          </p>
+        ) : isDisputeMode && !eligibility?.can_vote ? (
+          <p className="text-xs text-muted-foreground">
+            You are not eligible to vote in this dispute.
           </p>
         ) : (
           <div className="space-y-2">
@@ -223,8 +264,9 @@ function ResolutionCard({
 
 export default function ResolutionsPage() {
   const { user } = useMe();
+  const { isDemo } = useSession();
   // refetchInterval replaces the old manual setInterval
-  const { data: markets = [], isLoading } = useQuery({
+  const { data: markets, isPending } = useQuery({
     ...resolutionMarketsQuery(),
     refetchInterval: 30_000,
   });
@@ -251,10 +293,14 @@ export default function ResolutionsPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {isPending ? (
         <div className="flex justify-center py-12">
           <Spinner className="size-6" />
         </div>
+      ) : !markets ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Markets in resolution are unavailable.
+        </p>
       ) : markets.length === 0 ? (
         <div className="py-12 text-center">
           <Clock className="mx-auto size-12 text-muted-foreground/30" />
@@ -265,7 +311,12 @@ export default function ResolutionsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {markets.map((m) => (
-            <ResolutionCard key={m.id} market={m} userId={user.id} />
+            <ResolutionCard
+              key={m.id}
+              market={m}
+              userId={user.id}
+              isDemo={isDemo}
+            />
           ))}
         </div>
       )}

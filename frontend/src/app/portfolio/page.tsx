@@ -43,13 +43,13 @@ function formatDate(dateStr: string | null | undefined): string {
 export default function PortfolioPage() {
   const { user } = useMe();
   const { data: markets = [] } = useQuery(marketsQuery());
-  const { data: bets = [], isLoading: betsLoading } = useQuery(
-    portfolioQuery(),
-  );
-  const { data: transactions = [], isLoading: txsLoading } = useQuery(
+  const { data: bets, isPending: betsPending } = useQuery(portfolioQuery());
+  const { data: transactions, isPending: txsPending } = useQuery(
     transactionsQuery(),
   );
-  const { data: proposedMarkets = [] } = useQuery(proposedMarketsQuery());
+  const { data: proposedMarkets, isPending: proposedPending } = useQuery(
+    proposedMarketsQuery(),
+  );
 
   const claim = useClaimDaily();
   const [claimError, setClaimError] = useState<string | null>(null);
@@ -57,8 +57,6 @@ export default function PortfolioPage() {
     null,
   );
   const [showAllProposed, setShowAllProposed] = useState(false);
-
-  const loading = betsLoading || txsLoading;
 
   async function handleClaim() {
     setClaimError(null);
@@ -77,31 +75,18 @@ export default function PortfolioPage() {
     return markets.find((m) => m.id === id);
   }
 
-  if (loading) {
-    return (
-      <div className="space-y-5">
-        <section>
-          <h1 className="text-3xl font-bold tracking-tight">Portfolio</h1>
-        </section>
-        <div className="flex justify-center py-12">
-          <Spinner className="size-6" />
-        </div>
-      </div>
-    );
-  }
-
-  const userBets = bets.filter((b) => b.user_id === user.id);
+  const userBets = bets?.filter((b) => b.user_id === user.id);
   const userTxs = transactions
-    .filter((t) => t.user_id === user.id)
+    ?.filter((t) => t.user_id === user.id)
     .sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
 
-  const activeBets = userBets.reduce((sum, b) => sum + b.amount, 0);
+  const activeBets = userBets?.reduce((sum, b) => sum + b.amount, 0);
   const visibleProposedMarkets = showAllProposed
     ? proposedMarkets
-    : proposedMarkets.slice(0, 3);
+    : proposedMarkets?.slice(0, 3);
 
   return (
     <div className="space-y-5">
@@ -126,12 +111,16 @@ export default function PortfolioPage() {
               <span className="text-sm text-muted-foreground">Active Bets</span>
               <span className="flex items-center gap-1.5 text-lg font-bold">
                 <TartanCoin size={18} />
-                {activeBets.toLocaleString()}
+                {activeBets?.toLocaleString() ??
+                  (betsPending ? "Loading..." : "Unavailable")}
               </span>
             </div>
             <div className="flex items-center justify-between px-4 py-3">
               <span className="text-sm text-muted-foreground">Positions</span>
-              <span className="text-lg font-bold">{userBets.length}</span>
+              <span className="text-lg font-bold">
+                {userBets?.length ??
+                  (betsPending ? "Loading..." : "Unavailable")}
+              </span>
             </div>
             {!user.above_cap && (
               <div className="px-4 py-3">
@@ -167,11 +156,21 @@ export default function PortfolioPage() {
 
         <div className="space-y-2">
           <h2 className="text-lg font-semibold">Positions</h2>
+          {!bets ? (
+            <output className="block text-sm text-muted-foreground">
+              {betsPending
+                ? "Loading positions..."
+                : "Positions are unavailable."}
+            </output>
+          ) : (
+            userBets?.length === 0 && (
+              <p className="text-sm text-muted-foreground">No positions yet.</p>
+            )
+          )}
           <div className="grid gap-2 max-h-[400px] overflow-y-auto p-1 -m-1">
-            {userBets.map((bet) => {
+            {userBets?.map((bet) => {
               const market = getMarketById(bet.market_id);
-              if (!market) return null;
-              const prob = getMarketProbability(market);
+              const prob = market ? getMarketProbability(market) : null;
 
               return (
                 <Link key={bet.id} href={`/markets/${bet.market_id}`}>
@@ -179,7 +178,7 @@ export default function PortfolioPage() {
                     <CardContent className="flex items-center justify-between">
                       <div className="flex-1 space-y-0.5">
                         <p className="text-sm font-medium leading-snug">
-                          {market.title}
+                          {market?.title ?? "Market details unavailable"}
                         </p>
                         <div className="flex items-center gap-2">
                           <Badge
@@ -193,7 +192,9 @@ export default function PortfolioPage() {
                             {bet.side}
                           </Badge>
                           <span className="text-xs text-muted-foreground">
-                            {prob}% chance
+                            {prob === null
+                              ? "Probability unavailable"
+                              : `${prob}% chance`}
                           </span>
                         </div>
                       </div>
@@ -210,11 +211,21 @@ export default function PortfolioPage() {
         </div>
       </div>
 
-      {proposedMarkets.length > 0 && (
+      {!proposedMarkets && (
+        <section className="space-y-1.5">
+          <h2 className="text-lg font-semibold">Proposed Markets</h2>
+          <output className="block text-sm text-muted-foreground">
+            {proposedPending
+              ? "Loading proposed markets..."
+              : "Proposed markets are unavailable."}
+          </output>
+        </section>
+      )}
+      {proposedMarkets && proposedMarkets.length > 0 && (
         <section className="space-y-1.5">
           <h2 className="text-lg font-semibold">Proposed Markets</h2>
           <div className="grid gap-1.5">
-            {visibleProposedMarkets.map((market) => {
+            {visibleProposedMarkets?.map((market) => {
               const isExpanded = expandedProposedId === market.id;
               const isDenied = market.status === "denied";
               const reviewNotes = (
@@ -329,9 +340,22 @@ export default function PortfolioPage() {
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Transaction History</h2>
+        {!transactions ? (
+          <output className="block text-sm text-muted-foreground">
+            {txsPending
+              ? "Loading transactions..."
+              : "Transaction history is unavailable."}
+          </output>
+        ) : (
+          userTxs?.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No transactions yet.
+            </p>
+          )
+        )}
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="divide-y divide-border !p-0">
-            {userTxs.map((tx) => {
+            {userTxs?.map((tx) => {
               const market = tx.market_id ? getMarketById(tx.market_id) : null;
               const isPositive = tx.amount > 0;
 
@@ -345,7 +369,10 @@ export default function PortfolioPage() {
                       {TX_LABELS[tx.transaction_type]}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {market ? market.title : "Account"}
+                      {market?.title ??
+                        (tx.market_id
+                          ? "Market details unavailable"
+                          : "Account")}
                       {" · "}
                       {new Date(tx.created_at).toLocaleDateString("en-US", {
                         month: "short",

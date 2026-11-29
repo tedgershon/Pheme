@@ -20,9 +20,11 @@ export default function AdminUsersPage() {
   const [messageIsError, setMessageIsError] = useState(false);
 
   // enabled only when a query has been submitted so typing doesn't fetch
-  const { data: results = [], isFetching } = useQuery(
-    searchUsersQuery(submittedQuery),
-  );
+  const {
+    data: results,
+    isFetching,
+    isError,
+  } = useQuery(searchUsersQuery(submittedQuery));
   const updateRole = useUpdateUserRole();
 
   useEffect(() => {
@@ -89,13 +91,19 @@ export default function AdminUsersPage() {
         </p>
       )}
 
-      {searched && results.length === 0 && (
+      {searched && isError && !results && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          User search is unavailable.
+        </p>
+      )}
+
+      {searched && results?.length === 0 && (
         <p className="text-sm text-muted-foreground">
           No user found with that Andrew ID.
         </p>
       )}
 
-      {results.length > 0 && (
+      {results && results.length > 0 && (
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="!p-0">
             <table className="w-full text-sm">

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   type ApiErrorBody,
@@ -151,9 +151,22 @@ describe("parseApiError", () => {
 });
 
 describe("ApiError through the fetch helper", () => {
+  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:8000"));
+
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     captureException.mockClear();
+  });
+
+  it("does not send unauthenticated browser requests without Auth configuration", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(listMarkets()).rejects.toMatchObject({
+      code: "AUTH_UNAVAILABLE",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("surfaces an envelope message through an existing API call", async () => {

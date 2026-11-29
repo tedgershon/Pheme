@@ -8,7 +8,7 @@ import MarketsClient from "./markets-client";
 // prefetch failures are swallowed — client refetches on mount
 export default async function MarketsPage() {
   const qc = getQueryClient();
-  await Promise.allSettled([qc.prefetchQuery(marketsQuery())]);
+  await qc.prefetchQuery(marketsQuery());
   return (
     <HydrationBoundary state={dehydrate(qc)}>
       <MarketsClient />

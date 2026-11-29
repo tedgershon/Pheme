@@ -106,13 +106,15 @@ function UserAvatar({
 
 export default function LeaderboardPage() {
   const { user } = useMe();
-  const { data: rawEntries = [], isLoading } = useQuery(leaderboardQuery());
+  const { data: rawEntries, isPending } = useQuery(leaderboardQuery());
   const gainValue = (entry: LeaderboardEntry) =>
     Number.isFinite(entry.gain) ? entry.gain : 0;
 
   // sort by gain, and only fetch badges for users who have equipped any —
   // saves a ton of requests on a big leaderboard
-  const entries = [...rawEntries].sort((a, b) => gainValue(b) - gainValue(a));
+  const entries = [...(rawEntries ?? [])].sort(
+    (a, b) => gainValue(b) - gainValue(a),
+  );
   const withEquipped = entries.filter(
     (entry) => getEquippedIds(entry).length > 0,
   );
@@ -123,6 +125,11 @@ export default function LeaderboardPage() {
     })),
   });
 
+  const unavailableBadges = new Set(
+    withEquipped
+      .filter((_, i) => badgeResults[i]?.isError && !badgeResults[i]?.data)
+      .map((entry) => entry.id),
+  );
   const badgeMap: Record<string, UserBadge[]> = {};
   for (let i = 0; i < withEquipped.length; i++) {
     const entry = withEquipped[i];
@@ -141,10 +148,16 @@ export default function LeaderboardPage() {
         </p>
       </section>
 
-      {isLoading ? (
+      {isPending ? (
         <div className="flex justify-center py-12">
           <Spinner className="size-6" />
         </div>
+      ) : !rawEntries ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Leaderboard rankings are unavailable.
+        </p>
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No rankings yet.</p>
       ) : (
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="divide-y divide-border !p-0">
@@ -182,6 +195,11 @@ export default function LeaderboardPage() {
                       </p>
                     </div>
 
+                    {unavailableBadges.has(entry.id) && (
+                      <p className="text-xs text-muted-foreground">
+                        Equipped badges are unavailable.
+                      </p>
+                    )}
                     {equippedBadges.length > 0 && (
                       <div className="flex shrink-0 items-center justify-start gap-2">
                         {equippedBadges.map((badge) => (

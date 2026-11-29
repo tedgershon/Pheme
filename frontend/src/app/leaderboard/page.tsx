@@ -8,7 +8,7 @@ import LeaderboardClient from "./leaderboard-client";
 // prefetch failures are swallowed — client refetches on mount
 export default async function LeaderboardPage() {
   const qc = getQueryClient();
-  await Promise.allSettled([qc.prefetchQuery(leaderboardQuery())]);
+  await qc.prefetchQuery(leaderboardQuery());
   return (
     <HydrationBoundary state={dehydrate(qc)}>
       <LeaderboardClient />

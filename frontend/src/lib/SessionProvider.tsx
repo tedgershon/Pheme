@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isRejectedSession } from "./auth-errors";
 import { resetAfterSessionChange } from "./query/invalidators";
 import { queryKeys } from "./query/keys";
 import { supabase } from "./supabase";
@@ -22,8 +23,6 @@ import type { UserProfile } from "./types";
 // AUTHZ_MATRIX.md section 2 for the demo role definition). The backend never
 // sees this user -- any actual API call from a demo client is `anon` from
 // the backend's perspective. Do not extend this with backend writes.
-// still exported because useMe() falls back to this when the cache is empty
-// (logged out, first paint, 401), keeps consumers from having to null-check
 export const GUEST_USER: UserProfile = {
   id: "00000000-0000-0000-0000-000000000000",
   andrew_id: "",
@@ -40,13 +39,15 @@ export const GUEST_USER: UserProfile = {
 };
 
 interface SessionContextValue {
+  userId: string | null;
   isDemo: boolean;
   isLoading: boolean;
   signOut: () => Promise<void>;
 }
 
 const SessionCtx = createContext<SessionContextValue>({
-  isDemo: true,
+  userId: null,
+  isDemo: false,
   isLoading: false,
   signOut: async () => {},
 });
@@ -65,8 +66,13 @@ export function SessionProvider({
   initialUser?: UserProfile | null;
 }) {
   const qc = useQueryClient();
-  const [isDemo, setIsDemo] = useState(!initialUser);
-  const [isLoading, setIsLoading] = useState(!initialUser);
+  // undefined means the current browser identity has not been established.
+  const [userId, setUserId] = useState<string | null | undefined>(
+    initialUser === null ? null : initialUser?.id,
+  );
+  const [isLoading, setIsLoading] = useState(
+    initialUser === undefined && !!supabase,
+  );
 
   // seed the me cache from SSR-fetched user so the first paint has real data
   // and nothing else has to know about the initialUser prop
@@ -79,55 +85,75 @@ export function SessionProvider({
   // TOKEN_REFRESHED without an actual transition, we want to ignore those
   const lastUserIdRef = useRef<string | null>(initialUser?.id ?? null);
 
-  useEffect(() => {
-    if (!supabase) {
-      // no supabase configured — we're permanently in demo mode
-      setIsDemo(true);
+  const acceptUser = useCallback(
+    (nextId: string | null) => {
+      if (lastUserIdRef.current !== nextId) {
+        lastUserIdRef.current = nextId;
+        void resetAfterSessionChange(qc);
+      }
+      setUserId(nextId);
       setIsLoading(false);
-      return;
-    }
+      Sentry.setUser(nextId ? { id: nextId } : null);
+    },
+    [qc],
+  );
 
-    // onAuthStateChange fires INITIAL_SESSION right after subscribe with
-    // the current session, so we don't need a separate getSession() call —
-    // that was just a duplicate refetch
+  useEffect(() => {
+    if (!supabase) return;
+    let disposed = false;
+    let receivedUpdate = false;
+
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      const newUserId = session?.user.id ?? null;
-      const changed = newUserId !== lastUserIdRef.current;
-      lastUserIdRef.current = newUserId;
-
-      if (changed) void resetAfterSessionChange(qc);
-
-      if (session) {
-        setIsDemo(false);
-        // UUID only — never andrew_id or email
-        // (docs/OBSERVABILITY.md)
-        Sentry.setUser({ id: session.user.id });
-      } else {
-        setIsDemo(true);
-        Sentry.setUser(null);
-      }
-      setIsLoading(false);
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // The SDK also emits INITIAL_SESSION with null when initialization fails.
+      if (event === "INITIAL_SESSION") return;
+      receivedUpdate = true;
+      acceptUser(session?.user.id ?? null);
     });
 
-    return () => subscription.unsubscribe();
-  }, [qc]);
+    const unavailable = () => {
+      if (disposed || receivedUpdate) return;
+      setUserId(undefined);
+      setIsLoading(false);
+      Sentry.setUser(null);
+    };
+    const client = supabase;
+    void Promise.resolve()
+      .then(() => client.auth.getSession())
+      .then(({ data, error }) => {
+        if (disposed || receivedUpdate) return;
+        if (error) {
+          if (isRejectedSession(error)) acceptUser(null);
+          else unavailable();
+          return;
+        }
+        acceptUser(data.session?.user.id ?? null);
+      })
+      .catch(unavailable);
+
+    return () => {
+      disposed = true;
+      subscription.unsubscribe();
+    };
+  }, [acceptUser]);
 
   const signOut = useCallback(async () => {
     if (supabase) {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     }
-    setIsDemo(true);
-    if (lastUserIdRef.current !== null) {
-      lastUserIdRef.current = null;
-      await resetAfterSessionChange(qc);
-    }
-  }, [qc]);
+    acceptUser(null);
+  }, [acceptUser]);
 
   const value = useMemo(
-    () => ({ isDemo, isLoading, signOut }),
-    [isDemo, isLoading, signOut],
+    () => ({
+      userId: userId ?? null,
+      isDemo: userId === null,
+      isLoading,
+      signOut,
+    }),
+    [userId, isLoading, signOut],
   );
 
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;

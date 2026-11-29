@@ -4,29 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
 import { useMe } from "@/lib/query/queries/auth";
 
 export default function AdminPage() {
   const router = useRouter();
-  const { user, isLoading } = useMe();
+  const { user } = useMe();
 
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const isSuperAdmin = user.role === "super_admin";
 
   useEffect(() => {
-    if (!isLoading && user.role === "user") {
+    if (user.role === "user") {
       router.replace("/");
     }
-  }, [isLoading, user.role, router]);
-
-  if (isLoading) {
-    return (
-      <div className="flex justify-center py-12">
-        <Spinner className="size-6 text-muted-foreground" />
-      </div>
-    );
-  }
+  }, [user.role, router]);
 
   if (!isAdmin) return null;
 

@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { isRejectedSession } from "./auth-errors";
 import { SESSION_EXPIRED, signInPath } from "./sign-in-redirect";
 import { supabase } from "./supabase";
 import type {
@@ -39,7 +40,6 @@ import type {
   WeeklyLeaderboardResponse,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const MAX_PROFILE_AVATAR_BYTES = 5 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
@@ -169,16 +169,30 @@ export function parseApiError(
 async function accessToken(): Promise<string | null> {
   // browser client can't read cookies on the server — skip auth there
   // (server prefetch only hits public endpoints anyway)
-  if (!supabase || typeof window === "undefined") return null;
+  if (typeof window === "undefined") return null;
+  if (!supabase) throw authUnavailable();
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    return session?.access_token ?? null;
+    const { data, error } = await supabase.auth.getSession();
+    if (!error) {
+      if (!data.session) return null;
+      if (data.session.access_token) return data.session.access_token;
+    }
   } catch {
-    // session lookup failed — fall back to unauthenticated request
-    return null;
+    throw authUnavailable();
   }
+  throw authUnavailable();
+}
+
+function authUnavailable() {
+  return new ApiError(
+    503,
+    JSON.stringify({
+      detail: {
+        code: "AUTH_UNAVAILABLE",
+        message: "The sign-in service is unavailable. Try again shortly.",
+      },
+    }),
+  );
 }
 
 // Session-expiry handling (#86, docs/AUTHZ_MATRIX.md section 2). A 401 to a
@@ -194,9 +208,18 @@ function refreshAccessToken(): Promise<string | null> {
   if (!client || sessionEnded) return Promise.resolve(null);
   refreshing ??= Promise.resolve()
     .then(() => client.auth.refreshSession())
-    .then(({ data, error }) => (error ? null : data.session?.access_token))
-    .catch(() => null)
-    .then((token) => token ?? null)
+    .then(({ data, error }) => {
+      if (error) {
+        if (isRejectedSession(error)) return null;
+        throw error;
+      }
+      if (!data.session) return null;
+      if (data.session.access_token) return data.session.access_token;
+      throw authUnavailable();
+    })
+    .catch(() => {
+      throw authUnavailable();
+    })
     .finally(() => {
       refreshing = null;
     });
@@ -218,6 +241,7 @@ async function endRejectedSession() {
 }
 
 function send(
+  apiBase: string,
   path: string,
   options: RequestInit | undefined,
   token: string | null,
@@ -226,21 +250,33 @@ function send(
     "Content-Type": "application/json",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(`${API_BASE}${path}`, {
+  return fetch(`${apiBase}${path}`, {
     ...options,
     headers: { ...headers, ...options?.headers },
   });
 }
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const apiBase = process.env.NEXT_PUBLIC_API_URL;
+  if (!apiBase) {
+    throw new ApiError(
+      503,
+      JSON.stringify({
+        detail: {
+          code: "API_UNAVAILABLE",
+          message: "The Pheme API is unavailable.",
+        },
+      }),
+    );
+  }
   const token = await accessToken();
-  let res = await send(path, options, token);
+  let res = await send(apiBase, path, options, token);
 
   // Without a token a 401 is ordinary (anonymous browsing): no refresh, no
   // redirect. A 401 is sent before the handler runs, so a retry is safe.
   if (res.status === 401 && token) {
     const refreshed = await refreshAccessToken();
-    if (refreshed) res = await send(path, options, refreshed);
+    if (refreshed) res = await send(apiBase, path, options, refreshed);
     if (res.status === 401) await endRejectedSession();
   }
 

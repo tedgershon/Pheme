@@ -16,10 +16,7 @@ pnpm dev
 On PowerShell use `Copy-Item .env.local.example .env.local`.
 
 Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the
-same Supabase project used by the backend. Set `NEXT_PUBLIC_API_URL` if the
-API is not at `http://localhost:8000`. Never use a service-role key in a
-`NEXT_PUBLIC_*` setting. Without Supabase configuration the UI uses the
-guest shell; it does not provide a substitute authenticated backend.
+same Supabase project used by the backend. Set `NEXT_PUBLIC_API_URL` to the API origin (locally `http://localhost:8000`). Missing service configuration displays an unavailable state. A configured app supports guest browsing. Keep the service-role key on the backend.
 
 Open `http://localhost:3000` with the backend running separately.
 Configure the Supabase auth provider and allowed callback URL for
@@ -35,12 +32,10 @@ Configure the Supabase auth provider and allowed callback URL for
 - `src/proxy.ts`: Supabase session-cookie refresh and server-side page gates.
 
 The proxy verifies identity with Supabase Auth `getUser()` before rendering
-protected pages. Anonymous visitors (including demo mode with missing Supabase
-configuration) go to `/sign-in?next=<path>` from `/markets/create`, `/portfolio`, `/profile`
+protected pages. Confirmed anonymous visitors go to `/sign-in?next=<path>` from `/markets/create`, `/portfolio`, `/profile`
 and `/rewards`, and to `/` from `/admin` and its descendants. Admin pages load
 the verified user's role from `profiles`; `/admin/users` requires `super_admin`,
-and other admin pages accept `admin` or `super_admin`. Unreadable roles deny
-access. Signed-in visitors to `/sign-in` go to its `next` path or `/`;
+and other admin pages accept `admin` or `super_admin`. Unavailable authentication or required role lookups return a temporary service error. Signed-in visitors to `/sign-in` go to its `next` path or `/`;
 `/sign-in/callback` remains accessible for OAuth. Refreshed/deleted session cookies survive redirects.
 
 API authorization still applies independently. Role preview does not change

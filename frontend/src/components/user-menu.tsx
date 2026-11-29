@@ -37,6 +37,7 @@ export function UserMenu() {
   const clearRolePreview = useUiStore((s) => s.clearRolePreview);
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useClickOutside(menuRef, () => setOpen(false));
 
@@ -172,12 +173,22 @@ export function UserMenu() {
           </div>
 
           <div className="border-t border-border py-1">
+            {signOutFailed && (
+              <p role="alert" className="px-4 py-2 text-sm text-destructive">
+                Could not sign out. Try again.
+              </p>
+            )}
             <button
               type="button"
               onClick={async () => {
-                setOpen(false);
-                await signOut();
-                router.push("/");
+                setSignOutFailed(false);
+                try {
+                  await signOut();
+                  setOpen(false);
+                  router.push("/");
+                } catch {
+                  setSignOutFailed(true);
+                }
               }}
               className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-destructive transition-colors hover:bg-accent"
             >
