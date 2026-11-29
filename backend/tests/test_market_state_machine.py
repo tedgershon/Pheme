@@ -34,6 +34,9 @@ class FakeRpc:
             market["status"] = "resolved"
             market["resolved_outcome"] = self.args["p_outcome"]
 
+        if self.fn_name == "close_expired_market":
+            self.supabase.markets[self.args["p_market_id"]]["status"] = "closed"
+
         if self.fn_name == "expire_market_proposal":
             market = self.supabase.markets[self.args["p_market_id"]]
             market["status"] = "denied"

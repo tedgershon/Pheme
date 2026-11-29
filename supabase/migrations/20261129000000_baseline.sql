@@ -832,6 +832,30 @@ $$;
 
 ALTER FUNCTION "public"."claim_daily_tartan_coins"("p_user_id" "uuid") OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."close_expired_market"("p_market_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+-- Lifecycle transition: the only path that closes an open market at its close
+-- time. place_bet checks close_at itself, so betting stops on time regardless.
+DECLARE
+    v_market markets%ROWTYPE;
+BEGIN
+    SELECT * INTO v_market FROM markets WHERE id = p_market_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Market not found';
+    END IF;
+    IF v_market.status <> 'open' OR v_market.close_at > now() THEN
+        RAISE EXCEPTION 'Market has not reached its close time';
+    END IF;
+
+    UPDATE markets SET status = 'closed' WHERE id = p_market_id;
+    RETURN jsonb_build_object('market_id', p_market_id, 'status', 'closed');
+END;
+$$;
+
+ALTER FUNCTION "public"."close_expired_market"("p_market_id" "uuid") OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."create_market_notification"("p_user_id" "uuid", "p_type" "text", "p_title" "text", "p_body" "text", "p_market_id" "uuid", "p_metadata" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -1410,22 +1434,16 @@ CREATE OR REPLACE FUNCTION "public"."propose_resolution"("p_market_id" "uuid", "
 DECLARE
     v_status     TEXT;
     v_creator_id UUID;
-    v_close_at   TIMESTAMPTZ;
 BEGIN
     IF p_outcome NOT IN ('YES', 'NO') THEN
         RAISE EXCEPTION 'Invalid outcome: must be YES or NO';
     END IF;
 
-    SELECT status, creator_id, close_at INTO v_status, v_creator_id, v_close_at
+    SELECT status, creator_id INTO v_status, v_creator_id
     FROM markets WHERE id = p_market_id FOR UPDATE;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Market not found';
-    END IF;
-
-    IF v_status = 'open' AND v_close_at <= now() THEN
-        UPDATE markets SET status = 'closed' WHERE id = p_market_id;
-        v_status := 'closed';
     END IF;
 
     IF v_status != 'closed' THEN
@@ -2122,6 +2140,10 @@ GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO ano
 GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_daily_tartan_coins(p_user_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.close_expired_market(p_market_id uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.close_expired_market(p_market_id uuid) TO anon;
+GRANT EXECUTE ON FUNCTION public.close_expired_market(p_market_id uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.close_expired_market(p_market_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) TO anon;
 GRANT EXECUTE ON FUNCTION public.create_market_notification(p_user_id uuid, p_type text, p_title text, p_body text, p_market_id uuid, p_metadata jsonb) TO authenticated;

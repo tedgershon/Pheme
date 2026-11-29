@@ -92,14 +92,8 @@ def apply_transition_rules(market_row: dict[str, Any], now: datetime) -> list[Tr
 
 
 def _execute_close_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
-    updated = (
-        supabase.table("markets")
-        .update({"status": "closed"})
-        .eq("id", market["id"])
-        .execute()
-    )
-    if updated.data:
-        market = updated.data[0]
+    supabase.rpc("close_expired_market", {"p_market_id": market["id"]}).execute()
+    market = supabase.table("markets").select("*").eq("id", market["id"]).single().execute().data
     _log_transition(market["id"], "open", "closed", "close_at_elapsed", now)
 
     try:

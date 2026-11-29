@@ -69,9 +69,13 @@ The lifecycle coordinator is `backend/services/market_state_machine.py`.
 Reads and actions normalize expired state; these transitions are not proof
 that a continuously running scheduler is deployed.
 
-1. An open market closes when its deadline passes. SQL sets a resolution
-   window on close, but the application does not automatically start every
-   closed market's community track.
+1. An open market closes when its deadline passes. Request-time
+   normalization closes it through `close_expired_market`, which refuses a
+   market that is not open or not yet due; it is the only close path apart
+   from admin backroll. `place_bet` checks `close_at` itself, so betting stops
+   at the deadline even before the status changes. SQL sets a resolution window
+   on close, but the application does not automatically start every closed
+   market's community track.
 2. The creator can propose YES/NO, entering `pending_resolution` with a
    24-hour dispute window. An uncontested proposal is finalized after expiry.
 3. Authenticated non-creators, including active and refunded bettors, may

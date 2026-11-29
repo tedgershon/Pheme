@@ -40,11 +40,19 @@ SELECT pg_temp.assert((SELECT tartan_coin_balance = 900 FROM profiles WHERE id =
     'failed bet does not debit');
 SELECT pg_temp.assert((SELECT sum(amount) = -300 FROM transactions WHERE market_id = '20000000-0000-0000-0000-000000000001'),
     'bets have ledger entries');
+SELECT pg_temp.reject($q$SELECT close_expired_market('20000000-0000-0000-0000-000000000001')$q$,
+    'has not reached its close time');
 UPDATE markets SET close_at = now() - interval '1 minute' WHERE id = '20000000-0000-0000-0000-000000000001';
+SELECT pg_temp.reject($q$SELECT place_bet('10000000-0000-0000-0000-000000000002',
+    '20000000-0000-0000-0000-000000000001', 'YES', 10)$q$, 'Market has closed');
+SELECT pg_temp.reject($q$SELECT propose_resolution('20000000-0000-0000-0000-000000000001', 'YES',
+    '10000000-0000-0000-0000-000000000001')$q$, 'must be closed');
+SELECT close_expired_market('20000000-0000-0000-0000-000000000001');
+SELECT pg_temp.assert((SELECT status = 'closed' AND resolution_window_end > now()
+    FROM markets WHERE id = '20000000-0000-0000-0000-000000000001'), 'expired market closes with a resolution window');
 SELECT propose_resolution('20000000-0000-0000-0000-000000000001', 'YES', '10000000-0000-0000-0000-000000000001');
 SELECT pg_temp.assert((SELECT status = 'pending_resolution' AND dispute_deadline > now()
-    AND resolution_window_end > now() FROM markets WHERE id = '20000000-0000-0000-0000-000000000001'),
-    'expired-open proposal closes and creates dispute window');
+    FROM markets WHERE id = '20000000-0000-0000-0000-000000000001'), 'proposal creates dispute window');
 -- Simulate the backend invoking settlement after the dispute window expires.
 UPDATE markets SET dispute_deadline = now() - interval '1 second' WHERE id = '20000000-0000-0000-0000-000000000001';
 SELECT finalize_resolution('20000000-0000-0000-0000-000000000001', 'YES');
