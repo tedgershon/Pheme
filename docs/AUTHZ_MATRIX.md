@@ -147,7 +147,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/admin` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | Admin landing. |
 | `/admin/review` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Approve New Markets": `pending_review` queue, plus the latest 50 approved markets (any later status, shown as a badge) and 50 denied. |
 | `/admin/disputes` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Monitor Disputes": view-only dispute cases (`disputed`, and `admin_review` with a case) and their submissions. |
-| `/admin/resolve` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Resolve Markets": the admin resolution queue (`admin_review` status) with evidence, loading, empty and error states. |
+| `/admin/resolve` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Resolve Markets": the admin resolution queue (`admin_review` status), one collapsed row per market (title and escalation reason); selecting a row opens its evidence and settlement controls, and `#resolve-<market-id>` opens that row. It also has loading, empty and error states. |
 | `/admin/stats` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Platform Statistics": cumulative stats. |
 | `/admin/users` | `redirect→/` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | "Manage User Roles": super admin only. |
 
@@ -226,7 +226,7 @@ follow the previewed role.
 | `/admin` dashboard card "Manage User Roles" | n/a | `hidden` | `visible` |
 | Approve Market button (`/admin/review`) | n/a (page redirects) | `visible` for `pending_review` markets | `visible` |
 | Deny Market button (`/admin/review`) | n/a | `visible` for `pending_review` markets | `visible` |
-| Resolve as YES / NO / AMBIGUOUS buttons (`/admin/resolve`) | n/a | `visible` for `admin_review` markets; multichoice markets show only AMBIGUOUS; `hidden` on markets the admin created | same as `admin` |
+| Resolve as YES / NO / AMBIGUOUS buttons (`/admin/resolve`) | n/a | `visible` in the expanded row of an `admin_review` market; multichoice markets show only AMBIGUOUS; `hidden` on markets the admin created | same as `admin` |
 | Search Users input (`/admin/users`) | n/a | `hidden` (page redirects) | `visible` |
 | Promote/Demote User (`/admin/users`) | n/a | `hidden` | `visible` on `user` and `admin` rows; `hidden` on `super_admin` rows, including self (the API also refuses a self change) |
 
