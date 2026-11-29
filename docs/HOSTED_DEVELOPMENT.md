@@ -91,6 +91,25 @@ Verified/published Google branding is a later public-launch task in
 [issue #44](https://github.com/tedgershon/Pheme/issues/44). Until then, Google may
 display the Supabase authentication domain on the consent screen.
 
+### Production branding and consent
+
+Use `https://pheme-us.vercel.app` as the homepage, `/privacy-policy` for
+the privacy policy and `/terms-of-service` for the terms on that same origin.
+If Search Console supplies an HTML verification tag for the homepage
+URL-prefix property, set `GOOGLE_SITE_VERIFICATION` in the frontend Vercel
+Production environment to
+its `content` value. Redeploy and verify ownership with a Google account
+that owns or edits the OAuth project. Keep the tag configured for rechecks.
+
+In the Google web client, confirm the production JavaScript origin and the
+exact Supabase callback `https://frwdnjkeubdueibzmjjv.supabase.co/auth/v1/callback`.
+Supabase then returns the browser to `https://pheme-us.vercel.app/sign-in/callback`.
+After Google approves the branding, publish it. From the production sign-in
+page, choose **Continue with Google** and check that Google's **Choose an
+account** screen identifies **Pheme** in its “to continue to” line. Complete
+sign-in with an eligible account and check the return path and role. Record
+the chooser wording in [#44](https://github.com/tedgershon/Pheme/issues/44).
+
 ## Configure and run the local applications
 
 With the CLI logged in and linked to the intended project:

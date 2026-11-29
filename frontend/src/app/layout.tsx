@@ -11,6 +11,7 @@ import type { UserProfile } from "@/lib/types";
 export const metadata: Metadata = {
   title: "Pheme | CMU's Prediction Market",
   description: "A campus prediction market for the CMU community",
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
 };
 
 async function getInitialUser(): Promise<UserProfile | null> {

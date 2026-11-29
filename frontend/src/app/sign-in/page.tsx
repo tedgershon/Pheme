@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PhemeMark } from "@/components/pheme-logo";
 import { Button } from "@/components/ui/button";
@@ -112,7 +113,14 @@ export default function SignInPage() {
         </Button>
 
         <p className="text-center text-xs text-muted-foreground">
-          Only @andrew.cmu.edu Google accounts are allowed.
+          Pheme uses your @andrew.cmu.edu email to create your account. Read the{" "}
+          <Link href="/privacy-policy" className="underline">
+            privacy policy
+          </Link>{" "}
+          and{" "}
+          <Link href="/terms-of-service" className="underline">
+            terms of service
+          </Link>
         </p>
       </div>
     </div>
