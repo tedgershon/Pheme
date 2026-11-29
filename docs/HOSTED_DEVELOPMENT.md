@@ -38,6 +38,57 @@ commands were used for the initial hosted bootstrap on 2026-11-15. Never apply
 the fresh baseline to an existing application schema. Do not use a hosted
 reset to apply an upgrade.
 
+### Rebuild a project created before the baseline
+
+The `20261129000000` baseline replaced the earlier migration chain. A project
+built from that chain lists versions the repository no longer has, and its
+schema cannot be migrated forward. Pheme is pre-launch and every account in it
+is a disposable test account, so the project is rebuilt instead. This is an
+operator action against the hosted project; run it only on the project
+confirmed in `supabase/.temp/project-ref` and the dashboard.
+
+1. Record the current state with `npx --no-install supabase migration list --linked`.
+2. In the SQL editor, remove the application objects and the old history:
+
+   ```sql
+   BEGIN;
+   DROP TRIGGER IF EXISTS enforce_cmu_email_domain ON auth.users;
+   DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+   DROP POLICY IF EXISTS "Avatars are publicly accessible" ON storage.objects;
+   DROP POLICY IF EXISTS "Users can upload own avatar" ON storage.objects;
+   DROP POLICY IF EXISTS "Users can update own avatar" ON storage.objects;
+   DROP POLICY IF EXISTS "Users can delete own avatar" ON storage.objects;
+   DROP SCHEMA IF EXISTS private CASCADE;
+   DROP TABLE IF EXISTS public.notifications, public.user_badges,
+       public.badge_definitions, public.dispute_submissions,
+       public.resolution_votes, public.community_votes, public.disputes,
+       public.bets, public.market_options, public.transactions,
+       public.markets, public.profiles CASCADE;
+   DO $$
+   DECLARE f regprocedure;
+   BEGIN
+       FOR f IN SELECT p.oid FROM pg_proc p
+           WHERE p.pronamespace = 'public'::regnamespace
+             AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+       LOOP
+           EXECUTE format('DROP FUNCTION %s CASCADE', f);
+       END LOOP;
+   END $$;
+   DELETE FROM supabase_migrations.schema_migrations;
+   COMMIT;
+   ```
+
+3. In the dashboard, empty and delete the `avatars` bucket (Storage), then
+   delete every user (Authentication → Users). Deleting users only works after
+   step 2, because bets and ledger rows reference profiles without cascading.
+   Profiles are created only when an Auth user is inserted, so existing users
+   cannot be reused.
+4. Run the linked dry run. It must list only the baseline; then push it and
+   check that local and remote versions match.
+5. Approve the operator email with `scripts/db/allow_signup_email.sql`, sign in
+   once, and run `scripts/db/bootstrap_super_admin.sql` as described under
+   [operator account and verification](#operator-account-and-verification).
+
 ### Enable the binary-only release
 
 Before applying the binary-only migration, record the aggregate inventory for the
