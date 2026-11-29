@@ -16,9 +16,10 @@ MAX_MARKET_OPTION_LENGTH = 80
 MAX_MARKET_REVIEW_NOTES_LENGTH = 1000
 
 # Every close date the API accepts, on creation or as a review edit, must fall
-# within [now + MIN, now + MAX]. A review that leaves the date unchanged keeps it.
+# within [now + MIN, now + MAX_CLOSE_AT_YEARS calendar years]. A review that leaves
+# the date unchanged keeps it.
 MIN_CLOSE_AT_DELTA = timedelta(hours=1)
-MAX_CLOSE_AT_DELTA = timedelta(days=180)
+MAX_CLOSE_AT_YEARS = 2
 
 _URL_PATTERN = re.compile(r"^https?://[^\s/$.?#].[^\s]*$")
 # A leading "name:" is a scheme unless digits follow, as in a "host:8080" port.
@@ -39,6 +40,18 @@ def _normalize_link(v: str | None) -> str | None:
     return v
 
 
+def add_calendar_years(moment: datetime, years: int) -> datetime:
+    """Return the same UTC month, day and time `years` later (the anniversary).
+
+    February 29 has no anniversary in a non-leap year, so it falls back to
+    February 28. The frontend (`addCalendarYears`) uses the same rule.
+    """
+    try:
+        return moment.replace(year=moment.year + years)
+    except ValueError:
+        return moment.replace(year=moment.year + years, day=28)
+
+
 def _validate_close_at_window(v: datetime) -> datetime:
     # Normalize to UTC so the window matches DB timestamptz regardless of server TZ.
     if v.tzinfo is None:
@@ -48,8 +61,10 @@ def _validate_close_at_window(v: datetime) -> datetime:
     now = datetime.now(UTC)
     if v < now + MIN_CLOSE_AT_DELTA:
         raise ValueError("close_at must be at least 1 hour in the future")
-    if v > now + MAX_CLOSE_AT_DELTA:
-        raise ValueError("close_at must be no more than 6 months in the future")
+    if v > add_calendar_years(now, MAX_CLOSE_AT_YEARS):
+        raise ValueError(
+            f"close_at must be no more than {MAX_CLOSE_AT_YEARS} years in the future"
+        )
     return v
 
 
