@@ -71,6 +71,11 @@ and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 503 when the database client is not configured and 500 otherwise.
 `MARKET_NOT_DISPUTED` and `RATE_LIMITED` are reserved and not raised.
 
+Every error response uses this envelope. Framework routing errors return
+`NOT_FOUND` (404, `Not found.`) for an unknown path and `METHOD_NOT_ALLOWED`
+for a wrong method. Any other `HTTPException` that is not an `AppError` is a
+bug: it is reported and answered as `INTERNAL_ERROR` (500).
+
 | Code | Status | Message |
 | --- | --- | --- |
 | `ADMIN_CANNOT_CHANGE_OWN_ROLE` | 400 | Cannot change your own role. |
@@ -98,6 +103,7 @@ and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 | `MARKET_NOT_OPEN` | 409 | Market is not open for betting. |
 | `MARKET_NOT_PENDING_RESOLUTION` | 400 | Market is not in its resolution period. |
 | `MARKET_NOT_PENDING_REVIEW` | 400 | Market is not pending review. |
+| `METHOD_NOT_ALLOWED` | 405 | Method not allowed. |
 | `MULTICHOICE_DISABLED` | 400 | Only binary YES/NO markets are supported. |
 | `NOTIFICATION_NOT_FOUND` | 404 | Notification not found. |
 | `RESOLUTION_NOT_CREATOR` | 403 | Only the market creator can do this. |
