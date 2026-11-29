@@ -58,8 +58,8 @@ multichoice records remain readable under the usual visibility rules.
 The market-text limits live in `backend/schemas/market.py` and are mirrored
 in `frontend/src/lib/constants.ts`: title 120, description and resolution
 criteria 800, official source 200, individual criteria 400 and link 500
-characters. `close_at` must fall between one hour and 180 days after the request, on creation and when an admin edits it during review; existing
-markets are not migrated. The create-market form clamps its date picker to that
+characters. `close_at` must fall between one hour and 180 days after the request, on creation and when an admin edits it during review. A review
+that does not change the date keeps the proposal's date. The create-market form clamps its date picker to that
 window in the selected timezone, shows backend `VALIDATION_FAILED` messages
 under the matching inputs, and clears only the edited field's message.
 

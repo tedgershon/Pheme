@@ -15,7 +15,8 @@ MAX_MARKET_LINK_LENGTH = 500
 MAX_MARKET_OPTION_LENGTH = 80
 MAX_MARKET_REVIEW_NOTES_LENGTH = 1000
 
-# close_at must fall within [now + MIN, now + MAX]. Existing markets are not migrated.
+# Every close date the API accepts, on creation or as a review edit, must fall
+# within [now + MIN, now + MAX]. A review that leaves the date unchanged keeps it.
 MIN_CLOSE_AT_DELTA = timedelta(hours=1)
 MAX_CLOSE_AT_DELTA = timedelta(days=180)
 
