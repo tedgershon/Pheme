@@ -17,7 +17,6 @@ const PROFILE: UserProfile = {
   tartan_coin_balance: 2500,
   claim_eligible: true,
   claim_amount: 1000,
-  equipped_badge_id: "badge-1",
   equipped_badges: { streak: "badge-1" },
   avatar_url: "https://example.test/a.png",
 };

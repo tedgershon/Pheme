@@ -200,9 +200,6 @@ async def update_profile(
 
         updates["equipped_badges"] = equipped_badges
 
-        # Keep legacy single slot populated for older clients.
-        updates["equipped_badge_id"] = next(iter(equipped_badges.values()), None)
-
     if body.avatar_url is not None:
         updates["avatar_url"] = body.avatar_url
     elif "avatar_url" in fields_set:

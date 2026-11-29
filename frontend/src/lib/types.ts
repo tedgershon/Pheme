@@ -29,7 +29,6 @@ export interface UserProfile {
   claim_eligible: boolean;
   claim_amount: number;
   above_cap: boolean;
-  equipped_badge_id: string | null;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
 }
@@ -135,7 +134,6 @@ export interface LeaderboardEntry {
   display_name: string;
   tartan_coin_balance: number;
   gain: number;
-  equipped_badge_id: string | null;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
 }

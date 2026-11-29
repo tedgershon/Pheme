@@ -14,7 +14,6 @@ class UserProfileResponse(BaseModel):
     claim_eligible: bool = True
     claim_amount: float = 1000
     above_cap: bool = False
-    equipped_badge_id: str | None = None
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
 
@@ -37,6 +36,5 @@ class LeaderboardEntry(BaseModel):
     display_name: str
     tartan_coin_balance: float
     gain: float
-    equipped_badge_id: str | None = None
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None

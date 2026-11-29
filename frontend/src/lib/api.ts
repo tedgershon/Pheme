@@ -277,7 +277,6 @@ export function createProfile(
 
 export function updateProfile(body: {
   display_name?: string;
-  equipped_badge_id?: string | null;
   equipped_badges?: EquippedBadgesMap;
   avatar_url?: string | null;
 }): Promise<UserProfile> {

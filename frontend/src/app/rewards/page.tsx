@@ -234,13 +234,8 @@ export default function RewardsPage() {
     setSavingTrack(track);
     setEquippedByTrack(next);
 
-    const legacyBadge = Object.values(next)[0] ?? null;
-
     try {
-      await updateProfile.mutateAsync({
-        equipped_badges: next,
-        equipped_badge_id: legacyBadge,
-      });
+      await updateProfile.mutateAsync({ equipped_badges: next });
     } catch {
       setEquippedByTrack(prev);
     } finally {

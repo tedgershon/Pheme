@@ -1056,7 +1056,7 @@ $$;
 
 ALTER FUNCTION "public"."get_gains_leaderboard"("p_since" timestamp with time zone, "p_limit" integer) OWNER TO "postgres";
 
-CREATE OR REPLACE FUNCTION "public"."get_networth_leaderboard"("p_limit" integer) RETURNS TABLE("id" "uuid", "andrew_id" "text", "display_name" "text", "tartan_coin_balance" numeric, "gain" numeric, "equipped_badge_id" "uuid", "equipped_badges" "jsonb", "avatar_url" "text")
+CREATE OR REPLACE FUNCTION "public"."get_networth_leaderboard"("p_limit" integer) RETURNS TABLE("id" "uuid", "andrew_id" "text", "display_name" "text", "tartan_coin_balance" numeric, "gain" numeric, "equipped_badges" "jsonb", "avatar_url" "text")
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
@@ -1079,7 +1079,6 @@ CREATE OR REPLACE FUNCTION "public"."get_networth_leaderboard"("p_limit" integer
         p.display_name,
         p.tartan_coin_balance,
         (p.tartan_coin_balance + COALESCE(s.stake, 0) - COALESCE(d.total, 0)) AS gain,
-        p.equipped_badge_id,
         p.equipped_badges,
         p.avatar_url
     FROM profiles p
@@ -1687,7 +1686,6 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "tartan_coin_balance" numeric DEFAULT 1000 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "role" "text" DEFAULT 'user'::"text" NOT NULL,
-    "equipped_badge_id" "uuid",
     "avatar_url" "text",
     "equipped_badges" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     CONSTRAINT "profiles_role_check" CHECK (("role" = ANY (ARRAY['user'::"text", 'admin'::"text", 'super_admin'::"text"])))
@@ -1890,9 +1888,6 @@ ALTER TABLE ONLY "public"."markets"
 
 ALTER TABLE ONLY "public"."notifications"
     ADD CONSTRAINT "notifications_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
-
-ALTER TABLE ONLY "public"."profiles"
-    ADD CONSTRAINT "profiles_equipped_badge_id_fkey" FOREIGN KEY ("equipped_badge_id") REFERENCES "public"."badge_definitions"("id") ON DELETE SET NULL;
 
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_id_fkey" FOREIGN KEY ("id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;

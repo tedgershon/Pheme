@@ -35,7 +35,6 @@ export const GUEST_USER: UserProfile = {
   claim_eligible: false,
   claim_amount: 0,
   above_cap: false,
-  equipped_badge_id: null,
   equipped_badges: {},
   avatar_url: null,
 };
