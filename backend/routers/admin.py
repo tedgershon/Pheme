@@ -287,12 +287,9 @@ def _submissions_by_market(supabase: Client, market_ids: list[str]) -> dict[str,
     return grouped
 
 
-def _normalize_for_listing(supabase: Client, what: str) -> None:
+def _normalize_for_listing(supabase: Client) -> None:
     # Expired dispute/community windows escalate lazily; apply them before listing.
-    try:
-        normalize_markets(get_supabase_service_client() or supabase)
-    except Exception:
-        logger.warning("Failed to normalize markets before %s listing", what, exc_info=True)
+    normalize_markets(get_supabase_service_client() or supabase)
 
 
 @router.get("/markets/disputes", response_model=AdminDisputeCasePage)
@@ -312,7 +309,7 @@ async def list_dispute_cases(
     """
     statuses = [market_status] if market_status else ["disputed", "admin_review"]
     with user_auth(supabase, token):
-        _normalize_for_listing(supabase, "dispute-case")
+        _normalize_for_listing(supabase)
         page = (
             supabase.table("disputes")
             .select(
@@ -384,7 +381,7 @@ async def list_admin_review_queue(
 ):
     """Escalated markets awaiting an admin decision, oldest close date first."""
     with user_auth(supabase, token):
-        _normalize_for_listing(supabase, "admin-review")
+        _normalize_for_listing(supabase)
 
         markets = (
             supabase.table("markets")
@@ -483,10 +480,7 @@ async def list_markets_for_review(
         )
         pending_ids = [row["id"] for row in (pending_for_normalization.data or []) if row.get("id")]
         if pending_ids:
-            try:
-                normalize_markets(state_client, market_ids=pending_ids)
-            except Exception:
-                logger.warning("Failed to normalize pending markets before review listing", exc_info=True)
+            normalize_markets(state_client, market_ids=pending_ids)
 
         review_select = "*, profiles!creator_id(andrew_id, display_name), reviewer:profiles!reviewed_by(andrew_id, display_name)"
 

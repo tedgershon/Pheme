@@ -117,10 +117,7 @@ async def list_markets(
                 pending = pending.eq("creator_id", current_user["id"])
             pending_ids = [row["id"] for row in (pending.execute().data or [])]
             if pending_ids:
-                try:
-                    normalize_markets(get_supabase_service_client() or supabase, market_ids=pending_ids)
-                except Exception:
-                    logger.warning("Failed to normalize pending markets before list", exc_info=True)
+                normalize_markets(get_supabase_service_client() or supabase, market_ids=pending_ids)
 
         query = supabase.table("markets").select("*")
         if market_status:

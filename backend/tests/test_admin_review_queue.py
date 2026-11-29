@@ -140,7 +140,8 @@ def test_empty_queue_skips_evidence_queries(queue_api):
     assert api.database.calls == ["markets"]
 
 
-def test_normalization_failure_still_lists_queue(queue_api, monkeypatch):
+def test_normalization_failure_fails_the_queue_request(queue_api, monkeypatch):
+    import main
     import routers.admin
 
     def fail(_client):
@@ -148,6 +149,8 @@ def test_normalization_failure_still_lists_queue(queue_api, monkeypatch):
 
     monkeypatch.setattr(routers.admin, "normalize_markets", fail)
     api = queue_api({"markets": [MARKET]})
-    response = api.client.get("/api/admin/markets/admin-review")
-    assert response.status_code == 200
-    assert [item["market"]["id"] for item in response.json()] == ["m-dispute"]
+    client = TestClient(main.app, raise_server_exceptions=False)
+    response = client.get("/api/admin/markets/admin-review", headers=api.client.headers)
+    assert response.status_code == 500
+    assert response.json()["detail"]["code"] == "INTERNAL_ERROR"
+    assert api.database.calls == []
