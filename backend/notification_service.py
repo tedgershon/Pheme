@@ -51,7 +51,7 @@ def notify_market_approved(
         f"Title: {market['title']}",
         f"Description: {market['description']}",
         f"Close Date: {market['close_at']}",
-        f"Category: {market['category']}",
+        f"Category: {', '.join(market['categories'])}",
     ]
     if review_notes:
         body_parts.append(f"\nAdmin Notes: {review_notes}")

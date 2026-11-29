@@ -5,6 +5,7 @@ application .env files or accepts a remote database URL. The only reset target
 is the harness-owned project `pheme-issue36` in `.migration-test/`.
 """
 
+import ast
 import re
 import shutil
 import subprocess
@@ -158,6 +159,116 @@ def verify():
     )
 
 
+def api_categories():
+    """Read MARKET_CATEGORIES without importing the backend or its dependencies."""
+    source = (ROOT / "backend/schemas/market.py").read_text(encoding="utf-8")
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign) and any(
+            getattr(target, "id", None) == "MARKET_CATEGORIES" for target in node.targets
+        ):
+            return set(ast.literal_eval(node.value))
+    raise AssertionError("MARKET_CATEGORIES not found in backend/schemas/market.py")
+
+
+def verify_category_constraint():
+    """The database accepts exactly the categories the API accepts."""
+    definition = psql(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conname = 'markets_categories_check'"
+    )
+    listed = re.search(r"categories <@ ARRAY\[(.*?)\]", definition)
+    assert listed, definition
+    database = set(re.findall(r"'([^']*)'::text", listed[1]))
+    api = api_categories()
+    assert database == api, f"Category lists differ: database {database}, API {api}"
+
+
+def categories_literal(categories):
+    quoted = ",".join("'" + name.replace("'", "''") + "'" for name in categories)
+    return f"ARRAY[{quoted}]::text[]"
+
+
+def verify_category_upgrade():
+    """Existing values move into the list column and invalid lists are refused."""
+    upgrade = next(
+        path for path in MIGRATIONS if path.name.endswith("_market_categories.sql")
+    )
+    reset(MIGRATIONS[: MIGRATIONS.index(upgrade)])
+    creator = "81000000-0000-0000-0000-000000000001"
+    admin = "81000000-0000-0000-0000-000000000002"
+    cases = [
+        # (single value before, status, categories after)
+        ("Tech", "open", "Tech"),
+        ("  campus   LIFE ", "pending_review", "Campus Life"),
+        ("sports & clubs", "resolved", "Sports & Clubs"),
+        ("General", "resolved", "All"),
+        ("Sports", "resolved", "All"),
+        ("", "closed", "All"),
+        ("O'Brien Hall", "denied", "All"),
+    ]
+    psql(f"""INSERT INTO auth.users (id, email) VALUES
+        ('{creator}', 'category@andrew.cmu.edu'), ('{admin}', 'categoryadmin@andrew.cmu.edu');
+        UPDATE profiles SET role = 'admin' WHERE id = '{admin}';""")
+    for index, (before, status, _) in enumerate(cases):
+        quoted = before.replace("'", "''")
+        psql(f"""INSERT INTO markets
+            (title, description, creator_id, close_at, resolution_criteria, status, market_type, category)
+            VALUES ('{index}', 'Fixture', '{creator}', now() + interval '1 day', 'Fixture',
+                    '{status}', 'binary', '{quoted}');""")
+    shutil.copyfile(upgrade, WORK / "supabase/migrations" / upgrade.name)
+    cli("migration", "up", "--local")
+    rows = "SELECT array_to_string(categories, '|') || ':' || category FROM markets"
+    actual = psql(f"{rows} ORDER BY title::int").splitlines()
+    assert actual == [f"{after}:{after}" for _, _, after in cases], actual
+
+    topics = sorted(api_categories() - {"All"})
+    update = "UPDATE markets SET categories = {} WHERE title = '0'"
+    for invalid in (
+        [],
+        ["Sports"],
+        ["tech"],
+        ["All", "Tech"],
+        *([name, name] for name in ["All", *topics]),
+    ):
+        error = psql(update.format(categories_literal(invalid)), fail=True)
+        assert "markets_categories_check" in error, (invalid, error)
+    for invalid in ("ARRAY['Tech', NULL]", "ARRAY[ARRAY['Tech'], ARRAY['Politics']]"):
+        error = psql(update.format(invalid), fail=True)
+        assert "markets_categories_check" in error, (invalid, error)
+    error = psql(update.format("NULL"), fail=True)
+    assert "not-null" in error, error
+    psql(update.format(categories_literal(topics)))
+    for name in sorted(api_categories()):
+        psql(update.format(categories_literal([name])))
+
+    # The column defaults to All, and the single value cannot be written.
+    psql(f"""INSERT INTO markets
+        (title, description, creator_id, close_at, resolution_criteria, status, market_type)
+        VALUES ('100', 'Fixture', '{creator}', now() + interval '1 day', 'Fixture',
+                'pending_review', 'binary');""")
+    assert psql(f"{rows} WHERE title = '100'") == "All:All"
+    psql("UPDATE markets SET category = 'Tech' WHERE title = '100'", fail=True)
+
+    # Review edits replace the list; omitting it keeps the list.
+    def review(title, edits):
+        psql(f"""SELECT review_market(id, '{admin}', 'approve', NULL, '{edits}')
+            FROM markets WHERE title = '{title}';""")
+
+    review("100", '{"categories": ["Politics", "Tech"]}')
+    assert psql(f"{rows} WHERE title = '100'") == "Politics|Tech:Politics"
+    review("1", "{}")
+    assert psql(f"{rows} WHERE title = '1'") == "Campus Life:Campus Life"
+
+    # The admin notification names every category.
+    psql(f"""UPDATE markets SET categories = ARRAY['Tech', 'Politics'] WHERE title = '100';
+        SELECT set_config('request.jwt.claims', '{{"sub":"{creator}","role":"authenticated"}}', false),
+               set_config('request.jwt.claim.sub', '{creator}', false);
+        SELECT notify_admins_market_submitted(id) FROM markets WHERE title = '100';""")
+    body = psql(f"SELECT body FROM notifications WHERE user_id = '{admin}' AND type = 'market_submitted'")
+    assert "Category: Tech, Politics" in body, body
+    print("  category constraint, existing-row mapping and review edits passed", flush=True)
+
+
 def verify_operator_bootstrap():
     target = "80000000-0000-0000-0000-000000000001"
     other = "80000000-0000-0000-0000-000000000002"
@@ -235,8 +346,10 @@ def main():
     print("Fresh bootstrap via supabase db reset", flush=True)
     reset(MIGRATIONS)
     verify()
+    verify_category_constraint()
     verify_operator_bootstrap()
     cli("migration", "up", "--local")  # no pending versions, no replay
+    verify_category_upgrade()
     print("Fresh bootstrap passed.", flush=True)
 
 

@@ -172,6 +172,8 @@ def review_market(db, p):
     if _past(market["close_at"]):
         raise sql_error("Market close date has passed")
     market.update(p["p_edits"], status="open" if p["p_action"] == "approve" else "denied", reviewed_by=p["p_admin_id"])
+    if "categories" in p["p_edits"]:
+        market["category"] = market["categories"][0]
     return dict(market)
 
 

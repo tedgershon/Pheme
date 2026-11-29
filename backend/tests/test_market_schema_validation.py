@@ -10,7 +10,7 @@ from pydantic import ValidationError
 # Make backend modules importable when tests run from repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from schemas.market import CreateMarketRequest, ReviewMarketRequest
+from schemas.market import MARKET_CATEGORIES, CreateMarketRequest, ReviewMarketRequest
 
 
 def _future_iso() -> datetime:
@@ -23,7 +23,7 @@ def _valid_create_payload() -> dict:
         "description": "This market resolves based on official CMU announcements.",
         "close_at": _future_iso(),
         "resolution_criteria": "Resolved YES if an official CMU announcement confirms the initiative.",
-        "category": "Academics",
+        "categories": ["Academics"],
         "official_source": "https://www.cmu.edu/news",
         "yes_criteria": "An official announcement explicitly confirms the initiative.",
         "no_criteria": "No official announcement by the close date.",
@@ -224,3 +224,124 @@ def test_review_market_rejects_close_at_too_soon():
 def test_review_market_accepts_close_at_in_window_or_omitted():
     ReviewMarketRequest(action="approve", close_at=datetime.now(tz=UTC) + timedelta(days=3))
     ReviewMarketRequest(action="approve")
+
+
+def test_market_categories_are_the_approved_list():
+    assert MARKET_CATEGORIES == (
+        "All", "Academics", "Campus Life", "Sports & Clubs", "Tech", "Politics",
+    )
+
+
+def _categories_payload(**fields) -> dict:
+    payload = _valid_create_payload()
+    del payload["categories"]
+    return payload | fields
+
+
+@pytest.mark.parametrize("category", MARKET_CATEGORIES)
+def test_each_approved_category_is_accepted_and_trimmed(category):
+    values = [f"  {category} "]
+
+    assert CreateMarketRequest(**_categories_payload(categories=values)).categories == [category]
+    assert ReviewMarketRequest(action="approve", categories=values).categories == [category]
+
+
+def test_several_categories_keep_their_order():
+    values = ["Tech", "Academics", "Politics"]
+
+    assert CreateMarketRequest(**_categories_payload(categories=values)).categories == values
+    assert ReviewMarketRequest(action="approve", categories=values).categories == values
+
+
+@pytest.mark.parametrize("fields", [{}, {"categories": []}, {"categories": None}, {"category": None}])
+def test_new_market_defaults_to_all(fields):
+    assert CreateMarketRequest(**_categories_payload(**fields)).categories == ["All"]
+
+
+def test_review_changes_categories_only_when_sent():
+    assert "categories" not in ReviewMarketRequest(action="approve").model_dump(exclude_none=True)
+    assert ReviewMarketRequest(action="approve", categories=[]).categories == ["All"]
+
+
+@pytest.mark.parametrize(
+    "fields, expected",
+    [
+        ({"category": " Tech "}, ["Tech"]),
+        ({"category": "General"}, ["All"]),
+        ({"categories": ["General"]}, ["All"]),
+        ({"category": "Tech", "categories": None}, ["Tech"]),
+    ],
+)
+def test_older_clients_values_become_a_category_list(fields, expected):
+    assert CreateMarketRequest(**_categories_payload(**fields)).categories == expected
+    edits = ReviewMarketRequest(action="approve", **fields).model_dump(exclude_none=True)
+    assert edits == {"action": "approve", "categories": expected}
+
+
+INVALID_SELECTIONS = [
+    ({"category": ""}, "category", "Category must be one of"),
+    ({"category": "Sports"}, "category", "Category must be one of"),
+    ({"categories": ["tech"]}, "categories", "Category must be one of"),
+    ({"categories": ["Tech", "Campus  Life"]}, "categories", "Category must be one of"),
+    ({"categories": ["Tech", " Tech"]}, "categories", "Categories must not repeat"),
+    ({"categories": ["All", "General"]}, "categories", "Categories must not repeat"),
+    ({"categories": ["All", "Tech"]}, "categories", "cannot be combined"),
+    ({"categories": ["Politics", "General"]}, "categories", "cannot be combined"),
+    ({"category": "Tech", "categories": ["Tech"]}, "categories", "not both"),
+]
+
+
+@pytest.mark.parametrize("fields, field, message", INVALID_SELECTIONS)
+@pytest.mark.parametrize(
+    "role, path",
+    [("user", "/api/markets"), ("admin", "/api/admin/markets/91000000-0000-0000-0000-000000000001/review")],
+)
+def test_invalid_categories_return_a_field_error(as_role, role, path, fields, field, message):
+    if path == "/api/markets":
+        body = _categories_payload(close_at=_future_iso().isoformat(), **fields)
+    else:
+        body = {"action": "approve", **fields}
+
+    response = as_role(role).post(path, json=body)
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "VALIDATION_FAILED"
+    assert [error["field"] for error in detail["errors"]] == [f"body.{field}"]
+    assert message in detail["errors"][0]["message"]
+
+
+def test_created_market_returns_the_list_and_the_first_category(as_role, fixture_database):
+    body = _categories_payload(close_at=_future_iso().isoformat(), categories=["Tech", "Politics"])
+
+    response = as_role("user").post("/api/markets", json=body)
+
+    markets = fixture_database.rows["markets"]
+    markets[:] = [row for row in markets if row["id"] != response.json().get("id")]
+    assert response.status_code == 201, response.json()
+    assert response.json()["categories"] == ["Tech", "Politics"]
+    assert response.json()["category"] == "Tech"
+
+
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        ("Tech", {"both"}),
+        ("Politics", {"both"}),
+        ("Academics", set()),
+        ("All", {"untagged"}),
+        ("General", {"untagged"}),
+        ("Sports", set()),
+        ("{", set()),
+    ],
+)
+def test_category_filter_matches_any_of_a_markets_categories(as_role, seed_market, query, expected):
+    ids = {
+        seed_market(categories=["Tech", "Politics"])["id"]: "both",
+        seed_market(categories=["All"])["id"]: "untagged",
+    }
+
+    response = as_role("anon").get("/api/markets", params={"category": query})
+
+    assert response.status_code == 200
+    assert {ids[row["id"]] for row in response.json() if row["id"] in ids} == expected

@@ -35,7 +35,16 @@ Stores the identity, wallet state, and role of each user
 - `close_at` — when the market stops accepting bets
 - `status` — lifecycle state (see Status Values below)
 - `resolution_criteria` — how the market is resolved
-- `category` — market category (e.g., General, Academics, Sports)
+- `categories` — one or more of `All` (default), `Academics`, `Campus Life`,
+  `Sports & Clubs`, `Tech` and `Politics`, without repeats. `All` means no
+  specific topic and is never combined with another category. The list is
+  fixed: the API (`MARKET_CATEGORIES` in `backend/schemas/market.py`) and the
+  `markets_categories_check` constraint hold it
+- `category` — read-only, generated from the first entry of `categories` for
+  clients that expect one value. The API also still accepts a single
+  `category`, with `General` as an alias for `All`; sending it together with
+  `categories` is rejected. The frontend dropdowns still use the single value
+  and the name `General`
 - `market_type` — `'binary'` or `'multichoice'`, required with no default; new proposals must be `'binary'`
 - `multichoice_type` — `'exclusive'` or `'non_exclusive'` (nullable, required for multichoice)
 - `yes_pool_total` — total coins bet on YES (binary markets)

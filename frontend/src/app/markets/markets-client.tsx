@@ -252,8 +252,13 @@ export default function MarketsClient() {
   const markets = useMemo(() => data ?? [], [data]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
+  // The filter's own "All" button shows every market, so the "All" category
+  // (no specific topic) must not add a second one.
   const categories = useMemo(
-    () => [...new Set(markets.map((m) => m.category))],
+    () =>
+      [...new Set(markets.map((m) => m.category))].filter(
+        (category) => category !== "All",
+      ),
     [markets],
   );
 
