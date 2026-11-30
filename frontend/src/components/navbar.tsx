@@ -8,6 +8,7 @@ import { PhemeMark } from "@/components/pheme-logo";
 import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { UserMenu } from "@/components/user-menu";
+import { unfilteredPath } from "@/lib/filter-paths";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import { useFirstVisitToday } from "@/lib/use-first-visit-today";
@@ -52,7 +53,8 @@ export function Navbar() {
       <div className="flex min-w-0 flex-1 items-stretch pr-[max(1rem,calc((100vw-80rem)/2+1rem))] pl-3 sm:pl-7">
         <nav className="hidden items-stretch gap-2 sm:flex">
           {NAV_LINKS.map((link) => {
-            const active = pathname === link.href;
+            // A filtered view (/leaderboard/month) is still that page.
+            const active = unfilteredPath(pathname) === link.href;
             return (
               <Link
                 key={link.href}

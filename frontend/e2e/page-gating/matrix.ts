@@ -73,10 +73,12 @@ export function readPageMatrix(): Map<string, Record<MatrixRole, PageCell>> {
 const MARKERS: Record<string, string> = {
   "/": "What's happening at CMU?",
   "/markets": "Markets",
+  "/markets/[category]": "Markets",
   "/markets/create": "Create a Market",
   "/portfolio": "Portfolio",
   "/profile": "Profile",
   "/leaderboard": "Leaderboard",
+  "/leaderboard/[[...filters]]": "Leaderboard",
   "/privacy-policy": "Privacy policy",
   "/terms-of-service": "Terms of service",
   "/resolutions": "Resolutions",
@@ -88,6 +90,12 @@ const MARKERS: Record<string, string> = {
   "/admin/resolve": "Resolve Markets",
   "/admin/stats": "Platform Statistics",
   "/admin/users": "Manage User Roles",
+};
+
+/** A concrete path for each filter-path pattern route (#133). */
+const SAMPLE_PATHS: Record<string, string> = {
+  "/markets/[category]": "/markets/greek-life",
+  "/leaderboard/[[...filters]]": "/leaderboard/month/greek-life",
 };
 
 function marker(page: Page, name: string) {
@@ -167,7 +175,7 @@ export function describePage(route: string) {
         test.skip(cell === "not-applicable", "Cell does not apply");
 
         // Dynamic routes get a real seeded row; its title is the marker.
-        let visit = route;
+        let visit = SAMPLE_PATHS[route] ?? route;
         let markerName = MARKERS[route];
         if (route === "/markets/[id]") {
           const market: SeededMarket = await seedMarket();

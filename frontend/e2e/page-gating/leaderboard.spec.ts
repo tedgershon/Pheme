@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures";
 import { describePage } from "./matrix";
 
 describePage("/leaderboard");
+describePage("/leaderboard/[[...filters]]");
 
 /** Answers the points board with nothing unless `respond` returns rows. */
 async function routePoints(

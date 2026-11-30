@@ -4,9 +4,9 @@ import { CategoryChip } from "@/components/category-chip";
 import { CATEGORIES } from "@/lib/constants";
 
 /**
- * Multi-select topic chips for Create Market and admin review. "All" is on
- * until a topic is picked and never sits beside one; clearing every topic
- * turns it back on. `selected` holds topics only (never "All").
+ * Multi-select topic chips for Create Market and admin review. Topics are
+ * optional, so the picker offers only named topics; "All" is a browse filter,
+ * not a choice here. An empty selection leaves the market uncategorized.
  */
 export function CategoryPicker({
   id,
@@ -33,18 +33,16 @@ export function CategoryPicker({
     <fieldset
       id={id}
       aria-invalid={invalid || undefined}
-      aria-describedby={invalid ? `${id}-error` : undefined}
+      aria-describedby={invalid ? `${id}-hint ${id}-error` : `${id}-hint`}
       className="space-y-2"
     >
-      <legend className="mb-2 text-sm font-medium">Categories</legend>
+      <legend className="mb-2 text-sm font-medium">
+        Categories (optional)
+      </legend>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        Markets without a category appear only under All.
+      </p>
       <div className="flex flex-wrap gap-2">
-        <CategoryChip
-          label="All"
-          selected={selected.length === 0}
-          onClick={() => onChange([])}
-          showCheck
-          disabled={disabled}
-        />
         {CATEGORIES.map((topic) => (
           <CategoryChip
             key={topic}

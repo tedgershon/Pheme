@@ -63,6 +63,8 @@ Streaks award no coins.
   clients that expect one value. The API also still accepts a single
   `category`, with `General` as an alias for `All`; sending it together with
   `categories` is rejected. The creator and reviewer can select zero or more topics in the category picker.
+  The picker lists only the named topics, because `All` is the browse filter
+  for every market; an empty selection is sent as `["All"]`.
 - `market_type` — `'binary'` or `'multichoice'`, required with no default; new proposals must be `'binary'`
 - `multichoice_type` — `'exclusive'` or `'non_exclusive'` (nullable, required for multichoice)
 - `yes_pool_total` — total coins bet on YES (binary markets)
