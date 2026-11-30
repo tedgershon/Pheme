@@ -53,9 +53,9 @@ export const myWinStreakQuery = () =>
     staleTime: STALE.LEADERBOARD,
   });
 
-export const badgesQuery = (userId: string) =>
+export const badgeDefinitionsQuery = () =>
   queryOptions({
-    queryKey: queryKeys.badges(userId),
-    queryFn: () => api.getUserBadges(userId),
+    queryKey: queryKeys.badgeDefinitions,
+    queryFn: ({ signal }) => api.getBadgeDefinitions(signal),
     staleTime: STALE.REWARDS,
   });

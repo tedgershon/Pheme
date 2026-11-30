@@ -14,6 +14,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   every topic and period, deep links, reloads, and Back and Forward.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page.
+- `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default
+  after clearing a lower-tier selection, and badges on regular and pinned
+  points rows, the podium, Top Climbers and Hot Streaks.
 
 ## Page gating
 

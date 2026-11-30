@@ -119,19 +119,33 @@ against edits. See the SQL source for the currently implemented restrictions.
 
 ## Rewards
 
-Each track has five tiers. Profiles retain the highest earned tier in each track
-and may equip badges for the leaderboard.
+Each track has five tiers. By default, the points board, Top Climbers and Hot
+Streaks show a ranked user's highest earned badge per track. Equipping badges on
+Rewards shows just those selections, including lower tiers. Clearing the last
+selection restores the default. The track name heads its Rewards card at every
+tier. The tier names below are the CMU campus names.
 
-| Track | Progress measure | Highest tier |
+| Track | Progress measure | Thresholds, tier 1 to 5 |
 | --- | --- | --- |
-| Steel Baron | Tartan Coin balance | Steel Baron |
-| Oracle | Correct predictions | Oracle |
-| Architect | Approved markets created | Architect |
-| Degen | Number of bets placed | Degen |
-| Whale | Largest single stake in Tartan Coins | Whale |
+| Steel Baron | Tartan Coin balance | 5,000, 7,500, 10,000, 20,000, 50,000 |
+| Oracle | Correct predictions | 3, 5, 10, 20, 50 |
+| Architect | Approved markets created | 1, 2, 5, 10, 25 |
+| Degen | Number of bets placed | 5, 10, 20, 50, 100 |
+| Whale | Largest single stake in Tartan Coins | 1,000, 2,000, 5,000, 10,000, 25,000 |
 
-The Steel Baron ranks are Mill Apprentice (5,000), Steelworker (7,500),
-Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins).
+| Track | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 |
+| --- | --- | --- | --- | --- | --- |
+| Steel Baron | Mill Apprentice | Steelworker | Mill Foreman | Mill Owner | Andrew Carnegie |
+| Oracle | Lucky Guess | Sharp Eye | Fortune Teller | Clairvoyant | Kenneth C. Griffin |
+| Architect | Market Maker | Fence Painter | Booth Builder | Trend Setter | Market Maven |
+| Degen | Casual Better | Regular | Enthusiast | Addicted | Degen |
+| Whale | Small Fish | Koi | Dolphin | Orca | Donner Whale |
+
+Tier names are stored on the badge definitions, so earned and equipped badges
+show the current name. Each tier also has its own artwork, chosen by track and
+tier in `frontend/src/components/badge-art.tsx` and drawn inside a frame that
+grows more ornate with the tier. Market Maker and Kenneth C. Griffin use the
+supplied images in `frontend/public/assets/`.
 
 ## Supporting surfaces
 

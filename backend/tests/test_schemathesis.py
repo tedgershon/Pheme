@@ -46,6 +46,7 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/markets/{market_id}/dispute"),
     ("GET", "/api/markets/{market_id}/dispute/submissions"),
     ("GET", "/api/markets/{market_id}/dispute/votes"),
+    ("GET", "/api/rewards/badges"),
     ("GET", "/api/rewards/badges/{user_id}"),
 }
 

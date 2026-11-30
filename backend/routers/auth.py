@@ -13,13 +13,16 @@ from dependencies import (
 from observability import AppError, ErrorCode
 from schemas.dispute import ClaimResponse
 from schemas.errors import error_responses
-from schemas.user import CreateProfileRequest, UpdateProfileRequest, UserProfileResponse
+from schemas.user import (
+    BADGE_TRACKS,
+    CreateProfileRequest,
+    UpdateProfileRequest,
+    UserProfileResponse,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"], responses=error_responses(400, 401))
 logger = logging.getLogger(__name__)
 
-TRACK_KEYS = ("steel_baron", "oracle", "architect", "degen", "whale")
-TRACK_SET = set(TRACK_KEYS)
 MAX_DISPLAY_NAME_LENGTH = 32
 DISPLAY_NAME_ALLOWED_RE = re.compile(r"^[A-Za-z0-9 ._-]+$")
 
@@ -138,7 +141,7 @@ async def update_profile(
 
     equipped_badges: dict[str, str] | None = None
     if body.equipped_badges is not None:
-        invalid_tracks = [track for track in body.equipped_badges if track not in TRACK_SET]
+        invalid_tracks = [track for track in body.equipped_badges if track not in BADGE_TRACKS]
         if invalid_tracks:
             raise AppError(
                 status.HTTP_400_BAD_REQUEST,

@@ -54,7 +54,8 @@ def test_returns_ranks_and_only_public_fields(as_role, climbers):
     response = as_role("anon").get(URL)
 
     assert response.status_code == 200
-    assert response.json() == [ENTRY]
+    # No earned badges, so nothing is shown beside the name.
+    assert response.json() == [ENTRY | {"display_badges": []}]
 
 
 @pytest.mark.parametrize(

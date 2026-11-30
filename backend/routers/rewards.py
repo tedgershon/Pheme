@@ -11,13 +11,14 @@ from dependencies import (
 )
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
+from schemas.user import BADGE_TRACKS
 
 router = APIRouter(prefix="/api", tags=["rewards"])
 
 TRACK_META = {
     "steel_baron": {
         "display_name": "Steel Baron",
-        "description": "Grow your Tartan Coin balance and rise from Mill Apprentice to Steel Baron.",
+        "description": "Grow your Tartan Coin balance and rise from Mill Apprentice to Andrew Carnegie.",
     },
     "oracle": {
         "display_name": "Oracle",
@@ -73,7 +74,7 @@ def _build_track_progress(
         tracks_map.setdefault(d["track"], []).append(d)
 
     result = []
-    for track_key in ("steel_baron", "oracle", "architect", "degen", "whale"):
+    for track_key in BADGE_TRACKS:
         tiers = sorted(tracks_map.get(track_key, []), key=lambda t: t["tier"])
         meta = TRACK_META.get(track_key, {})
         current_value = stats.get(track_key, 0)
@@ -142,6 +143,20 @@ async def get_user_rewards(
         ),
         "badges": earned.data or [],
     }
+
+
+@router.get("/rewards/badges")
+async def get_badge_definitions(
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Public tier definitions used to display equipped badges on the leaderboard."""
+    result = (
+        supabase.table("badge_definitions")
+        .select("id,track,tier,name,description,threshold,color")
+        .execute()
+    )
+    return result.data or []
 
 
 @router.get("/rewards/badges/{user_id}")

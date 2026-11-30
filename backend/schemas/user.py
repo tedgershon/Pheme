@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+BADGE_TRACKS = ("steel_baron", "oracle", "architect", "degen", "whale")
+
 
 class UserProfileResponse(BaseModel):
     id: str
@@ -34,6 +36,12 @@ class UpdateProfileRequest(BaseModel):
     avatar_url: str | None = None
 
 
+DISPLAY_BADGES = (
+    "Badge definition IDs shown beside the name, in track order: the equipped "
+    "selection, or with none, the highest tier earned on each track."
+)
+
+
 class PointsLeaderboardEntry(BaseModel):
     """Public profile fields and net profit from bets; users with equal points share a rank."""
 
@@ -43,6 +51,7 @@ class PointsLeaderboardEntry(BaseModel):
     display_name: str
     points: float
     equipped_badges: dict[str, str] = Field(default_factory=dict)
+    display_badges: list[str] = Field(default_factory=list, description=DISPLAY_BADGES)
     avatar_url: str | None = None
 
 
@@ -56,6 +65,7 @@ class ClimberEntry(BaseModel):
     current_rank: int
     places_gained: int
     equipped_badges: dict[str, str] = Field(default_factory=dict)
+    display_badges: list[str] = Field(default_factory=list, description=DISPLAY_BADGES)
     avatar_url: str | None = None
 
 
@@ -74,6 +84,7 @@ class WinStreakEntry(WinStreakResponse):
     andrew_id: str
     display_name: str
     equipped_badges: dict[str, str] = Field(default_factory=dict)
+    display_badges: list[str] = Field(default_factory=list, description=DISPLAY_BADGES)
     avatar_url: str | None = None
 
 

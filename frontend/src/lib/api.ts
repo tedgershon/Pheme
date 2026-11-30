@@ -10,6 +10,7 @@ import type {
   AdminStats,
   BackrollRequest,
   BackrollResponse,
+  BadgeDefinition,
   Bet,
   CastVoteRequest,
   CastVoteResponse,
@@ -797,6 +798,12 @@ export function deleteNotification(
 
 export function getUserRewards(): Promise<RewardsResponse> {
   return apiFetch("/api/rewards");
+}
+
+export function getBadgeDefinitions(
+  signal?: AbortSignal,
+): Promise<BadgeDefinition[]> {
+  return apiFetch("/api/rewards/badges", { signal });
 }
 
 export function getUserBadges(userId: string): Promise<UserBadge[]> {

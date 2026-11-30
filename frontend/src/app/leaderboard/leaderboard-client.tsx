@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -28,7 +28,7 @@ import {
 } from "@/lib/points";
 import { useMe } from "@/lib/query/queries/auth";
 import {
-  badgesQuery,
+  badgeDefinitionsQuery,
   climbersLeaderboardQuery,
   myWinStreakQuery,
   pointsLeaderboardQuery,
@@ -43,7 +43,12 @@ import {
   formatCountdown,
   msUntilReset,
 } from "@/lib/streak";
-import type { ClimberPeriod, PointsEntry, UserBadge } from "@/lib/types";
+import type {
+  BadgeDefinition,
+  ClimberPeriod,
+  PointsEntry,
+  RankedProfile,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const PERIOD_LABELS: Record<BoardPeriod, string> = {
@@ -121,6 +126,31 @@ function Points({ value, size = "md" }: { value: number; size?: "sm" | "md" }) {
   );
 }
 
+/**
+ * Looks up the badges the server chose for each name (the equipped selection,
+ * or the highest tier earned on each track) in the catalog Rewards uses, so
+ * every board shows the same tier names and artwork.
+ */
+function useBadgeLookup(entries: readonly RankedProfile[] | undefined) {
+  const shown = (entry: RankedProfile) =>
+    entry.display_badges ?? Object.values(entry.equipped_badges);
+  const { data: catalog } = useQuery({
+    ...badgeDefinitionsQuery(),
+    enabled: entries?.some((entry) => shown(entry).length > 0) ?? false,
+  });
+  return (entry: RankedProfile): BadgeDefinition[] =>
+    shown(entry).flatMap(
+      (id) => catalog?.find((badge) => badge.id === id) ?? [],
+    );
+}
+
+/** The badges after a name in a list row. */
+function NameBadges({ badges }: { badges: BadgeDefinition[] }) {
+  return badges.map((badge) => (
+    <BadgeCircle key={badge.id} badge={badge} size={20} />
+  ));
+}
+
 const PODIUM = {
   1: {
     ring: "border-gold",
@@ -152,7 +182,7 @@ function PodiumPlace({
 }: {
   entry: PointsEntry;
   place: 1 | 2 | 3;
-  badges: UserBadge[];
+  badges: BadgeDefinition[];
 }) {
   const style = PODIUM[place];
   return (
@@ -181,9 +211,7 @@ function PodiumPlace({
         </span>
         {badges.length > 0 && (
           <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
-            {badges.map((badge) => (
-              <BadgeCircle key={badge.track} badge={badge} size={20} />
-            ))}
+            <NameBadges badges={badges} />
           </div>
         )}
       </div>
@@ -204,20 +232,6 @@ function PodiumPlace({
   );
 }
 
-const TRACK_ORDER = ["steel_baron", "oracle", "architect", "degen", "whale"];
-
-/** A user's equipped badges, in track order, from their earned badges. */
-function equippedBadges(entry: PointsEntry, earned: UserBadge[] | undefined) {
-  if (!earned) return [];
-  return TRACK_ORDER.flatMap((track) => {
-    const id = entry.equipped_badges[track];
-    const badge = id
-      ? earned.find((b) => b.track === track && b.badge_id === id)
-      : undefined;
-    return badge ? [badge] : [];
-  });
-}
-
 function PointsRow({
   entry,
   isYou,
@@ -227,7 +241,7 @@ function PointsRow({
   entry: PointsEntry;
   isYou: boolean;
   tied: boolean;
-  badges?: UserBadge[];
+  badges?: BadgeDefinition[];
 }) {
   return (
     <li
@@ -246,16 +260,14 @@ function PointsRow({
         className="font-semibold"
       />
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 text-sm leading-5 font-semibold">
+        <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
           <span className="truncate">{entry.display_name}</span>
           {isYou && (
             <span className="rounded-md bg-brand-accent px-1.5 text-[11px] leading-4 font-bold text-white">
               You
             </span>
           )}
-          {badges.map((badge) => (
-            <BadgeCircle key={badge.track} badge={badge} size={20} />
-          ))}
+          <NameBadges badges={badges} />
         </p>
         <p className="truncate text-xs text-muted-foreground">
           {entry.andrew_id}
@@ -285,17 +297,11 @@ function PointsBoard({
     rankCounts.set(e.rank, (rankCounts.get(e.rank) ?? 0) + 1);
   const tied = (e: PointsEntry) => (rankCounts.get(e.rank) ?? 0) > 1;
   const shown = Math.min(entries.length, VISIBLE_ROWS) + (pinned ? 1 : 0);
-  // Equipped badges for the rows on screen only.
-  const withBadges = [...podium, ...rows, ...(pinned ? [pinned] : [])].filter(
-    (e) => Object.keys(e.equipped_badges).length > 0,
-  );
-  const badgeResults = useQueries({
-    queries: withBadges.map((e) => badgesQuery(e.id)),
-  });
-  const badgesFor = (e: PointsEntry) => {
-    const i = withBadges.findIndex((w) => w.id === e.id);
-    return i === -1 ? [] : equippedBadges(e, badgeResults[i]?.data);
-  };
+  const badgesFor = useBadgeLookup([
+    ...podium,
+    ...rows,
+    ...(pinned ? [pinned] : []),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -519,6 +525,8 @@ function TopClimbers({
   const { data, isPending } = useQuery(
     climbersLeaderboardQuery(climberPeriod, topic),
   );
+  const shown = data?.slice(0, 4);
+  const badgesFor = useBadgeLookup(shown);
   const caption =
     period === "all_time"
       ? "Climbers track today, this week or this month. Showing this week."
@@ -551,7 +559,7 @@ function TopClimbers({
         </p>
       ) : (
         <ol className="pt-1.5">
-          {data.slice(0, 4).map((c) => (
+          {shown?.map((c) => (
             <li key={c.id} className="flex items-center gap-2.5 py-2.5">
               <PersonAvatar
                 name={c.display_name}
@@ -560,8 +568,9 @@ function TopClimbers({
                 className="text-[11px] font-semibold"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm leading-5 font-semibold">
-                  {c.display_name}
+                <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
+                  <span className="truncate">{c.display_name}</span>
+                  <NameBadges badges={badgesFor(c)} />
                 </p>
                 <p className="text-xs font-medium text-muted-foreground tabular-nums">
                   #{c.starting_rank} {"→"} #{c.current_rank}
@@ -588,6 +597,8 @@ function HotStreaks() {
   const { isDemo } = useSession();
   const { data, isPending } = useQuery(winStreakLeaderboardQuery());
   const mine = useQuery({ ...myWinStreakQuery(), enabled: !isDemo });
+  const shown = data?.slice(0, 4);
+  const badgesFor = useBadgeLookup(shown);
 
   return (
     <section
@@ -618,7 +629,7 @@ function HotStreaks() {
         </p>
       ) : (
         <ol className="pt-1.5">
-          {data.slice(0, 4).map((s) => (
+          {shown?.map((s) => (
             <li key={s.id} className="flex items-center gap-2.5 py-2.5">
               <span className="w-5 text-[13px] font-bold text-muted-foreground tabular-nums">
                 {s.rank}
@@ -630,8 +641,9 @@ function HotStreaks() {
                 className="text-[11px] font-semibold"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm leading-5 font-semibold">
-                  {s.display_name}
+                <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
+                  <span className="truncate">{s.display_name}</span>
+                  <NameBadges badges={badgesFor(s)} />
                 </p>
                 <p className="text-xs font-medium text-muted-foreground">
                   {s.current_streak >= s.longest_streak

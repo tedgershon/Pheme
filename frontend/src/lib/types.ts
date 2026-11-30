@@ -141,6 +141,15 @@ export interface LeaderboardProfile {
   avatar_url: string | null;
 }
 
+/** A profile on a points, climbers or win-streak board. */
+export interface RankedProfile extends LeaderboardProfile {
+  /**
+   * Badge definition IDs to show beside the name, in track order: the equipped
+   * selection, or with none, the highest tier earned on each track.
+   */
+  display_badges?: string[];
+}
+
 export interface LeaderboardEntry extends LeaderboardProfile {
   tartan_coin_balance: number;
   gain: number;
@@ -148,18 +157,18 @@ export interface LeaderboardEntry extends LeaderboardProfile {
 
 export type RankingPeriod = "daily" | "weekly" | "monthly" | "all_time";
 export type ClimberPeriod = Exclude<RankingPeriod, "all_time">;
-export interface ClimberEntry extends LeaderboardProfile {
+export interface ClimberEntry extends RankedProfile {
   starting_rank: number;
   current_rank: number;
   places_gained: number;
 }
 
-export interface PointsEntry extends LeaderboardProfile {
+export interface PointsEntry extends RankedProfile {
   rank: number;
   points: number;
 }
 
-export interface WinStreakEntry extends LeaderboardProfile {
+export interface WinStreakEntry extends RankedProfile {
   rank: number;
   current_streak: number;
   longest_streak: number;

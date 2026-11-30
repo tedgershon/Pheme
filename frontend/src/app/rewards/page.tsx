@@ -95,7 +95,9 @@ function RewardsSummary({
       tile: "bg-muted",
       label: "Equipped",
       value: `${equipped} of ${tracks.length}`,
-      detail: "Earned badges show on the leaderboard",
+      detail: equipped
+        ? "Your selection shows on the leaderboard"
+        : "Showing your highest earned tier per track",
     },
   ];
 
@@ -125,11 +127,13 @@ function RewardsSummary({
 function TrackCard({
   track,
   equippedBadgeId,
+  showHighestEarned,
   isSaving,
   onEquip,
 }: {
   track: TrackProgress;
   equippedBadgeId: string | null;
+  showHighestEarned: boolean;
   isSaving: boolean;
   onEquip: (track: string, badgeId: string | null) => void;
 }) {
@@ -140,6 +144,12 @@ function TrackCard({
     (tier) => tier.tier === effectiveTier,
   );
   const nextTierDef = track.tiers.find((tier) => tier.tier > effectiveTier);
+  const firstTier = track.tiers[0];
+  const lastTier = track.tiers.at(-1);
+  const description =
+    track.track === "steel_baron" && firstTier && lastTier
+      ? `Grow your Tartan Coin balance and rise from ${firstTier.name} to ${lastTier.name}.`
+      : track.track_description;
 
   const nextThreshold = nextTierDef?.threshold ?? null;
   const absoluteProgress = Math.max(0, track.current_value);
@@ -162,7 +172,7 @@ function TrackCard({
           <span>{icon}</span>
           {track.track_display_name}
         </CardTitle>
-        <CardDescription>{track.track_description}</CardDescription>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {nextTierDef ? (
@@ -237,7 +247,7 @@ function TrackCard({
                     tier={tier.tier}
                     color={tier.color}
                     earned={isEarned}
-                    size={28}
+                    size={32}
                   />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -254,7 +264,8 @@ function TrackCard({
                       {tier.description}
                     </p>
                   )}
-                  {isEquipped && (
+                  {(isEquipped ||
+                    (showHighestEarned && tier.tier === effectiveTier)) && (
                     <p className="mt-0.5 text-xs font-medium text-green-700">
                       Showing on leaderboard
                     </p>
@@ -356,6 +367,7 @@ export default function RewardsPage() {
                 key={track.track}
                 track={track}
                 equippedBadgeId={equippedByTrack[track.track] ?? null}
+                showHighestEarned={Object.keys(equippedByTrack).length === 0}
                 isSaving={savingTrack === track.track}
                 onEquip={handleEquip}
               />

@@ -1,25 +1,30 @@
 "use client";
 
 import { BadgeIcon } from "@/components/badge-icon";
-import type { UserBadge } from "@/lib/types";
+import type { BadgeDefinition } from "@/lib/types";
 
+/** A badge beside a leaderboard name, labeled with its tier name. */
 export function BadgeCircle({
   badge,
   size = 24,
 }: {
-  badge: UserBadge;
+  badge: BadgeDefinition;
   size?: number;
 }) {
-  const def = badge.badge_definitions;
   return (
-    <div role="img" title={def.name} aria-label={def.name}>
+    <span
+      role="img"
+      title={badge.name}
+      aria-label={badge.name}
+      className="inline-flex shrink-0"
+    >
       <BadgeIcon
-        track={def.track}
+        track={badge.track}
         tier={badge.tier}
-        color={def.color}
+        color={badge.color}
         earned
         size={size}
       />
-    </div>
+    </span>
   );
 }
