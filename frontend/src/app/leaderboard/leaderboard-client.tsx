@@ -3,6 +3,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BadgeCircle } from "@/components/badge";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -11,6 +12,14 @@ import { StreakFlame } from "@/components/streak-pill";
 import { TopicMenu } from "@/components/topic-menu";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  BOARD_PERIODS,
+  type BoardPeriod,
+  type LeaderboardFilters,
+  leaderboardFilters,
+  leaderboardPath,
+  pushFilterPath,
+} from "@/lib/filter-paths";
 import {
   findMyStanding,
   formatPoints,
@@ -36,9 +45,6 @@ import {
 } from "@/lib/streak";
 import type { ClimberPeriod, PointsEntry, UserBadge } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const PERIODS = ["weekly", "monthly", "all_time"] as const;
-type BoardPeriod = (typeof PERIODS)[number];
 
 const PERIOD_LABELS: Record<BoardPeriod, string> = {
   weekly: "This week",
@@ -663,8 +669,10 @@ function HotStreaks() {
 export default function LeaderboardPage() {
   const { isDemo } = useSession();
   const { user } = useMe();
-  const [period, setPeriod] = useState<BoardPeriod>("weekly");
-  const [topic, setTopic] = useState<string | null>(null);
+  // The path is the filter: /leaderboard[/month|/all][/<topic>].
+  const { period, topic } = leaderboardFilters(usePathname());
+  const show = (next: Partial<LeaderboardFilters>) =>
+    pushFilterPath(leaderboardPath({ period, topic, ...next }));
   const points = useQuery(pointsLeaderboardQuery(period, topic));
 
   return (
@@ -676,13 +684,13 @@ export default function LeaderboardPage() {
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl
           label="Period"
-          options={PERIODS}
+          options={BOARD_PERIODS}
           value={period}
-          onChange={setPeriod}
+          onChange={(next) => show({ period: next })}
           renderLabel={(p) => PERIOD_LABELS[p]}
           tone="brand"
         />
-        <TopicMenu value={topic} onChange={setTopic} />
+        <TopicMenu value={topic} onChange={(next) => show({ topic: next })} />
         <p className="ml-auto text-xs font-medium text-muted-foreground">
           {periodCaption(period)}
         </p>

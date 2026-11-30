@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CategoryFilter } from "@/components/category-filter";
 import { buildPriceHistory } from "@/components/hottest-market";
@@ -18,6 +19,7 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { CATEGORIES } from "@/lib/constants";
+import { marketsPath, marketsTopic, pushFilterPath } from "@/lib/filter-paths";
 import {
   betsForMarketQuery,
   marketsQuery,
@@ -244,7 +246,8 @@ function SectionTitle({ title, count }: { title: string; count: number }) {
 }
 
 export default function MarketsClient() {
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  // The path is the filter: /markets/<topic>, or /markets for All.
+  const selectedCategory = marketsTopic(usePathname());
   const { data, isPending } = useQuery(
     marketsQuery(selectedCategory ? { category: selectedCategory } : undefined),
   );
@@ -291,7 +294,7 @@ export default function MarketsClient() {
         <CategoryFilter
           categories={CATEGORIES}
           selected={selectedCategory}
-          onSelect={setSelectedCategory}
+          onSelect={(category) => pushFilterPath(marketsPath(category))}
         />
       </section>
 
