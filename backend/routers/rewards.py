@@ -11,6 +11,7 @@ from dependencies import (
 )
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
+from schemas.user import BADGE_TRACKS
 
 router = APIRouter(prefix="/api", tags=["rewards"])
 
@@ -73,7 +74,7 @@ def _build_track_progress(
         tracks_map.setdefault(d["track"], []).append(d)
 
     result = []
-    for track_key in ("steel_baron", "oracle", "architect", "degen", "whale"):
+    for track_key in BADGE_TRACKS:
         tiers = sorted(tracks_map.get(track_key, []), key=lambda t: t["tier"])
         meta = TRACK_META.get(track_key, {})
         current_value = stats.get(track_key, 0)

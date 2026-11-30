@@ -13,6 +13,7 @@ from schemas.user import (
     PointsLeaderboardEntry,
     WinStreakEntry,
 )
+from services.leaderboard_badges import with_display_badges
 
 router = APIRouter(prefix="/api", tags=["leaderboard"])
 
@@ -91,7 +92,7 @@ async def get_points_leaderboard(
         "get_points_leaderboard",
         {"p_period": period, "p_category": category, "p_limit": limit},
     ).execute()
-    return result.data or []
+    return with_display_badges(supabase, result.data or [])
 
 
 @router.get("/leaderboard/climbers", response_model=list[ClimberEntry])
@@ -112,7 +113,7 @@ async def get_top_climbers(
         "get_top_climbers",
         {"p_period": period, "p_category": category, "p_limit": limit},
     ).execute()
-    return result.data or []
+    return with_display_badges(supabase, result.data or [])
 
 
 @router.get("/leaderboard/win-streaks", response_model=list[WinStreakEntry])
@@ -124,4 +125,4 @@ async def get_win_streak_leaderboard(
 ):
     """Users with a running win streak, longest current streak first."""
     result = supabase.rpc("get_win_streak_leaderboard", {"p_limit": limit}).execute()
-    return result.data or []
+    return with_display_badges(supabase, result.data or [])

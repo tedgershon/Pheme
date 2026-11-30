@@ -44,7 +44,8 @@ def test_ranking_is_public_and_returns_only_public_fields(as_role, streaks):
     response = as_role("anon").get(RANKING, params={"limit": 5})
 
     assert response.status_code == 200
-    assert response.json() == [ENTRY]
+    # No earned badges, so nothing is shown beside the name.
+    assert response.json() == [ENTRY | {"display_badges": []}]
     assert streaks.calls == [("get_win_streak_leaderboard", {"p_limit": 5})]
 
 

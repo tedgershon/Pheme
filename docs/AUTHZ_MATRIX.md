@@ -434,7 +434,7 @@ There is currently no admin endpoint to view another user's portfolio or transac
 | GET | `/rewards/badges/{user_id}` | `200` | `200` | `200` | `200` |
 | POST | `/rewards/check` | `401` | `200` | `200` | `200` |
 
-`/rewards/badges` returns the public tier catalog. The leaderboard looks up each equipped ID in this catalog, including when its owner has since earned a higher tier. `/rewards/badges/{user_id}` returns public earned badges. User progress is available only through the signed-in user's Rewards page.
+`/rewards/badges` returns the public tier catalog. The leaderboard looks up its display badges in this catalog. `/rewards/badges/{user_id}` returns public earned badges. User progress is available only through the signed-in user's Rewards page.
 
 ### 7i. `leaderboard.py` — `/api`
 
@@ -447,8 +447,9 @@ There is currently no admin endpoint to view another user's portfolio or transac
 | GET | `/leaderboard/win-streaks` | `200` | `200` | `200` | `200` |
 
 `/leaderboard/points`, `/leaderboard/climbers` and `/leaderboard/win-streaks` are
-public rankings. They return public profile fields with net points, ranks or
-streak lengths only; ledger entries and balances are not exposed.
+public rankings. They return public profile fields, net points, ranks or streak
+lengths, and `display_badges` in Rewards track order. A user's selection takes
+precedence over the default of their highest earned tier per track.
 
 ---
 
