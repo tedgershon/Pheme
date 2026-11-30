@@ -12,8 +12,8 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page.
-- `rewards/`: the CMU tier names and artwork on the Rewards page, and an
-  equipped badge's name and artwork beside a leaderboard entry.
+- `rewards/`: the CMU tier names and artwork on the Rewards page, and the
+  equipped badge beside a leaderboard entry after its owner earns a higher tier.
 
 ## Page gating
 

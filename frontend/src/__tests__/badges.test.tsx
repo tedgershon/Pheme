@@ -4,28 +4,20 @@ import { describe, expect, it } from "vitest";
 import { BadgeCircle } from "@/components/badge";
 import { BADGE_ART, badgeArt, inkFor } from "@/components/badge-art";
 import { BadgeIcon } from "@/components/badge-icon";
-import type { UserBadge } from "@/lib/types";
+import type { BadgeDefinition } from "@/lib/types";
 
 const TRACKS = ["steel_baron", "oracle", "architect", "degen", "whale"];
 const TIERS = [1, 2, 3, 4, 5];
 
-function equipped(track: string, tier: number, name: string): UserBadge {
+function equipped(track: string, tier: number, name: string): BadgeDefinition {
   return {
-    id: "earned",
-    user_id: "user",
-    badge_id: "definition",
+    id: "definition",
     track,
     tier,
-    earned_at: "2026-11-30",
-    badge_definitions: {
-      id: "definition",
-      track,
-      tier,
-      name,
-      description: "",
-      threshold: 1,
-      color: "#06b6d4",
-    },
+    name,
+    description: "",
+    threshold: 1,
+    color: "#06b6d4",
   };
 }
 

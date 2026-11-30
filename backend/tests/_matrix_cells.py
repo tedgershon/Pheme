@@ -654,6 +654,7 @@ MATRIX_CELLS += [
     *each(["anon"], "GET", "/api/rewards", 401, "UNAUTHORIZED"),
     *each(MEMBERS, "GET", "/api/rewards", 200,
           check=expect(lambda r, c: set(r.json()) == {"tracks", "badges"})),
+    *each(ALL_ROLES, "GET", "/api/rewards/badges", 200),
     *each(ALL_ROLES, "GET", "/api/rewards/badges/{user_id}", 200),
     *each(["anon"], "POST", "/api/rewards/check", 401, "UNAUTHORIZED"),
     *each(MEMBERS, "POST", "/api/rewards/check", 200, check=json_is({"new_badges": []})),

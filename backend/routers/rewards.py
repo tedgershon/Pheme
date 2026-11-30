@@ -144,6 +144,20 @@ async def get_user_rewards(
     }
 
 
+@router.get("/rewards/badges")
+async def get_badge_definitions(
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Public tier definitions used to display equipped badges on the leaderboard."""
+    result = (
+        supabase.table("badge_definitions")
+        .select("id,track,tier,name,description,threshold,color")
+        .execute()
+    )
+    return result.data or []
+
+
 @router.get("/rewards/badges/{user_id}")
 async def get_user_badges(
     user_id: str,

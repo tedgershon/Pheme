@@ -100,7 +100,7 @@ test("Rewards lists each track's CMU tiers under its heading", async ({
   await expect(page.getByText(/to Andrew Carnegie/)).toBeVisible();
 });
 
-test("an equipped Booth Builder shows the same name and artwork on the leaderboard", async ({
+test("an equipped Booth Builder stays on the leaderboard after earning Trend Setter", async ({
   page,
   signInAs,
   seedMarket,
@@ -113,6 +113,7 @@ test("an equipped Booth Builder shows the same name and artwork on the leaderboa
 
   const rows = trackCard(page, "Architect").getByRole("button");
   const booth = rows.nth(2);
+  const trendSetter = rows.nth(3);
   const locked = rows.nth(4);
   await expect(booth).toContainText("Booth Builder");
   await expect(booth).toBeEnabled();
@@ -128,6 +129,22 @@ test("an equipped Booth Builder shows the same name and artwork on the leaderboa
 
   await booth.click();
   await expect(booth).toContainText("Showing on leaderboard");
+
+  // At ten approved markets the user's earned Architect row advances to tier 4.
+  for (let i = 0; i < 5; i++) await seedMarket({ creatorRole: "user" });
+  await page.reload();
+  await expect(trendSetter).toBeEnabled();
+  await expect(booth).toContainText("Showing on leaderboard");
+  const earned = await apiAs(
+    "user",
+    "GET",
+    `/api/rewards/badges/${ROLE_IDS.user}`,
+  );
+  expect(earned.body).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ track: "architect", tier: 4 }),
+    ]),
+  );
 
   const me = await apiAs("user", "GET", "/api/auth/me");
   const equipped = (me.body as { equipped_badges: Record<string, string> })

@@ -428,10 +428,11 @@ There is currently no admin endpoint to view another user's portfolio or transac
 | Method | Path | `anon` | `user` | `admin` | `super_admin` |
 |---|---|---|---|---|---|
 | GET | `/rewards` | `401` | `200` | `200` | `200` |
+| GET | `/rewards/badges` | `200` | `200` | `200` | `200` |
 | GET | `/rewards/badges/{user_id}` | `200` | `200` | `200` | `200` |
 | POST | `/rewards/check` | `401` | `200` | `200` | `200` |
 
-`/rewards/badges/{user_id}` is intentionally public so leaderboard can show other users' badges. Return only public badge data; do not include progress for other users.
+`/rewards/badges` returns the public tier catalog. The leaderboard looks up each equipped ID in this catalog, including when its owner has since earned a higher tier. `/rewards/badges/{user_id}` returns public earned badges. User progress is available only through the signed-in user's Rewards page.
 
 ### 7i. `leaderboard.py` — `/api`
 

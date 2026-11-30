@@ -27,7 +27,7 @@ PUBLIC = {
         "/api/markets/{market_id}/dispute/votes", "/api/markets/{market_id}/dispute/submissions",
         "/api/markets/{market_id}/bets",
         "/api/markets/resolutions", "/api/markets/{market_id}/community-votes",
-        "/api/rewards/badges/{user_id}", "/api/leaderboard", "/api/leaderboard/weekly",
+        "/api/rewards/badges", "/api/rewards/badges/{user_id}", "/api/leaderboard", "/api/leaderboard/weekly",
         "/api/leaderboard/points", "/api/leaderboard/climbers",
         "/api/leaderboard/win-streaks",
     )

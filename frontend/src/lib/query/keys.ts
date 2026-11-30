@@ -49,7 +49,7 @@ export const queryKeys = {
   weeklyLeaderboard: (limit?: number) =>
     ["leaderboard", "weekly", limit ?? 10] as const,
   rewards: ["rewards"] as const,
-  badges: (userId: string) => ["badges", userId] as const,
+  badgeDefinitions: ["badge-definitions"] as const,
   notifications: {
     list: (p?: { limit?: number; offset?: number }) =>
       ["notifications", "list", p ?? {}] as const,

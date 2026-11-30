@@ -15,6 +15,8 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261130000600` | Adds win streaks: `private.win_streaks`, the public `get_win_streak_leaderboard` function and the service-only `get_user_win_streak`. Changes no data. |
 | `20261130000700` | Gives the badge tiers their CMU names, renaming each `badge_definitions` row in place by track and tier. IDs, thresholds, colors, descriptions and award rules are unchanged, so earned and equipped badges show the new names. Fails unless all 25 rows are renamed. Notifications already sent keep their original names. |
 
+Deploy the backend with `GET /api/rewards/badges` before the leaderboard frontend that uses it. The catalog endpoint works with either set of tier names, so the badge rename migration can run independently.
+
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 A database created from that chain must be rebuilt rather than migrated; see
 [rebuilding a hosted project](HOSTED_DEVELOPMENT.md#rebuild-a-project-created-before-the-baseline).

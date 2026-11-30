@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/points";
 import { useMe } from "@/lib/query/queries/auth";
 import {
-  badgesQuery,
+  badgeDefinitionsQuery,
   climbersLeaderboardQuery,
   myWinStreakQuery,
   pointsLeaderboardQuery,
@@ -34,7 +34,7 @@ import {
   formatCountdown,
   msUntilReset,
 } from "@/lib/streak";
-import type { ClimberPeriod, PointsEntry, UserBadge } from "@/lib/types";
+import type { BadgeDefinition, ClimberPeriod, PointsEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const PERIODS = ["weekly", "monthly", "all_time"] as const;
@@ -146,7 +146,7 @@ function PodiumPlace({
 }: {
   entry: PointsEntry;
   place: 1 | 2 | 3;
-  badges: UserBadge[];
+  badges: BadgeDefinition[];
 }) {
   const style = PODIUM[place];
   return (
@@ -200,18 +200,6 @@ function PodiumPlace({
 
 const TRACK_ORDER = ["steel_baron", "oracle", "architect", "degen", "whale"];
 
-/** A user's equipped badges, in track order, from their earned badges. */
-function equippedBadges(entry: PointsEntry, earned: UserBadge[] | undefined) {
-  if (!earned) return [];
-  return TRACK_ORDER.flatMap((track) => {
-    const id = entry.equipped_badges[track];
-    const badge = id
-      ? earned.find((b) => b.track === track && b.badge_id === id)
-      : undefined;
-    return badge ? [badge] : [];
-  });
-}
-
 function PointsRow({
   entry,
   isYou,
@@ -221,7 +209,7 @@ function PointsRow({
   entry: PointsEntry;
   isYou: boolean;
   tied: boolean;
-  badges?: UserBadge[];
+  badges?: BadgeDefinition[];
 }) {
   return (
     <li
@@ -279,17 +267,20 @@ function PointsBoard({
     rankCounts.set(e.rank, (rankCounts.get(e.rank) ?? 0) + 1);
   const tied = (e: PointsEntry) => (rankCounts.get(e.rank) ?? 0) > 1;
   const shown = Math.min(entries.length, VISIBLE_ROWS) + (pinned ? 1 : 0);
-  // Equipped badges for the rows on screen only.
-  const withBadges = [...podium, ...rows, ...(pinned ? [pinned] : [])].filter(
+  const hasBadges = [...podium, ...rows, ...(pinned ? [pinned] : [])].some(
     (e) => Object.keys(e.equipped_badges).length > 0,
   );
-  const badgeResults = useQueries({
-    queries: withBadges.map((e) => badgesQuery(e.id)),
+  const { data: catalog = [] } = useQuery({
+    ...badgeDefinitionsQuery(),
+    enabled: hasBadges,
   });
-  const badgesFor = (e: PointsEntry) => {
-    const i = withBadges.findIndex((w) => w.id === e.id);
-    return i === -1 ? [] : equippedBadges(e, badgeResults[i]?.data);
-  };
+  const badgesFor = (entry: PointsEntry) =>
+    TRACK_ORDER.flatMap((track) =>
+      catalog.filter(
+        (badge) =>
+          badge.track === track && badge.id === entry.equipped_badges[track],
+      ),
+    );
 
   return (
     <div className="space-y-4">
