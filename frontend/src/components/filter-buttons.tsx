@@ -7,13 +7,11 @@ export function FilterButtons<T extends string>({
   options,
   selected,
   onSelect,
-  labels,
 }: {
   label: string;
   options: readonly T[];
   selected: T;
   onSelect: (value: T) => void;
-  labels?: Record<T, string>;
 }) {
   return (
     <fieldset className="min-w-0">
@@ -28,7 +26,7 @@ export function FilterButtons<T extends string>({
             variant={selected === option ? "default" : "outline"}
             onClick={() => onSelect(option)}
           >
-            {labels?.[option] ?? option}
+            {option}
           </Button>
         ))}
       </div>

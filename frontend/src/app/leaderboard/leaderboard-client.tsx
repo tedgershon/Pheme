@@ -111,7 +111,7 @@ function UserAvatar({
   );
 }
 
-function RankingValue({ value, points }: { value: number; points: boolean }) {
+function RankingValue({ value }: { value: number }) {
   return (
     <div
       className={cn(
@@ -124,9 +124,8 @@ function RankingValue({ value, points }: { value: number; points: boolean }) {
       )}
     >
       {value > 0 ? "+" : ""}
-      {!points && <TartanCoin size={16} />}
+      <TartanCoin size={16} />
       {value.toLocaleString()}
-      {points && " pts"}
     </div>
   );
 }
@@ -139,34 +138,42 @@ const PERIOD_LABELS: Record<RankingPeriod, string> = {
 };
 const CLIMBER_PERIODS = ["daily", "weekly", "monthly"] as const;
 const PERIODS = [...CLIMBER_PERIODS, "all_time"] as const;
-const BOARDS = ["Net worth", "Points", "Top climbers"] as const;
+const BOARDS = ["Total", "Profit", "Climbers"] as const;
+const BOARD_DESCRIPTIONS: Record<(typeof BOARDS)[number], string> = {
+  Total:
+    "Ranked by all-time coin gain. This includes coins in open bets and excludes starting coins and daily claims.",
+  Profit:
+    "Ranked by net coins earned on markets that settled during the selected period.",
+  Climbers:
+    "Ranked by places gained on the all-time profit leaderboard since the selected period began.",
+};
 
 export default function LeaderboardPage() {
   const { user } = useMe();
-  const [board, setBoard] = useState<(typeof BOARDS)[number]>("Net worth");
+  const [board, setBoard] = useState<(typeof BOARDS)[number]>("Total");
   const [period, setPeriod] = useState<RankingPeriod>("weekly");
   const [topic, setTopic] = useState("All");
   const category = topic === "All" ? null : topic;
   const netWorth = useQuery({
     ...leaderboardQuery(),
-    enabled: board === "Net worth",
+    enabled: board === "Total",
   });
   const points = useQuery({
     ...pointsLeaderboardQuery(period, category),
-    enabled: board === "Points",
+    enabled: board === "Profit",
   });
   const climberPeriod = period === "all_time" ? "weekly" : period;
   const climbers = useQuery({
     ...climbersLeaderboardQuery(climberPeriod, category),
-    enabled: board === "Top climbers",
+    enabled: board === "Climbers",
   });
   const { data: rawEntries, isPending } = {
-    "Net worth": netWorth,
-    Points: points,
-    "Top climbers": climbers,
+    Total: netWorth,
+    Profit: points,
+    Climbers: climbers,
   }[board];
   const entries =
-    board === "Net worth"
+    board === "Total"
       ? [...(netWorth.data ?? [])].sort((a, b) => b.gain - a.gain)
       : (rawEntries ?? []);
   const withEquipped = entries.filter(
@@ -198,11 +205,7 @@ export default function LeaderboardPage() {
       <section className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
         <p className="text-sm text-muted-foreground">
-          {board === "Net worth"
-            ? "Net-worth gain includes coins held in open bets."
-            : board === "Points"
-              ? "Points are net profit from bets on markets resolved in the selected period."
-              : "Top climbers gained places on the cumulative points leaderboard during the selected period."}
+          {BOARD_DESCRIPTIONS[board]}
         </p>
       </section>
 
@@ -213,22 +216,44 @@ export default function LeaderboardPage() {
           selected={board}
           onSelect={setBoard}
         />
-        {board !== "Net worth" && (
-          <>
-            <FilterButtons
-              label="Period"
-              options={board === "Top climbers" ? CLIMBER_PERIODS : PERIODS}
-              selected={board === "Top climbers" ? climberPeriod : period}
-              onSelect={setPeriod}
-              labels={PERIOD_LABELS}
-            />
-            <FilterButtons
-              label="Category"
-              options={["All", ...CATEGORIES]}
-              selected={topic}
-              onSelect={setTopic}
-            />
-          </>
+        {board !== "Total" && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <fieldset className="min-w-0">
+              <legend className="sr-only">Period</legend>
+              <div className="flex flex-wrap gap-1">
+                {(board === "Climbers" ? CLIMBER_PERIODS : PERIODS).map(
+                  (option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={
+                        option ===
+                        (board === "Climbers" ? climberPeriod : period)
+                      }
+                      onClick={() => setPeriod(option)}
+                      className="h-7 rounded-md border border-success/35 bg-success/10 px-2 text-xs font-semibold text-success hover:bg-success/20 aria-pressed:border-success aria-pressed:bg-success aria-pressed:text-success-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
+                    >
+                      {PERIOD_LABELS[option]}
+                    </button>
+                  ),
+                )}
+              </div>
+            </fieldset>
+            <label className="flex items-center gap-1.5 text-xs font-medium">
+              Category
+              <select
+                value={topic}
+                onChange={(event) => setTopic(event.target.value)}
+                className="h-7 rounded-md border border-chart-3/50 bg-chart-2/10 px-2 text-xs font-semibold text-chart-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chart-3 dark:text-chart-1"
+              >
+                {["All", ...CATEGORIES].map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         )}
       </div>
 
@@ -242,9 +267,9 @@ export default function LeaderboardPage() {
         </p>
       ) : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {board === "Net worth"
+          {board === "Total"
             ? "No rankings yet."
-            : board === "Points"
+            : board === "Profit"
               ? "No settled bets match these filters."
               : "No one gained places for these filters."}
         </p>
@@ -321,7 +346,6 @@ export default function LeaderboardPage() {
                   ) : (
                     <RankingValue
                       value={"points" in entry ? entry.points : entry.gain}
-                      points={"points" in entry}
                     />
                   )}
                 </div>

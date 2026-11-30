@@ -3,7 +3,7 @@ import { describePage } from "./matrix";
 
 describePage("/leaderboard");
 
-test("points filters remain available with no bets and load the selected standings", async ({
+test("profit filters remain available with no bets and load the selected standings", async ({
   page,
 }) => {
   await page.route("**/api/leaderboard/points?*", async (route) => {
@@ -38,22 +38,24 @@ test("points filters remain available with no bets and load the selected standin
   });
   await page.goto("/leaderboard");
   await expect(page.getByRole("group", { name: "Period" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Points", exact: true }).click();
+  await page.getByRole("button", { name: "Profit", exact: true }).click();
   await expect(
     page.getByText("No settled bets match these filters."),
   ).toBeVisible();
   await page.getByRole("button", { name: "All time" }).click();
-  await page.getByRole("button", { name: "Greek Life" }).click();
+  const category = page.getByRole("combobox", { name: "Category" });
+  await expect(category).toHaveValue("All");
+  await category.selectOption("Greek Life");
   await expect(page.getByText("First bettor")).toBeVisible();
   await expect(page.getByText("Second bettor")).toBeVisible();
   await expect(page.getByText("1", { exact: true })).toHaveCount(2);
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await category.selectOption("All");
   await expect(
     page.getByText("No settled bets match these filters."),
   ).toBeVisible();
 });
 
-test("top climbers show rank movement for the chosen period and category", async ({
+test("climbers show rank movement for the chosen period and category", async ({
   page,
 }) => {
   const requests: string[] = [];
@@ -80,9 +82,9 @@ test("top climbers show rank movement for the chosen period and category", async
     });
   });
   await page.goto("/leaderboard");
-  await page.getByRole("button", { name: "Points", exact: true }).click();
+  await page.getByRole("button", { name: "Profit", exact: true }).click();
   await page.getByRole("button", { name: "All time" }).click();
-  await page.getByRole("button", { name: "Top climbers" }).click();
+  await page.getByRole("button", { name: "Climbers" }).click();
   await expect(page.getByRole("button", { name: "This week" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -92,10 +94,10 @@ test("top climbers show rank movement for the chosen period and category", async
     page.getByText("No one gained places for these filters."),
   ).toBeVisible();
   await page.getByRole("button", { name: "This month" }).click();
-  await page.getByRole("button", { name: "Dining" }).click();
+  await page.getByRole("combobox", { name: "Category" }).selectOption("Dining");
   await expect(page.getByText("+3 places")).toBeVisible();
   await expect(page.getByText("Rank 5 → 2")).toBeVisible();
   expect(requests).not.toContain("all_time");
-  await page.getByRole("button", { name: "Net worth" }).click();
-  await expect(page.getByRole("group", { name: "Category" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Total" }).click();
+  await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
 });
