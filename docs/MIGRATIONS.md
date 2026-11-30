@@ -13,6 +13,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261130000400` | Updates the market and leaderboard topics. Markets keep Academics where present and otherwise default to All when their previous topics retire. |
 | `20261130000500` | Adds daily login streaks: the `private.login_streaks` table and the service-only `record_login_check_in` function. Past visits are not backfilled. |
 | `20261130000600` | Adds win streaks: `private.win_streaks`, the public `get_win_streak_leaderboard` function and the service-only `get_user_win_streak`. Changes no data. |
+| `20261130000700` | Gives the badge tiers their CMU names, renaming each `badge_definitions` row in place by track and tier. IDs, thresholds, colors, descriptions and award rules are unchanged, so earned and equipped badges show the new names. Fails unless all 25 rows are renamed. Notifications already sent keep their original names. |
 
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 A database created from that chain must be rebuilt rather than migrated; see
@@ -101,6 +102,9 @@ the chain and checks:
   concurrent claim sessions producing one credit;
 - all literal backend RPC names, leaderboard/badge queries, avatar ownership,
   public badge RLS, notification ownership, mark-read/delete and event dedup.
+- CMU badge names: the fresh catalog's names and thresholds, and, upgrading
+  from the previous version, a user's earned and equipped badges keeping their
+  IDs while showing the new names, with later awards announcing them.
 - explicit super-admin bootstrap, retry, unconfirmed-user refusal and refusal
   to replace an existing super-admin.
 - operator-approved external signup and confirmed bootstrap, rejection of

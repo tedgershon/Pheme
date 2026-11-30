@@ -255,7 +255,7 @@ award can still commit. Signed-in users can read only their own notices.
 - `id` — UUID, PK
 - `track` — track key (`steel_baron`, `oracle`, `architect`, `degen`, or `whale`) used for progress and equipped badges. The rewards API supplies the [display names](PROJECT_SPECS.md#rewards).
 - `tier` — 1–5
-- `name` — stored tier name (e.g., "Lucky Guess"). Rewards and leaderboard tooltips display this name for both new and previously earned badges.
+- `name` — stored tier name (e.g., "Lucky Guess"). Rewards and leaderboard tooltips display this name for both new and previously earned badges. Renames update the row in place by `track` and `tier`, keeping its `id`, so earned and equipped badges pick up the new name.
 - `description` — what the badge means
 - `threshold` — numeric threshold to earn this badge
 - `color` — hex color for badge display
