@@ -659,4 +659,6 @@ MATRIX_CELLS += [
     *each(MEMBERS, "POST", "/api/rewards/check", 200, check=json_is({"new_badges": []})),
     *each(ALL_ROLES, "GET", "/api/leaderboard", 200),
     *each(ALL_ROLES, "GET", "/api/leaderboard/weekly", 200, check=json_is({"period": "all_time"})),
+    *each(ALL_ROLES, "GET", "/api/leaderboard/points", 200),
+    *each(ALL_ROLES, "GET", "/api/leaderboard/climbers", 200),
 ]

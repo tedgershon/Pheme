@@ -175,6 +175,8 @@ def review_market(db, p):
     if _past(market["close_at"]):
         raise sql_error("Market close date has passed")
     market.update(p["p_edits"], status="open" if p["p_action"] == "approve" else "denied", reviewed_by=p["p_admin_id"])
+    if "categories" in p["p_edits"]:
+        market["category"] = market["categories"][0]
     return dict(market)
 
 
@@ -223,6 +225,8 @@ RPC_HANDLERS = {
     "get_user_badge_stats": _empty_list,
     "get_networth_leaderboard": _empty_list,
     "get_gains_leaderboard": _empty_list,
+    "get_points_leaderboard": _empty_list,
+    "get_top_climbers": _empty_list,
     "notify_admins_market_submitted": _nothing,
     "create_market_notification": _nothing,
 }

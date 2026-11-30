@@ -434,6 +434,12 @@ There is currently no admin endpoint to view another user's portfolio or transac
 |---|---|---|---|---|---|
 | GET | `/leaderboard` | `200` | `200` | `200` | `200` |
 | GET | `/leaderboard/weekly` | `200` | `200` | `200` | `200` |
+| GET | `/leaderboard/points` | `200` | `200` | `200` | `200` |
+| GET | `/leaderboard/climbers` | `200` | `200` | `200` | `200` |
+
+`/leaderboard/points` and `/leaderboard/climbers` are public rankings. They return
+public profile fields with net points or ranks only; ledger entries and balances
+are not exposed.
 
 ---
 

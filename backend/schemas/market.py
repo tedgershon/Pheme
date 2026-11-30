@@ -3,17 +3,33 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 MAX_MARKET_TITLE_LENGTH = 120
 MAX_MARKET_DESCRIPTION_LENGTH = 800
 MAX_MARKET_RESOLUTION_LENGTH = 800
 MAX_MARKET_OFFICIAL_SOURCE_LENGTH = 200
 MAX_MARKET_CRITERIA_LENGTH = 400
-MAX_MARKET_CATEGORY_LENGTH = 50
 MAX_MARKET_LINK_LENGTH = 500
 MAX_MARKET_OPTION_LENGTH = 80
 MAX_MARKET_REVIEW_NOTES_LENGTH = 1000
+
+# The only categories a market may have; the markets_categories_check database
+# constraint holds the same list. "All" means no specific topic, so it is the
+# default and is never combined with another category.
+MARKET_CATEGORIES = (
+    "All",
+    "Academics",
+    "Campus Life",
+    "Sports & Clubs",
+    "Tech",
+    "Politics",
+)
+DEFAULT_MARKET_CATEGORY = MARKET_CATEGORIES[0]
+# Categories that name a topic, and so can be ranked on their own.
+TOPIC_CATEGORIES = MARKET_CATEGORIES[1:]
+# Existing clients still send the name that "All" replaced.
+_CATEGORY_ALIASES = {"General": DEFAULT_MARKET_CATEGORY}
 
 # Every close date the API accepts, on creation or as a review edit, must fall
 # within [now + MIN, now + MAX_CLOSE_AT_YEARS calendar years]. A review that leaves
@@ -37,6 +53,26 @@ def _normalize_link(v: str | None) -> str | None:
         raise ValueError(f"Link must be {MAX_MARKET_LINK_LENGTH} characters or fewer")
     if not _URL_PATTERN.match(v):
         raise ValueError("Invalid URL format. Must start with http:// or https://")
+    return v
+
+
+def normalize_category(v: str) -> str:
+    """Trim a category name and replace a retired name with its current one."""
+    v = v.strip()
+    return _CATEGORY_ALIASES.get(v, v)
+
+
+def _validate_category(v: str) -> str:
+    v = v.strip()
+    if v not in MARKET_CATEGORIES:
+        raise ValueError(f"Category must be one of: {', '.join(MARKET_CATEGORIES)}")
+    return v
+
+
+def validate_topic_category(v: str) -> str:
+    v = normalize_category(v)
+    if v not in TOPIC_CATEGORIES:
+        raise ValueError(f"Category must be one of: {', '.join(TOPIC_CATEGORIES)}")
     return v
 
 
@@ -79,13 +115,58 @@ class MarketStatus(str, Enum):
     DENIED = "denied"
 
 
-class CreateMarketRequest(BaseModel):
+class _CategorySelection(BaseModel):
+    """A market's categories, sent as a list or as the older single value.
+
+    After validation only ``categories`` is set; the first entry is the one
+    older clients see as ``category``.
+    """
+
+    category: str | None = None
+    categories: list[str] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_one_category_input(cls, data):
+        if isinstance(data, dict) and "category" in data and "categories" in data:
+            raise ValidationError.from_exception_data(cls.__name__, [{
+                "type": "value_error",
+                "loc": ("categories",),
+                "input": data["categories"],
+                "ctx": {"error": ValueError("Send either categories or category, not both")},
+            }])
+        return data
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str | None) -> str | None:
+        return None if v is None else _validate_category(normalize_category(v))
+
+    @field_validator("categories")
+    @classmethod
+    def validate_categories(cls, v: list[str] | None) -> list[str]:
+        if not v:
+            raise ValueError("Select at least one category")
+        categories = [_validate_category(item) for item in v]
+        if len(set(categories)) != len(categories):
+            raise ValueError("Categories must not repeat")
+        if DEFAULT_MARKET_CATEGORY in categories and len(categories) > 1:
+            raise ValueError(f'"{DEFAULT_MARKET_CATEGORY}" cannot be combined with other categories')
+        return categories
+
+    @model_validator(mode="after")
+    def fold_single_category(self):
+        if self.category is not None:
+            self.categories, self.category = [self.category], None
+        return self
+
+
+class CreateMarketRequest(_CategorySelection):
     title: str
     description: str
     close_at: datetime
     close_timezone: str | None = None
     resolution_criteria: str
-    category: str = "General"
     official_source: str
     yes_criteria: str | None = None
     no_criteria: str | None = None
@@ -144,13 +225,16 @@ class CreateMarketRequest(BaseModel):
 
     @field_validator("category")
     @classmethod
-    def validate_category(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("Category must not be empty")
-        if len(v) > MAX_MARKET_CATEGORY_LENGTH:
-            raise ValueError(f"Category must be {MAX_MARKET_CATEGORY_LENGTH} characters or fewer")
+    def require_named_category(cls, v: str | None) -> str:
+        if v is None:
+            raise ValueError("Select a category")
         return v
+
+    @model_validator(mode="after")
+    def default_categories(self):
+        if self.categories is None:
+            self.categories = [DEFAULT_MARKET_CATEGORY]
+        return self
 
     @field_validator("yes_criteria", "no_criteria", "ambiguity_criteria")
     @classmethod
@@ -232,6 +316,7 @@ class MarketResponse(BaseModel):
     status: MarketStatus
     resolution_criteria: str
     category: str
+    categories: list[str]
     yes_pool_total: float
     no_pool_total: float
     official_source: str | None = None
@@ -261,14 +346,13 @@ class MarketResponse(BaseModel):
     options: list[MarketOptionResponse] | None = None
 
 
-class ReviewMarketRequest(BaseModel):
+class ReviewMarketRequest(_CategorySelection):
     action: Literal["approve", "deny"]
     notes: str | None = None
     title: str | None = None
     description: str | None = None
     resolution_criteria: str | None = None
     close_at: datetime | None = None
-    category: str | None = None
     link: str | None = None
 
     @field_validator("notes")
@@ -330,18 +414,6 @@ class ReviewMarketRequest(BaseModel):
             raise ValueError(
                 f"Resolution criteria must be {MAX_MARKET_RESOLUTION_LENGTH} characters or fewer"
             )
-        return v
-
-    @field_validator("category")
-    @classmethod
-    def validate_review_category(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        v = v.strip()
-        if not v:
-            raise ValueError("Category must not be empty")
-        if len(v) > MAX_MARKET_CATEGORY_LENGTH:
-            raise ValueError(f"Category must be {MAX_MARKET_CATEGORY_LENGTH} characters or fewer")
         return v
 
     @field_validator("link")
