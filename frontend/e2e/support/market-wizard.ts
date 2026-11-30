@@ -11,8 +11,11 @@ export function inOneWeek() {
 }
 
 /** Fills steps 1 and 2 and stops on Settings (step 3). */
-export async function fillToSettings(page: Page) {
-  await page.getByLabel("Title").fill("Will the validation test pass?");
+export async function fillToSettings(
+  page: Page,
+  { title = "Will the validation test pass?" }: { title?: string } = {},
+) {
+  await page.getByLabel("Title").fill(title);
   await page.getByLabel("Description").fill("Checks field error rendering.");
   await page.getByLabel("Resolution criteria").fill("Resolves by the test.");
   await page.getByRole("button", { name: "Next" }).click();
