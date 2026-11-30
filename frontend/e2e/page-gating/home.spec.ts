@@ -30,9 +30,8 @@ test("home shows a featured market and capped open and pending sections", async 
 
   await page.goto("/");
 
-  await expect(
-    page.getByRole("region", { name: "Your login streak" }),
-  ).toHaveCount(0);
+  // The visit streak is private: guests never see one.
+  await expect(page.getByText(/-day visit streak/)).toHaveCount(0);
   await expect(
     page.getByRole("heading", { level: 1, name: /Markets/ }),
   ).toHaveCount(0);
@@ -131,11 +130,10 @@ test("signed-in users see the home dashboard and browse link", async ({
   await signInAs("user");
   await page.goto("/");
 
-  const streak = page.getByRole("region", { name: "Your login streak" });
+  // The navbar's streak pill carries the private visit streak.
   await expect(
-    streak.getByRole("heading", { name: /[1-9]\d*-day login streak/ }),
-  ).toBeVisible();
-  await expect(streak.getByText(/Personal best: [1-9]\d* days?/)).toBeVisible();
+    page.getByRole("banner").getByText(/^[1-9]\d*-day visit streak$/),
+  ).toBeAttached();
   await expect(
     page.getByRole("heading", {
       level: 1,

@@ -9,16 +9,9 @@ import { MarketCard } from "@/components/market-card";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { CATEGORIES, marketTopics } from "@/lib/constants";
+import { CATEGORIES } from "@/lib/constants";
 import {
   betsForMarketQuery,
   marketsQuery,
@@ -26,8 +19,10 @@ import {
 } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
 import { getMarketProbability, isMarketOpen } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-const MAX_TRENDING_MARKETS = 4;
+const SOFT_CARD =
+  "rounded-xl border border-black/[0.06] bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:border-white/10";
 
 function getMarketVolume(market: Market) {
   if (market.market_type === "multichoice" && market.options?.length) {
@@ -36,42 +31,14 @@ function getMarketVolume(market: Market) {
   return market.yes_pool_total + market.no_pool_total;
 }
 
-function getDominantChoice(market: Market): { label: string; pct: number } {
-  if (market.market_type === "multichoice" && market.options?.length) {
-    const opts = market.options;
-    const totalPool = opts.reduce((s, o) => s + o.pool_total, 0);
-    const sorted = [...opts].sort((a, b) => b.pool_total - a.pool_total);
-    const leader = sorted[0];
-    const pct =
-      totalPool > 0 ? Math.round((leader.pool_total / totalPool) * 100) : 0;
-    return { label: leader.label, pct };
-  }
-  const probability = getMarketProbability(market);
-  return probability >= 50
-    ? { label: "Yes", pct: probability }
-    : { label: "No", pct: 100 - probability };
-}
-
-// one backend call ranks trending markets for us, no more client fan-out
-// over every open market to compute 7d volume
-function TrendingFeaturedMarkets() {
-  const { data, isPending } = useQuery(
-    trendingMarketsQuery(MAX_TRENDING_MARKETS),
-  );
-  const trendingMarkets = data ?? [];
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  // clamp active index when the trending set shrinks
-  const safeActiveIndex =
-    trendingMarkets.length === 0
-      ? 0
-      : Math.min(activeIndex, trendingMarkets.length - 1);
-  const activeMarket = trendingMarkets[safeActiveIndex] ?? null;
+// One backend call ranks trending markets; the hero shows the top one.
+function TrendingMarket() {
+  const { data, isPending } = useQuery(trendingMarketsQuery(1));
+  const activeMarket = data?.[0] ?? null;
   const probability = activeMarket ? getMarketProbability(activeMarket) : 0;
   const totalVolume = activeMarket ? getMarketVolume(activeMarket) : 0;
 
-  // chart for the currently-active trending market — same key as the
-  // detail page and its SSR prefetch so cache is shared on navigation
+  // same key as the detail page and its SSR prefetch, so the cache is shared
   const { data: activeBets, isPending: betsPending } = useQuery({
     ...betsForMarketQuery(activeMarket?.id ?? ""),
     enabled: !!activeMarket && activeMarket.market_type === "binary",
@@ -81,116 +48,75 @@ function TrendingFeaturedMarkets() {
       ? buildPriceHistory(activeBets ?? [])
       : [];
 
-  const hasTrendingMarkets = trendingMarkets.length > 0;
-
   return (
-    <Card className="h-full market-card-open border-0 rounded-xl">
-      <CardHeader className="pb-0">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold">
-          Trending Markets
-        </CardTitle>
-        <CardAction className="flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-label="Previous trending market"
-            onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-            disabled={!hasTrendingMarkets || safeActiveIndex === 0}
-            className="flex size-7 items-center justify-center rounded-full border border-border bg-background text-xs font-medium text-foreground leading-none transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {"<"}
-          </button>
-          <span className="min-w-12 text-center text-xs font-medium text-foreground tabular-nums">
-            {hasTrendingMarkets
-              ? `${safeActiveIndex + 1} of ${trendingMarkets.length}`
-              : "0 of 0"}
-          </span>
-          <button
-            type="button"
-            aria-label="Next trending market"
-            onClick={() =>
-              setActiveIndex((i) => Math.min(trendingMarkets.length - 1, i + 1))
-            }
-            disabled={
-              !hasTrendingMarkets ||
-              safeActiveIndex === trendingMarkets.length - 1
-            }
-            className="flex size-7 items-center justify-center rounded-full border border-border bg-background text-xs font-medium text-foreground leading-none transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {">"}
-          </button>
-        </CardAction>
-      </CardHeader>
-
-      <CardContent className="!pt-0 pb-0">
-        {isPending ? (
-          <div className="flex py-4 items-center justify-center">
-            <Spinner className="size-6" />
-          </div>
-        ) : !data ? (
-          <p role="alert" className="py-4 text-sm text-muted-foreground">
-            Trending markets are unavailable.
-          </p>
-        ) : !activeMarket ? (
-          <div className="flex py-4 items-center justify-center rounded-lg bg-muted/30 px-4 text-center text-sm text-muted-foreground">
-            No trending markets yet.
-          </div>
-        ) : (
-          <Link href={`/markets/${activeMarket.id}`}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="glimmer-dot size-2.5 rounded-full bg-success" />
-                  <MarketTopicBadges categories={activeMarket.categories} />
-                </div>
-                <h3 className="text-lg font-semibold leading-snug">
-                  {activeMarket.title}
-                </h3>
-                {activeMarket.description && (
-                  <p className="text-sm text-muted-foreground line-clamp-2">
-                    {activeMarket.description}
-                  </p>
-                )}
-                <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <TartanCoin size={14} />
-                  <span>{totalVolume.toLocaleString()} total coin volume</span>
-                </div>
-                <div className="mt-auto grid grid-cols-2 gap-2">
-                  <Button
-                    size="lg"
-                    className="w-full bg-success text-success-foreground hover:bg-success hover:brightness-105 [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)]"
-                  >
-                    Yes {probability}%
-                  </Button>
-                  <Button
-                    size="lg"
-                    className="w-full bg-danger text-danger-foreground hover:bg-danger hover:brightness-105 [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)]"
-                  >
-                    No {100 - probability}%
-                  </Button>
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                {activeMarket.market_type === "binary" &&
-                chartData.length > 0 ? (
-                  <ProbabilityChart data={chartData} />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center rounded-lg py-3 bg-muted/30 text-sm text-muted-foreground">
-                    {activeMarket.market_type === "binary"
-                      ? activeBets
-                        ? "No bet history yet"
-                        : betsPending
-                          ? "Loading prediction history..."
-                          : "Prediction history is unavailable."
-                      : "Multichoice market"}
-                  </div>
-                )}
-              </div>
+    <section
+      aria-labelledby="trending-heading"
+      className={cn(SOFT_CARD, "flex min-w-0 flex-col gap-3 p-4")}
+    >
+      <h2 id="trending-heading" className="text-base font-semibold">
+        Trending Market
+      </h2>
+      {isPending ? (
+        <div className="flex items-center justify-center py-10">
+          <Spinner className="size-6" />
+        </div>
+      ) : !data ? (
+        <p role="alert" className="py-4 text-sm text-muted-foreground">
+          Trending markets are unavailable.
+        </p>
+      ) : !activeMarket ? (
+        <p className="rounded-lg bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
+          No trending markets yet.
+        </p>
+      ) : (
+        <Link
+          href={`/markets/${activeMarket.id}`}
+          className="group grid gap-3 sm:grid-cols-[minmax(0,363fr)_minmax(0,372fr)]"
+        >
+          <div className="flex min-w-0 flex-col gap-2 sm:pt-[23px]">
+            <div className="flex items-center gap-2">
+              <span className="glimmer-dot size-2.5 shrink-0 rounded-full bg-success" />
+              <MarketTopicBadges categories={activeMarket.categories} max={2} />
             </div>
-          </Link>
-        )}
-      </CardContent>
-    </Card>
+            <h3 className="text-xl leading-7 font-bold tracking-[-0.025em] group-hover:underline">
+              {activeMarket.title}
+            </h3>
+            {activeMarket.description && (
+              <p className="line-clamp-3 text-sm text-muted-foreground">
+                {activeMarket.description}
+              </p>
+            )}
+            <p className="flex items-center gap-1 text-sm text-muted-foreground tabular-nums">
+              <TartanCoin size={14} />
+              {totalVolume.toLocaleString()} pool
+            </p>
+            <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
+              <span className="flex h-9 items-center justify-center rounded-[10px] bg-success text-sm font-bold text-success-foreground [box-shadow:0_4px_0_#123030]">
+                Yes {probability}%
+              </span>
+              <span className="flex h-9 items-center justify-center rounded-[10px] bg-danger text-sm font-bold text-danger-foreground [box-shadow:0_4px_0_#5e0b14]">
+                No {100 - probability}%
+              </span>
+            </div>
+          </div>
+          <div className="min-h-[200px] min-w-0">
+            {activeMarket.market_type === "binary" && chartData.length > 0 ? (
+              <ProbabilityChart data={chartData} />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center rounded-lg bg-muted/40 py-3 text-sm text-muted-foreground">
+                {activeMarket.market_type === "binary"
+                  ? activeBets
+                    ? "No bet history yet"
+                    : betsPending
+                      ? "Loading prediction history..."
+                      : "Prediction history is unavailable."
+                  : "Multichoice market"}
+              </div>
+            )}
+          </div>
+        </Link>
+      )}
+    </section>
   );
 }
 
@@ -206,45 +132,59 @@ function NewestMarkets({ markets }: { markets: Market[] }) {
   }, [markets]);
 
   return (
-    <Card className="h-full market-card-open border-0 rounded-xl">
-      <CardHeader className="pb-0">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold">
-          Newest Markets
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="!p-0">
-        {newest.length === 0 ? (
-          <p className="px-4 py-2 text-sm text-muted-foreground">
-            No new markets yet.
-          </p>
-        ) : (
-          <div className="divide-y divide-border">
-            {newest.map((market) => {
-              const dominant = getDominantChoice(market);
-              return (
-                <Link
-                  key={market.id}
-                  href={`/markets/${market.id}`}
-                  className="flex items-center gap-3 px-4 py-2 transition-colors hover:bg-accent/50"
-                >
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-semibold leading-snug truncate">
-                      {market.title}
-                    </h4>
-                    <span className="text-xs text-muted-foreground">
-                      {marketTopics(market.categories).join(" · ")}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-lg font-bold">
-                    {dominant.pct}%
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <section
+      aria-labelledby="newest-heading"
+      className={cn(SOFT_CARD, "flex min-w-0 flex-col gap-1 pt-4 pb-2")}
+    >
+      <h2 id="newest-heading" className="px-4 pb-5 text-base font-semibold">
+        Newest Markets
+      </h2>
+      {newest.length === 0 ? (
+        <p className="px-4 pb-2 text-sm text-muted-foreground">
+          No new markets yet.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {newest.map((market) => (
+            <li key={market.id} className="flex items-center gap-4 px-4 py-2">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <h3 className="text-sm font-semibold">
+                  <Link
+                    href={`/markets/${market.id}`}
+                    className="hover:underline"
+                  >
+                    {market.title}
+                  </Link>
+                </h3>
+                <MarketTopicBadges categories={market.categories} max={2} />
+              </div>
+              <Link
+                href={`/markets/${market.id}`}
+                aria-label={`Predict: ${market.title}`}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "sm" }),
+                  "shrink-0 px-4",
+                )}
+              >
+                Predict →
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SectionTitle({ title, count }: { title: string; count: number }) {
+  return (
+    <h2 className="flex items-center gap-2 text-xl leading-7 font-bold tracking-[-0.025em]">
+      {title}
+      <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold tracking-normal text-muted-foreground tabular-nums">
+        {count}
+        <span className="sr-only"> markets</span>
+      </span>
+    </h2>
   );
 }
 
@@ -268,89 +208,97 @@ export default function MarketsClient() {
   );
 
   return (
-    <>
-      <div
-        className="-mt-4"
-        style={{
-          marginLeft: "calc(-50vw + 50%)",
-          marginRight: "calc(-50vw + 50%)",
-        }}
-      >
+    <div className="space-y-8 pt-4 pb-10">
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
+            Markets
+          </h1>
+          <Link
+            href="/markets/create"
+            className={cn(buttonVariants({ size: "lg" }), "px-4")}
+          >
+            Create Market
+          </Link>
+        </div>
+        {(!selectedCategory || data) && (
+          <div
+            className={
+              selectedCategory
+                ? "grid gap-3"
+                : "grid items-start gap-3 lg:grid-cols-[2fr_1fr]"
+            }
+          >
+            {!selectedCategory && <TrendingMarket />}
+            {data && <NewestMarkets markets={filtered} />}
+          </div>
+        )}
         <CategoryFilter
           categories={CATEGORIES}
           selected={selectedCategory}
           onSelect={setSelectedCategory}
         />
-      </div>
+      </section>
 
-      <div className="mt-4 space-y-5">
-        <section className="space-y-2.5">
-          <h1 className="text-3xl font-bold tracking-tight">Markets</h1>
-          <div
-            className={
-              selectedCategory
-                ? "grid gap-3"
-                : "grid gap-3 lg:grid-cols-[2fr_1fr]"
-            }
-          >
-            {!selectedCategory && <TrendingFeaturedMarkets />}
-            {data && <NewestMarkets markets={filtered} />}
-          </div>
-        </section>
-
-        {isPending ? (
-          <div className="flex justify-center py-12">
-            <Spinner className="size-6" />
-          </div>
-        ) : !data ? (
-          <p role="alert" className="text-sm text-muted-foreground">
-            Market listings are unavailable.
-          </p>
-        ) : (
-          <>
-            <section className="space-y-2.5">
-              <h2 className="text-lg font-semibold">
-                Open Markets ({openMarkets.length})
-              </h2>
+      {isPending ? (
+        <div className="flex justify-center py-12">
+          <Spinner className="size-6" />
+        </div>
+      ) : !data ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Market listings are unavailable.
+        </p>
+      ) : (
+        <>
+          <section className="space-y-3">
+            <SectionTitle title="Open Markets" count={openMarkets.length} />
+            {openMarkets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No open markets
+                {selectedCategory ? ` in ${selectedCategory}` : ""} right now.
+              </p>
+            ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {openMarkets.map((market) => (
                   <MarketCard key={market.id} market={market} />
                 ))}
               </div>
-            </section>
-
-            <section className="space-y-2.5">
-              <h2 className="text-lg font-semibold">
-                Markets Pending Resolution ({pendingResolutionMarkets.length})
-              </h2>
-              {pendingResolutionMarkets.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No markets are currently pending resolution.
-                </p>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {pendingResolutionMarkets.map((market) => (
-                    <MarketCard key={market.id} market={market} />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {closedMarkets.length > 0 && (
-              <section className="space-y-2.5">
-                <h2 className="text-lg font-semibold">
-                  Closed Markets ({closedMarkets.length})
-                </h2>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {closedMarkets.map((market) => (
-                    <MarketCard key={market.id} market={market} />
-                  ))}
-                </div>
-              </section>
             )}
-          </>
-        )}
-      </div>
-    </>
+          </section>
+
+          <section className="space-y-3">
+            <SectionTitle
+              title="Markets Pending Resolution"
+              count={pendingResolutionMarkets.length}
+            />
+            {pendingResolutionMarkets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No markets are currently pending resolution.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {pendingResolutionMarkets.map((market) => (
+                  <MarketCard key={market.id} market={market} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {closedMarkets.length > 0 && (
+            <section className="space-y-3">
+              <SectionTitle
+                title="Closed Markets"
+                count={closedMarkets.length}
+              />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {closedMarkets.map((market) => (
+                  <MarketCard key={market.id} market={market} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
   );
 }

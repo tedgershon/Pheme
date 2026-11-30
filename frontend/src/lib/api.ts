@@ -621,8 +621,11 @@ export function getLeaderboard(params?: {
   return apiFetch(`/api/leaderboard${qs ? `?${qs}` : ""}`);
 }
 
+// The API's maximum, so a signed-in user can usually find their own row.
+const RANKING_LIMIT = "100";
+
 function rankingParams(period: RankingPeriod, category: string | null) {
-  const params = new URLSearchParams({ period });
+  const params = new URLSearchParams({ period, limit: RANKING_LIMIT });
   if (category) params.set("category", category);
   return params;
 }
@@ -652,7 +655,16 @@ export function getClimbersLeaderboard(
 export function getWinStreakLeaderboard(
   signal?: AbortSignal,
 ): Promise<WinStreakEntry[]> {
-  return apiFetch("/api/leaderboard/win-streaks", { signal });
+  return apiFetch(`/api/leaderboard/win-streaks?limit=${RANKING_LIMIT}`, {
+    signal,
+  });
+}
+
+/** The signed-in user's own current and longest win streak. */
+export function getMyWinStreak(
+  signal?: AbortSignal,
+): Promise<{ current_streak: number; longest_streak: number }> {
+  return apiFetch("/api/portfolio/win-streak", { signal });
 }
 
 export function getWeeklyLeaderboard(

@@ -40,6 +40,7 @@ export const queryKeys = {
   me: ["me"] as const,
   leaderboardAll: ["leaderboard"] as const,
   winStreakLeaderboard: ["leaderboard", "win-streaks"] as const,
+  myWinStreak: ["portfolio", "win-streak"] as const,
   leaderboard: (p?: { limit?: number }) => ["leaderboard", p ?? {}] as const,
   pointsLeaderboard: (period: RankingPeriod, category: string | null) =>
     ["leaderboard", "points", period, category] as const,
