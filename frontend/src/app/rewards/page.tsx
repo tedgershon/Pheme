@@ -144,6 +144,12 @@ function TrackCard({
     (tier) => tier.tier === effectiveTier,
   );
   const nextTierDef = track.tiers.find((tier) => tier.tier > effectiveTier);
+  const firstTier = track.tiers[0];
+  const lastTier = track.tiers.at(-1);
+  const description =
+    track.track === "steel_baron" && firstTier && lastTier
+      ? `Grow your Tartan Coin balance and rise from ${firstTier.name} to ${lastTier.name}.`
+      : track.track_description;
 
   const nextThreshold = nextTierDef?.threshold ?? null;
   const absoluteProgress = Math.max(0, track.current_value);
@@ -166,7 +172,7 @@ function TrackCard({
           <span>{icon}</span>
           {track.track_display_name}
         </CardTitle>
-        <CardDescription>{track.track_description}</CardDescription>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {nextTierDef ? (
