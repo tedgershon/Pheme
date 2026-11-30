@@ -34,6 +34,7 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/leaderboard/climbers"),
     ("GET", "/api/leaderboard/points"),
     ("GET", "/api/leaderboard/weekly"),
+    ("GET", "/api/leaderboard/win-streaks"),
     ("GET", "/api/markets"),
     ("GET", "/api/markets/hot"),
     ("GET", "/api/markets/resolutions"),

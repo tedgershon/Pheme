@@ -223,6 +223,7 @@ Points are not stored. The `private.market_net_results` view sums each user's
 `bet_placement`, `payout` and `refund` entries per resolved market on which they
 hold a bet, and `get_points_leaderboard` ranks those results by period and
 category. Reuse the view for other net-result calculations.
+Win streaks are calculated from the same view and are not stored either.
 
 ### Notification
 

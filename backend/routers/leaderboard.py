@@ -7,7 +7,12 @@ from supabase import Client
 
 from dependencies import get_current_user_optional, get_supabase_client
 from schemas.market import validate_topic_category
-from schemas.user import ClimberEntry, LeaderboardEntry, PointsLeaderboardEntry
+from schemas.user import (
+    ClimberEntry,
+    LeaderboardEntry,
+    PointsLeaderboardEntry,
+    WinStreakEntry,
+)
 
 router = APIRouter(prefix="/api", tags=["leaderboard"])
 
@@ -107,4 +112,16 @@ async def get_top_climbers(
         "get_top_climbers",
         {"p_period": period, "p_category": category, "p_limit": limit},
     ).execute()
+    return result.data or []
+
+
+@router.get("/leaderboard/win-streaks", response_model=list[WinStreakEntry])
+async def get_win_streak_leaderboard(
+    limit: int = Query(25, ge=1, le=100),
+    *,
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Users with a running win streak, longest current streak first."""
+    result = supabase.rpc("get_win_streak_leaderboard", {"p_limit": limit}).execute()
     return result.data or []

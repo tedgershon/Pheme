@@ -135,6 +135,15 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
 
 ## Supporting surfaces
 
+- Win streaks count consecutive resolved markets on which a user came out ahead,
+  using the same per-market net as points. A positive net is a win, a negative
+  net a loss, and a zero net (such as a refund) neither extends nor ends the
+  streak; voting rewards do not count and there is no minimum stake. Markets
+  count in resolution order, with the market ID breaking ties. Users read their
+  own current and longest streak (`GET /api/portfolio/win-streak`), and a public
+  ranking (`GET /api/leaderboard/win-streaks`) lists running streaks by current
+  length, with equal lengths sharing a rank. Streaks are calculated from history;
+  no frontend view yet.
 - Login streaks count consecutive Eastern-time days on which a signed-in user
   visits. Loading the profile records the day and returns the user's current and
   longest streak; no frontend view yet. A missed day restarts the count at 1.

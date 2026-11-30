@@ -11,6 +11,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261130000200` | Adds the points rankings: the `private.market_net_results` view, period and standings helpers and the public `get_points_leaderboard` function. Changes no data. |
 | `20261130000300` | Adds the public `get_top_climbers` function. Changes no data. |
 | `20261130000400` | Adds daily login streaks: the `private.login_streaks` table and the service-only `record_login_check_in` function. Past visits are not backfilled. |
+| `20261130000500` | Adds win streaks: `private.win_streaks`, the public `get_win_streak_leaderboard` function and the service-only `get_user_win_streak`. Changes no data. |
 
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 A database created from that chain must be rebuilt rather than migrated; see
@@ -89,6 +90,8 @@ the chain and checks:
   rewards, categories, ties, period and DST boundaries, and client privileges;
 - top climbers: ties, new entrants, users who fall, categories and period
   boundaries;
+- win streaks: wins, losses, both-sides bets, refunds, backrolls, voting
+  rewards, equal resolution times, ranking and privileges;
 - login streaks: consecutive days, gaps, repeats, DST changes, privileges and
   overlapping check-ins;
 - signup/domain enforcement, initial grant, binary and option bets, creator

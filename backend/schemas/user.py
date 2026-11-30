@@ -59,6 +59,24 @@ class ClimberEntry(BaseModel):
     avatar_url: str | None = None
 
 
+class WinStreakResponse(BaseModel):
+    """Consecutive resolved markets with a positive net; zero-net markets are ignored."""
+
+    current_streak: int
+    longest_streak: int
+
+
+class WinStreakEntry(WinStreakResponse):
+    """A running win streak with public profile fields; equal streaks share a rank."""
+
+    rank: int
+    id: str
+    andrew_id: str
+    display_name: str
+    equipped_badges: dict[str, str] = Field(default_factory=dict)
+    avatar_url: str | None = None
+
+
 class LeaderboardEntry(BaseModel):
     id: str
     andrew_id: str
