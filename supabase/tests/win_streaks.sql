@@ -26,7 +26,7 @@ $$;
 CREATE FUNCTION pg_temp.bet(player int, n int, side text, amount numeric) RETURNS void
 LANGUAGE sql AS $$ SELECT place_bet(pg_temp.player(player), pg_temp.market(n), side, amount) $$;
 -- Resolve and date the market; by default market n resolves in the nth minute.
-CREATE FUNCTION pg_temp.resolve(n int, outcome text DEFAULT 'YES', minute int DEFAULT NULL)
+CREATE FUNCTION pg_temp.settle_market(n int, outcome text DEFAULT 'YES', minute int DEFAULT NULL)
 RETURNS void LANGUAGE sql AS $$
     UPDATE markets SET status = 'admin_review' WHERE id = pg_temp.market(n);
     SELECT admin_resolve_market(pg_temp.market(n), outcome, pg_temp.player(4));
@@ -38,13 +38,13 @@ CREATE FUNCTION pg_temp.win(player int, n int, minute int DEFAULT NULL) RETURNS 
 LANGUAGE sql AS $$
     SELECT pg_temp.open_market(n);
     SELECT pg_temp.bet(player, n, 'YES', 10), pg_temp.bet(9, n, 'NO', 10);
-    SELECT pg_temp.resolve(n, 'YES', minute);
+    SELECT pg_temp.settle_market(n, 'YES', minute);
 $$;
 CREATE FUNCTION pg_temp.loss(player int, n int, minute int DEFAULT NULL) RETURNS void
 LANGUAGE sql AS $$
     SELECT pg_temp.open_market(n);
     SELECT pg_temp.bet(player, n, 'NO', 10), pg_temp.bet(9, n, 'YES', 10);
-    SELECT pg_temp.resolve(n, 'YES', minute);
+    SELECT pg_temp.settle_market(n, 'YES', minute);
 $$;
 -- "current/longest" for one user.
 CREATE FUNCTION pg_temp.streak(player int) RETURNS text LANGUAGE sql AS $$
@@ -82,16 +82,16 @@ SELECT pg_temp.loss(3, 6), pg_temp.win(3, 7), pg_temp.win(3, 8);
 SELECT pg_temp.win(5, 9);
 SELECT pg_temp.open_market(10);  -- ambiguous
 SELECT pg_temp.bet(5, 10, 'YES', 10), pg_temp.bet(9, 10, 'NO', 10);
-SELECT pg_temp.resolve(10, 'AMBIGUOUS');
+SELECT pg_temp.settle_market(10, 'AMBIGUOUS');
 SELECT pg_temp.win(5, 11);
 SELECT pg_temp.open_market(12);  -- empty winning pool
 SELECT pg_temp.bet(5, 12, 'NO', 10);
-SELECT pg_temp.resolve(12, 'YES');
+SELECT pg_temp.settle_market(12, 'YES');
 SELECT pg_temp.win(5, 13);
 SELECT pg_temp.open_market(14);  -- the only bet is backrolled on a losing side
 SELECT pg_temp.bet(5, 14, 'NO', 10), pg_temp.bet(9, 14, 'YES', 10);
 SELECT admin_backroll_market(pg_temp.market(14), pg_temp.player(4), now() - interval '1 day', false);
-SELECT pg_temp.resolve(14);
+SELECT pg_temp.settle_market(14);
 
 -- Player 6: a voting reward larger than the lost stake does not turn a loss into a win.
 SELECT pg_temp.win(6, 15);
@@ -111,23 +111,23 @@ SELECT pg_temp.check_true(
 -- Player 7: only a refund and a bet that has not resolved.
 SELECT pg_temp.open_market(17);
 SELECT pg_temp.bet(7, 17, 'YES', 10);
-SELECT pg_temp.resolve(17, 'AMBIGUOUS');
+SELECT pg_temp.settle_market(17, 'AMBIGUOUS');
 SELECT pg_temp.open_market(26);
 SELECT pg_temp.bet(7, 26, 'YES', 10);
 
 -- Player 8: bets on both sides count by their combined net.
 SELECT pg_temp.open_market(18);  -- ahead overall: a win
 SELECT pg_temp.bet(8, 18, 'YES', 30), pg_temp.bet(8, 18, 'NO', 10), pg_temp.bet(9, 18, 'NO', 20);
-SELECT pg_temp.resolve(18);
+SELECT pg_temp.settle_market(18);
 SELECT pg_temp.expect(8, '1/1');
 SELECT pg_temp.open_market(19);  -- behind overall: a loss
 SELECT pg_temp.bet(8, 19, 'YES', 10), pg_temp.bet(8, 19, 'NO', 50), pg_temp.bet(9, 19, 'YES', 30);
-SELECT pg_temp.resolve(19);
+SELECT pg_temp.settle_market(19);
 SELECT pg_temp.expect(8, '0/1');
 SELECT pg_temp.win(8, 20);
 SELECT pg_temp.open_market(21);  -- exactly even: neither
 SELECT pg_temp.bet(8, 21, 'YES', 25), pg_temp.bet(8, 21, 'NO', 25);
-SELECT pg_temp.resolve(21);
+SELECT pg_temp.settle_market(21);
 
 -- Equal resolution times follow market ID, whatever order they were settled in.
 SELECT pg_temp.win(10, 23, 22), pg_temp.loss(10, 22, 22);  -- loss, then win
