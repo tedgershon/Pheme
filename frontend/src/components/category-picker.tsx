@@ -9,11 +9,13 @@ export function CategoryPicker({
   selected,
   onChange,
   invalid,
+  disabled,
 }: {
   id: string;
   selected: string[];
   onChange: (topics: string[]) => void;
   invalid?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-1.5">
@@ -24,6 +26,7 @@ export function CategoryPicker({
         <Popover.Trigger
           id={id}
           type="button"
+          disabled={disabled}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? `${id}-error` : undefined}
           className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-left text-sm focus-visible:ring-2 focus-visible:ring-primary/30 aria-invalid:border-danger"

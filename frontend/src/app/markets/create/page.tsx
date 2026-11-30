@@ -559,6 +559,7 @@ export default function CreateMarketPage() {
               <CategoryPicker
                 id="categories"
                 selected={topics}
+                disabled={!mountedAt}
                 invalid={Boolean(errorsByField.categories)}
                 onChange={(next) => {
                   setTopics(next);
