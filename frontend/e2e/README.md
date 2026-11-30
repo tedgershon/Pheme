@@ -10,6 +10,8 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
+- `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
+  every topic and period, deep links, reloads, and Back and Forward.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page.
 
@@ -23,7 +25,8 @@ per route and one test per role (`anon`, `demo`, `user`, `admin`,
 **Any new row in section 5 must come with a `describePage()` call in
 `page-gating/`.** `coverage.spec.ts` fails when a row has no call or a call
 names a route that has no row. Give the route a marker heading in `MARKERS`:
-an `h1` only that page renders, not the shared shell.
+an `h1` only that page renders, not the shared shell. A pattern row such as
+`/markets/[category]` also needs a concrete path in `SAMPLE_PATHS`.
 
 What each role means here:
 

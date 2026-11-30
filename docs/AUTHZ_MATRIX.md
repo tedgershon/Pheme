@@ -133,12 +133,14 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | Path | `anon` | `demo` | `user` | `admin` | `super_admin` | Notes |
 |---|---|---|---|---|---|---|
 | `/` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Curated dashboard with a featured open market and capped open/pending-resolution cards; market reads are public, betting requires auth. |
-| `/markets` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Full market browsing with category filtering and open, pending-resolution and closed sections. |
+| `/markets` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Full market browsing with open, pending-resolution and closed sections. Shows the All topic filter, which includes uncategorized markets; each topic has its own path (`/markets/[category]`). |
+| `/markets/[category]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | The `/markets` page filtered to one topic by its slug (`/markets/greek-life`), served by the `[id]` route. `/markets/all` redirects to `/markets`. |
 | `/markets/[id]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page. Bet/resolve/dispute controls per UI matrix. |
 | `/markets/create` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Anonymous/demo cannot create markets; the proxy redirects before rendering. |
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
 | `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own profile only; no `/profile/[id]` route exists. |
-| `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking. |
+| `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking: This week, All topics. |
+| `/leaderboard/[[...filters]]` | `render` | `render` | `render` | `render` | `render` | Filtered ranking: an optional period (`month` or `all`) and then an optional topic slug, such as `/leaderboard/month/greek-life`. `/leaderboard/week` and `/leaderboard/week/<category>` redirect to the path without `week`; other segments are 404. |
 | `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from sign-in. |
 | `/terms-of-service` | `render` | `render` | `render` | `render` | `render` | Public terms of service, linked from sign-in. |
 | `/resolutions` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Voting controls require auth. |

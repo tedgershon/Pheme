@@ -174,6 +174,15 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
   the start are left out, and there is no all-time view. New participants can
   shift others' ranks. Both rankings are recalculated from the ledger, with no
   stored snapshots.
+- Markets and Leaderboard filters have shareable paths. `/markets` shows All,
+  including uncategorized markets, and `/markets/<category>` shows one topic.
+  The Leaderboard path gives the period, then the topic: `/leaderboard` (This
+  week), `/leaderboard/month` or `/leaderboard/all`, each optionally followed by
+  `/<category>`. Topic slugs are the lowercase, hyphenated category names, such
+  as `greek-life`. Each filter change adds a browser history entry, and explicit
+  defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
+  canonical path. Top climbers follows the topic and shows This week for All
+  time; Win streaks stays unfiltered.
 - The notification menu shows market review, closure, reminders, settlement,
   payouts and badge awards. Full history and email delivery are tracked in
   [#34](https://github.com/tedgershon/Pheme/issues/34) and
