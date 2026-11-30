@@ -153,10 +153,10 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
 - Portfolio shows positions, transaction history and proposed-market sections.
   Proposal ownership isolation is being corrected in
   [#9](https://github.com/tedgershon/Pheme/issues/9).
-- The leaderboard supports net-worth gain (balance plus unresolved stakes minus
-  grants/claims) and a weekly payout-based view. Those measures are different;
+- The leaderboard opens on **Total**, which ranks users by net-worth gain (balance plus unresolved stakes minus
+  grants/claims). There is also a weekly payout-based view. Those measures are different;
   do not label gross payouts as net prediction returns.
-- Points rankings (`GET /api/leaderboard/points`; no frontend view yet) order
+- Points rankings (`GET /api/leaderboard/points`, available under **Profit** on `/leaderboard`) order
   users by net profit from bets: the `bet_placement`, `payout` and `refund`
   entries on resolved markets, dated by when each market resolved. Voting
   rewards, daily claims and the starting grant do not count, so refunded and
@@ -166,7 +166,7 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
   rank. A topic category counts each market that carries it in full, so category
   totals can exceed overall points. `All` markets count only in the unfiltered
   ranking.
-- Top climbers (`GET /api/leaderboard/climbers`; no frontend view yet) compare
+- Top climbers (`GET /api/leaderboard/climbers`, available under **Climbers** on `/leaderboard`) compare
   each user's rank on the cumulative points ranking when the current day, week or
   month began with their rank now, optionally within one topic category. Only
   users who gained places are listed, largest gain first; users with no rank at

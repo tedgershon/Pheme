@@ -5,10 +5,12 @@ import {
   getOutcomes,
   OutcomeRows,
 } from "@/components/market-outcomes";
+import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { getOptionColor } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { marketTopics } from "@/lib/constants";
 import type { Market } from "@/lib/types";
 import { getMarketProbability, isMarketOpen } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -94,7 +96,7 @@ export function MarketCard({
             <div className="flex-1 space-y-1.5">
               <div className="flex items-center gap-2">
                 <StatusDot market={market} />
-                <Badge variant="outline">{market.category}</Badge>
+                <MarketTopicBadges categories={market.categories} />
                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                   MC
                 </Badge>
@@ -179,7 +181,7 @@ export function MarketCard({
           <div className="flex-1 space-y-1.5">
             <div className="flex items-center gap-2">
               <StatusDot market={market} />
-              <Badge variant="outline">{market.category}</Badge>
+              <MarketTopicBadges categories={market.categories} />
             </div>
             <h3 className="text-base font-semibold leading-snug">
               {market.title}
@@ -250,8 +252,8 @@ function CompactMarketCard({ market }: { market: Market }) {
       href={`/markets/${market.id}`}
       className="group flex h-full min-w-0 flex-col rounded-xl border bg-card p-4 text-card-foreground shadow-xs transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
-      <p className="truncate text-xs font-semibold text-muted-foreground">
-        {market.category}
+      <p className="text-xs font-semibold text-muted-foreground">
+        {marketTopics(market.categories).join(" · ")}
       </p>
       <h3 className="mt-1 line-clamp-3 min-h-[2lh] break-words text-[0.9375rem] font-bold leading-snug group-hover:underline">
         {market.title}

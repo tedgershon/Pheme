@@ -1,15 +1,22 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Trophy } from "lucide-react";
 import Image from "next/image";
+import { useState } from "react";
 import { BadgeCircle } from "@/components/badge";
+import { FilterButtons } from "@/components/filter-buttons";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { CATEGORIES } from "@/lib/constants";
 import { useMe } from "@/lib/query/queries/auth";
-import { badgesQuery, leaderboardQuery } from "@/lib/query/queries/leaderboard";
-import type { LeaderboardEntry, UserBadge } from "@/lib/types";
+import {
+  badgesQuery,
+  climbersLeaderboardQuery,
+  leaderboardQuery,
+  pointsLeaderboardQuery,
+} from "@/lib/query/queries/leaderboard";
+import type { LeaderboardProfile, RankingPeriod, UserBadge } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const TRACK_ORDER = [
@@ -20,12 +27,12 @@ const TRACK_ORDER = [
   "whale",
 ] as const;
 
-function getEquippedIds(entry: LeaderboardEntry): string[] {
+function getEquippedIds(entry: LeaderboardProfile): string[] {
   return Object.values(entry.equipped_badges);
 }
 
 function getEquippedBadges(
-  entry: LeaderboardEntry,
+  entry: LeaderboardProfile,
   userBadges: UserBadge[],
 ): UserBadge[] {
   return TRACK_ORDER.map((track) => {
@@ -53,7 +60,7 @@ function RankBadge({ rank }: { rank: number }) {
               : "bg-amber-700"
         }`}
       >
-        <Trophy size={10} />
+        {rank}
       </div>
     );
   }
@@ -104,17 +111,71 @@ function UserAvatar({
   );
 }
 
+function RankingValue({ value }: { value: number }) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-1 text-base font-semibold",
+        value > 0
+          ? "text-success"
+          : value < 0
+            ? "text-danger"
+            : "text-muted-foreground",
+      )}
+    >
+      {value > 0 ? "+" : ""}
+      <TartanCoin size={16} />
+      {value.toLocaleString()}
+    </div>
+  );
+}
+
+const PERIOD_LABELS: Record<RankingPeriod, string> = {
+  daily: "Today",
+  weekly: "This week",
+  monthly: "This month",
+  all_time: "All time",
+};
+const CLIMBER_PERIODS = ["daily", "weekly", "monthly"] as const;
+const PERIODS = [...CLIMBER_PERIODS, "all_time"] as const;
+const BOARDS = ["Total", "Profit", "Climbers"] as const;
+const BOARD_DESCRIPTIONS: Record<(typeof BOARDS)[number], string> = {
+  Total:
+    "Ranked by all-time coin gain. This includes coins in open bets and excludes starting coins and daily claims.",
+  Profit:
+    "Ranked by net coins earned on markets that settled during the selected period.",
+  Climbers:
+    "Ranked by places gained on the all-time profit leaderboard since the selected period began.",
+};
+
 export default function LeaderboardPage() {
   const { user } = useMe();
-  const { data: rawEntries, isPending } = useQuery(leaderboardQuery());
-  const gainValue = (entry: LeaderboardEntry) =>
-    Number.isFinite(entry.gain) ? entry.gain : 0;
-
-  // sort by gain, and only fetch badges for users who have equipped any —
-  // saves a ton of requests on a big leaderboard
-  const entries = [...(rawEntries ?? [])].sort(
-    (a, b) => gainValue(b) - gainValue(a),
-  );
+  const [board, setBoard] = useState<(typeof BOARDS)[number]>("Total");
+  const [period, setPeriod] = useState<RankingPeriod>("weekly");
+  const [topic, setTopic] = useState("All");
+  const category = topic === "All" ? null : topic;
+  const netWorth = useQuery({
+    ...leaderboardQuery(),
+    enabled: board === "Total",
+  });
+  const points = useQuery({
+    ...pointsLeaderboardQuery(period, category),
+    enabled: board === "Profit",
+  });
+  const climberPeriod = period === "all_time" ? "weekly" : period;
+  const climbers = useQuery({
+    ...climbersLeaderboardQuery(climberPeriod, category),
+    enabled: board === "Climbers",
+  });
+  const { data: rawEntries, isPending } = {
+    Total: netWorth,
+    Profit: points,
+    Climbers: climbers,
+  }[board];
+  const entries =
+    board === "Total"
+      ? [...(netWorth.data ?? [])].sort((a, b) => b.gain - a.gain)
+      : (rawEntries ?? []);
   const withEquipped = entries.filter(
     (entry) => getEquippedIds(entry).length > 0,
   );
@@ -144,9 +205,57 @@ export default function LeaderboardPage() {
       <section className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
         <p className="text-sm text-muted-foreground">
-          Who's stacking the most Tartan Coins? See who's leading the pack.
+          {BOARD_DESCRIPTIONS[board]}
         </p>
       </section>
+
+      <div className="space-y-4">
+        <FilterButtons
+          label="Ranking"
+          options={BOARDS}
+          selected={board}
+          onSelect={setBoard}
+        />
+        {board !== "Total" && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <fieldset className="min-w-0">
+              <legend className="sr-only">Period</legend>
+              <div className="flex flex-wrap gap-1">
+                {(board === "Climbers" ? CLIMBER_PERIODS : PERIODS).map(
+                  (option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={
+                        option ===
+                        (board === "Climbers" ? climberPeriod : period)
+                      }
+                      onClick={() => setPeriod(option)}
+                      className="h-7 rounded-md border border-success/35 bg-success/10 px-2 text-xs font-semibold text-success hover:bg-success/20 aria-pressed:border-success aria-pressed:bg-success aria-pressed:text-success-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
+                    >
+                      {PERIOD_LABELS[option]}
+                    </button>
+                  ),
+                )}
+              </div>
+            </fieldset>
+            <label className="flex items-center gap-1.5 text-xs font-medium">
+              Category
+              <select
+                value={topic}
+                onChange={(event) => setTopic(event.target.value)}
+                className="h-7 rounded-md border border-chart-3/50 bg-chart-2/10 px-2 text-xs font-semibold text-chart-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chart-3 dark:text-chart-1"
+              >
+                {["All", ...CATEGORIES].map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+      </div>
 
       {isPending ? (
         <div className="flex justify-center py-12">
@@ -157,12 +266,23 @@ export default function LeaderboardPage() {
           Leaderboard rankings are unavailable.
         </p>
       ) : entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No rankings yet.</p>
+        <p className="text-sm text-muted-foreground">
+          {board === "Total"
+            ? "No rankings yet."
+            : board === "Profit"
+              ? "No settled bets match these filters."
+              : "No one gained places for these filters."}
+        </p>
       ) : (
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="divide-y divide-border !p-0">
             {entries.map((entry, i) => {
-              const rank = i + 1;
+              const rank =
+                "current_rank" in entry
+                  ? entry.current_rank
+                  : "rank" in entry
+                    ? entry.rank
+                    : i + 1;
               const isCurrentUser = entry.id === user.id;
               const userBadges = badgeMap[entry.id] ?? [];
               const equippedBadges = getEquippedBadges(entry, userBadges);
@@ -213,20 +333,21 @@ export default function LeaderboardPage() {
                     )}
                   </div>
 
-                  <div
-                    className={cn(
-                      "flex items-center gap-1 text-base font-semibold",
-                      gainValue(entry) > 0
-                        ? "text-success"
-                        : gainValue(entry) < 0
-                          ? "text-danger"
-                          : "text-muted-foreground",
-                    )}
-                  >
-                    {gainValue(entry) > 0 ? "+" : ""}
-                    <TartanCoin size={16} />
-                    {gainValue(entry).toLocaleString()}
-                  </div>
+                  {"places_gained" in entry ? (
+                    <div className="shrink-0 text-right">
+                      <p className="text-base font-semibold text-success">
+                        +{entry.places_gained}{" "}
+                        {entry.places_gained === 1 ? "place" : "places"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Rank {entry.starting_rank} → {entry.current_rank}
+                      </p>
+                    </div>
+                  ) : (
+                    <RankingValue
+                      value={"points" in entry ? entry.points : entry.gain}
+                    />
+                  )}
                 </div>
               );
             })}

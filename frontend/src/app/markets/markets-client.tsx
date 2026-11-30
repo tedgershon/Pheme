@@ -6,9 +6,9 @@ import { useMemo, useState } from "react";
 import { CategoryFilter } from "@/components/category-filter";
 import { buildPriceHistory } from "@/components/hottest-market";
 import { MarketCard } from "@/components/market-card";
+import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { CATEGORIES, marketTopics } from "@/lib/constants";
 import {
   betsForMarketQuery,
   marketsQuery,
@@ -139,7 +140,7 @@ function TrendingFeaturedMarkets() {
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
                   <span className="glimmer-dot size-2.5 rounded-full bg-success" />
-                  <Badge variant="outline">{activeMarket.category}</Badge>
+                  <MarketTopicBadges categories={activeMarket.categories} />
                 </div>
                 <h3 className="text-lg font-semibold leading-snug">
                   {activeMarket.title}
@@ -231,7 +232,7 @@ function NewestMarkets({ markets }: { markets: Market[] }) {
                       {market.title}
                     </h4>
                     <span className="text-xs text-muted-foreground">
-                      {market.category}
+                      {marketTopics(market.categories).join(" · ")}
                     </span>
                   </div>
                   <span className="shrink-0 text-lg font-bold">
@@ -248,23 +249,11 @@ function NewestMarkets({ markets }: { markets: Market[] }) {
 }
 
 export default function MarketsClient() {
-  const { data, isPending } = useQuery(marketsQuery());
-  const markets = useMemo(() => data ?? [], [data]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-
-  // The filter's own "All" button shows every market, so the "All" category
-  // (no specific topic) must not add a second one.
-  const categories = useMemo(
-    () =>
-      [...new Set(markets.map((m) => m.category))].filter(
-        (category) => category !== "All",
-      ),
-    [markets],
+  const { data, isPending } = useQuery(
+    marketsQuery(selectedCategory ? { category: selectedCategory } : undefined),
   );
-
-  const filtered = selectedCategory
-    ? markets.filter((m) => m.category === selectedCategory)
-    : markets;
+  const filtered = data ?? [];
 
   function isPendingResolutionStatus(status: Market["status"]) {
     return status === "pending_resolution" || status === "disputed";
@@ -288,7 +277,7 @@ export default function MarketsClient() {
         }}
       >
         <CategoryFilter
-          categories={categories}
+          categories={CATEGORIES}
           selected={selectedCategory}
           onSelect={setSelectedCategory}
         />
@@ -297,8 +286,14 @@ export default function MarketsClient() {
       <div className="mt-4 space-y-5">
         <section className="space-y-2.5">
           <h1 className="text-3xl font-bold tracking-tight">Markets</h1>
-          <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
-            <TrendingFeaturedMarkets />
+          <div
+            className={
+              selectedCategory
+                ? "grid gap-3"
+                : "grid gap-3 lg:grid-cols-[2fr_1fr]"
+            }
+          >
+            {!selectedCategory && <TrendingFeaturedMarkets />}
             {data && <NewestMarkets markets={filtered} />}
           </div>
         </section>

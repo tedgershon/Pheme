@@ -26,13 +26,23 @@ export const MARKET_STATUS_BADGES: Record<
 };
 
 export const CATEGORIES = [
-  "General",
+  "Buggy",
   "Academics",
-  "Campus Life",
-  "Sports & Clubs",
-  "Tech",
-  "Politics",
+  "Greek Life",
+  "Sports",
+  "Carnival",
+  "Clubs",
+  "Events",
+  "Dining",
 ];
+
+export function marketTopics(categories: string[]) {
+  return categories.filter((category) => category !== "All");
+}
+
+export function storedCategories(topics: string[]) {
+  return topics.length ? topics : ["All"];
+}
 
 export const TIME_ZONE_OPTIONS = [
   { value: "America/New_York", label: "Eastern (EST/EDT)" },

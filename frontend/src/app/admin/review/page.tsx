@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { CategoryPicker } from "@/components/category-picker";
 import { CharacterCounter } from "@/components/character-counter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import {
-  CATEGORIES,
   MARKET_STATUS_BADGES,
   MAX_MARKET_DESCRIPTION_LENGTH,
   MAX_MARKET_LINK_LENGTH,
   MAX_MARKET_RESOLUTION_LENGTH,
   MAX_MARKET_REVIEW_NOTES_LENGTH,
   MAX_MARKET_TITLE_LENGTH,
+  marketTopics,
+  storedCategories,
 } from "@/lib/constants";
 import { datetimeLocalToIso, formatForDatetimeLocal } from "@/lib/datetime";
 import { queryKeys } from "@/lib/query/keys";
@@ -80,7 +82,7 @@ function ReviewPanel({ market, error, onAction, onError }: ReviewPanelProps) {
   const [closeAt, setCloseAt] = useState(
     formatForDatetimeLocal(market.close_at),
   );
-  const [category, setCategory] = useState(market.category);
+  const [topics, setTopics] = useState(() => marketTopics(market.categories));
   const [link, setLink] = useState(market.link ?? "");
   const [notes, setNotes] = useState("");
   const [notesError, setNotesError] = useState<string | null>(null);
@@ -114,7 +116,10 @@ function ReviewPanel({ market, error, onAction, onError }: ReviewPanelProps) {
             closeAt !== formatForDatetimeLocal(market.close_at)
               ? datetimeLocalToIso(closeAt)
               : null,
-          category: category !== market.category ? category : null,
+          categories:
+            storedCategories(topics).join(",") === market.categories.join(",")
+              ? undefined
+              : storedCategories(topics),
           link: link !== (market.link ?? "") ? link || null : null,
         },
       });
@@ -203,26 +208,11 @@ function ReviewPanel({ market, error, onAction, onError }: ReviewPanelProps) {
               className={inputClass}
             />
           </div>
-          <div className="space-y-1">
-            <label
-              htmlFor={`${prefix}-cat`}
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Category
-            </label>
-            <select
-              id={`${prefix}-cat`}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className={inputClass}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CategoryPicker
+            id={`${prefix}-categories`}
+            selected={topics}
+            onChange={setTopics}
+          />
           <div className="space-y-1">
             <label
               htmlFor={`${prefix}-link`}
@@ -366,9 +356,11 @@ function DetailPanel({ market }: { market: Market & Record<string, unknown> }) {
           </div>
           <div className="space-y-1">
             <span className="text-xs font-medium text-muted-foreground">
-              Category
+              Categories
             </span>
-            <p className={fieldClass}>{market.category}</p>
+            <p className={fieldClass}>
+              {marketTopics(market.categories).join(", ") || "None"}
+            </p>
           </div>
           <div className="space-y-1">
             <span className="text-xs font-medium text-muted-foreground">

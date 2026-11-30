@@ -46,13 +46,13 @@ $$;
 SELECT pg_temp.check_true(pg_temp.climbers('daily') = '', 'no history gives an empty list');
 
 -- Before the period: 2 and 8 share first, 3 and 9 share fifth.
-SELECT pg_temp.settle('before', ARRAY['Tech'], 2, 3, 100),
+SELECT pg_temp.settle('before', ARRAY['Buggy'], 2, 3, 100),
        pg_temp.settle('before', ARRAY['Academics'], 5, 6, 50),
-       pg_temp.settle('before', ARRAY['Tech', 'Politics'], 8, 9, 100);
+       pg_temp.settle('before', ARRAY['Buggy', 'Clubs'], 8, 9, 100);
 -- During the period: 3 and 9 overtake 2 and 8; 7 and 10 are new; 5 rises.
-SELECT pg_temp.settle('during', ARRAY['Tech'], 3, 2, 200),
+SELECT pg_temp.settle('during', ARRAY['Buggy'], 3, 2, 200),
        pg_temp.settle('during', ARRAY['Academics'], 7, 10, 10),
-       pg_temp.settle('during', ARRAY['Tech', 'Politics'], 9, 8, 200),
+       pg_temp.settle('during', ARRAY['Buggy', 'Clubs'], 9, 8, 200),
        pg_temp.settle('during', ARRAY['Academics'], 5, 7, 60);
 
 CREATE FUNCTION pg_temp.date_markets(period text) RETURNS void LANGUAGE sql AS $$
@@ -72,14 +72,14 @@ BEGIN
         period || ' climbers: ' || pg_temp.climbers(period));
     -- A category ranks both points in time among its own markets only.
     PERFORM pg_temp.check_true(
-        pg_temp.climbers(period, 'Tech') = '3:3>1=2 9:3>1=2',
-        period || ' Tech climbers: ' || pg_temp.climbers(period, 'Tech'));
+        pg_temp.climbers(period, 'Buggy') = '3:3>1=2 9:3>1=2',
+        period || ' Buggy climbers: ' || pg_temp.climbers(period, 'Buggy'));
     PERFORM pg_temp.check_true(
-        pg_temp.climbers(period, 'Politics') = '9:2>1=1',
-        period || ' Politics climbers: ' || pg_temp.climbers(period, 'Politics'));
+        pg_temp.climbers(period, 'Clubs') = '9:2>1=1',
+        period || ' Clubs climbers: ' || pg_temp.climbers(period, 'Clubs'));
     PERFORM pg_temp.check_true(
         pg_temp.climbers(period, 'Academics') = ''
-        AND pg_temp.climbers(period, 'Campus Life') = ''
+        AND pg_temp.climbers(period, 'Greek Life') = ''
         AND pg_temp.climbers(period, 'All') = '',
         period || ' categories without a climb are empty');
     PERFORM pg_temp.check_true(
@@ -101,15 +101,15 @@ SELECT pg_temp.check_period('weekly');
 SELECT pg_temp.check_period('monthly');
 
 -- Fractional losses within the same hundredth can still change places.
-SELECT pg_temp.settle('before', ARRAY['Sports & Clubs'], 2, 3, 1.004),
-       pg_temp.settle('before', ARRAY['Sports & Clubs'], 2, 9, 1.001);
-SELECT pg_temp.settle('during', ARRAY['Sports & Clubs'], 2, 9, 0.0035);
+SELECT pg_temp.settle('before', ARRAY['Sports'], 2, 3, 1.004),
+       pg_temp.settle('before', ARRAY['Sports'], 2, 9, 1.001);
+SELECT pg_temp.settle('during', ARRAY['Sports'], 2, 9, 0.0035);
 SELECT pg_temp.date_markets('daily');
 SELECT pg_temp.check_true(
-    (SELECT points = -1.004 AND rank = 2 FROM get_points_leaderboard('all_time', 'Sports & Clubs')
+    (SELECT points = -1.004 AND rank = 2 FROM get_points_leaderboard('all_time', 'Sports')
      WHERE id = pg_temp.player(3)), 'points keep the exact ledger total and rank');
 SELECT pg_temp.check_true(
-    pg_temp.climbers('daily', 'Sports & Clubs') = '3:3>2=1',
+    pg_temp.climbers('daily', 'Sports') = '3:3>2=1',
     'a fractional change in net profit moves a player up one place');
 
 CREATE FUNCTION pg_temp.check_rejected(period text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN

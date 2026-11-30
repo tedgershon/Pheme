@@ -40,7 +40,7 @@ def test_defaults_to_this_weeks_climbers_across_all_markets(as_role, climbers):
 
 
 @pytest.mark.parametrize("period", ["daily", "weekly", "monthly"])
-@pytest.mark.parametrize("category", ["Academics", "Campus Life", "Sports & Clubs", "Tech", "Politics"])
+@pytest.mark.parametrize("category", ["Buggy", "Academics", "Greek Life", "Sports", "Carnival", "Clubs", "Events", "Dining"])
 def test_passes_period_category_and_limit_to_the_database(as_role, climbers, period, category):
     response = as_role("user").get(URL, params={"period": period, "category": category, "limit": 5})
 
@@ -63,7 +63,7 @@ def test_returns_ranks_and_only_public_fields(as_role, climbers):
         ({"period": "all_time"}, "period"),
         ({"period": "yearly"}, "period"),
         ({"category": "All"}, "category"),
-        ({"category": "Sports"}, "category"),
+        ({"category": "Other"}, "category"),
         ({"limit": 0}, "limit"),
         ({"limit": 101}, "limit"),
     ],
