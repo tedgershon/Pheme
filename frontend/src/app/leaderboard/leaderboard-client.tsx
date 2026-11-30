@@ -1,380 +1,709 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Flame } from "lucide-react";
-import Image from "next/image";
-import { useState } from "react";
+import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { BadgeCircle } from "@/components/badge";
-import { FilterButtons } from "@/components/filter-buttons";
-import { TartanCoin } from "@/components/tartan-coin";
-import { Card, CardContent } from "@/components/ui/card";
+import { PersonAvatar } from "@/components/person-avatar";
+import { SegmentedControl } from "@/components/segmented-control";
+import { StreakFlame } from "@/components/streak-pill";
+import { TopicMenu } from "@/components/topic-menu";
+import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { CATEGORIES } from "@/lib/constants";
+import {
+  findMyStanding,
+  formatPoints,
+  pointsTone,
+  rankedCount,
+} from "@/lib/points";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   badgesQuery,
   climbersLeaderboardQuery,
-  leaderboardQuery,
+  myWinStreakQuery,
   pointsLeaderboardQuery,
   winStreakLeaderboardQuery,
 } from "@/lib/query/queries/leaderboard";
-import type { LeaderboardProfile, RankingPeriod, UserBadge } from "@/lib/types";
+import { portfolioQuery } from "@/lib/query/queries/portfolio";
+import { useSession } from "@/lib/SessionProvider";
+import { SIGN_IN_PATH } from "@/lib/sign-in-redirect";
+import {
+  easternDateKey,
+  easternWeekLabel,
+  formatCountdown,
+  msUntilReset,
+} from "@/lib/streak";
+import type { ClimberPeriod, PointsEntry, UserBadge } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const TRACK_ORDER = [
-  "steel_baron",
-  "oracle",
-  "architect",
-  "degen",
-  "whale",
-] as const;
+const PERIODS = ["weekly", "monthly", "all_time"] as const;
+type BoardPeriod = (typeof PERIODS)[number];
 
-function getEquippedIds(entry: LeaderboardProfile): string[] {
-  return Object.values(entry.equipped_badges);
-}
-
-function getEquippedBadges(
-  entry: LeaderboardProfile,
-  userBadges: UserBadge[],
-): UserBadge[] {
-  return TRACK_ORDER.map((track) => {
-    const selectedBadgeId = entry.equipped_badges[track];
-    if (!selectedBadgeId) return null;
-
-    return (
-      userBadges.find(
-        (candidate) =>
-          candidate.track === track && candidate.badge_id === selectedBadgeId,
-      ) ?? null
-    );
-  }).filter((badge): badge is UserBadge => Boolean(badge));
-}
-
-function RankBadge({ rank }: { rank: number }) {
-  if (rank <= 3) {
-    return (
-      <div
-        className={`flex size-5 items-center justify-center rounded-full text-white text-[10px] font-bold ${
-          rank === 1
-            ? "bg-yellow-500"
-            : rank === 2
-              ? "bg-gray-400"
-              : "bg-amber-700"
-        }`}
-      >
-        {rank}
-      </div>
-    );
-  }
-  return (
-    <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground">
-      {rank}
-    </div>
-  );
-}
-
-function UserAvatar({
-  displayName,
-  avatarUrl,
-  rank,
-}: {
-  displayName: string;
-  avatarUrl: string | null;
-  rank: number;
-}) {
-  const initials = displayName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-
-  return (
-    <div className="relative shrink-0">
-      <div className="flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-border bg-muted text-sm font-medium text-muted-foreground">
-        {avatarUrl ? (
-          <Image
-            src={avatarUrl}
-            alt=""
-            width={40}
-            height={40}
-            sizes="40px"
-            quality={100}
-            className="size-full object-cover"
-          />
-        ) : (
-          initials
-        )}
-      </div>
-      <div className="absolute -bottom-1 -right-1">
-        <RankBadge rank={rank} />
-      </div>
-    </div>
-  );
-}
-
-function RankingValue({ value }: { value: number }) {
-  return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-1 text-base font-semibold",
-        value > 0
-          ? "text-success"
-          : value < 0
-            ? "text-danger"
-            : "text-muted-foreground",
-      )}
-    >
-      {value > 0 ? "+" : ""}
-      <TartanCoin size={16} />
-      {value.toLocaleString()}
-    </div>
-  );
-}
-
-const PERIOD_LABELS: Record<RankingPeriod, string> = {
-  daily: "Today",
+const PERIOD_LABELS: Record<BoardPeriod, string> = {
   weekly: "This week",
   monthly: "This month",
   all_time: "All time",
 };
-const CLIMBER_PERIODS = ["daily", "weekly", "monthly"] as const;
-const PERIODS = [...CLIMBER_PERIODS, "all_time"] as const;
-const BOARDS = ["Total", "Profit", "Climbers", "Win streaks"] as const;
-const BOARD_DESCRIPTIONS: Record<(typeof BOARDS)[number], string> = {
-  Total:
-    "Ranked by all-time coin gain. This includes coins in open bets and excludes starting coins and daily claims.",
-  Profit:
-    "Ranked by net coins earned on markets that settled during the selected period.",
-  Climbers:
-    "Ranked by places gained on the all-time profit leaderboard since the selected period began.",
-  "Win streaks":
-    "Ranked by consecutive profitable markets. A loss ends the streak. Breaking even keeps it going.",
-};
 
-export default function LeaderboardPage() {
-  const { user } = useMe();
-  const [board, setBoard] = useState<(typeof BOARDS)[number]>("Total");
-  const [period, setPeriod] = useState<RankingPeriod>("weekly");
-  const [topic, setTopic] = useState("All");
-  const category = topic === "All" ? null : topic;
-  const netWorth = useQuery({
-    ...leaderboardQuery(),
-    enabled: board === "Total",
-  });
-  const points = useQuery({
-    ...pointsLeaderboardQuery(period, category),
-    enabled: board === "Profit",
-  });
-  const climberPeriod = period === "all_time" ? "weekly" : period;
-  const climbers = useQuery({
-    ...climbersLeaderboardQuery(climberPeriod, category),
-    enabled: board === "Climbers",
-  });
-  const winStreaks = useQuery({
-    ...winStreakLeaderboardQuery(),
-    enabled: board === "Win streaks",
-  });
-  const { data: rawEntries, isPending } = {
-    Total: netWorth,
-    Profit: points,
-    Climbers: climbers,
-    "Win streaks": winStreaks,
-  }[board];
-  const entries =
-    board === "Total"
-      ? [...(netWorth.data ?? [])].sort((a, b) => b.gain - a.gain)
-      : (rawEntries ?? []);
-  const withEquipped = entries.filter(
-    (entry) => getEquippedIds(entry).length > 0,
-  );
+/** Rows shown before the pinned "You" row: the podium plus five. */
+const VISIBLE_ROWS = 8;
 
-  const badgeResults = useQueries({
-    queries: withEquipped.map((entry) => ({
-      ...badgesQuery(entry.id),
-    })),
-  });
+const CARD = "rounded-2xl border border-border bg-card text-card-foreground";
 
-  const unavailableBadges = new Set(
-    withEquipped
-      .filter((_, i) => badgeResults[i]?.isError && !badgeResults[i]?.data)
-      .map((entry) => entry.id),
-  );
-  const badgeMap: Record<string, UserBadge[]> = {};
-  for (let i = 0; i < withEquipped.length; i++) {
-    const entry = withEquipped[i];
-    const badges = badgeResults[i]?.data ?? [];
-    const equippedSet = new Set(getEquippedIds(entry));
-    const equipped = badges.filter((b) => equippedSet.has(b.badge_id));
-    if (equipped.length > 0) badgeMap[entry.id] = equipped;
+function podiumTitle(period: BoardPeriod) {
+  if (period === "weekly") return "This week’s top callers";
+  if (period === "monthly") return "This month’s top callers";
+  return "All-time top callers";
+}
+
+function periodCaption(period: BoardPeriod) {
+  if (period === "weekly") {
+    return `${easternWeekLabel()} · resets Monday 12:00 AM ET`;
   }
+  if (period === "monthly") {
+    const [year, month] = easternDateKey().split("-").map(Number);
+    const name = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(
+      "en-US",
+      { month: "long", timeZone: "UTC" },
+    );
+    const next = new Date(Date.UTC(year, month, 1)).toLocaleDateString(
+      "en-US",
+      { month: "short", day: "numeric", timeZone: "UTC" },
+    );
+    return `${name} · resets ${next} 12:00 AM ET`;
+  }
+  return "Every resolved market";
+}
+
+/** Minute-by-minute countdown to the period reset. */
+function useResetCountdown(period: BoardPeriod) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  if (period === "all_time") return null;
+  return formatCountdown(msUntilReset(period, now));
+}
+
+function Points({ value, size = "md" }: { value: number; size?: "sm" | "md" }) {
+  return (
+    <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+      <span
+        className={cn(
+          "font-bold tabular-nums",
+          size === "md"
+            ? "text-[15px] leading-5"
+            : "text-sm leading-5 font-extrabold",
+          pointsTone(value),
+        )}
+      >
+        {formatPoints(value)}
+      </span>
+      <span
+        className={cn(
+          "text-muted-foreground",
+          size === "md"
+            ? "text-xs font-medium"
+            : "text-[11px] leading-[14px] font-bold",
+        )}
+      >
+        pts
+      </span>
+    </span>
+  );
+}
+
+const PODIUM = {
+  1: {
+    ring: "border-gold",
+    block: "bg-gold text-foreground",
+    height: "h-[150px]",
+    avatar: 68,
+    digit: "text-[44px] leading-[48px]",
+  },
+  2: {
+    ring: "border-muted-foreground",
+    block: "bg-border text-foreground",
+    height: "h-[108px]",
+    avatar: 56,
+    digit: "text-4xl leading-10",
+  },
+  3: {
+    ring: "border-brand-accent",
+    block: "bg-brand-accent text-white",
+    height: "h-[80px]",
+    avatar: 56,
+    digit: "text-4xl leading-10",
+  },
+} as const;
+
+function PodiumPlace({
+  entry,
+  place,
+}: {
+  entry: PointsEntry;
+  place: 1 | 2 | 3;
+}) {
+  const style = PODIUM[place];
+  return (
+    <div className="flex w-full max-w-[176px] min-w-0 flex-col items-center gap-1.5">
+      {place === 1 && (
+        <Crown aria-hidden="true" className="size-[22px] fill-gold text-gold" />
+      )}
+      <PersonAvatar
+        name={entry.display_name}
+        avatarUrl={entry.avatar_url}
+        size={style.avatar}
+        className={cn(
+          "border-[3px] bg-card font-extrabold text-foreground",
+          place === 1 ? "text-xl" : "text-base",
+          style.ring,
+        )}
+      />
+      <p className="max-w-full truncate text-sm leading-5 font-bold">
+        {entry.display_name}
+      </p>
+      <Points value={entry.points} size="sm" />
+      <div
+        className={cn(
+          "mt-1 flex w-full justify-center rounded-t-xl pt-3.5",
+          style.block,
+          style.height,
+        )}
+      >
+        <span className={cn("font-extrabold tracking-[-0.03em]", style.digit)}>
+          <span className="sr-only">Rank </span>
+          {entry.rank}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const TRACK_ORDER = ["steel_baron", "oracle", "architect", "degen", "whale"];
+
+/** A user's equipped badges, in track order, from their earned badges. */
+function equippedBadges(entry: PointsEntry, earned: UserBadge[] | undefined) {
+  if (!earned) return [];
+  return TRACK_ORDER.flatMap((track) => {
+    const id = entry.equipped_badges[track];
+    const badge = id
+      ? earned.find((b) => b.track === track && b.badge_id === id)
+      : undefined;
+    return badge ? [badge] : [];
+  });
+}
+
+function PointsRow({
+  entry,
+  isYou,
+  tied,
+  badges = [],
+}: {
+  entry: PointsEntry;
+  isYou: boolean;
+  tied: boolean;
+  badges?: UserBadge[];
+}) {
+  return (
+    <li
+      className={cn(
+        "flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0",
+        isYou ? "bg-brand-tint" : "bg-card",
+      )}
+    >
+      <span className="w-9 shrink-0 text-sm font-bold text-muted-foreground tabular-nums">
+        {tied ? `T-${entry.rank}` : entry.rank}
+      </span>
+      <PersonAvatar
+        name={entry.display_name}
+        avatarUrl={entry.avatar_url}
+        size={36}
+        className="font-semibold"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 text-sm leading-5 font-semibold">
+          <span className="truncate">{entry.display_name}</span>
+          {isYou && (
+            <span className="rounded-md bg-brand-accent px-1.5 text-[11px] leading-4 font-bold text-white">
+              You
+            </span>
+          )}
+          {badges.map((badge) => (
+            <BadgeCircle key={badge.track} badge={badge} size={20} />
+          ))}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {entry.andrew_id}
+        </p>
+      </div>
+      <Points value={entry.points} />
+    </li>
+  );
+}
+
+function PointsBoard({
+  entries,
+  userId,
+  period,
+}: {
+  entries: PointsEntry[];
+  userId: string | null;
+  period: BoardPeriod;
+}) {
+  const countdown = useResetCountdown(period);
+  const podium = entries.slice(0, 3);
+  const rows = entries.slice(3, VISIBLE_ROWS);
+  const myIndex = userId ? entries.findIndex((e) => e.id === userId) : -1;
+  const pinned = myIndex >= VISIBLE_ROWS ? entries[myIndex] : null;
+  const rankCounts = new Map<number, number>();
+  for (const e of entries)
+    rankCounts.set(e.rank, (rankCounts.get(e.rank) ?? 0) + 1);
+  const tied = (e: PointsEntry) => (rankCounts.get(e.rank) ?? 0) > 1;
+  const shown = Math.min(entries.length, VISIBLE_ROWS) + (pinned ? 1 : 0);
+  // Equipped badges for the rows on screen only.
+  const withBadges = [...rows, ...(pinned ? [pinned] : [])].filter(
+    (e) => Object.keys(e.equipped_badges).length > 0,
+  );
+  const badgeResults = useQueries({
+    queries: withBadges.map((e) => badgesQuery(e.id)),
+  });
+  const badgesFor = (e: PointsEntry) => {
+    const i = withBadges.findIndex((w) => w.id === e.id);
+    return i === -1 ? [] : equippedBadges(e, badgeResults[i]?.data);
+  };
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
-        <p className="text-sm text-muted-foreground">
-          {BOARD_DESCRIPTIONS[board]}
-        </p>
+    <div className="space-y-4">
+      <section
+        aria-labelledby="podium-heading"
+        className={cn(CARD, "px-5 pt-5")}
+      >
+        <div className="flex items-center gap-2">
+          <Trophy aria-hidden="true" className="size-[18px] text-warning" />
+          <h2
+            id="podium-heading"
+            className="text-lg leading-6 font-extrabold tracking-[-0.02em]"
+          >
+            {podiumTitle(period)}
+          </h2>
+          <span aria-hidden="true" className="flex-1" />
+          {countdown && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-feature-ink py-[5px] pr-3 pl-2.5 text-xs leading-4 font-bold text-white">
+              <Clock aria-hidden="true" className="size-3" />
+              Resets in {countdown}
+            </span>
+          )}
+        </div>
+        <div className="flex items-end justify-center gap-2 pt-4 sm:gap-3.5">
+          {podium[1] && <PodiumPlace entry={podium[1]} place={2} />}
+          {podium[0] && <PodiumPlace entry={podium[0]} place={1} />}
+          {podium[2] && <PodiumPlace entry={podium[2]} place={3} />}
+        </div>
       </section>
 
-      <div className="space-y-4">
-        <FilterButtons
-          label="Ranking"
-          options={BOARDS}
-          selected={board}
-          onSelect={setBoard}
-        />
-        {(board === "Profit" || board === "Climbers") && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <fieldset className="min-w-0">
-              <legend className="sr-only">Period</legend>
-              <div className="flex flex-wrap gap-1">
-                {(board === "Climbers" ? CLIMBER_PERIODS : PERIODS).map(
-                  (option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={
-                        option ===
-                        (board === "Climbers" ? climberPeriod : period)
-                      }
-                      onClick={() => setPeriod(option)}
-                      className="h-7 rounded-md border border-success/35 bg-success/10 px-2 text-xs font-semibold text-success hover:bg-success/20 aria-pressed:border-success aria-pressed:bg-success aria-pressed:text-success-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
-                    >
-                      {PERIOD_LABELS[option]}
-                    </button>
-                  ),
-                )}
-              </div>
-            </fieldset>
-            <label className="flex items-center gap-1.5 text-xs font-medium">
-              Category
-              <select
-                value={topic}
-                onChange={(event) => setTopic(event.target.value)}
-                className="h-7 rounded-md border border-chart-3/50 bg-chart-2/10 px-2 text-xs font-semibold text-chart-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chart-3 dark:text-chart-1"
-              >
-                {["All", ...CATEGORIES].map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </label>
+      {(rows.length > 0 || pinned) && (
+        <section
+          aria-label="Points ranking"
+          className="overflow-hidden rounded-xl border border-border bg-card"
+        >
+          <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-3 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-muted-foreground">
+            <span className="w-9">RANK</span>
+            <span className="flex-1">STUDENT</span>
+            <span>POINTS</span>
+          </div>
+          <ol>
+            {rows.map((entry) => (
+              <PointsRow
+                key={entry.id}
+                entry={entry}
+                isYou={entry.id === userId}
+                tied={tied(entry)}
+                badges={badgesFor(entry)}
+              />
+            ))}
+          </ol>
+          {pinned && (
+            <>
+              {myIndex > VISIBLE_ROWS && (
+                <p className="border-y border-border bg-muted py-1.5 pl-4 text-xs font-medium text-muted-foreground">
+                  {"···"}
+                  {"  "}
+                  {myIndex - VISIBLE_ROWS} more between #
+                  {entries[VISIBLE_ROWS - 1].rank} and you
+                </p>
+              )}
+              <ol aria-label="Your rank">
+                <PointsRow
+                  entry={pinned}
+                  isYou
+                  tied={tied(pinned)}
+                  badges={badgesFor(pinned)}
+                />
+              </ol>
+            </>
+          )}
+          <p className="flex items-center gap-2 border-t border-border px-4 py-3 text-xs font-medium text-muted-foreground">
+            <Info aria-hidden="true" className="size-3.5" />
+            Showing {shown} of {rankedCount(entries.length)}
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function YourRankCard({
+  entries,
+  period,
+}: {
+  entries: PointsEntry[] | undefined;
+  period: BoardPeriod;
+}) {
+  const { isDemo } = useSession();
+  const { user } = useMe();
+  const streak = useQuery({ ...myWinStreakQuery(), enabled: !isDemo });
+  const bets = useQuery({ ...portfolioQuery(), enabled: !isDemo });
+  const mine = entries && !isDemo ? findMyStanding(entries, user.id) : null;
+  const label =
+    period === "weekly"
+      ? "YOUR RANK THIS WEEK"
+      : period === "monthly"
+        ? "YOUR RANK THIS MONTH"
+        : "YOUR RANK, ALL TIME";
+
+  if (isDemo) {
+    return (
+      <section className="flex flex-col gap-3 rounded-2xl bg-feature-ink p-5 text-white">
+        <p className="text-[11px] leading-[14px] font-extrabold tracking-[0.1em] text-gold">
+          {label}
+        </p>
+        <p className="text-sm text-[#b9c3d3]">
+          Sign in to see your rank, points and win streak.
+        </p>
+        <Link
+          href={SIGN_IN_PATH}
+          className={cn(buttonVariants(), "h-11 w-full")}
+        >
+          Sign in
+        </Link>
+      </section>
+    );
+  }
+
+  // Progress toward the next rank: where you sit between the rank below and
+  // the rank above.
+  let progress = 0;
+  if (mine?.ahead) {
+    const index = entries?.findIndex((e) => e.id === user.id) ?? -1;
+    const below = entries?.[index + 1]?.points ?? mine.entry.points;
+    const above = mine.entry.points + mine.ahead.gap;
+    progress =
+      above > below ? (mine.entry.points - below) / (above - below) : 0;
+  } else if (mine) {
+    progress = 1;
+  }
+  const myBets = bets.data?.filter((bet) => bet.user_id === user.id).length;
+
+  return (
+    <section
+      aria-label="Your rank"
+      className="flex flex-col gap-3.5 rounded-2xl bg-feature-ink p-5 text-white"
+    >
+      <p className="text-[11px] leading-[14px] font-extrabold tracking-[0.1em] text-gold">
+        {label}
+      </p>
+      <p className="flex items-baseline gap-2 whitespace-nowrap">
+        <span className="text-[52px] leading-[56px] font-extrabold tracking-[-0.04em] tabular-nums">
+          {mine ? `#${mine.entry.rank}` : "–"}
+        </span>
+        <span className="text-sm font-bold text-[#b9c3d3]">
+          {mine ? `of ${rankedCount(mine.ranked)} ranked` : "Not ranked yet"}
+        </span>
+      </p>
+      <div className="space-y-2">
+        <p className="text-[13px] leading-[18px] font-bold">
+          {!mine
+            ? "Make a call on a market that resolves in this period to get on the board."
+            : mine.ahead
+              ? `${mine.ahead.gap.toLocaleString("en-US")} pts to pass #${mine.ahead.rank}`
+              : "You’re on top. Keep it that way."}
+        </p>
+        {mine && (
+          <div className="h-2 overflow-hidden rounded-full bg-[#2b3c58]">
+            <div
+              className="h-full origin-left rounded-full bg-brand-accent transition-transform duration-300 ease-out"
+              style={{
+                transform: `scaleX(${Math.max(0.04, Math.min(1, progress))})`,
+              }}
+            />
           </div>
         )}
       </div>
+      <dl className="grid grid-cols-3 gap-2">
+        {(
+          [
+            [mine ? formatPoints(mine.entry.points) : "0", "pts"],
+            [
+              streak.data ? String(streak.data.current_streak) : "–",
+              "win streak",
+            ],
+            [myBets === undefined ? "–" : String(myBets), "open bets"],
+          ] as const
+        ).map(([value, unit]) => (
+          <div
+            key={unit}
+            className="flex flex-col gap-0.5 rounded-[10px] bg-[#2b3c58] px-3 py-2.5"
+          >
+            <dd className="order-1 text-lg leading-[22px] font-extrabold tracking-[-0.02em] tabular-nums">
+              {value}
+            </dd>
+            <dt className="order-2 text-[11px] leading-[14px] font-semibold text-[#b9c3d3]">
+              {unit}
+            </dt>
+          </div>
+        ))}
+      </dl>
+      <Link href="/markets" className={cn(buttonVariants(), "h-11 w-full")}>
+        Make a call to climb
+      </Link>
+    </section>
+  );
+}
 
+function TopClimbers({
+  period,
+  topic,
+}: {
+  period: BoardPeriod;
+  topic: string | null;
+}) {
+  // Climbers track today, this week or this month; on All time the rail
+  // keeps showing This week and says so.
+  const climberPeriod: ClimberPeriod =
+    period === "monthly" ? "monthly" : "weekly";
+  const { data, isPending } = useQuery(
+    climbersLeaderboardQuery(climberPeriod, topic),
+  );
+  const caption =
+    period === "all_time"
+      ? "Climbers track today, this week or this month. Showing this week."
+      : `Places gained on the points board since ${climberPeriod === "weekly" ? "Monday" : "the 1st"}.`;
+
+  return (
+    <section
+      aria-labelledby="climbers-heading"
+      className={cn(CARD, "px-4 pt-4 pb-2")}
+    >
+      <h2
+        id="climbers-heading"
+        className="flex items-center gap-2 text-base leading-6 font-bold"
+      >
+        <TrendingUp aria-hidden="true" className="size-4 text-success" />
+        Top climbers
+      </h2>
+      <p className="mt-1 text-xs text-muted-foreground">{caption}</p>
       {isPending ? (
-        <div className="flex justify-center py-12">
-          <Spinner className="size-6" />
+        <div className="flex justify-center py-6">
+          <Spinner className="size-5" />
         </div>
-      ) : !rawEntries ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          Leaderboard rankings are unavailable.
+      ) : !data ? (
+        <p className="py-4 text-sm text-muted-foreground">
+          Climbers are unavailable.
         </p>
-      ) : entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {
-            {
-              Total: "No rankings yet.",
-              Profit: "No settled bets match these filters.",
-              Climbers: "No one gained places for these filters.",
-              "Win streaks": "No active win streaks yet.",
-            }[board]
-          }
+      ) : data.length === 0 ? (
+        <p className="py-4 text-sm text-muted-foreground">
+          Nobody has moved up yet. Rankings shift as markets resolve.
         </p>
       ) : (
-        <Card size="sm" className="!gap-0 !py-0">
-          <CardContent className="divide-y divide-border !p-0">
-            {entries.map((entry, i) => {
-              const rank =
-                "current_rank" in entry
-                  ? entry.current_rank
-                  : "rank" in entry
-                    ? entry.rank
-                    : i + 1;
-              const isCurrentUser = entry.id === user.id;
-              const userBadges = badgeMap[entry.id] ?? [];
-              const equippedBadges = getEquippedBadges(entry, userBadges);
-
-              return (
-                <div
-                  key={entry.id}
-                  className={`flex items-center gap-4 px-5 py-3 ${isCurrentUser ? "bg-primary/5" : ""}`}
-                >
-                  <UserAvatar
-                    displayName={entry.display_name}
-                    avatarUrl={entry.avatar_url}
-                    rank={rank}
-                  />
-
-                  <div className="flex flex-1 min-w-0 items-center gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold leading-snug truncate">
-                          {entry.display_name}
-                          {isCurrentUser && (
-                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                              (you)
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {entry.andrew_id}
-                      </p>
-                    </div>
-
-                    {unavailableBadges.has(entry.id) && (
-                      <p className="text-xs text-muted-foreground">
-                        Equipped badges are unavailable.
-                      </p>
-                    )}
-                    {equippedBadges.length > 0 && (
-                      <div className="flex shrink-0 items-center justify-start gap-2">
-                        {equippedBadges.map((badge) => (
-                          <BadgeCircle
-                            key={badge.track}
-                            badge={badge}
-                            size={36}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {"current_streak" in entry ? (
-                    <p className="flex shrink-0 items-center gap-1 text-base font-semibold">
-                      <Flame
-                        aria-hidden="true"
-                        className="size-4 text-orange-500"
-                      />
-                      {entry.current_streak}{" "}
-                      {entry.current_streak === 1 ? "win" : "wins"}
-                    </p>
-                  ) : "places_gained" in entry ? (
-                    <div className="shrink-0 text-right">
-                      <p className="text-base font-semibold text-success">
-                        +{entry.places_gained}{" "}
-                        {entry.places_gained === 1 ? "place" : "places"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Rank {entry.starting_rank} → {entry.current_rank}
-                      </p>
-                    </div>
-                  ) : (
-                    <RankingValue
-                      value={"points" in entry ? entry.points : entry.gain}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
+        <ol className="pt-1.5">
+          {data.slice(0, 4).map((c) => (
+            <li key={c.id} className="flex items-center gap-2.5 py-2.5">
+              <PersonAvatar
+                name={c.display_name}
+                avatarUrl={c.avatar_url}
+                size={28}
+                className="text-[11px] font-semibold"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm leading-5 font-semibold">
+                  {c.display_name}
+                </p>
+                <p className="text-xs font-medium text-muted-foreground tabular-nums">
+                  #{c.starting_rank} {"→"} #{c.current_rank}
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-success py-0.5 pr-2 pl-1.5 text-[13px] leading-[18px] font-bold text-success-foreground tabular-nums">
+                <ArrowUp
+                  aria-hidden="true"
+                  className="size-3"
+                  strokeWidth={2.75}
+                />
+                {c.places_gained}
+                <span className="sr-only"> places</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       )}
+    </section>
+  );
+}
+
+function HotStreaks() {
+  const { isDemo } = useSession();
+  const { data, isPending } = useQuery(winStreakLeaderboardQuery());
+  const mine = useQuery({ ...myWinStreakQuery(), enabled: !isDemo });
+
+  return (
+    <section
+      aria-labelledby="streaks-heading"
+      className={cn(CARD, "px-4 pt-4 pb-2")}
+    >
+      <h2
+        id="streaks-heading"
+        className="flex items-center gap-2 text-base leading-6 font-bold"
+      >
+        <StreakFlame className="size-4" />
+        Hot streaks
+      </h2>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Most resolved markets won in a row, right now.
+      </p>
+      {isPending ? (
+        <div className="flex justify-center py-6">
+          <Spinner className="size-5" />
+        </div>
+      ) : !data ? (
+        <p className="py-4 text-sm text-muted-foreground">
+          Win streaks are unavailable.
+        </p>
+      ) : data.length === 0 ? (
+        <p className="py-4 text-sm text-muted-foreground">
+          No running win streaks yet. Win a resolved market to start one.
+        </p>
+      ) : (
+        <ol className="pt-1.5">
+          {data.slice(0, 4).map((s) => (
+            <li key={s.id} className="flex items-center gap-2.5 py-2.5">
+              <span className="w-5 text-[13px] font-bold text-muted-foreground tabular-nums">
+                {s.rank}
+              </span>
+              <PersonAvatar
+                name={s.display_name}
+                avatarUrl={s.avatar_url}
+                size={28}
+                className="text-[11px] font-semibold"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm leading-5 font-semibold">
+                  {s.display_name}
+                </p>
+                <p className="text-xs font-medium text-muted-foreground">
+                  {s.current_streak >= s.longest_streak
+                    ? "Personal best"
+                    : `Best ${s.longest_streak}`}
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-feature-ink py-[3px] pr-2.5 pl-2 text-white">
+                <StreakFlame className="size-[13px]" />
+                <span className="text-[15px] leading-5 font-bold tabular-nums">
+                  {s.current_streak}
+                </span>
+                <span className="text-xs font-medium text-[#b9c3d3]">
+                  {s.current_streak === 1 ? "win" : "wins"}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {!isDemo && mine.data && (
+        <p className="flex gap-1.5 border-t border-border py-2.5 text-xs">
+          <span className="font-semibold">You</span>
+          <span className="text-muted-foreground">
+            {mine.data.current_streak === 0
+              ? `No win streak right now · best ${mine.data.longest_streak}`
+              : `${mine.data.current_streak} ${mine.data.current_streak === 1 ? "win" : "wins"} in a row · best ${mine.data.longest_streak}`}
+          </span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function LeaderboardPage() {
+  const { isDemo } = useSession();
+  const { user } = useMe();
+  const [period, setPeriod] = useState<BoardPeriod>("weekly");
+  const [topic, setTopic] = useState<string | null>(null);
+  const points = useQuery(pointsLeaderboardQuery(period, topic));
+
+  return (
+    <div className="space-y-6 pt-4 pb-10">
+      <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
+        Leaderboard
+      </h1>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentedControl
+          label="Period"
+          options={PERIODS}
+          value={period}
+          onChange={setPeriod}
+          renderLabel={(p) => PERIOD_LABELS[p]}
+          tone="brand"
+        />
+        <TopicMenu value={topic} onChange={setTopic} />
+        <p className="ml-auto text-xs font-medium text-muted-foreground">
+          {periodCaption(period)}
+        </p>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div key={`${period}-${topic}`} className="min-w-0 animate-fade-in">
+          {points.isPending ? (
+            <div className="flex justify-center py-16">
+              <Spinner className="size-6" />
+            </div>
+          ) : !points.data ? (
+            <p role="alert" className="text-sm text-muted-foreground">
+              Leaderboard rankings are unavailable.
+            </p>
+          ) : points.data.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+              <Trophy
+                aria-hidden="true"
+                className="size-8 text-muted-foreground/60"
+              />
+              <h2 className="font-bold">
+                No calls have resolved{" "}
+                {period === "all_time"
+                  ? "yet"
+                  : PERIOD_LABELS[period].toLowerCase()}
+              </h2>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Points come from markets that resolve
+                {topic ? ` in ${topic}` : ""}. Check back as markets close.
+              </p>
+            </div>
+          ) : (
+            <PointsBoard
+              entries={points.data}
+              userId={isDemo ? null : user.id}
+              period={period}
+            />
+          )}
+        </div>
+
+        <aside className="space-y-4" aria-label="More rankings">
+          <YourRankCard entries={points.data} period={period} />
+          <TopClimbers period={period} topic={topic} />
+          <HotStreaks />
+        </aside>
+      </div>
     </div>
   );
 }

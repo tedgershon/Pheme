@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { BetForm } from "@/components/bet-form";
 import {
   DisputeConcernForm,
   PublicDisputeSubmissions,
@@ -593,23 +594,18 @@ export default function MarketDetailClient({ id }: { id: string }) {
       )}
 
       <Link
-        href="/"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        href="/markets"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
         Back to markets
       </Link>
 
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          {isOpen ? (
-            <span className="glimmer-dot size-2.5 rounded-full bg-success" />
-          ) : (
-            <span className="size-2.5 rounded-full bg-muted-foreground/40" />
-          )}
-          <MarketTopicBadges categories={market.categories} />
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight">{market.title}</h1>
+      <div className="space-y-2">
+        <MarketTopicBadges categories={market.categories} />
+        <h1 className="text-2xl leading-[33px] font-bold tracking-[-0.025em]">
+          {market.title}
+        </h1>
         <p className="text-sm text-muted-foreground">{market.description}</p>
       </div>
 
@@ -617,7 +613,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
         <div className="space-y-4">
           <Card size="sm">
             <CardHeader className="flex flex-row items-center justify-between pb-0">
-              <span className="text-sm font-medium">Probability</span>
+              <span className="text-base font-bold">Probability</span>
               {!isMultichoice && (
                 <span className="text-2xl font-bold text-success">
                   {probability}%
@@ -698,7 +694,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
 
           <Card size="sm">
             <CardHeader className="pb-0">
-              <span className="text-sm font-medium">Market Info</span>
+              <span className="text-base font-bold">Market info</span>
             </CardHeader>
             <CardContent>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -840,7 +836,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
         <div className="space-y-4">
           <Card size="sm">
             <CardHeader className="pb-0">
-              <span className="text-sm font-medium">Place a Bet</span>
+              <h2 className="text-base font-bold">Place a bet</h2>
             </CardHeader>
             <CardContent className="space-y-3">
               {betError && (
@@ -868,42 +864,20 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     closes.
                   </p>
                 ) : (
-                  <>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      Your balance: <TartanCoin size={12} />
-                      <span className="font-medium text-foreground">
-                        {user.tartan_coin_balance.toLocaleString()}
-                      </span>
-                    </div>
-                    <input
-                      type="number"
-                      placeholder="Amount"
-                      min={1}
-                      value={betAmount}
-                      onChange={(e) => {
-                        setBetAmount(e.target.value);
-                        setBetError(null);
-                        setBetSuccess(null);
-                      }}
-                      className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        className="h-14 text-base bg-success text-success-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)] hover:bg-success/90"
-                        onClick={() => handleBet("YES")}
-                        disabled={betting}
-                      >
-                        Yes {probability}%
-                      </Button>
-                      <Button
-                        className="h-14 text-base bg-danger text-danger-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] hover:bg-danger/90"
-                        onClick={() => handleBet("NO")}
-                        disabled={betting}
-                      >
-                        No {100 - probability}%
-                      </Button>
-                    </div>
-                  </>
+                  <BetForm
+                    balance={user.tartan_coin_balance}
+                    amount={betAmount}
+                    onAmountChange={(value) => {
+                      setBetAmount(value);
+                      setBetError(null);
+                      setBetSuccess(null);
+                    }}
+                    yesPool={market.yes_pool_total}
+                    noPool={market.no_pool_total}
+                    probability={probability}
+                    betting={betting}
+                    onBet={handleBet}
+                  />
                 )
               ) : (
                 <div className="space-y-4">
@@ -1253,18 +1227,23 @@ export default function MarketDetailClient({ id }: { id: string }) {
             </CardContent>
           </Card>
 
-          <div className="space-y-2">
-            <span className="text-sm font-medium">Recent Activity</span>
+          <section className="overflow-hidden rounded-xl border border-border bg-card">
+            <h2 className="border-b border-border px-4 py-3 text-base font-bold">
+              Recent activity
+            </h2>
             {betsLoading ? (
               <div className="flex justify-center py-4">
                 <Spinner className="size-5" />
               </div>
             ) : !marketBets ? (
-              <p role="alert" className="text-sm text-muted-foreground">
+              <p
+                role="alert"
+                className="px-4 py-3 text-sm text-muted-foreground"
+              >
                 Recent activity is unavailable.
               </p>
             ) : marketBets.length > 0 ? (
-              <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-border bg-card p-3">
+              <div className="max-h-80 divide-y divide-border overflow-y-auto">
                 {marketBets.map((bet) => {
                   const optionLabel = bet.option_id
                     ? marketOptions.find((o) => o.id === bet.option_id)?.label
@@ -1275,8 +1254,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     <div
                       key={bet.id}
                       className={cn(
-                        "flex items-center justify-between text-sm",
-                        isMine && "-mx-1.5 rounded-md bg-primary/5 px-1.5",
+                        "flex items-center justify-between px-4 py-2.5 text-sm",
+                        isMine && "bg-primary/5",
                       )}
                     >
                       <div className="flex items-center gap-2">
@@ -1321,9 +1300,11 @@ export default function MarketDetailClient({ id }: { id: string }) {
                 })}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No activity yet.</p>
+              <p className="px-4 py-3 text-sm text-muted-foreground">
+                No activity yet.
+              </p>
             )}
-          </div>
+          </section>
 
           {canBackroll && (
             <Card size="sm">

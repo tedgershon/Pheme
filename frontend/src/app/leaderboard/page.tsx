@@ -1,14 +1,13 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getQueryClient } from "@/lib/query/client";
-import { leaderboardQuery } from "@/lib/query/queries/leaderboard";
+import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 import LeaderboardClient from "./leaderboard-client";
 
-// prefetches the full leaderboard so the rank list shows up immediately
-// badge queries are still client-side since they're per-user and lazy
-// prefetch failures are swallowed — client refetches on mount
+// Prefetches this week's points board so the podium paints with data; the
+// rails load in the browser. Failures are swallowed and the client refetches.
 export default async function LeaderboardPage() {
   const qc = getQueryClient();
-  await qc.prefetchQuery(leaderboardQuery());
+  await qc.prefetchQuery(pointsLeaderboardQuery("weekly", null));
   return (
     <HydrationBoundary state={dehydrate(qc)}>
       <LeaderboardClient />

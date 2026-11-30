@@ -47,6 +47,19 @@
   --color-primary-hover: var(--primary-hover);
   --color-nav-background: var(--nav-background);
   --color-nav-muted-foreground: var(--nav-muted-foreground);
+  --color-nav-foreground: var(--nav-foreground);
+  --color-nav-brand: var(--nav-brand);
+  --color-nav-surface: var(--nav-surface);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-streak: var(--streak);
+  --color-streak-tint: var(--streak-tint);
+  --color-gold: var(--gold);
+  --color-feature-ink: var(--feature-ink);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --animate-streak-pop: streak-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-fade-in: fade-in 150ms var(--ease-out);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -70,8 +83,19 @@
   --primary: var(--brand-accent);
   --primary-dark: #941120;
   --primary-hover: #941120;
-  --nav-background: color-mix(in srgb, #941120 22%, #f6ece9);
-  --nav-muted-foreground: #51393c;
+  /* Navbar: CMU black bar with a Carnegie red brand block. */
+  --nav-background: #000000;
+  --nav-surface: #262626;
+  --nav-brand: #c41230;
+  --nav-foreground: #ffffff;
+  --nav-muted-foreground: #e0e0e0;
+  /* Pending states (admin review, approval) and the private visit streak. */
+  --warning: #d97706;
+  --warning-foreground: #fffbeb;
+  --streak: #f59e0b;
+  --streak-tint: #fffbeb;
+  --gold: #fdb515;
+  --feature-ink: #182c4b;
   --primary-foreground: var(--brand-accent-ink);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -117,8 +141,17 @@
   --primary: var(--brand-accent);
   --primary-dark: #941120;
   --primary-hover: color-mix(in srgb, var(--brand-accent) 85%, white);
-  --nav-background: color-mix(in srgb, #941120 26%, #171717);
+  --nav-background: #000000;
+  --nav-surface: #262626;
+  --nav-brand: #c41230;
+  --nav-foreground: #ffffff;
   --nav-muted-foreground: #e0e0e0;
+  --warning: #f59e0b;
+  --warning-foreground: color-mix(in srgb, #f59e0b 14%, var(--card));
+  --streak: #f59e0b;
+  --streak-tint: color-mix(in srgb, #f59e0b 14%, var(--card));
+  --gold: #fdb515;
+  --feature-ink: #182c4b;
   --primary-foreground: var(--brand-accent-ink);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
@@ -227,5 +260,47 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Motion (Figma "Interaction & motion notes"): transform and opacity only,
+   ease-out for entrances, never ease-in, never from scale 0. */
+@keyframes streak-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Buttons keep the ledge press: down 2px in 100ms, back in 160ms. */
+[data-slot="button"] {
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+}
+[data-slot="button"]:active {
+  transition-duration: 100ms;
+}
+
+/* Reduced motion keeps fades and colour changes and drops slides and pops. */
+@media (prefers-reduced-motion: reduce) {
+  /* Unlayered, so it beats Tailwind's layered transition utilities. */
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity, color, background-color, border-color;
   }
 }

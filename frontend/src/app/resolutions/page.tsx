@@ -1,14 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Clock, Timer } from "lucide-react";
+import { CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import {
@@ -133,87 +132,118 @@ function ResolutionCard({
     }
   }
 
+  const totalVotes = tally ? tally.yes + tally.no : 0;
+  const yesShare =
+    tally && totalVotes ? Math.round((tally.yes / totalVotes) * 100) : 0;
+
   return (
-    <Card size="sm">
-      <CardHeader className="pb-2">
-        <Link
-          href={`/markets/${market.id}`}
-          className="text-base font-semibold hover:underline"
-        >
-          {market.title}
-        </Link>
-        <MarketTopicBadges categories={market.categories} />
-        <Badge
-          variant={isDisputeMode ? "destructive" : "secondary"}
-          className={cn(
-            "w-fit",
-            !isDisputeMode &&
-              "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
-          )}
-        >
-          {isDisputeMode ? "Under Dispute" : "Community Resolution"}
-        </Badge>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Creator&apos;s Call:</span>
-          {market.proposed_outcome ? (
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-xs font-semibold",
-                market.proposed_outcome === "YES"
-                  ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-                  : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-              )}
-            >
-              {market.proposed_outcome}
-            </span>
-          ) : (
-            <span className="italic text-muted-foreground">Undecided</span>
-          )}
+    <section className="flex flex-col gap-3 rounded-xl border border-black/[0.06] bg-card p-4 text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:border-white/10">
+      <div className="space-y-2">
+        <h2 className="text-base leading-snug font-bold">
+          <Link href={`/markets/${market.id}`} className="hover:underline">
+            {market.title}
+          </Link>
+        </h2>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isDisputeMode && <Badge variant="destructive">Under Dispute</Badge>}
+          <MarketTopicBadges categories={market.categories} max={2} />
         </div>
+      </div>
 
-        {tally ? (
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-success font-medium">YES: {tally.yes}</span>
-            <span className="text-danger font-medium">NO: {tally.no}</span>
-          </div>
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        Creator&apos;s Call:
+        {market.proposed_outcome ? (
+          <Badge
+            variant="outline"
+            className={cn(
+              "font-semibold",
+              market.proposed_outcome === "YES"
+                ? "border-success/40 text-success"
+                : "border-danger/40 text-danger",
+            )}
+          >
+            {market.proposed_outcome}
+          </Badge>
         ) : (
-          <output className="block text-sm text-muted-foreground">
-            {votesPending ? "Loading votes..." : "Vote totals are unavailable."}
-          </output>
+          <span>Undecided</span>
         )}
+      </p>
 
-        <div className="flex items-center gap-2 text-sm">
-          <Timer className="size-4 text-muted-foreground" />
-          <span className={cn("font-medium", urgent && "text-danger")}>
-            {!targetDate
-              ? "Voting deadline unavailable"
-              : isExpired
-                ? "Expired"
-                : remaining
-                  ? `Resolves in ${remaining}`
-                  : "Loading voting deadline..."}
-          </span>
+      {tally ? (
+        <div className="space-y-1.5">
+          <p className="flex justify-between text-sm font-medium tabular-nums">
+            <span className="text-success">
+              Yes {totalVotes ? `${yesShare}%` : "–"}
+            </span>
+            <span className="text-danger">
+              No {totalVotes ? `${100 - yesShare}%` : "–"}
+            </span>
+          </p>
+          <div
+            className="flex h-2 gap-1"
+            role="img"
+            aria-label={`${tally.yes} Yes votes, ${tally.no} No votes`}
+          >
+            {totalVotes ? (
+              <>
+                <span
+                  className="rounded-full bg-success transition-[flex-grow] duration-300 ease-out"
+                  style={{ flexGrow: tally.yes || 0.0001 }}
+                />
+                <span
+                  className="rounded-full bg-danger transition-[flex-grow] duration-300 ease-out"
+                  style={{ flexGrow: tally.no || 0.0001 }}
+                />
+              </>
+            ) : (
+              <span className="flex-1 rounded-full bg-muted" />
+            )}
+          </div>
         </div>
+      ) : (
+        <output className="block text-sm text-muted-foreground">
+          {votesPending ? "Loading votes..." : "Vote totals are unavailable."}
+        </output>
+      )}
 
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          Reward pool:
-          <TartanCoin size={12} />
-          <span className="font-medium">{rewardPool.toLocaleString()}</span>
-        </div>
+      <p
+        className={cn(
+          "flex items-center gap-2 text-sm font-medium",
+          urgent && "text-danger",
+        )}
+      >
+        <Clock className="size-4 text-muted-foreground" />
+        {!targetDate
+          ? "Voting deadline unavailable"
+          : isExpired
+            ? "Expired"
+            : remaining
+              ? `${remaining} remaining`
+              : "Loading voting deadline..."}
+      </p>
 
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        Voter reward
+        <TartanCoin size={12} />
+        <span className="font-medium">
+          {rewardPool.toLocaleString()} (4% of pool)
+        </span>
+      </p>
+
+      <div className="mt-auto">
         {isCreator ? (
-          <p className="text-xs italic text-muted-foreground">
-            You are the creator of this market
+          <p className="text-xs text-muted-foreground">
+            You are the creator of this market.
           </p>
         ) : userVote ? (
-          <p className="text-xs font-medium text-muted-foreground">
-            You voted {userVote}
+          <p className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/10 px-3 py-2.5 text-[13px] font-medium text-success">
+            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+            You voted {userVote === "YES" ? "Yes" : "No"}. Results post when
+            voting closes.
           </p>
         ) : isExpired ? (
-          <p className="text-xs italic text-muted-foreground">
-            Resolution window has expired
+          <p className="text-xs text-muted-foreground">
+            Resolution window has expired.
           </p>
         ) : isDemo ? (
           <p className="text-xs text-muted-foreground">
@@ -238,26 +268,26 @@ function ResolutionCard({
                 {error}
               </p>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 pb-1">
               <Button
-                className="h-12 text-sm bg-success text-success-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)] hover:bg-success/90"
+                className="h-11 bg-success text-sm text-background [box-shadow:0_4px_0_#123030] hover:bg-success/90 active:[box-shadow:0_2px_0_#123030]"
                 onClick={() => handleVote("YES")}
                 disabled={voting}
               >
-                Vote YES
+                Vote Yes
               </Button>
               <Button
-                className="h-12 text-sm bg-danger text-danger-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] hover:bg-danger/90"
+                className="h-11 bg-danger text-sm text-background [box-shadow:0_4px_0_#5e0b14] hover:bg-danger/90 active:[box-shadow:0_2px_0_#5e0b14]"
                 onClick={() => handleVote("NO")}
                 disabled={voting}
               >
-                Vote NO
+                Vote No
               </Button>
             </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -271,25 +301,15 @@ export default function ResolutionsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pt-4 pb-10">
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">Resolutions</h1>
+        <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
+          Resolutions
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Help resolve markets by voting on the correct outcome. Voters receive
-          a share of each market they help resolve.
+          Vote on the correct outcome before time runs out. Correct voters split
+          a share of the pool; incorrect votes earn nothing.
         </p>
-      </div>
-
-      <div className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
-        <AlertCircle className="mt-0.5 size-5 shrink-0 text-primary" />
-        <div className="text-sm">
-          <p className="font-medium text-foreground">Your vote matters!</p>
-          <p className="text-muted-foreground">
-            Help resolve markets by voting. Correct voters receive a percentage
-            of each market they help resolve. Incorrect votes will result in
-            forfeiture of the coin prize for voting.
-          </p>
-        </div>
       </div>
 
       {isPending ? (
@@ -301,10 +321,15 @@ export default function ResolutionsPage() {
           Markets in resolution are unavailable.
         </p>
       ) : markets.length === 0 ? (
-        <div className="py-12 text-center">
-          <Clock className="mx-auto size-12 text-muted-foreground/30" />
-          <p className="mt-4 text-muted-foreground">
-            No markets are currently in their resolution period.
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-14 text-center">
+          <Clock
+            aria-hidden="true"
+            className="size-8 text-muted-foreground/60"
+          />
+          <h2 className="font-bold">Nothing to resolve right now</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            Markets show up here when their creator proposes an outcome or a
+            vote opens. Check back after markets close.
           </p>
         </div>
       ) : (

@@ -49,8 +49,8 @@ export function UserMenu() {
       <Link
         href={SIGN_IN_PATH}
         className={cn(
-          buttonVariants({ variant: "outline", size: "sm" }),
-          "px-4",
+          buttonVariants({ size: "sm" }),
+          "bg-card px-4 text-black [box-shadow:0_2px_0_black] hover:bg-card/90 active:[box-shadow:0_0_0_black]",
         )}
       >
         Sign In
@@ -73,7 +73,7 @@ export function UserMenu() {
         className="relative flex items-center"
         aria-label="Account menu"
       >
-        <div className="flex size-9 items-center justify-center overflow-hidden rounded-full border-2 border-border bg-muted text-sm font-medium text-muted-foreground transition-colors hover:bg-accent">
+        <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-card text-xs font-medium text-black transition-opacity hover:opacity-90">
           {user.avatar_url ? (
             <img
               src={user.avatar_url}
@@ -87,7 +87,7 @@ export function UserMenu() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-card shadow-lg">
+        <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-card text-card-foreground shadow-lg">
           <div className="flex items-center gap-3 border-b border-border px-4 py-3">
             <div className="flex size-10 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-medium text-muted-foreground">
               {user.avatar_url ? (

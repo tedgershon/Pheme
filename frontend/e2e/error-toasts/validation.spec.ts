@@ -6,6 +6,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
+import { fillToSettings } from "../support/market-wizard";
 import {
   actAndAwaitResponse,
   changeRequest,
@@ -14,24 +15,10 @@ import {
 
 const CREATE = { method: "POST", path: "/api/markets" };
 
-/** The value of a datetime-local input a week from now, in the browser's zone. */
-function inOneWeek() {
-  const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** Fills the binary form with values that pass its own checks, then submits. */
+/** Steps through the wizard with values that pass its own checks, then submits. */
 function submitValidForm(page: Page) {
   return actAndAwaitResponse(page, CREATE, async () => {
-    await page.getByLabel("Title").fill("Will the validation test pass?");
-    await page.getByLabel("Description").fill("Checks field error rendering.");
-    await page.getByLabel("Resolution criteria").fill("Resolves by the test.");
-    await page.getByLabel("Official source").fill("The test suite");
-    await page.getByLabel("YES criteria").fill("The test passes.");
-    await page.getByLabel("NO criteria").fill("The test fails.");
-    await page.getByLabel("Ambiguity criteria").fill("The test is skipped.");
-    await page.getByLabel("Close date & time").fill(inOneWeek());
+    await fillToSettings(page);
     await page.getByRole("button", { name: "Submit for Review" }).click();
   });
 }
@@ -58,8 +45,6 @@ test("VALIDATION_FAILED: each server field error appears under its own field", a
   await expect(
     page.getByRole("radio", { name: "Multiple Choice" }),
   ).toHaveCount(0);
-  await expect(page.getByLabel(/Yes Criteria/)).toBeVisible();
-  await expect(page.getByLabel(/No Criteria/)).toBeVisible();
 
   const response = await submitValidForm(page);
 
@@ -71,6 +56,7 @@ test("VALIDATION_FAILED: each server field error appears under its own field", a
     expect.arrayContaining(["body.title", "body.description"]),
   );
 
+  // Server errors on step 1 fields send the wizard back to that step.
   await expect(page.locator("#title-error")).toHaveText(
     "Title must be 120 characters or fewer",
   );

@@ -85,8 +85,8 @@ export function NotificationsMenu() {
           hasUnread ? `Notifications, ${unreadCount} unread` : "Notifications"
         }
         className={cn(
-          buttonVariants({ variant: "outline", size: "sm" }),
-          "relative px-2.5",
+          buttonVariants({ size: "sm" }),
+          "relative w-9 rounded-[10px] bg-card px-0 text-black [box-shadow:0_2px_0_black] hover:bg-card/90 active:[box-shadow:0_0_0_black]",
         )}
       >
         <Bell size={16} />
@@ -98,7 +98,7 @@ export function NotificationsMenu() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 flex w-80 flex-col rounded-xl border border-border bg-card shadow-lg">
+        <div className="absolute right-0 z-50 mt-2 flex w-80 flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg">
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <p className="text-sm font-semibold">Notifications</p>
           </div>

@@ -1,278 +1,155 @@
 import Link from "next/link";
 import { CloseCountdown } from "@/components/close-countdown";
-import {
-  getMarketPool,
-  getOutcomes,
-  OutcomeRows,
-} from "@/components/market-outcomes";
+import { getMarketPool } from "@/components/market-outcomes";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
-import { getOptionColor } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { marketTopics } from "@/lib/constants";
 import type { Market } from "@/lib/types";
-import { getMarketProbability, isMarketOpen } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-function StatusDot({ market }: { market: Market }) {
-  const { status } = market;
-  if (isMarketOpen(market)) {
-    return <span className="glimmer-dot size-2.5 rounded-full bg-success" />;
+/** A status pill for markets that are no longer simply open. */
+export function MarketStatusBadge({ market }: { market: Market }) {
+  switch (market.status) {
+    case "disputed":
+      return <Badge variant="destructive">Under Dispute</Badge>;
+    case "pending_resolution":
+      return (
+        <Badge className="border-transparent bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+          Community Resolution
+        </Badge>
+      );
+    case "admin_review":
+      return (
+        <Badge variant="outline" className="border-warning text-warning">
+          Admin Review
+        </Badge>
+      );
+    case "pending_review":
+      return (
+        <Badge variant="outline" className="border-warning text-warning">
+          Under Review
+        </Badge>
+      );
+    case "denied":
+      return <Badge variant="destructive">Denied</Badge>;
+    default:
+      return null;
   }
-  if (status === "disputed") {
-    return <Badge variant="destructive">Under Dispute</Badge>;
-  }
-  if (status === "pending_resolution") {
-    return (
-      <Badge
-        variant="secondary"
-        className="bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300"
-      >
-        Community Resolution
-      </Badge>
-    );
-  }
-  if (status === "admin_review") {
-    return (
-      <Badge variant="outline" className="border-amber-500 text-amber-600">
-        Admin Review
-      </Badge>
-    );
-  }
-  if (status === "pending_review") {
-    return (
-      <Badge variant="outline" className="border-amber-500 text-amber-500">
-        Under Review
-      </Badge>
-    );
-  }
-  if (status === "denied") {
-    return <Badge variant="destructive">Denied</Badge>;
-  }
-  return <span className="size-2.5 rounded-full bg-muted-foreground/40" />;
 }
 
-function getMultichoiceLeader(market: Market) {
-  const opts = market.options;
-  if (!opts || opts.length === 0) return null;
-  const totalPool = opts.reduce((s, o) => s + o.pool_total, 0);
-  const sorted = [...opts].sort((a, b) => b.pool_total - a.pool_total);
-  const leader = sorted[0];
-  const pct =
-    totalPool > 0 ? Math.round((leader.pool_total / totalPool) * 100) : 0;
-  return { label: leader.label, pct, totalPool };
+interface OutcomeLineData {
+  key: string;
+  label: string;
+  pct: number | null;
+  pool: number;
+  tone: "yes" | "no";
 }
 
-export function MarketCard({
-  market,
-  variant = "default",
-}: {
-  market: Market;
-  variant?: "default" | "compact";
-}) {
-  if (variant === "compact") return <CompactMarketCard market={market} />;
-
-  const isMultichoice = market.market_type === "multichoice";
-  const probability = getMarketProbability(market);
-  const isOpen = isMarketOpen(market);
-
-  if (isMultichoice) {
-    const leader = getMultichoiceLeader(market);
-    const opts = market.options ?? [];
-    const totalPool = opts.reduce((s, o) => s + o.pool_total, 0);
-    const sorted = [...opts].sort((a, b) => b.pool_total - a.pool_total);
-    const topOptions = sorted.slice(0, 3);
-
-    return (
-      <Link href={`/markets/${market.id}`}>
-        <Card
-          className={cn(
-            "h-full",
-            isOpen ? "market-card-open border-0 rounded-xl" : "",
-          )}
-        >
-          <CardHeader className="flex flex-row items-start justify-between gap-3">
-            <div className="flex-1 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <StatusDot market={market} />
-                <MarketTopicBadges categories={market.categories} />
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                  MC
-                </Badge>
-              </div>
-              <h3 className="text-base font-semibold leading-snug">
-                {market.title}
-              </h3>
-            </div>
-            {leader && (
-              <div className="flex flex-col items-center rounded-lg bg-accent px-3 py-2">
-                <span className="text-2xl font-bold">{leader.pct}%</span>
-                <span className="text-xs text-muted-foreground truncate max-w-[80px]">
-                  {leader.label}
-                </span>
-              </div>
-            )}
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <div className="space-y-1.5">
-                {topOptions.map((opt) => {
-                  const optPct =
-                    totalPool > 0
-                      ? Math.round((opt.pool_total / totalPool) * 100)
-                      : 0;
-                  const originalIdx = opts.findIndex((o) => o.id === opt.id);
-                  return (
-                    <div
-                      key={opt.id}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: getOptionColor(originalIdx),
-                        }}
-                      />
-                      <span className="flex-1 truncate font-medium">
-                        {opt.label}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {optPct}%
-                      </span>
-                      <span className="inline-flex w-16 items-center justify-end gap-0.5 font-medium text-sm">
-                        <TartanCoin size={14} />
-                        {opt.pool_total.toLocaleString()}
-                      </span>
-                    </div>
-                  );
-                })}
-                {sorted.length > 3 && (
-                  <span className="text-xs text-muted-foreground">
-                    +{sorted.length - 3} more options
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-between text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-0.5">
-                  <TartanCoin size={14} />
-                  {totalPool.toLocaleString()} pool
-                </span>
-                <CloseCountdown closeAt={market.close_at} />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </Link>
-    );
+/** Yes/No (or the two leading options) with chance, bar and coins staked. */
+function getLines(market: Market): OutcomeLineData[] {
+  const pool = getMarketPool(market);
+  if (market.market_type === "multichoice") {
+    return [...(market.options ?? [])]
+      .sort((a, b) => b.pool_total - a.pool_total)
+      .slice(0, 2)
+      .map((option, i) => ({
+        key: option.id,
+        label: option.label,
+        pct: pool > 0 ? Math.round((option.pool_total / pool) * 100) : null,
+        pool: option.pool_total,
+        tone: i === 0 ? "yes" : "no",
+      }));
   }
+  const yes =
+    pool > 0 ? Math.round((market.yes_pool_total / pool) * 100) : null;
+  return [
+    {
+      key: "yes",
+      label: "Yes",
+      pct: yes,
+      pool: market.yes_pool_total,
+      tone: "yes",
+    },
+    {
+      key: "no",
+      label: "No",
+      pct: yes === null ? null : 100 - yes,
+      pool: market.no_pool_total,
+      tone: "no",
+    },
+  ];
+}
 
-  const total = market.yes_pool_total + market.no_pool_total;
-
+function OutcomeLine({ line }: { line: OutcomeLineData }) {
+  const text = line.tone === "yes" ? "text-success" : "text-danger";
   return (
-    <Link href={`/markets/${market.id}`}>
-      <Card
+    <div className="flex min-h-6 items-center gap-2.5 text-sm">
+      <span className={cn("flex shrink-0 items-center gap-1.5", text)}>
+        <span className="w-[26px] truncate font-medium">{line.label}</span>
+        <span className="w-[38px] text-right leading-5 font-bold tabular-nums">
+          {line.pct === null ? "–" : `${line.pct}%`}
+        </span>
+      </span>
+      <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+        <span
+          className={cn(
+            "block h-full rounded-full transition-[width] duration-500 ease-out",
+            line.tone === "yes" ? "bg-success" : "bg-danger",
+          )}
+          style={{ width: `${line.pct ?? 0}%` }}
+        />
+      </span>
+      <span
         className={cn(
-          "h-full",
-          isOpen ? "market-card-open border-0 rounded-xl" : "",
+          "inline-flex w-20 shrink-0 items-center justify-end gap-0.5 font-medium tabular-nums",
+          text,
         )}
       >
-        <CardHeader className="flex flex-row items-start justify-between gap-3">
-          <div className="flex-1 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <StatusDot market={market} />
-              <MarketTopicBadges categories={market.categories} />
-            </div>
-            <h3 className="text-base font-semibold leading-snug">
-              {market.title}
-            </h3>
-          </div>
-          <div className="flex flex-col items-center rounded-lg bg-accent px-3 py-2">
-            <span className="text-2xl font-bold">{probability}%</span>
-            <span className="text-xs text-muted-foreground">chance</span>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm">
-                <span className="w-8 font-medium text-success">Yes</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-success transition-all"
-                    style={{ width: `${probability}%` }}
-                  />
-                </div>
-                <span className="inline-flex w-20 items-center justify-end gap-0.5 font-medium text-success">
-                  <TartanCoin size={14} />
-                  {market.yes_pool_total.toLocaleString()}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-sm">
-                <span className="w-8 font-medium text-danger">No</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-danger transition-all"
-                    style={{ width: `${100 - probability}%` }}
-                  />
-                </div>
-                <span className="inline-flex w-20 items-center justify-end gap-0.5 font-medium text-danger">
-                  <TartanCoin size={14} />
-                  {market.no_pool_total.toLocaleString()}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-0.5">
-                <TartanCoin size={14} />
-                {total.toLocaleString()} pool
-              </span>
-              <CloseCountdown closeAt={market.close_at} />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </Link>
+        <TartanCoin size={14} />
+        {line.pool.toLocaleString("en-US")}
+      </span>
+    </div>
   );
 }
 
-const COMPACT_OUTCOMES = 2;
-
 /**
- * Home-page card: category, question, two outcome rows, then pool and close
- * date. Every card puts each piece in the same place so a grid scans quickly.
+ * Market card for the Home and Markets grids: topics, question, a Yes and No
+ * row each with its own chance, then pool and close time. Soft lift; hover
+ * raises it 2px.
  */
-function CompactMarketCard({ market }: { market: Market }) {
-  const outcomes = getOutcomes(market);
+export function MarketCard({ market }: { market: Market }) {
   const pool = getMarketPool(market);
-  const hiddenOutcomes = outcomes.length - COMPACT_OUTCOMES;
+  const open = market.status === "open";
 
   return (
     <Link
       href={`/markets/${market.id}`}
-      className="group flex h-full min-w-0 flex-col rounded-xl border bg-card p-4 text-card-foreground shadow-xs transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="group flex h-full min-w-0 flex-col gap-4 rounded-xl border border-black/[0.06] bg-card p-[18px] text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(0,0,0,0.05),0_10px_20px_-4px_rgba(0,0,0,0.1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
     >
-      <p className="text-xs font-semibold text-muted-foreground">
-        {marketTopics(market.categories).join(" · ")}
-      </p>
-      <h3 className="mt-1 line-clamp-3 min-h-[2lh] break-words text-[0.9375rem] font-bold leading-snug group-hover:underline">
-        {market.title}
-      </h3>
-      <OutcomeRows
-        outcomes={outcomes.slice(0, COMPACT_OUTCOMES)}
-        className="mt-auto pt-4"
-      />
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1 tabular-nums">
-          <TartanCoin size={13} />
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <MarketStatusBadge market={market} />
+          <MarketTopicBadges categories={market.categories} max={2} />
+        </div>
+        <h3 className="line-clamp-3 text-base leading-[1.375] font-semibold break-words">
+          {market.title}
+        </h3>
+      </div>
+
+      <div className="mt-auto space-y-3">
+        {getLines(market).map((line) => (
+          <OutcomeLine key={line.key} line={line} />
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3.5 text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-0.5 tabular-nums">
+          <TartanCoin size={14} />
           {pool > 0
             ? `${pool.toLocaleString("en-US")} pool`
             : "No predictions yet"}
-          {hiddenOutcomes > 0 && (
-            <span className="ml-1">· +{hiddenOutcomes} more</span>
-          )}
         </span>
-        <CloseCountdown closeAt={market.close_at} icon emphasizeSoon />
+        <CloseCountdown closeAt={market.close_at} emphasizeSoon={open} />
       </div>
     </Link>
   );

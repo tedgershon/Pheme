@@ -1,9 +1,13 @@
 "use client";
 
-import { Popover } from "@base-ui/react/popover";
-import { ChevronDown } from "lucide-react";
+import { CategoryChip } from "@/components/category-chip";
 import { CATEGORIES } from "@/lib/constants";
 
+/**
+ * Multi-select topic chips for Create Market and admin review. "All" is on
+ * until a topic is picked and never sits beside one; clearing every topic
+ * turns it back on. `selected` holds topics only (never "All").
+ */
 export function CategoryPicker({
   id,
   selected,
@@ -17,53 +21,41 @@ export function CategoryPicker({
   invalid?: boolean;
   disabled?: boolean;
 }) {
+  function toggle(topic: string) {
+    onChange(
+      selected.includes(topic)
+        ? selected.filter((value) => value !== topic)
+        : [...selected, topic],
+    );
+  }
+
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        Categories (optional)
-      </label>
-      <Popover.Root>
-        <Popover.Trigger
-          id={id}
-          type="button"
+    <fieldset
+      id={id}
+      aria-invalid={invalid || undefined}
+      aria-describedby={invalid ? `${id}-error` : undefined}
+      className="space-y-2"
+    >
+      <legend className="mb-2 text-sm font-medium">Categories</legend>
+      <div className="flex flex-wrap gap-2">
+        <CategoryChip
+          label="All"
+          selected={selected.length === 0}
+          onClick={() => onChange([])}
+          showCheck
           disabled={disabled}
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? `${id}-error` : undefined}
-          className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-left text-sm focus-visible:ring-2 focus-visible:ring-primary/30 aria-invalid:border-danger"
-        >
-          {selected.length ? selected.join(", ") : "Select categories"}
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner align="start" sideOffset={4} className="z-50">
-            <Popover.Popup
-              aria-label="Market categories"
-              className="max-h-[var(--available-height)] w-[var(--anchor-width)] overflow-auto rounded-lg border border-border bg-background p-1 shadow-lg"
-            >
-              {CATEGORIES.map((topic) => (
-                <label
-                  key={topic}
-                  className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted focus-within:bg-muted"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(topic)}
-                    className="size-4 accent-primary"
-                    onChange={(e) =>
-                      onChange(
-                        e.target.checked
-                          ? [...selected, topic]
-                          : selected.filter((value) => value !== topic),
-                      )
-                    }
-                  />
-                  {topic}
-                </label>
-              ))}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    </div>
+        />
+        {CATEGORIES.map((topic) => (
+          <CategoryChip
+            key={topic}
+            label={topic}
+            selected={selected.includes(topic)}
+            onClick={() => toggle(topic)}
+            showCheck
+            disabled={disabled}
+          />
+        ))}
+      </div>
+    </fieldset>
   );
 }

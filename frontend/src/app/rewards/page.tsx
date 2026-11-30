@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Lock, Trophy } from "lucide-react";
+import { Check, Circle, Lock, Medal, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeIcon, badgeEmoji } from "@/components/badge-icon";
 import {
@@ -30,6 +30,98 @@ function normalizeEquippedBadges(
   return normalized;
 }
 
+/** The highest tier reached, by earned badge or by the current value. */
+function effectiveTierOf(track: TrackProgress): number {
+  const valueTier = track.tiers.reduce(
+    (best, tier) =>
+      track.current_value >= tier.threshold ? Math.max(best, tier.tier) : best,
+    0,
+  );
+  return Math.max(track.current_tier, valueTier);
+}
+
+const TRACK_UNITS: Record<string, string> = {
+  steel_baron: "coins",
+  oracle: "correct predictions",
+  architect: "approved markets",
+  degen: "bets",
+};
+
+/** Earned badges, the badge closest to unlocking, and equipped count. */
+function RewardsSummary({
+  tracks,
+  equipped,
+}: {
+  tracks: TrackProgress[];
+  equipped: number;
+}) {
+  const total = tracks.reduce((sum, t) => sum + t.tiers.length, 0);
+  const earned = tracks.reduce((sum, t) => sum + effectiveTierOf(t), 0);
+  const closest = tracks
+    .map((track) => {
+      const next = track.tiers.find((t) => t.tier > effectiveTierOf(track));
+      if (!next || next.threshold <= 0) return null;
+      return {
+        track,
+        next,
+        ratio: Math.max(0, track.current_value) / next.threshold,
+        remaining: Math.max(0, next.threshold - track.current_value),
+      };
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+    .sort((a, b) => b.ratio - a.ratio)[0];
+
+  const cells = [
+    {
+      icon: <Medal className="size-4 text-brand-accent" />,
+      tile: "bg-brand-tint",
+      label: "Badges earned",
+      value: `${earned} of ${total}`,
+      detail: `${tracks.length} tracks, five tiers each`,
+    },
+    {
+      icon: <Trophy className="size-4 text-warning" />,
+      tile: "bg-warning-foreground",
+      label: "Closest next badge",
+      value: closest?.next.name ?? "All earned",
+      detail: closest
+        ? TRACK_UNITS[closest.track.track]
+          ? `${closest.remaining.toLocaleString()} ${TRACK_UNITS[closest.track.track]} to go`
+          : closest.next.description
+        : "Every tier is complete.",
+    },
+    {
+      icon: <Check className="size-4 text-muted-foreground" />,
+      tile: "bg-muted",
+      label: "Equipped",
+      value: `${equipped} of ${tracks.length}`,
+      detail: "Earned badges show on the leaderboard",
+    },
+  ];
+
+  return (
+    <div className="grid divide-y divide-border rounded-xl border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      {cells.map((cell) => (
+        <div key={cell.label} className="flex items-center gap-3 px-4 py-3.5">
+          <span
+            aria-hidden="true"
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${cell.tile}`}
+          >
+            {cell.icon}
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">{cell.label}</p>
+            <p className="truncate text-sm font-bold">{cell.value}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {cell.detail}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TrackCard({
   track,
   equippedBadgeId,
@@ -42,13 +134,7 @@ function TrackCard({
   onEquip: (track: string, badgeId: string | null) => void;
 }) {
   const icon = badgeEmoji(track.track);
-  const valueTier = track.tiers.reduce((bestTier, tier) => {
-    if (track.current_value >= tier.threshold) {
-      return Math.max(bestTier, tier.tier);
-    }
-    return bestTier;
-  }, 0);
-  const effectiveTier = Math.max(track.current_tier, valueTier);
+  const effectiveTier = effectiveTierOf(track);
 
   const currentTierDef = track.tiers.find(
     (tier) => tier.tier === effectiveTier,
@@ -244,9 +330,11 @@ export default function RewardsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pt-4 pb-10">
       <section className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Rewards</h1>
+        <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
+          Rewards
+        </h1>
         <p className="text-sm text-muted-foreground">
           Level up your badges and show off your Pheme prowess
         </p>
@@ -257,17 +345,23 @@ export default function RewardsPage() {
           <Spinner className="size-6" />
         </div>
       ) : data ? (
-        <div className="grid items-start gap-3 md:grid-cols-2">
-          {data.tracks.map((track) => (
-            <TrackCard
-              key={track.track}
-              track={track}
-              equippedBadgeId={equippedByTrack[track.track] ?? null}
-              isSaving={savingTrack === track.track}
-              onEquip={handleEquip}
-            />
-          ))}
-        </div>
+        <>
+          <RewardsSummary
+            tracks={data.tracks}
+            equipped={Object.keys(equippedByTrack).length}
+          />
+          <div className="grid items-start gap-3 md:grid-cols-2">
+            {data.tracks.map((track) => (
+              <TrackCard
+                key={track.track}
+                track={track}
+                equippedBadgeId={equippedByTrack[track.track] ?? null}
+                isSaving={savingTrack === track.track}
+                onEquip={handleEquip}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <p className="text-sm text-muted-foreground">
           Failed to load rewards data.

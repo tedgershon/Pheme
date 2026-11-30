@@ -11,10 +11,15 @@ interface UiState {
   rolePreview: RolePreview;
   setRolePreview: (preview: RolePreview) => void;
   clearRolePreview: () => void;
+  // daily claim popup, opened from the banner or on the first visit of a day
+  claimModalOpen: boolean;
+  setClaimModalOpen: (open: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()((set) => ({
   rolePreview: null,
   setRolePreview: (rolePreview) => set({ rolePreview }),
   clearRolePreview: () => set({ rolePreview: null }),
+  claimModalOpen: false,
+  setClaimModalOpen: (claimModalOpen) => set({ claimModalOpen }),
 }));

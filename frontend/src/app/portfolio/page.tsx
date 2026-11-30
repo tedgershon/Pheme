@@ -10,8 +10,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import { marketTopics } from "@/lib/constants";
+import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
+import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 import { marketsQuery } from "@/lib/query/queries/markets";
 import {
   portfolioQuery,
@@ -20,6 +22,7 @@ import {
 } from "@/lib/query/queries/portfolio";
 import type { Market, TransactionType } from "@/lib/types";
 import { getMarketProbability } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const TX_LABELS: Record<TransactionType, string> = {
   initial_grant: "Initial Grant",
@@ -90,131 +93,135 @@ export default function PortfolioPage() {
     : proposedMarkets?.slice(0, 3);
 
   return (
-    <div className="space-y-5">
-      <section>
-        <h1 className="text-3xl font-bold tracking-tight">Portfolio</h1>
+    <div className="space-y-8 pt-4 pb-10">
+      <section className="space-y-1">
+        <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
+          Portfolio
+        </h1>
         <p className="text-sm text-muted-foreground">
           {user.display_name} ({user.andrew_id})
         </p>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_2fr] items-start">
-        <Card size="sm">
-          <CardContent className="divide-y divide-border !p-0">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm text-muted-foreground">Balance</span>
-              <span className="flex items-center gap-1.5 text-lg font-bold">
-                <TartanCoin size={18} />
-                {user.tartan_coin_balance.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm text-muted-foreground">Active Bets</span>
-              <span className="flex items-center gap-1.5 text-lg font-bold">
-                <TartanCoin size={18} />
-                {activeBets?.toLocaleString() ??
-                  (betsPending ? "Loading..." : "Unavailable")}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm text-muted-foreground">Positions</span>
-              <span className="text-lg font-bold">
-                {userBets?.length ??
-                  (betsPending ? "Loading..." : "Unavailable")}
-              </span>
-            </div>
-            {!user.above_cap && (
-              <div className="px-4 py-3">
-                {claimError && (
-                  <p role="alert" className="text-xs text-destructive mb-2">
-                    {claimError}
-                  </p>
-                )}
-                {user.claimed_today && user.tartan_coin_balance <= 5000 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Claimed! Come back tomorrow.
-                  </p>
+      <div className="grid gap-4 md:grid-cols-3">
+        <StatCard label="Balance">
+          <p className="flex items-center gap-1.5 text-2xl leading-8 font-extrabold tracking-[-0.02em] tabular-nums">
+            <TartanCoin size={22} />
+            {user.tartan_coin_balance.toLocaleString()}
+          </p>
+          {!user.above_cap && !user.claimed_today && user.claim_eligible ? (
+            <div className="mt-auto space-y-1.5 pt-1">
+              {claimError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {claimError}
+                </p>
+              )}
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={handleClaim}
+                disabled={claim.isPending}
+              >
+                {claim.isPending ? (
+                  <Spinner />
                 ) : (
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    onClick={handleClaim}
-                    disabled={claim.isPending}
-                  >
-                    {claim.isPending ? (
-                      <Spinner />
-                    ) : user.claim_amount < 1000 ? (
-                      `Claim ${user.claim_amount.toLocaleString()} Daily Tartan Coins`
-                    ) : (
-                      "Claim 1,000 Daily Tartan Coins"
-                    )}
-                  </Button>
+                  `Claim ${user.claim_amount.toLocaleString()} Daily Tartan Coins`
                 )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="space-y-2">
-          <h2 className="text-lg font-semibold">Positions</h2>
-          {!bets ? (
-            <output className="block text-sm text-muted-foreground">
-              {betsPending
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {user.claimed_today && user.tartan_coin_balance <= 5000
+                ? "Spendable now · Claimed! Come back tomorrow."
+                : "Spendable now"}
+            </p>
+          )}
+        </StatCard>
+        <StatCard label="In open bets">
+          <p className="flex items-center gap-1.5 text-2xl leading-8 font-extrabold tracking-[-0.02em] tabular-nums">
+            <TartanCoin size={22} />
+            {activeBets?.toLocaleString() ??
+              (betsPending ? "…" : "Unavailable")}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {userBets
+              ? `Across ${userBets.length} ${userBets.length === 1 ? "position" : "positions"}`
+              : betsPending
                 ? "Loading positions..."
                 : "Positions are unavailable."}
-            </output>
-          ) : (
-            userBets?.length === 0 && (
-              <p className="text-sm text-muted-foreground">No positions yet.</p>
-            )
+          </p>
+        </StatCard>
+        <WeeklyPointsCard userId={user.id} />
+      </div>
+
+      <section id="positions" className="space-y-3 scroll-mt-20">
+        <h2 className="flex items-center gap-2 text-xl leading-7 font-bold tracking-[-0.025em]">
+          Positions
+          {userBets && (
+            <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold tracking-normal text-muted-foreground tabular-nums">
+              {userBets.length}
+            </span>
           )}
-          <div className="grid gap-2 max-h-[400px] overflow-y-auto p-1 -m-1">
+        </h2>
+        {!bets ? (
+          <output className="block text-sm text-muted-foreground">
+            {betsPending
+              ? "Loading positions..."
+              : "Positions are unavailable."}
+          </output>
+        ) : userBets?.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No positions yet.</p>
+        ) : (
+          <div className="max-h-[420px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
             {userBets?.map((bet) => {
               const market = getMarketById(bet.market_id);
               const prob = market ? getMarketProbability(market) : null;
-
+              const sideProb =
+                prob === null ? null : bet.side === "YES" ? prob : 100 - prob;
               return (
-                <Link key={bet.id} href={`/markets/${bet.market_id}`}>
-                  <Card size="sm">
-                    <CardContent className="flex items-center justify-between">
-                      <div className="flex-1 space-y-0.5">
-                        <p className="text-sm font-medium leading-snug">
-                          {market?.title ?? "Market details unavailable"}
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant={bet.side === "YES" ? "default" : "outline"}
-                            className={
-                              bet.side === "YES"
-                                ? "bg-success-foreground text-success"
-                                : "bg-danger-foreground text-danger"
-                            }
-                          >
-                            {bet.side}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {prob === null
-                              ? "Probability unavailable"
-                              : `${prob}% chance`}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 text-base font-semibold">
-                        <TartanCoin size={16} />
-                        {bet.amount.toLocaleString()}
-                      </div>
-                    </CardContent>
-                  </Card>
+                <Link
+                  key={bet.id}
+                  href={`/markets/${bet.market_id}`}
+                  className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-muted/50"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm leading-snug font-medium">
+                      {market?.title ?? "Market details unavailable"}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className={
+                          bet.side === "YES"
+                            ? "border-success/40 text-success"
+                            : "border-danger/40 text-danger"
+                        }
+                      >
+                        {bet.side}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        {sideProb === null
+                          ? "Probability unavailable"
+                          : `${sideProb}% chance`}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-1 text-base font-semibold tabular-nums">
+                    <TartanCoin size={16} />
+                    {bet.amount.toLocaleString()}
+                  </span>
                 </Link>
               );
             })}
           </div>
-        </div>
-      </div>
+        )}
+      </section>
 
       {!proposedMarkets && (
-        <section className="space-y-1.5">
-          <h2 className="text-lg font-semibold">Proposed Markets</h2>
+        <section className="space-y-3">
+          <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
+            Proposed Markets
+          </h2>
           <output className="block text-sm text-muted-foreground">
             {proposedPending
               ? "Loading proposed markets..."
@@ -223,8 +230,10 @@ export default function PortfolioPage() {
         </section>
       )}
       {proposedMarkets && proposedMarkets.length > 0 && (
-        <section className="space-y-1.5">
-          <h2 className="text-lg font-semibold">Proposed Markets</h2>
+        <section className="space-y-3">
+          <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
+            Proposed Markets
+          </h2>
           <div className="grid gap-1.5">
             {visibleProposedMarkets?.map((market) => {
               const isExpanded = expandedProposedId === market.id;
@@ -251,7 +260,7 @@ export default function PortfolioPage() {
                         ) : (
                           <Badge
                             variant="outline"
-                            className="border-amber-500 text-amber-500"
+                            className="border-warning bg-warning-foreground text-warning"
                           >
                             Pending Approval
                           </Badge>
@@ -342,8 +351,10 @@ export default function PortfolioPage() {
         </section>
       )}
 
-      <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Transaction History</h2>
+      <section id="transactions" className="space-y-3 scroll-mt-20">
+        <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
+          Transaction History
+        </h2>
         {!transactions ? (
           <output className="block text-sm text-muted-foreground">
             {txsPending
@@ -398,5 +409,58 @@ export default function PortfolioPage() {
         </Card>
       </section>
     </div>
+  );
+}
+
+function StatCard({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-[110px] flex-col gap-1.5 rounded-xl border border-border bg-card p-4">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+/** This week's points (net profit) and rank, from the public points board. */
+function WeeklyPointsCard({ userId }: { userId: string }) {
+  const { data, isPending } = useQuery(pointsLeaderboardQuery("weekly", null));
+  const mine = data ? findMyStanding(data, userId) : null;
+  const points = mine?.entry.points ?? 0;
+  return (
+    <StatCard label="Points this week">
+      <p className="flex items-baseline gap-1.5">
+        <span
+          className={cn(
+            "text-2xl leading-8 font-extrabold tracking-[-0.02em] tabular-nums",
+            pointsTone(points),
+          )}
+        >
+          {isPending ? "…" : formatPoints(points)}
+        </span>
+        <span className="text-sm font-bold text-muted-foreground">pts</span>
+      </p>
+      {isPending ? null : !data ? (
+        <p className="text-xs text-muted-foreground">
+          Rankings are unavailable.
+        </p>
+      ) : mine ? (
+        <Link
+          href="/leaderboard"
+          className="text-xs font-semibold text-brand-accent hover:underline"
+        >
+          #{mine.entry.rank} on the leaderboard →
+        </Link>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          No resolved calls yet this week.
+        </p>
+      )}
+    </StatCard>
   );
 }
