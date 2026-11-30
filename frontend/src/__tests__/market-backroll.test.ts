@@ -91,6 +91,8 @@ describe("backroll panel", () => {
   it("offers the backroll on a market that has not been backrolled", () => {
     const page = render(open);
     expect(page).toContain("Admin Backroll");
+    expect(page).toContain("Cutoff Date/Time");
+    expect(page).toContain("Also close market at cutoff date");
     expect(page).toMatch(
       /<button[^>]* disabled=""[^>]*>Execute Backroll<\/button>/,
     );
@@ -108,7 +110,14 @@ describe("backroll panel", () => {
       expect(page).toMatch(
         /<button[^>]* disabled=""[^>]*>Backroll Complete<\/button>/,
       );
-      expect(page).toMatch(/<input[^>]*id="backroll-date"[^>]*disabled=""/);
+      expect(page).not.toContain("Cutoff Date/Time");
+      expect(page).not.toContain("Also close market at cutoff date");
+      expect(page).toContain(
+        new Date(record.backroll_cutoff_at).toLocaleString("en-US", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      );
       expect(page).not.toContain("Execute Backroll");
     },
   );
