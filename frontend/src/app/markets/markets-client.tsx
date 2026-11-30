@@ -1,15 +1,21 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CategoryFilter } from "@/components/category-filter";
 import { buildPriceHistory } from "@/components/hottest-market";
 import { MarketCard } from "@/components/market-card";
+import {
+  getMarketPool,
+  getOutcomes,
+  OutcomeRows,
+} from "@/components/market-outcomes";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { CATEGORIES } from "@/lib/constants";
 import {
@@ -24,19 +30,14 @@ import { cn } from "@/lib/utils";
 const SOFT_CARD =
   "rounded-xl border border-black/[0.06] bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:border-white/10";
 
-function getMarketVolume(market: Market) {
-  if (market.market_type === "multichoice" && market.options?.length) {
-    return market.options.reduce((sum, opt) => sum + opt.pool_total, 0);
-  }
-  return market.yes_pool_total + market.no_pool_total;
-}
-
-// One backend call ranks trending markets; the hero shows the top one.
-function TrendingMarket() {
-  const { data, isPending } = useQuery(trendingMarketsQuery(1));
-  const activeMarket = data?.[0] ?? null;
+function TrendingMarkets() {
+  const { data, isPending } = useQuery(trendingMarketsQuery(4));
+  const [index, setIndex] = useState(0);
+  const count = data?.length ?? 0;
+  const activeIndex = Math.min(index, Math.max(0, count - 1));
+  const activeMarket = data?.[activeIndex];
   const probability = activeMarket ? getMarketProbability(activeMarket) : 0;
-  const totalVolume = activeMarket ? getMarketVolume(activeMarket) : 0;
+  const totalVolume = activeMarket ? getMarketPool(activeMarket) : 0;
 
   // same key as the detail page and its SSR prefetch, so the cache is shared
   const { data: activeBets, isPending: betsPending } = useQuery({
@@ -53,9 +54,39 @@ function TrendingMarket() {
       aria-labelledby="trending-heading"
       className={cn(SOFT_CARD, "flex min-w-0 flex-col gap-3 p-4")}
     >
-      <h2 id="trending-heading" className="text-base font-semibold">
-        Trending Market
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="trending-heading" className="text-base font-semibold">
+          Trending Markets
+        </h2>
+        {count > 1 && (
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Previous trending market"
+              disabled={activeIndex === 0}
+              onClick={() => setIndex(activeIndex - 1)}
+            >
+              <ChevronLeft />
+            </Button>
+            <span
+              aria-live="polite"
+              className="text-xs tabular-nums text-muted-foreground"
+            >
+              {activeIndex + 1} of {count}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Next trending market"
+              disabled={activeIndex === count - 1}
+              onClick={() => setIndex(activeIndex + 1)}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
+        )}
+      </div>
       {isPending ? (
         <div className="flex items-center justify-center py-10">
           <Spinner className="size-6" />
@@ -73,7 +104,7 @@ function TrendingMarket() {
           href={`/markets/${activeMarket.id}`}
           className="group grid gap-3 sm:grid-cols-[minmax(0,363fr)_minmax(0,372fr)]"
         >
-          <div className="flex min-w-0 flex-col gap-2 sm:pt-[23px]">
+          <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center gap-2">
               <span className="glimmer-dot size-2.5 shrink-0 rounded-full bg-success" />
               <MarketTopicBadges categories={activeMarket.categories} max={2} />
@@ -90,14 +121,21 @@ function TrendingMarket() {
               <TartanCoin size={14} />
               {totalVolume.toLocaleString()} pool
             </p>
-            <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
-              <span className="flex h-9 items-center justify-center rounded-[10px] bg-success text-sm font-bold text-success-foreground [box-shadow:0_4px_0_#123030]">
-                Yes {probability}%
-              </span>
-              <span className="flex h-9 items-center justify-center rounded-[10px] bg-danger text-sm font-bold text-danger-foreground [box-shadow:0_4px_0_#5e0b14]">
-                No {100 - probability}%
-              </span>
-            </div>
+            {activeMarket.market_type === "multichoice" ? (
+              <OutcomeRows
+                outcomes={getOutcomes(activeMarket).slice(0, 2)}
+                className="mt-auto"
+              />
+            ) : (
+              <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
+                <span className="flex h-9 items-center justify-center rounded-[10px] bg-success text-sm font-bold text-success-foreground [box-shadow:0_4px_0_#123030]">
+                  Yes {probability}%
+                </span>
+                <span className="flex h-9 items-center justify-center rounded-[10px] bg-danger text-sm font-bold text-danger-foreground [box-shadow:0_4px_0_#5e0b14]">
+                  No {100 - probability}%
+                </span>
+              </div>
+            )}
           </div>
           <div className="min-h-[200px] min-w-0">
             {activeMarket.market_type === "binary" && chartData.length > 0 ? (
@@ -120,7 +158,17 @@ function TrendingMarket() {
   );
 }
 
-function NewestMarkets({ markets }: { markets: Market[] }) {
+function NewestMarketChance({ market }: { market: Market }) {
+  if (market.market_type === "binary") {
+    return <>Yes {getMarketProbability(market)}%</>;
+  }
+  const leader = getOutcomes(market)[0];
+  return leader?.pct != null
+    ? `${leader.label} ${leader.pct}%`
+    : "No predictions yet";
+}
+
+export function NewestMarkets({ markets }: { markets: Market[] }) {
   const newest = useMemo(() => {
     return [...markets]
       .filter(isMarketOpen)
@@ -136,7 +184,7 @@ function NewestMarkets({ markets }: { markets: Market[] }) {
       aria-labelledby="newest-heading"
       className={cn(SOFT_CARD, "flex min-w-0 flex-col gap-1 pt-4 pb-2")}
     >
-      <h2 id="newest-heading" className="px-4 pb-5 text-base font-semibold">
+      <h2 id="newest-heading" className="px-4 pb-2 text-base font-semibold">
         Newest Markets
       </h2>
       {newest.length === 0 ? (
@@ -158,16 +206,9 @@ function NewestMarkets({ markets }: { markets: Market[] }) {
                 </h3>
                 <MarketTopicBadges categories={market.categories} max={2} />
               </div>
-              <Link
-                href={`/markets/${market.id}`}
-                aria-label={`Predict: ${market.title}`}
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "sm" }),
-                  "shrink-0 px-4",
-                )}
-              >
-                Predict →
-              </Link>
+              <span className="max-w-[45%] text-right text-sm font-bold break-words tabular-nums">
+                <NewestMarketChance market={market} />
+              </span>
             </li>
           ))}
         </ul>
@@ -208,8 +249,8 @@ export default function MarketsClient() {
   );
 
   return (
-    <div className="space-y-8 pt-4 pb-10">
-      <section className="space-y-5">
+    <div className="space-y-6 pt-4 pb-8">
+      <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
             Markets
@@ -229,7 +270,7 @@ export default function MarketsClient() {
                 : "grid items-start gap-3 lg:grid-cols-[2fr_1fr]"
             }
           >
-            {!selectedCategory && <TrendingMarket />}
+            {!selectedCategory && <TrendingMarkets />}
             {data && <NewestMarkets markets={filtered} />}
           </div>
         )}

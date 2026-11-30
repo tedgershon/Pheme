@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * A market's topics as outline pills. Cards show the first `max` and a "+N"
- * dot for the rest; a market with no topic shows "All".
+ * dot for the rest.
  */
 export function MarketTopicBadges({
   categories,
@@ -16,8 +16,8 @@ export function MarketTopicBadges({
   max?: number;
   className?: string;
 }) {
-  const topics = marketTopics(categories);
-  const labels = topics.length ? topics : ["All"];
+  const labels = marketTopics(categories);
+  if (!labels.length) return null;
   const shown = max === undefined ? labels : labels.slice(0, max);
   const hidden = labels.length - shown.length;
   return (

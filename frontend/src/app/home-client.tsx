@@ -43,7 +43,7 @@ export default function HomeClient() {
   const hasPending = pendingResolutionMarkets.length > 0;
 
   return (
-    <div className="space-y-10 pt-4 pb-10">
+    <div className="space-y-6 pt-4 pb-8 sm:space-y-7">
       <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] sm:text-[34px] sm:leading-[42px]">
         What&apos;s happening at CMU?
       </h1>

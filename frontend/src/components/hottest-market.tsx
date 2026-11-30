@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChartLine } from "lucide-react";
 import Link from "next/link";
 import { CloseCountdown } from "@/components/close-countdown";
+import { FireIcon } from "@/components/fire-icon";
 import {
   getMarketPool,
   getOutcomes,
@@ -65,12 +66,18 @@ export function FeaturedMarket({ market }: { market: Market }) {
     >
       <div className="grid gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] @2xl:gap-x-8">
         <div className="min-w-0 @2xl:col-start-1 @2xl:row-start-1">
-          <h2 id="home-feature-heading" className="sr-only">
-            Hot Market
-          </h2>
-          <p className="text-xs leading-4 font-semibold text-muted-foreground">
-            {marketTopics(market.categories).join(" · ") || "All"}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <h2
+              id="home-feature-heading"
+              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-white"
+            >
+              <FireIcon className="size-4" />
+              Hot Market
+            </h2>
+            <span className="text-muted-foreground">
+              {marketTopics(market.categories).join(" · ")}
+            </span>
+          </div>
           <h3 className="mt-3 text-balance break-words text-2xl font-bold leading-tight tracking-tight @2xl:text-[1.75rem]">
             {market.title}
           </h3>
