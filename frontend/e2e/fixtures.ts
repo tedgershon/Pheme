@@ -188,6 +188,8 @@ interface Fixtures {
   setBalance: (role: Role, amount: number) => Promise<void>;
   getBalance: (role: Role) => Promise<number>;
   testData: TestData;
+  /** Marks today's daily claim popup as already seen (automatic). */
+  quietClaimPopup: undefined;
 }
 
 interface WorkerFixtures {
@@ -210,6 +212,30 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       await data.snapshot();
       await use(data);
       await data.cleanup();
+    },
+    { auto: true },
+  ],
+
+  // The daily claim popup opens on the first visit of each Eastern day and is
+  // modal, so it would hide every page under test from the accessibility tree.
+  // Mark it as seen for today before any page script runs; a test of the popup
+  // itself can remove the "pheme:claim-popup" key again.
+  quietClaimPopup: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => {
+        try {
+          const today = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "America/New_York",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(new Date());
+          window.localStorage.setItem("pheme:claim-popup", today);
+        } catch {
+          // about:blank and other opaque origins have no localStorage
+        }
+      });
+      await use(undefined);
     },
     { auto: true },
   ],

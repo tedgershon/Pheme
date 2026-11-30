@@ -14,7 +14,9 @@ test("signInAs shows the signed-in navigation and signOut removes it", async ({
 
   await signOut();
   await page.reload();
-  await expect(page.getByRole("link", { name: "Leaderboard" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Leaderboard", exact: true }),
+  ).toBeVisible();
   await expect(accountMenu).toBeHidden();
 });
 
