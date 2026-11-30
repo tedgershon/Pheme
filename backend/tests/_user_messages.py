@@ -38,6 +38,7 @@ USER_FACING_MESSAGES = {
     "DISPUTE_NOT_FOUND": "No dispute found for this market.",
     "DISPUTE_VOTE_DUPLICATE": "You've already voted.",
     "FORBIDDEN": "Disputes can only be filed as yourself.",
+    "MARKET_ALREADY_BACKROLLED": "This market has already been backrolled.",
     "MARKET_ALREADY_RESOLVED": "Market is already resolved.",
     "MARKET_CLOSE_DATE_PASSED": "Market close date has passed.",
     "MARKET_NOT_ADMIN_REVIEW": "Market is not in admin review.",

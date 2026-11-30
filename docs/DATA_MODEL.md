@@ -63,6 +63,12 @@ Stores the identity, wallet state, and role of each user
 - `reviewed_by` — FK to `profiles`, admin who reviewed the market proposal
 - `review_date` — when the market was reviewed
 - `review_notes` — admin notes/feedback on the proposal
+- `backrolled_at` — when the market's one admin backroll completed (null until then)
+- `backrolled_by` — FK to `profiles`, admin who ran the backroll
+- `backroll_cutoff_at` — the cutoff that backroll used
+- `backroll_bets_cancelled`, `backroll_total_refunded` — the backroll's result
+
+The five backroll fields are all null or all set (`markets_backroll_record_check`).
 
 Purpose:
 Stores the market question, timing, pool totals, review state, and settlement state

@@ -492,6 +492,8 @@ MATRIX_CELLS += [
           body={"cutoff_date": "2026-01-01T00:00:00Z"}, setup=market("open")),
     *each(["admin", "super_admin"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 400, "MARKET_ALREADY_RESOLVED",
           body={"cutoff_date": "2026-01-01T00:00:00Z"}, setup=market("resolved")),
+    *each(["admin", "super_admin"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 409, "MARKET_ALREADY_BACKROLLED",
+          body={"cutoff_date": "2026-01-01T00:00:00Z"}, setup=market("closed", backrolled_at=FAR)),
     *each(["admin"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 404, "MARKET_NOT_FOUND",
           body={"cutoff_date": "2026-01-01T00:00:00Z"}),
     *each(["admin"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 422, "VALIDATION_FAILED", body={},

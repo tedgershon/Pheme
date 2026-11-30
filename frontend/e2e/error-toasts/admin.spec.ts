@@ -10,6 +10,7 @@ import { serviceClient } from "../support/supabase";
 import {
   actAndAwaitResponse,
   changeRequest,
+  errorAlert,
   expectSafeMessage,
 } from "./helpers";
 
@@ -236,4 +237,127 @@ test("MARKET_ALREADY_RESOLVED on /admin/resolve → 'Market is already resolved.
     page.getByText(`Could not resolve “${market.title}”`),
   ).toBeVisible();
   await expectSafeMessage(page, "Market is already resolved.");
+});
+
+const BACKROLL = {
+  method: "POST",
+  path: /^\/api\/admin\/markets\/[^/]+\/backroll$/,
+};
+const BACKROLL_DONE =
+  "Backroll complete: 1 bet(s) cancelled, 10 Tartan Coin(s) refunded.";
+
+/** Opens the market's backroll panel with a cutoff entered. */
+async function openBackroll(page: Page, market: { id: string; title: string }) {
+  await page.goto(`/markets/${market.id}`);
+  await expect(page.getByRole("heading", { name: market.title })).toBeVisible();
+  const cutoff = page.getByLabel("Cutoff Date/Time");
+  const execute = page.getByRole("button", {
+    name: "Execute Backroll",
+    exact: true,
+  });
+  // An input filled before hydration loses the change, so retry until it sticks.
+  await expect(async () => {
+    await cutoff.fill("");
+    await cutoff.fill("2026-01-01T12:00");
+    await expect(execute).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+  return execute;
+}
+
+/** Opens the confirmation and confirms it, returning the backroll response. */
+async function confirmBackroll(page: Page) {
+  await page
+    .getByRole("button", { name: "Execute Backroll", exact: true })
+    .click();
+  await expect(page.getByText("Confirm Backroll")).toBeVisible();
+  // The confirmation renders before the page content, so its button is first.
+  const confirm = page
+    .getByRole("button", { name: "Execute Backroll", exact: true })
+    .first();
+  return actAndAwaitResponse(page, BACKROLL, () => confirm.click());
+}
+
+async function expectBackrollDone(page: Page) {
+  await expect(page.getByText(BACKROLL_DONE)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Backroll Complete", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("Cutoff Date/Time")).toBeHidden();
+  await expect(
+    page.getByLabel("Also close market at cutoff date"),
+  ).toBeHidden();
+  await expect(page.getByText(/^Cutoff: /)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Execute Backroll", exact: true }),
+  ).toHaveCount(0);
+}
+
+test("a failed backroll can be retried; a successful one stays disabled after refresh and for other admins", async ({
+  page,
+  signInAs,
+  marketIn,
+  accessTokenFor,
+}) => {
+  const market = await marketIn("open", {
+    creator: "user",
+    bettors: ["admin"],
+  });
+  await signInAs("admin");
+  // The first attempt reaches the server as a regular user and is refused.
+  await changeRequest(page, BACKROLL, {
+    token: await accessTokenFor("user"),
+    times: 1,
+  });
+  const execute = await openBackroll(page, market);
+  // Leave the market open: the backroll still counts as the market's one.
+  await page.getByLabel("Also close market at cutoff date").uncheck();
+
+  const failed = await confirmBackroll(page);
+
+  expect(failed.status()).toBe(403);
+  await expectSafeMessage(page, "Admin access required.");
+  await expect(execute).toBeEnabled();
+
+  const retried = await confirmBackroll(page);
+
+  expect(retried.status()).toBe(200);
+  await expectBackrollDone(page);
+  await expect(errorAlert(page)).toHaveCount(0);
+
+  await page.reload();
+  await expectBackrollDone(page);
+
+  await signInAs("super_admin");
+  await page.goto(`/markets/${market.id}`);
+  await expectBackrollDone(page);
+});
+
+test("MARKET_ALREADY_BACKROLLED → 'This market has already been backrolled.'", async ({
+  page,
+  signInAs,
+  marketIn,
+  apiAs,
+}) => {
+  const market = await marketIn("open", {
+    creator: "user",
+    bettors: ["admin"],
+  });
+  await signInAs("admin");
+  await openBackroll(page, market);
+
+  // Another admin backrolls the market while this page is open.
+  const other = await apiAs(
+    "super_admin",
+    "POST",
+    `/api/admin/markets/${market.id}/backroll`,
+    { cutoff_date: market.created_at, close_market: true },
+  );
+  expect(other.status).toBe(200);
+
+  const response = await confirmBackroll(page);
+
+  // The refetch after the refusal shows the other admin's result.
+  expect(response.status()).toBe(409);
+  await expectSafeMessage(page, "This market has already been backrolled.");
+  await expectBackrollDone(page);
 });
