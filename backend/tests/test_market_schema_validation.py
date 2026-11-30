@@ -10,7 +10,12 @@ from pydantic import ValidationError
 # Make backend modules importable when tests run from repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from schemas.market import MARKET_CATEGORIES, CreateMarketRequest, ReviewMarketRequest
+from schemas.market import (
+    MARKET_CATEGORIES,
+    CreateMarketRequest,
+    ReviewMarketRequest,
+    add_calendar_years,
+)
 
 
 def _future_iso() -> datetime:
@@ -162,9 +167,9 @@ def test_create_market_rejects_close_at_too_soon():
 
 def test_create_market_rejects_close_at_too_far():
     payload = _valid_create_payload()
-    payload["close_at"] = datetime.now(tz=UTC) + timedelta(days=200)
+    payload["close_at"] = datetime.now(tz=UTC) + timedelta(days=800)
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="no more than 2 years"):
         CreateMarketRequest(**payload)
 
 
@@ -175,16 +180,14 @@ def test_create_market_accepts_close_at_at_lower_bound():
     CreateMarketRequest(**payload)
 
 
-def test_create_market_accepts_close_at_near_upper_bound():
+def test_create_market_accepts_close_at_beyond_180_days():
     payload = _valid_create_payload()
-    payload["close_at"] = datetime.now(tz=UTC) + timedelta(days=179)
+    payload["close_at"] = datetime.now(tz=UTC) + timedelta(days=365)
 
     CreateMarketRequest(**payload)
 
 
-def test_create_market_close_at_window_boundaries(monkeypatch):
-    fixed_now = datetime(2026, 1, 1, tzinfo=UTC)
-
+def _freeze_now(monkeypatch, fixed_now):
     class FixedDatetime(datetime):
         @classmethod
         def now(cls, tz=None):
@@ -192,14 +195,35 @@ def test_create_market_close_at_window_boundaries(monkeypatch):
 
     monkeypatch.setattr("schemas.market.datetime", FixedDatetime)
 
-    for close_at in (fixed_now + timedelta(hours=1), fixed_now + timedelta(days=180)):
+
+# (now, exact two-year limit). The last two cases cover February 29: a request on
+# Feb 29 has no anniversary two years later in a non-leap year, so the limit is
+# Feb 28; a request on Mar 1 spans the leap day without changing the rule.
+_TWO_YEAR_LIMITS = [
+    (datetime(2026, 1, 1, tzinfo=UTC), datetime(2028, 1, 1, tzinfo=UTC)),
+    (datetime(2027, 3, 1, 9, 30, tzinfo=UTC), datetime(2029, 3, 1, 9, 30, tzinfo=UTC)),
+    (datetime(2028, 2, 29, 12, tzinfo=UTC), datetime(2030, 2, 28, 12, tzinfo=UTC)),
+    (datetime(2026, 2, 28, 12, tzinfo=UTC), datetime(2028, 2, 28, 12, tzinfo=UTC)),
+]
+
+
+@pytest.mark.parametrize(("fixed_now", "limit"), _TWO_YEAR_LIMITS)
+def test_add_calendar_years_anniversary(fixed_now, limit):
+    assert add_calendar_years(fixed_now, 2) == limit
+
+
+@pytest.mark.parametrize(("fixed_now", "limit"), _TWO_YEAR_LIMITS)
+def test_create_market_close_at_window_boundaries(monkeypatch, fixed_now, limit):
+    _freeze_now(monkeypatch, fixed_now)
+
+    for close_at in (fixed_now + timedelta(hours=1), limit):
         payload = _valid_create_payload()
         payload["close_at"] = close_at
         CreateMarketRequest(**payload)
 
     for close_at in (
         fixed_now + timedelta(hours=1) - timedelta(seconds=1),
-        fixed_now + timedelta(days=180) + timedelta(seconds=1),
+        limit + timedelta(seconds=1),
     ):
         payload = _valid_create_payload()
         payload["close_at"] = close_at
@@ -207,10 +231,26 @@ def test_create_market_close_at_window_boundaries(monkeypatch):
             CreateMarketRequest(**payload)
 
 
+@pytest.mark.parametrize(("fixed_now", "limit"), _TWO_YEAR_LIMITS)
+def test_review_market_close_at_window_boundaries(monkeypatch, fixed_now, limit):
+    _freeze_now(monkeypatch, fixed_now)
+
+    ReviewMarketRequest(action="approve", close_at=fixed_now + timedelta(days=200))
+    ReviewMarketRequest(action="approve", close_at=limit)
+    with pytest.raises(ValidationError, match="no more than 2 years"):
+        ReviewMarketRequest(
+            action="approve", close_at=limit + timedelta(seconds=1)
+        )
+    with pytest.raises(ValidationError, match="at least 1 hour"):
+        ReviewMarketRequest(
+            action="approve", close_at=fixed_now + timedelta(minutes=59)
+        )
+
+
 def test_review_market_rejects_close_at_too_far():
     with pytest.raises(ValidationError):
         ReviewMarketRequest(
-            action="approve", close_at=datetime.now(tz=UTC) + timedelta(days=200)
+            action="approve", close_at=datetime.now(tz=UTC) + timedelta(days=800)
         )
 
 
