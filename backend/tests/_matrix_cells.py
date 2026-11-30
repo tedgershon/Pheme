@@ -661,4 +661,8 @@ MATRIX_CELLS += [
     *each(ALL_ROLES, "GET", "/api/leaderboard/weekly", 200, check=json_is({"period": "all_time"})),
     *each(ALL_ROLES, "GET", "/api/leaderboard/points", 200),
     *each(ALL_ROLES, "GET", "/api/leaderboard/climbers", 200),
+    *each(ALL_ROLES, "GET", "/api/leaderboard/win-streaks", 200),
+    *each(["anon"], "GET", "/api/portfolio/win-streak", 401, "UNAUTHORIZED"),
+    *each(MEMBERS, "GET", "/api/portfolio/win-streak", 200,
+          check=json_is({"current_streak": 0, "longest_streak": 0})),
 ]

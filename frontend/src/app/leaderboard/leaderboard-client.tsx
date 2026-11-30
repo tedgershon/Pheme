@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { Flame } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { BadgeCircle } from "@/components/badge";
@@ -15,6 +16,7 @@ import {
   climbersLeaderboardQuery,
   leaderboardQuery,
   pointsLeaderboardQuery,
+  winStreakLeaderboardQuery,
 } from "@/lib/query/queries/leaderboard";
 import type { LeaderboardProfile, RankingPeriod, UserBadge } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -138,7 +140,7 @@ const PERIOD_LABELS: Record<RankingPeriod, string> = {
 };
 const CLIMBER_PERIODS = ["daily", "weekly", "monthly"] as const;
 const PERIODS = [...CLIMBER_PERIODS, "all_time"] as const;
-const BOARDS = ["Total", "Profit", "Climbers"] as const;
+const BOARDS = ["Total", "Profit", "Climbers", "Win streaks"] as const;
 const BOARD_DESCRIPTIONS: Record<(typeof BOARDS)[number], string> = {
   Total:
     "Ranked by all-time coin gain. This includes coins in open bets and excludes starting coins and daily claims.",
@@ -146,6 +148,8 @@ const BOARD_DESCRIPTIONS: Record<(typeof BOARDS)[number], string> = {
     "Ranked by net coins earned on markets that settled during the selected period.",
   Climbers:
     "Ranked by places gained on the all-time profit leaderboard since the selected period began.",
+  "Win streaks":
+    "Ranked by consecutive profitable markets. A loss ends the streak. Breaking even keeps it going.",
 };
 
 export default function LeaderboardPage() {
@@ -167,10 +171,15 @@ export default function LeaderboardPage() {
     ...climbersLeaderboardQuery(climberPeriod, category),
     enabled: board === "Climbers",
   });
+  const winStreaks = useQuery({
+    ...winStreakLeaderboardQuery(),
+    enabled: board === "Win streaks",
+  });
   const { data: rawEntries, isPending } = {
     Total: netWorth,
     Profit: points,
     Climbers: climbers,
+    "Win streaks": winStreaks,
   }[board];
   const entries =
     board === "Total"
@@ -216,7 +225,7 @@ export default function LeaderboardPage() {
           selected={board}
           onSelect={setBoard}
         />
-        {board !== "Total" && (
+        {(board === "Profit" || board === "Climbers") && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <fieldset className="min-w-0">
               <legend className="sr-only">Period</legend>
@@ -267,11 +276,14 @@ export default function LeaderboardPage() {
         </p>
       ) : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {board === "Total"
-            ? "No rankings yet."
-            : board === "Profit"
-              ? "No settled bets match these filters."
-              : "No one gained places for these filters."}
+          {
+            {
+              Total: "No rankings yet.",
+              Profit: "No settled bets match these filters.",
+              Climbers: "No one gained places for these filters.",
+              "Win streaks": "No active win streaks yet.",
+            }[board]
+          }
         </p>
       ) : (
         <Card size="sm" className="!gap-0 !py-0">
@@ -333,7 +345,16 @@ export default function LeaderboardPage() {
                     )}
                   </div>
 
-                  {"places_gained" in entry ? (
+                  {"current_streak" in entry ? (
+                    <p className="flex shrink-0 items-center gap-1 text-base font-semibold">
+                      <Flame
+                        aria-hidden="true"
+                        className="size-4 text-orange-500"
+                      />
+                      {entry.current_streak}{" "}
+                      {entry.current_streak === 1 ? "win" : "wins"}
+                    </p>
+                  ) : "places_gained" in entry ? (
                     <div className="shrink-0 text-right">
                       <p className="text-base font-semibold text-success">
                         +{entry.places_gained}{" "}

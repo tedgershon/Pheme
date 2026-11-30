@@ -39,6 +39,13 @@ export const weeklyLeaderboardQuery = (limit?: number) =>
     staleTime: STALE.LEADERBOARD,
   });
 
+export const winStreakLeaderboardQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.winStreakLeaderboard,
+    queryFn: ({ signal }) => api.getWinStreakLeaderboard(signal),
+    staleTime: STALE.LEADERBOARD,
+  });
+
 export const badgesQuery = (userId: string) =>
   queryOptions({
     queryKey: queryKeys.badges(userId),

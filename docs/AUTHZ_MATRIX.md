@@ -266,6 +266,10 @@ Listed by router. Path prefix shown above each table. `M` = path-param market.
 | PATCH | `/profile` | `401` | `200` (updates own) | `200` | `200` |
 | POST | `/claim-daily` | `401` | `200` / `409` if already claimed today | `200` / `409` | `200` / `409` |
 
+`GET /me` also records the *caller's* daily visit and returns only their own login
+streaks. No route accepts a user ID or date for a check-in, and no other user's
+streak is exposed.
+
 **Note:** `PATCH /profile` updates the *caller's* profile only. There is no admin endpoint to edit other users' profile fields except `PUT /api/admin/users/{id}/role` for role changes.
 
 ### 7b. `markets.py` — `/api/markets`
@@ -413,6 +417,7 @@ returns 404.
 | Method | Path | `anon` | `user` | `admin` | `super_admin` |
 |---|---|---|---|---|---|
 | GET | `/portfolio/proposed-markets` | `401` | `200` (own only) | `200` (own) | `200` (own) |
+| GET | `/portfolio/win-streak` | `401` | `200` (own only) | `200` (own) | `200` (own) |
 | GET | `/portfolio` | `401` | `200` (own positions) | `200` (own) | `200` (own) |
 | GET | `/transactions` | `401` | `200` (own) | `200` (own) | `200` (own) |
 
@@ -436,10 +441,11 @@ There is currently no admin endpoint to view another user's portfolio or transac
 | GET | `/leaderboard/weekly` | `200` | `200` | `200` | `200` |
 | GET | `/leaderboard/points` | `200` | `200` | `200` | `200` |
 | GET | `/leaderboard/climbers` | `200` | `200` | `200` | `200` |
+| GET | `/leaderboard/win-streaks` | `200` | `200` | `200` | `200` |
 
-`/leaderboard/points` and `/leaderboard/climbers` are public rankings. They return
-public profile fields with net points or ranks only; ledger entries and balances
-are not exposed.
+`/leaderboard/points`, `/leaderboard/climbers` and `/leaderboard/win-streaks` are
+public rankings. They return public profile fields with net points, ranks or
+streak lengths only; ledger entries and balances are not exposed.
 
 ---
 

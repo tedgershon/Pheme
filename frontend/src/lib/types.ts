@@ -25,6 +25,8 @@ export interface UserProfile {
   tartan_coin_balance: number;
   created_at: string;
   claimed_today: boolean;
+  current_streak: number | null;
+  longest_streak: number | null;
   role: UserRole;
   claim_eligible: boolean;
   claim_amount: number;
@@ -155,6 +157,12 @@ export interface ClimberEntry extends LeaderboardProfile {
 export interface PointsEntry extends LeaderboardProfile {
   rank: number;
   points: number;
+}
+
+export interface WinStreakEntry extends LeaderboardProfile {
+  rank: number;
+  current_streak: number;
+  longest_streak: number;
 }
 
 export interface WeeklyLeaderboardEntry {

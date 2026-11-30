@@ -227,6 +227,8 @@ RPC_HANDLERS = {
     "get_gains_leaderboard": _empty_list,
     "get_points_leaderboard": _empty_list,
     "get_top_climbers": _empty_list,
+    "get_win_streak_leaderboard": _empty_list,
+    "get_user_win_streak": lambda _db, _p: {"current_streak": 0, "longest_streak": 0},
     "notify_admins_market_submitted": _nothing,
     "create_market_notification": _nothing,
 }

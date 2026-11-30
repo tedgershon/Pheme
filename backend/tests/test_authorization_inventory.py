@@ -29,6 +29,7 @@ PUBLIC = {
         "/api/markets/resolutions", "/api/markets/{market_id}/community-votes",
         "/api/rewards/badges/{user_id}", "/api/leaderboard", "/api/leaderboard/weekly",
         "/api/leaderboard/points", "/api/leaderboard/climbers",
+        "/api/leaderboard/win-streaks",
     )
 }
 AUTHENTICATED = {
@@ -47,6 +48,7 @@ AUTHENTICATED = {
     ("DELETE", "/api/notifications/{notification_id}"),
     ("GET", "/api/portfolio"), ("GET", "/api/transactions"),
     ("GET", "/api/portfolio/proposed-markets"),
+    ("GET", "/api/portfolio/win-streak"),
     ("GET", "/api/rewards"), ("POST", "/api/rewards/check"),
 }
 ADMIN = {

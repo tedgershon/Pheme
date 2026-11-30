@@ -25,6 +25,22 @@ constraints and RPC definitions live in `supabase/migrations/`; read
 Purpose:
 Stores the identity, wallet state, and role of each user
 
+### LoginStreak
+
+Stored in `private.login_streaks`, outside the publicly readable profile.
+
+- `user_id` — PK, FK to `profiles`; removed with the account
+- `current_streak` — consecutive days visited, counted up to `last_active_date`
+- `longest_streak` — highest value `current_streak` has reached
+- `last_active_date` — latest Eastern-time (America/New_York) date visited
+
+An authenticated `GET /api/auth/me` records the visit through
+`record_login_check_in`, which only the API's service credential may call. A
+visit on the next day extends the streak, a later one restarts it at 1, and
+repeats change nothing. The stored value can be stale between visits, so read it
+only through a check-in, which never returns an expired streak as current.
+Streaks award no coins.
+
 ### Market
 
 - `id` — UUID, PK
@@ -206,6 +222,7 @@ Points are not stored. The `private.market_net_results` view sums each user's
 `bet_placement`, `payout` and `refund` entries per resolved market on which they
 hold a bet, and `get_points_leaderboard` ranks those results by period and
 category. Reuse the view for other net-result calculations.
+Win streaks are calculated from the same view and are not stored either.
 
 ### Notification
 

@@ -29,6 +29,17 @@ ROLE_IDS = json.loads(
 TABLE_DEFAULTS = {"markets": {"yes_pool_total": 0, "no_pool_total": 0}}
 
 
+# Every GET /api/auth/me makes these calls, so each has a plain default answer.
+PROFILE_RPC_DEFAULTS = {
+    "check_claim_eligibility": lambda _database, _params: {
+        "claimed_today": False, "eligible": True, "claim_amount": 1000, "above_cap": False,
+    },
+    "record_login_check_in": lambda _database, _params: {
+        "current_streak": 1, "longest_streak": 1, "last_active_date": "2026-01-01",
+    },
+}
+
+
 class TestQuery:
     """In-memory table query for HTTP fixtures.
 
@@ -183,12 +194,9 @@ class TestDatabase:
         return TestQuery(self, name)
 
     def rpc(self, name, params):
-        handler = self.rpc_handlers.get(name)
-        if handler is None and name != "check_claim_eligibility":
-            raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
+        handler = self.rpc_handlers.get(name) or PROFILE_RPC_DEFAULTS.get(name)
         if handler is None:
-            def handler(_database, _params):
-                return {"claimed_today": False, "eligible": True, "claim_amount": 1000, "above_cap": False}
+            raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
         return SimpleNamespace(execute=lambda: SimpleNamespace(data=handler(self, params)))
 
 

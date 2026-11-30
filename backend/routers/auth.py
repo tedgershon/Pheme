@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from schemas.errors import error_responses
 from schemas.user import CreateProfileRequest, UpdateProfileRequest, UserProfileResponse
 
 router = APIRouter(prefix="/api/auth", tags=["auth"], responses=error_responses(400, 401))
+logger = logging.getLogger(__name__)
 
 TRACK_KEYS = ("steel_baron", "oracle", "architect", "degen", "whale")
 TRACK_SET = set(TRACK_KEYS)
@@ -46,12 +48,28 @@ def _sanitize_display_name(raw_name: str) -> str:
     return normalized
 
 
+def _record_login_check_in(supabase: Client, user_id: str) -> dict:
+    """Count this visit and return the user's streaks; unknown values on failure.
+
+    A streak is secondary to the profile, so no failure here fails the request.
+    """
+    try:
+        streak = supabase.rpc("record_login_check_in", {"p_user_id": user_id}).execute().data
+        return {key: int(streak[key]) for key in ("current_streak", "longest_streak")}
+    except Exception:
+        logger.warning("Login check-in failed for user %s", user_id, exc_info=True)
+        return {"current_streak": None, "longest_streak": None}
+
+
 @router.get("/me", response_model=UserProfileResponse)
 async def get_me(
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
-    """Return the authenticated user's profile with daily claim status."""
+    """Return the user's profile with daily claim status and login streaks.
+
+    Each call also records today's visit for the login streak.
+    """
     eligibility = supabase.rpc("check_claim_eligibility", {
         "p_user_id": current_user["id"]
     }).execute()
@@ -61,6 +79,7 @@ async def get_me(
     current_user["claim_eligible"] = claim_info.get("eligible", False)
     current_user["claim_amount"] = claim_info.get("claim_amount", 0)
     current_user["above_cap"] = claim_info.get("above_cap", False)
+    current_user.update(_record_login_check_in(supabase, current_user["id"]))
     return current_user
 
 

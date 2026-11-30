@@ -100,6 +100,8 @@ def verify():
     psql(read_sql("supabase/tests/market_privacy.sql"))
     psql(read_sql("supabase/tests/points_leaderboard.sql"))
     psql(read_sql("supabase/tests/top_climbers.sql"))
+    psql(read_sql("supabase/tests/login_streaks.sql"))
+    psql(read_sql("supabase/tests/win_streaks.sql"))
     # Check every literal app RPC exists in the database, including service calls.
     rpc_names = set()
     for path in (ROOT / "backend").rglob("*.py"):
@@ -159,6 +161,31 @@ def verify():
         "  app RPCs, ledger, RLS, notifications and concurrent claims passed",
         flush=True,
     )
+
+
+def verify_concurrent_check_ins():
+    """Overlapping visits count once, for a new streak and for an extended one."""
+    user = "40000000-0000-0000-0000-000000000002"
+    psql(f"INSERT INTO auth.users (id, email) VALUES ('{user}', 'checkin@andrew.cmu.edu');")
+
+    def visit(_):
+        # Hold the row lock briefly so the sessions really overlap.
+        psql(f"BEGIN; SELECT record_login_check_in('{user}'); SELECT pg_sleep(0.2); COMMIT;")
+
+    state = (
+        "SELECT current_streak || '/' || longest_streak FROM private.login_streaks "
+        f"WHERE user_id = '{user}'"
+    )
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(visit, range(6)))
+        assert psql(state) == "1/1"
+        psql(f"""UPDATE private.login_streaks
+            SET last_active_date = (now() AT TIME ZONE 'America/New_York')::date - 1
+            WHERE user_id = '{user}';""")
+        list(pool.map(visit, range(6)))
+        assert psql(state) == "2/2"
+    psql(f"DELETE FROM transactions WHERE user_id = '{user}'; DELETE FROM auth.users WHERE id = '{user}';")
+    print("  concurrent login check-ins passed", flush=True)
 
 
 def api_categories():
@@ -359,6 +386,7 @@ def main():
     reset(MIGRATIONS)
     verify()
     verify_category_constraint()
+    verify_concurrent_check_ins()
     verify_operator_bootstrap()
     cli("migration", "up", "--local")  # no pending versions, no replay
     verify_category_upgrade()

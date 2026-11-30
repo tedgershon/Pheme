@@ -16,6 +16,10 @@ class UserProfileResponse(BaseModel):
     above_cap: bool = False
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
+    # Login streaks, returned by GET /auth/me; null means they were not looked up
+    # or could not be, never a streak of zero.
+    current_streak: int | None = None
+    longest_streak: int | None = None
 
 
 class CreateProfileRequest(BaseModel):
@@ -51,6 +55,24 @@ class ClimberEntry(BaseModel):
     starting_rank: int
     current_rank: int
     places_gained: int
+    equipped_badges: dict[str, str] = Field(default_factory=dict)
+    avatar_url: str | None = None
+
+
+class WinStreakResponse(BaseModel):
+    """Consecutive resolved markets with a positive net; zero-net markets are ignored."""
+
+    current_streak: int
+    longest_streak: int
+
+
+class WinStreakEntry(WinStreakResponse):
+    """A running win streak with public profile fields; equal streaks share a rank."""
+
+    rank: int
+    id: str
+    andrew_id: str
+    display_name: str
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
 

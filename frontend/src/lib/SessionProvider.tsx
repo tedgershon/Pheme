@@ -30,6 +30,8 @@ export const GUEST_USER: UserProfile = {
   tartan_coin_balance: 0,
   created_at: new Date().toISOString(),
   claimed_today: false,
+  current_streak: null,
+  longest_streak: null,
   role: "user",
   claim_eligible: false,
   claim_amount: 0,

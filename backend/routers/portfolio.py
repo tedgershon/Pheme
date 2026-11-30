@@ -6,6 +6,7 @@ from supabase import Client
 from dependencies import (
     get_current_user,
     get_supabase_client,
+    get_supabase_service_client,
     get_user_token,
     user_auth,
 )
@@ -13,6 +14,7 @@ from schemas.bet import BetResponse
 from schemas.errors import error_responses
 from schemas.market import MarketResponse
 from schemas.transaction import TransactionResponse
+from schemas.user import WinStreakResponse
 
 router = APIRouter(prefix="/api", tags=["portfolio"], responses=error_responses(400, 401))
 
@@ -34,6 +36,15 @@ async def get_my_proposed_markets(
             .execute()
         )
     return result.data or []
+
+
+@router.get("/portfolio/win-streak", response_model=WinStreakResponse)
+async def get_my_win_streak(
+    current_user: Annotated[dict, Depends(get_current_user)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+):
+    """The caller's current and longest win streaks; both are zero without a win."""
+    return supabase.rpc("get_user_win_streak", {"p_user_id": current_user["id"]}).execute().data
 
 
 @router.get("/portfolio", response_model=list[BetResponse])
