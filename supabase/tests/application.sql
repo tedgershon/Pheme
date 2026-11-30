@@ -111,15 +111,25 @@ SELECT tartan_coin_balance FROM get_gains_leaderboard(NULL, 10);
 SELECT pg_temp.assert((SELECT steel_baron = 2300 FROM
     get_user_badge_stats('10000000-0000-0000-0000-000000000002')), 'Steel Baron measures wallet balance');
 SELECT pg_temp.assert((SELECT array_agg(name ORDER BY tier) =
-    ARRAY['Mill Apprentice','Steelworker','Mill Foreman','Mill Owner','Steel Baron']
+    ARRAY['Mill Apprentice','Steelworker','Mill Foreman','Mill Owner','Andrew Carnegie']
     AND array_agg(threshold ORDER BY tier) = ARRAY[5000,7500,10000,20000,50000]::numeric[]
     FROM badge_definitions WHERE track = 'steel_baron'), 'Steel Baron ranks and thresholds');
 SELECT pg_temp.assert((SELECT array_agg(name ORDER BY tier) =
-    ARRAY['Casual Better','Regular','Enthusiast','Addicted','Degen']
-    FROM badge_definitions WHERE track = 'degen'), 'original Degen badges');
+    ARRAY['Lucky Guess','Sharp Eye','Fortune Teller','Clairvoyant','Kenneth C. Griffin']
+    AND array_agg(threshold ORDER BY tier) = ARRAY[3,5,10,20,50]::numeric[]
+    FROM badge_definitions WHERE track = 'oracle'), 'CMU Oracle badges');
 SELECT pg_temp.assert((SELECT array_agg(name ORDER BY tier) =
-    ARRAY['Small Fish','Dolphin','Shark','Orca','Whale']
-    FROM badge_definitions WHERE track = 'whale'), 'original Whale badges');
+    ARRAY['Market Maker','Fence Painter','Booth Builder','Trend Setter','Market Maven']
+    AND array_agg(threshold ORDER BY tier) = ARRAY[1,2,5,10,25]::numeric[]
+    FROM badge_definitions WHERE track = 'architect'), 'CMU Architect badges');
+SELECT pg_temp.assert((SELECT array_agg(name ORDER BY tier) =
+    ARRAY['Casual Better','Regular','Enthusiast','Addicted','Degen']
+    AND array_agg(threshold ORDER BY tier) = ARRAY[5,10,20,50,100]::numeric[]
+    FROM badge_definitions WHERE track = 'degen'), 'CMU Degen badges');
+SELECT pg_temp.assert((SELECT array_agg(name ORDER BY tier) =
+    ARRAY['Small Fish','Koi','Dolphin','Orca','Donner Whale']
+    AND array_agg(threshold ORDER BY tier) = ARRAY[1000,2000,5000,10000,25000]::numeric[]
+    FROM badge_definitions WHERE track = 'whale'), 'CMU Whale badges');
 SELECT check_and_award_badges('10000000-0000-0000-0000-000000000003');
 SELECT pg_temp.assert(EXISTS (SELECT 1 FROM user_badges u JOIN badge_definitions b ON b.id = u.badge_id
     WHERE u.user_id = '10000000-0000-0000-0000-000000000003' AND u.track = 'steel_baron'

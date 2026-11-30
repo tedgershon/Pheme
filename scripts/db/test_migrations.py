@@ -308,6 +308,72 @@ def verify_category_upgrade():
     print("  category constraint, existing-row mapping and review edits passed", flush=True)
 
 
+def verify_badge_rename_upgrade():
+    """Earned and equipped badges keep their IDs and show the CMU names."""
+    upgrade = next(
+        path for path in MIGRATIONS if path.name.endswith("_cmu_badge_names.sql")
+    )
+    reset(MIGRATIONS[: MIGRATIONS.index(upgrade)])
+    user = "82000000-0000-0000-0000-000000000001"
+    catalog = (
+        "SELECT string_agg(concat_ws(':', id, track, tier, threshold, color, description), '|'"
+        " ORDER BY track, tier) FROM badge_definitions"
+    )
+    names = "SELECT string_agg(name, '|' ORDER BY tier) FROM badge_definitions WHERE track = '{}'"
+    assert psql(names.format("architect")) == (
+        "Market Maker|Question Crafter|Trend Setter|Market Maven|Architect"
+    )
+    assert psql(names.format("whale")) == "Small Fish|Dolphin|Shark|Orca|Whale"
+    before = psql(catalog)
+    # An existing user who earned and equipped Architect tier 3 and Whale tier 3.
+    psql(f"""INSERT INTO auth.users (id, email) VALUES ('{user}', 'badges@andrew.cmu.edu');
+        INSERT INTO user_badges (user_id, badge_id, track, tier)
+            SELECT '{user}', id, track, tier FROM badge_definitions
+            WHERE (track, tier) IN (('architect', 3), ('whale', 3));
+        UPDATE profiles SET equipped_badges = (
+            SELECT jsonb_object_agg(track, badge_id) FROM user_badges WHERE user_id = '{user}')
+            WHERE id = '{user}';""")
+    equipped = (
+        "SELECT string_agg(e.key || ':' || b.tier || ':' || b.name, '|' ORDER BY e.key)"
+        " FROM profiles p CROSS JOIN LATERAL jsonb_each_text(p.equipped_badges) e"
+        " JOIN badge_definitions b ON b.id = e.value::uuid"
+        f" WHERE p.id = '{user}'"
+    )
+    earned = (
+        "SELECT string_agg(u.track || ':' || u.tier || ':' || b.name, '|' ORDER BY u.track)"
+        f" FROM user_badges u JOIN badge_definitions b ON b.id = u.badge_id WHERE u.user_id = '{user}'"
+    )
+    assert psql(equipped) == "architect:3:Trend Setter|whale:3:Shark", psql(equipped)
+
+    for migration in MIGRATIONS[MIGRATIONS.index(upgrade):]:
+        shutil.copyfile(migration, WORK / "supabase/migrations" / migration.name)
+    cli("migration", "up", "--local")
+
+    assert psql(catalog) == before, "badge IDs, thresholds, colors or descriptions changed"
+    assert psql(equipped) == "architect:3:Booth Builder|whale:3:Dolphin", psql(equipped)
+    assert psql(earned) == "architect:3:Booth Builder|whale:3:Dolphin", psql(earned)
+    for track, expected in (
+        ("steel_baron", "Mill Apprentice|Steelworker|Mill Foreman|Mill Owner|Andrew Carnegie"),
+        ("oracle", "Lucky Guess|Sharp Eye|Fortune Teller|Clairvoyant|Kenneth C. Griffin"),
+        ("architect", "Market Maker|Fence Painter|Booth Builder|Trend Setter|Market Maven"),
+        ("degen", "Casual Better|Regular|Enthusiast|Addicted|Degen"),
+        ("whale", "Small Fish|Koi|Dolphin|Orca|Donner Whale"),
+    ):
+        assert psql(names.format(track)) == expected, (track, psql(names.format(track)))
+
+    # Later awards use the same rules and announce the new name.
+    psql(f"UPDATE profiles SET tartan_coin_balance = 50000 WHERE id = '{user}';")
+    awarded = psql(f"SELECT check_and_award_badges('{user}')")
+    assert '"name": "Andrew Carnegie"' in awarded and '"tier": 5' in awarded, awarded
+    body = psql(f"SELECT body FROM notifications WHERE user_id = '{user}' AND type = 'badge_earned'")
+    assert body == "You earned Andrew Carnegie (tier 5).", body
+    assert psql(equipped) == "architect:3:Booth Builder|whale:3:Dolphin", psql(equipped)
+    psql(f"""DELETE FROM notifications WHERE user_id = '{user}';
+        DELETE FROM transactions WHERE user_id = '{user}';
+        DELETE FROM auth.users WHERE id = '{user}';""")
+    print("  CMU badge names for existing earned and equipped badges passed", flush=True)
+
+
 def verify_operator_bootstrap():
     target = "80000000-0000-0000-0000-000000000001"
     other = "80000000-0000-0000-0000-000000000002"
@@ -390,6 +456,7 @@ def main():
     verify_operator_bootstrap()
     cli("migration", "up", "--local")  # no pending versions, no replay
     verify_category_upgrade()
+    verify_badge_rename_upgrade()
     print("Fresh bootstrap passed.", flush=True)
 
 

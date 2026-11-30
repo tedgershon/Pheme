@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api", tags=["rewards"])
 TRACK_META = {
     "steel_baron": {
         "display_name": "Steel Baron",
-        "description": "Grow your Tartan Coin balance and rise from Mill Apprentice to Steel Baron.",
+        "description": "Grow your Tartan Coin balance and rise from Mill Apprentice to Andrew Carnegie.",
     },
     "oracle": {
         "display_name": "Oracle",
