@@ -195,7 +195,7 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | Submit Dispute / Concern | `hidden` (sign-in note) | `visible` if proposal and dispute window active, or `M.status='disputed'`, voting not ended and not `submitter(D)` | `hidden` (explanatory note instead) | same as `user` (active and refunded bettors may submit) | same as `user` | same as `user` |
 | Cast Dispute Vote (YES / NO) | `hidden` (tally and sign-in note only) | `visible` if `M.status='disputed'`; `disabled` once `dispute-voter(D)` or voting ended | `disabled` (tally shown, with reason) | `disabled` with reason (active and refunded bettors excluded for fairness) | same as `user` | same as `user` |
 | Cast Community Vote (YES / NO) | `hidden` (sign-in note) | `visible` if community window active and not `community-voter(M)` | `hidden` | `visible` | `visible` | `visible` |
-| Backroll Panel | `hidden` | `hidden` | `hidden` | `hidden` | `visible` if `M.status != 'resolved'` | `visible` |
+| Backroll Panel | `hidden` | `hidden` | `hidden` | `hidden` | `visible` if `M.status != 'resolved'`; Execute `disabled` once the market has been backrolled, with the stored result shown | same as `admin` |
 | Admin Resolve banner (when `M.status='admin_review'`) | `hidden` | `hidden` | `hidden` | `hidden` | `visible` — informational link to `/admin/resolve` (resolution happens only in the queue) | `visible` |
 
 ### 6b. Global navigation / shell
@@ -325,7 +325,7 @@ or account changes, including private market details and admin review results.
 | GET | `/stats` | `401` / `403` | `200` | `200` |
 | GET | `/users/search` | `401` / `403` | `403` | `200` |
 | PUT | `/users/{id}/role` | `401` / `403` | `403` | `200`; `400` if target=self |
-| POST | `/markets/{id}/backroll` | `401` / `403` | `200` if `M.status != 'resolved'` else `400` | same |
+| POST | `/markets/{id}/backroll` | `401` / `403` | `200` if `M.status != 'resolved'` else `400`; `409` once the market has been backrolled | same |
 | GET | `/markets/review` | `401` / `403` | `200` | `200` |
 | POST | `/markets/{id}/review` | `401` / `403` | `200` if `M.status='pending_review'` else `400`; `409` once `close_at` has passed | same |
 | GET | `/markets/admin-review` | `401` / `403` | `200` | `200` |

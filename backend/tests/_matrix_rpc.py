@@ -162,6 +162,9 @@ def admin_backroll_market(db, p):
     market = _market(db, p["p_market_id"])
     if market["status"] == "resolved":
         raise sql_error("Cannot backroll a resolved market. Resolve must happen after backroll.")
+    if market.get("backrolled_at"):
+        raise sql_error("Market has already been backrolled")
+    market["backrolled_at"] = datetime.now(tz=UTC).isoformat()
     return {"market_id": market["id"], "bets_cancelled": 0, "total_refunded": 0}
 
 

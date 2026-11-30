@@ -183,7 +183,7 @@ async def update_user_role(
     return result.data[0]
 
 
-@router.post("/markets/{market_id}/backroll", responses=error_responses(404))
+@router.post("/markets/{market_id}/backroll", responses=error_responses(404, 409))
 async def backroll_market(
     market_id: str,
     body: BackrollRequest,
@@ -203,6 +203,10 @@ async def backroll_market(
         msg = e.message.lower() if e.code == "P0001" else ""
         if "not found" in msg:
             raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.", original=e) from e
+        if "already been backrolled" in msg:
+            raise AppError(
+                409, ErrorCode.MARKET_ALREADY_BACKROLLED, "This market has already been backrolled.", original=e
+            ) from e
         if "resolved" in msg:
             raise AppError(400, ErrorCode.MARKET_ALREADY_RESOLVED, "Market is already resolved.", original=e) from e
         raise AppError(500, ErrorCode.INTERNAL_ERROR, "Backroll failed.", original=e) from e

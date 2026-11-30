@@ -114,7 +114,7 @@ Option-based governance and settlement are tracked in
 [#32](https://github.com/tedgershon/Pheme/issues/32).
 
 Admin backroll cancels bets after a cutoff and refunds affected users through
-an RPC. Refunds adjust the matching binary or option pool. The bet-placement ledger remains an auditable participation record, so refunded bettors remain excluded from dispute voting while retaining permission to file disputes. It cannot operate on a resolved market. Resolved content is guarded
+an RPC. Refunds adjust the matching binary or option pool. The bet-placement ledger remains an auditable participation record, so refunded bettors remain excluded from dispute voting while retaining permission to file disputes. It cannot operate on a resolved market, and runs once per market: the first successful backroll records its cutoff and result on the market, and the RPC refuses later calls under the same row lock. Resolved content is guarded
 against edits. See the SQL source for the currently implemented restrictions.
 
 ## Rewards
