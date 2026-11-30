@@ -60,6 +60,7 @@ vi.mock("@/components/market-card", () => ({
 const general = {
   id: "general",
   title: "General list market",
+  categories: ["All"],
   status: "open",
   close_at: "2099-01-01",
 } as Market;

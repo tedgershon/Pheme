@@ -12,6 +12,7 @@ import {
 } from "@/components/market-outcomes";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
+import { marketTopics } from "@/lib/constants";
 import { betsForMarketQuery } from "@/lib/query/queries/markets";
 import type { Bet, Market, PricePoint } from "@/lib/types";
 
@@ -73,7 +74,9 @@ export function FeaturedMarket({ market }: { market: Market }) {
               <FireIcon className="size-4" />
               Hot Market
             </h2>
-            <span className="text-muted-foreground">{market.category}</span>
+            <span className="text-muted-foreground">
+              {marketTopics(market.categories).join(" · ")}
+            </span>
           </div>
           <h3 className="mt-3 text-balance break-words text-2xl font-bold leading-tight tracking-tight @2xl:text-[1.75rem]">
             {market.title}

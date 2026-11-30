@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
+import { marketTopics } from "@/lib/constants";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { marketsQuery } from "@/lib/query/queries/markets";
@@ -295,9 +296,12 @@ export default function PortfolioPage() {
                           </div>
                           <div>
                             <p className="text-xs font-medium text-muted-foreground">
-                              Category
+                              Categories
                             </p>
-                            <p className="text-sm">{market.category}</p>
+                            <p className="text-sm">
+                              {marketTopics(market.categories).join(", ") ||
+                                "None"}
+                            </p>
                           </div>
                           {reviewNotes && (
                             <div className="md:col-span-2">

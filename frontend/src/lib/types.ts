@@ -87,7 +87,7 @@ export interface Market {
   disputed_at?: string | null;
   disputed_by?: string | null;
   voting_ends_at?: string | null;
-  category: string;
+  categories: string[];
   link?: string | null;
   reviewed_by?: string | null;
   review_date?: string | null;
@@ -131,14 +131,30 @@ export interface Transaction {
   created_at: string;
 }
 
-export interface LeaderboardEntry {
+export interface LeaderboardProfile {
   id: string;
   andrew_id: string;
   display_name: string;
-  tartan_coin_balance: number;
-  gain: number;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
+}
+
+export interface LeaderboardEntry extends LeaderboardProfile {
+  tartan_coin_balance: number;
+  gain: number;
+}
+
+export type RankingPeriod = "daily" | "weekly" | "monthly" | "all_time";
+export type ClimberPeriod = Exclude<RankingPeriod, "all_time">;
+export interface ClimberEntry extends LeaderboardProfile {
+  starting_rank: number;
+  current_rank: number;
+  places_gained: number;
+}
+
+export interface PointsEntry extends LeaderboardProfile {
+  rank: number;
+  points: number;
 }
 
 export interface WeeklyLeaderboardEntry {
@@ -164,7 +180,7 @@ export interface CreateMarketRequest {
   close_at: string;
   close_timezone?: string;
   resolution_criteria: string;
-  category?: string;
+  categories?: string[];
   official_source?: string;
   yes_criteria?: string;
   no_criteria?: string;
@@ -180,7 +196,7 @@ export interface ReviewMarketRequest {
   description?: string | null;
   resolution_criteria?: string | null;
   close_at?: string | null;
-  category?: string | null;
+  categories?: string[];
   link?: string | null;
 }
 

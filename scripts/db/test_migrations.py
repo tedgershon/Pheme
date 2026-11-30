@@ -223,22 +223,27 @@ def verify_category_upgrade():
     actual = psql(f"{rows} ORDER BY title::int").splitlines()
     assert actual == [f"{after}:{after}" for _, _, after in cases], actual
 
+    # Exercise the current constraint on top of the previously shipped schema.
+    for migration in MIGRATIONS[MIGRATIONS.index(upgrade) + 1:]:
+        shutil.copyfile(migration, WORK / "supabase/migrations" / migration.name)
+    cli("migration", "up", "--local")
+
     topics = sorted(api_categories() - {"All"})
     update = "UPDATE markets SET categories = {} WHERE title = '0'"
     for invalid in (
         [],
-        ["Sports"],
+        ["Other"],
         ["tech"],
-        ["All", "Tech"],
+        ["All", "Buggy"],
         *([name, name] for name in ["All", *topics]),
     ):
         error = psql(update.format(categories_literal(invalid)), fail=True)
         assert "markets_categories_check" in error, (invalid, error)
     for invalid in (
-        "ARRAY['Tech', NULL]",
-        "ARRAY[ARRAY['Tech'], ARRAY['Politics']]",
-        "'[0:0]={Tech}'::text[]",  # categories[1] would be null
-        "'[0:1]={Tech,Politics}'::text[]",  # categories[1] would be the second value
+        "ARRAY['Buggy', NULL]",
+        "ARRAY[ARRAY['Buggy'], ARRAY['Clubs']]",
+        "'[0:0]={Buggy}'::text[]",  # categories[1] would be null
+        "'[0:1]={Buggy,Clubs}'::text[]",  # categories[1] would be the second value
     ):
         error = psql(update.format(invalid), fail=True)
         assert "markets_categories_check" in error, (invalid, error)
@@ -254,25 +259,25 @@ def verify_category_upgrade():
         VALUES ('100', 'Fixture', '{creator}', now() + interval '1 day', 'Fixture',
                 'pending_review', 'binary');""")
     assert psql(f"{rows} WHERE title = '100'") == "All:All"
-    psql("UPDATE markets SET category = 'Tech' WHERE title = '100'", fail=True)
+    psql("UPDATE markets SET category = 'Buggy' WHERE title = '100'", fail=True)
 
     # Review edits replace the list; omitting it keeps the list.
     def review(title, edits):
         psql(f"""SELECT review_market(id, '{admin}', 'approve', NULL, '{edits}')
             FROM markets WHERE title = '{title}';""")
 
-    review("100", '{"categories": ["Politics", "Tech"]}')
-    assert psql(f"{rows} WHERE title = '100'") == "Politics|Tech:Politics"
+    review("100", '{"categories": ["Clubs", "Buggy"]}')
+    assert psql(f"{rows} WHERE title = '100'") == "Clubs|Buggy:Clubs"
     review("1", "{}")
-    assert psql(f"{rows} WHERE title = '1'") == "Campus Life:Campus Life"
+    assert psql(f"{rows} WHERE title = '1'") == "All:All"
 
     # The admin notification names every category.
-    psql(f"""UPDATE markets SET categories = ARRAY['Tech', 'Politics'] WHERE title = '100';
+    psql(f"""UPDATE markets SET categories = ARRAY['Buggy', 'Clubs'] WHERE title = '100';
         SELECT set_config('request.jwt.claims', '{{"sub":"{creator}","role":"authenticated"}}', false),
                set_config('request.jwt.claim.sub', '{creator}', false);
         SELECT notify_admins_market_submitted(id) FROM markets WHERE title = '100';""")
     body = psql(f"SELECT body FROM notifications WHERE user_id = '{admin}' AND type = 'market_submitted'")
-    assert "Category: Tech, Politics" in body, body
+    assert "Category: Buggy, Clubs" in body, body
     print("  category constraint, existing-row mapping and review edits passed", flush=True)
 
 

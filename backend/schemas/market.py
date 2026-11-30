@@ -19,11 +19,14 @@ MAX_MARKET_REVIEW_NOTES_LENGTH = 1000
 # default and is never combined with another category.
 MARKET_CATEGORIES = (
     "All",
+    "Buggy",
     "Academics",
-    "Campus Life",
-    "Sports & Clubs",
-    "Tech",
-    "Politics",
+    "Greek Life",
+    "Sports",
+    "Carnival",
+    "Clubs",
+    "Events",
+    "Dining",
 )
 DEFAULT_MARKET_CATEGORY = MARKET_CATEGORIES[0]
 # Categories that name a topic, and so can be ranked on their own.

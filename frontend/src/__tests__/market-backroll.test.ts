@@ -30,6 +30,7 @@ vi.mock("@/lib/SessionProvider", () => ({
 const open = {
   id: "backrolled",
   title: "Backroll market",
+  categories: ["All"],
   creator_id: "creator",
   status: "open",
   close_at: "2099-01-01T00:00:00Z",

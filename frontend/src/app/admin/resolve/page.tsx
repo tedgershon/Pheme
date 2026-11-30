@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AdminDisputeSubmissions } from "@/components/admin-dispute-submissions";
+import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -196,7 +197,7 @@ function QueueItem({
               {isMultichoice && (
                 <Badge variant="outline">Multiple choice</Badge>
               )}
-              <Badge variant="outline">{market.category}</Badge>
+              <MarketTopicBadges categories={market.categories} />
               <Link
                 href={`/markets/${market.id}`}
                 className="text-sm text-primary hover:underline"

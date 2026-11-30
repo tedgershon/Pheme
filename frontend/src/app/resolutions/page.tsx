@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, Clock, Timer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -141,9 +142,7 @@ function ResolutionCard({
         >
           {market.title}
         </Link>
-        <Badge variant="outline" className="w-fit">
-          {market.category}
-        </Badge>
+        <MarketTopicBadges categories={market.categories} />
         <Badge
           variant={isDisputeMode ? "destructive" : "secondary"}
           className={cn(

@@ -16,6 +16,7 @@ import {
   DisputeConcernForm,
   PublicDisputeSubmissions,
 } from "@/components/dispute-concern-form";
+import { MarketTopicBadges } from "@/components/market-topic-badges";
 import {
   buildMultiOptionPriceHistory,
   getOptionColor,
@@ -606,7 +607,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
           ) : (
             <span className="size-2.5 rounded-full bg-muted-foreground/40" />
           )}
-          <Badge variant="outline">{market.category}</Badge>
+          <MarketTopicBadges categories={market.categories} />
         </div>
         <h1 className="text-2xl font-bold tracking-tight">{market.title}</h1>
         <p className="text-sm text-muted-foreground">{market.description}</p>

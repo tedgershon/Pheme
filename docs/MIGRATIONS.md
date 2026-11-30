@@ -10,6 +10,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261130000100` | Replaces the single `markets.category` with a `categories` list from a fixed set and keeps `category` as a generated first value. Values differing only in case or spacing take the listed spelling; all others, including `General`, become `All`, with a warning for each changed value. Preview them with the query in the file before pushing. Deploy the backend with this migration: the earlier backend cannot create markets against it. |
 | `20261130000200` | Adds the points rankings: the `private.market_net_results` view, period and standings helpers and the public `get_points_leaderboard` function. Changes no data. |
 | `20261130000300` | Adds the public `get_top_climbers` function. Changes no data. |
+| `20261130000400` | Updates the market and leaderboard topics. Markets keep Academics where present and otherwise default to All when their previous topics retire. |
 
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 A database created from that chain must be rebuilt rather than migrated; see
