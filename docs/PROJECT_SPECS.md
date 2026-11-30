@@ -135,6 +135,12 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
 
 ## Supporting surfaces
 
+- Login streaks count consecutive Eastern-time days on which a signed-in user
+  visits. Loading the profile records the day and returns the user's current and
+  longest streak; no frontend view yet. A missed day restarts the count at 1.
+  Streaks are private to the user and award no coins. If a check-in fails, the
+  profile still loads and the streaks are reported as unknown.
+
 - Portfolio shows positions, transaction history and proposed-market sections.
   Proposal ownership isolation is being corrected in
   [#9](https://github.com/tedgershon/Pheme/issues/9).

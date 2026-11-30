@@ -266,6 +266,10 @@ Listed by router. Path prefix shown above each table. `M` = path-param market.
 | PATCH | `/profile` | `401` | `200` (updates own) | `200` | `200` |
 | POST | `/claim-daily` | `401` | `200` / `409` if already claimed today | `200` / `409` | `200` / `409` |
 
+`GET /me` also records the *caller's* daily visit and returns only their own login
+streaks. No route accepts a user ID or date for a check-in, and no other user's
+streak is exposed.
+
 **Note:** `PATCH /profile` updates the *caller's* profile only. There is no admin endpoint to edit other users' profile fields except `PUT /api/admin/users/{id}/role` for role changes.
 
 ### 7b. `markets.py` — `/api/markets`

@@ -16,6 +16,10 @@ class UserProfileResponse(BaseModel):
     above_cap: bool = False
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
+    # Login streaks, returned by GET /auth/me; null means they were not looked up
+    # or could not be, never a streak of zero.
+    current_streak: int | None = None
+    longest_streak: int | None = None
 
 
 class CreateProfileRequest(BaseModel):
