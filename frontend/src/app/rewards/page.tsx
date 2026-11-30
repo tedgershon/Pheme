@@ -237,7 +237,7 @@ function TrackCard({
                     tier={tier.tier}
                     color={tier.color}
                     earned={isEarned}
-                    size={28}
+                    size={32}
                   />
                 </div>
                 <div className="flex-1 min-w-0">
