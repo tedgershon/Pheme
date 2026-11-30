@@ -119,21 +119,21 @@ const PODIUM = {
   1: {
     ring: "border-gold",
     block: "bg-gold text-foreground",
-    height: "h-[150px]",
+    height: "h-[120px]",
     avatar: 68,
     digit: "text-[44px] leading-[48px]",
   },
   2: {
     ring: "border-muted-foreground",
     block: "bg-border text-foreground",
-    height: "h-[108px]",
+    height: "h-[88px]",
     avatar: 56,
     digit: "text-4xl leading-10",
   },
   3: {
     ring: "border-brand-accent",
     block: "bg-brand-accent text-white",
-    height: "h-[80px]",
+    height: "h-[64px]",
     avatar: 56,
     digit: "text-4xl leading-10",
   },
@@ -142,9 +142,11 @@ const PODIUM = {
 function PodiumPlace({
   entry,
   place,
+  badges,
 }: {
   entry: PointsEntry;
   place: 1 | 2 | 3;
+  badges: UserBadge[];
 }) {
   const style = PODIUM[place];
   return (
@@ -162,9 +164,23 @@ function PodiumPlace({
           style.ring,
         )}
       />
-      <p className="max-w-full truncate text-sm leading-5 font-bold">
-        {entry.display_name}
-      </p>
+      <div
+        className={cn(
+          "flex max-w-full items-center gap-1",
+          badges.length > 1 && "flex-col",
+        )}
+      >
+        <span className="min-w-0 truncate max-w-full text-sm leading-5 font-bold">
+          {entry.display_name}
+        </span>
+        {badges.length > 0 && (
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
+            {badges.map((badge) => (
+              <BadgeCircle key={badge.track} badge={badge} size={20} />
+            ))}
+          </div>
+        )}
+      </div>
       <Points value={entry.points} size="sm" />
       <div
         className={cn(
@@ -264,7 +280,7 @@ function PointsBoard({
   const tied = (e: PointsEntry) => (rankCounts.get(e.rank) ?? 0) > 1;
   const shown = Math.min(entries.length, VISIBLE_ROWS) + (pinned ? 1 : 0);
   // Equipped badges for the rows on screen only.
-  const withBadges = [...rows, ...(pinned ? [pinned] : [])].filter(
+  const withBadges = [...podium, ...rows, ...(pinned ? [pinned] : [])].filter(
     (e) => Object.keys(e.equipped_badges).length > 0,
   );
   const badgeResults = useQueries({
@@ -297,10 +313,20 @@ function PointsBoard({
             </span>
           )}
         </div>
-        <div className="flex items-end justify-center gap-2 pt-4 sm:gap-3.5">
-          {podium[1] && <PodiumPlace entry={podium[1]} place={2} />}
-          {podium[0] && <PodiumPlace entry={podium[0]} place={1} />}
-          {podium[2] && <PodiumPlace entry={podium[2]} place={3} />}
+        <div className="flex items-end justify-center gap-2 pt-3 sm:gap-3.5">
+          {([2, 1, 3] as const).map((place) => {
+            const entry = podium[place - 1];
+            return (
+              entry && (
+                <PodiumPlace
+                  key={entry.id}
+                  entry={entry}
+                  place={place}
+                  badges={badgesFor(entry)}
+                />
+              )
+            );
+          })}
         </div>
       </section>
 

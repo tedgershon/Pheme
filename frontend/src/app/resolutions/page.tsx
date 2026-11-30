@@ -173,10 +173,10 @@ function ResolutionCard({
         <div className="space-y-1.5">
           <p className="flex justify-between text-sm font-medium tabular-nums">
             <span className="text-success">
-              Yes {totalVotes ? `${yesShare}%` : "–"}
+              Yes {totalVotes ? `${yesShare}%` : 0}
             </span>
             <span className="text-danger">
-              No {totalVotes ? `${100 - yesShare}%` : "–"}
+              No {totalVotes ? `${100 - yesShare}%` : 0}
             </span>
           </p>
           <div
@@ -218,7 +218,7 @@ function ResolutionCard({
           : isExpired
             ? "Expired"
             : remaining
-              ? `${remaining} remaining`
+              ? `Resolves in ${remaining}`
               : "Loading voting deadline..."}
       </p>
 
@@ -307,8 +307,8 @@ export default function ResolutionsPage() {
           Resolutions
         </h1>
         <p className="text-sm text-muted-foreground">
-          Vote on the correct outcome before time runs out. Correct voters split
-          a share of the pool; incorrect votes earn nothing.
+          Help resolve markets by voting on the correct outcome. Voters receive
+          a share of each market they help resolve.
         </p>
       </div>
 
