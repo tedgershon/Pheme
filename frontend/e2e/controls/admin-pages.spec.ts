@@ -5,6 +5,11 @@
 
 import type { Page } from "@playwright/test";
 import { ROLE_IDS } from "../support/local-stack";
+import {
+  openResolveCard,
+  resolveCard,
+  resolveToggle,
+} from "../support/resolve-queue";
 import { expect, test } from "./market-states";
 import { describeControl, expectCell } from "./matrix";
 
@@ -119,7 +124,7 @@ describeControl(
   "Resolve as YES / NO / AMBIGUOUS buttons (/admin/resolve)",
   () => {
     const outcomeButtons = (page: Page, marketId: string) => {
-      const card = page.locator(`#resolve-${marketId}`);
+      const card = resolveCard(page, marketId);
       return {
         card,
         yes: card.getByRole("button", { name: "Resolve YES" }),
@@ -144,6 +149,7 @@ describeControl(
         const market = await marketIn("admin_review", { creator: "user" });
         await signInAs(role);
         await openQueue(page);
+        await openResolveCard(page, market.id, market.title);
         const { card, yes, no, ambiguous } = outcomeButtons(page, market.id);
         await expect(card).toContainText(market.title);
         await expectCell("visible", yes, no, ambiguous);
@@ -161,6 +167,7 @@ describeControl(
       });
       await signInAs("admin");
       await openQueue(page);
+      await openResolveCard(page, market.id, market.title);
       const { card, yes, no, ambiguous } = outcomeButtons(page, market.id);
       await expect(card).toContainText(
         "Option-based settlement is not available yet",
@@ -179,6 +186,7 @@ describeControl(
         const market = await marketIn("admin_review", { creator: role });
         await signInAs(role);
         await openQueue(page);
+        await openResolveCard(page, market.id, market.title);
         const { card, yes, no, ambiguous } = outcomeButtons(page, market.id);
         await expect(card).toContainText(
           "You created this market, so another admin must resolve it.",
@@ -194,6 +202,111 @@ describeControl(
         expect(result.status).toBe(403);
       });
     }
+
+    test("admin with two queued markets → collapsed by default; one row open at a time", async ({
+      page,
+      signInAs,
+      marketIn,
+    }) => {
+      const first = await marketIn("admin_review", { creator: "user" });
+      const second = await marketIn("admin_review", { creator: "user" });
+      await signInAs("admin");
+      await openQueue(page);
+
+      const a = outcomeButtons(page, first.id);
+      const b = outcomeButtons(page, second.id);
+      const toggleA = resolveToggle(page, first.id, first.title);
+      const toggleB = resolveToggle(page, second.id, second.title);
+
+      // Each row shows its title and escalation reason, and nothing else.
+      await expect(toggleA).toHaveAttribute("aria-expanded", "false");
+      await expect(toggleB).toHaveAttribute("aria-expanded", "false");
+      await expect(a.card).toContainText("Community vote inconclusive");
+      await expect(b.card).toContainText("Community vote inconclusive");
+      await expect(a.card.getByText("Resolution criteria")).toBeHidden();
+      await expectCell("hidden", a.yes, a.no, a.ambiguous);
+      await expectCell("hidden", b.yes, b.no, b.ambiguous);
+
+      // Opening, switching and closing rows never submits a resolution.
+      let resolveCalls = 0;
+      page.on("request", (request) => {
+        if (request.url().includes("/resolve")) resolveCalls += 1;
+      });
+
+      await openResolveCard(page, first.id, first.title);
+      await expectCell("visible", a.yes, a.no, a.ambiguous);
+      await expectCell("hidden", b.yes, b.no, b.ambiguous);
+
+      await toggleB.click();
+      await expect(toggleB).toHaveAttribute("aria-expanded", "true");
+      await expect(toggleA).toHaveAttribute("aria-expanded", "false");
+      await expectCell("hidden", a.yes, a.no, a.ambiguous);
+      await expectCell("visible", b.yes, b.no, b.ambiguous);
+
+      // Selecting the open row collapses it. The keyboard works as well.
+      await toggleB.focus();
+      await page.keyboard.press("Enter");
+      await expect(toggleB).toHaveAttribute("aria-expanded", "false");
+      await expectCell("hidden", b.yes, b.no, b.ambiguous);
+      await page.keyboard.press("Space");
+      await expect(toggleB).toHaveAttribute("aria-expanded", "true");
+
+      expect(resolveCalls).toBe(0);
+    });
+
+    test("admin on /admin/resolve#resolve-<id> → that market opens once the queue loads", async ({
+      page,
+      signInAs,
+      marketIn,
+    }) => {
+      const first = await marketIn("admin_review", { creator: "user" });
+      const second = await marketIn("admin_review", { creator: "user" });
+      await signInAs("admin");
+      await page.goto(`/admin/resolve#resolve-${second.id}`);
+      await expect(
+        resolveToggle(page, second.id, second.title),
+      ).toHaveAttribute("aria-expanded", "true");
+      await expect(resolveToggle(page, first.id, first.title)).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      const b = outcomeButtons(page, second.id);
+      await expectCell("visible", b.yes, b.no, b.ambiguous);
+    });
+
+    test("admin confirms in the open row → Cancel resolves nothing, Confirm settles only that market", async ({
+      page,
+      signInAs,
+      marketIn,
+    }) => {
+      const first = await marketIn("admin_review", { creator: "user" });
+      const second = await marketIn("admin_review", { creator: "user" });
+      await signInAs("admin");
+      await openQueue(page);
+
+      const requests: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().includes("/resolve")) {
+          requests.push(request.url());
+        }
+      });
+
+      const card = await openResolveCard(page, first.id, first.title);
+      await card.getByRole("button", { name: "Resolve YES" }).click();
+      await expect(card.getByText("Settle this market as YES?")).toBeVisible();
+      await card.getByRole("button", { name: "Cancel" }).click();
+      expect(requests).toHaveLength(0);
+
+      await card.getByRole("button", { name: "Resolve YES" }).click();
+      await card.getByRole("button", { name: "Confirm" }).click();
+      await expect(
+        page.getByText(`"${first.title}" resolved YES; payouts settled.`),
+      ).toBeVisible();
+      await expect(resolveCard(page, first.id)).toBeHidden();
+      await expect(resolveCard(page, second.id)).toBeVisible();
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toContain(`/${first.id}/resolve`);
+    });
   },
 );
 
