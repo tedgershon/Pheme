@@ -1,11 +1,9 @@
-// The CMU tier names and artwork on the Rewards page, and an equipped badge
-// beside a leaderboard name (#134). Names and IDs come from the real badge
-// catalog; only the points ranking is answered here, so the fixture account
-// appears without settling markets.
+// The CMU tier names and artwork on Rewards and across the leaderboard (#134).
 
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { ROLE_IDS } from "../support/local-stack";
+import { serviceClient } from "../support/supabase";
 
 /** Heading, then each tier's name and artwork from tier 1 to tier 5. */
 const TRACKS: [string, [string, string][]][] = [
@@ -104,8 +102,10 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   page,
   signInAs,
   seedMarket,
+  seedBet,
   apiAs,
 }) => {
+  test.slow(); // Two award checks, settlement, and navigation between both pages.
   // Five approved markets earn Architect tier 3.
   for (let i = 0; i < 5; i++) await seedMarket({ creatorRole: "user" });
   await signInAs("user");
@@ -128,7 +128,7 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   ).toHaveAttribute("fill", "var(--color-muted)");
 
   await booth.click();
-  await expect(booth).toContainText("Showing on leaderboard");
+  await expect(booth).toContainText("Equipped");
 
   // At ten approved markets the user's earned Architect row advances to tier 4.
   for (let i = 0; i < 5; i++) await seedMarket({ creatorRole: "user" });
@@ -146,39 +146,118 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
     ]),
   );
 
-  const me = await apiAs("user", "GET", "/api/auth/me");
-  const equipped = (me.body as { equipped_badges: Record<string, string> })
-    .equipped_badges;
-  expect(Object.keys(equipped)).toEqual(["architect"]);
-
-  await page.route("**/api/leaderboard/points?*", (route) =>
-    route.fulfill({
-      json:
-        new URL(route.request().url()).searchParams.get("period") === "all_time"
-          ? [
-              {
-                rank: 1,
-                id: ROLE_IDS.user,
-                andrew_id: "test-user",
-                display_name: "Test user",
-                avatar_url: null,
-                points: 50,
-                equipped_badges: equipped,
-              },
-            ]
-          : [],
-    }),
+  // Rank the fixture user on the real board. Put only this test's market in
+  // the admin queue and settle through the normal adjudication endpoint.
+  const market = await seedMarket({ creatorRole: "admin" });
+  await seedBet(market, { role: "user", side: "YES" });
+  await serviceClient()
+    .from("markets")
+    .update({ status: "admin_review" })
+    .eq("id", market.id)
+    .throwOnError();
+  const settlement = await apiAs(
+    "super_admin",
+    "POST",
+    `/api/admin/markets/${market.id}/resolve`,
+    { outcome: "YES" },
   );
-  await page.goto("/leaderboard");
-  // This week's board is prefetched on the server; All time loads in the browser.
-  await page.getByRole("button", { name: "All time" }).click();
-
-  const badge = page
-    .locator('section[aria-labelledby="podium-heading"]')
-    .getByRole("img", { name: "Booth Builder", exact: true });
+  expect(settlement.status).toBe(200);
+  const board = await apiAs(
+    "anon",
+    "GET",
+    "/api/leaderboard/points?period=all_time",
+  );
+  expect(board.status).toBe(200);
+  const entry = (
+    board.body as {
+      id: string;
+      equipped_badges: Record<string, string>;
+      display_badges: string[];
+    }[]
+  ).find((row) => row.id === ROLE_IDS.user);
+  expect(entry?.equipped_badges.architect).toBeTruthy();
+  expect(entry?.display_badges).toEqual([entry?.equipped_badges.architect]);
+  await page.goto("/leaderboard/all");
+  const podium = page.getByRole("region", { name: "All-time top callers" });
+  const badge = podium.getByRole("img", { name: "Booth Builder", exact: true });
   await expect(badge).toBeVisible();
   await expect(badge).toHaveAttribute("title", "Booth Builder");
   const art = badge.locator("svg");
   await expect(art).toHaveAttribute("data-badge-art", "carnival-booth");
   await expect(art).toHaveAttribute("width", "20");
+  await expect(podium.getByRole("img", { name: "Trend Setter" })).toHaveCount(
+    0,
+  );
+
+  await page.goto("/rewards");
+  await booth.click();
+  await expect(trendSetter).toContainText("Showing on leaderboard");
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Leaderboard", exact: true })
+    .click();
+  await page.getByRole("button", { name: "All time" }).click();
+  await expect(
+    podium.getByRole("img", { name: "Trend Setter" }).locator("svg"),
+  ).toHaveAttribute("data-badge-art", "trend-up");
+  await expect(badge).toHaveCount(0);
+});
+
+test("earned badges appear on regular and pinned rows and both leaderboard side panels", async ({
+  page,
+  signInAs,
+  apiAs,
+}) => {
+  // Keep the real catalog and use fixed ranks to exercise every row layout.
+  const catalog = await apiAs("anon", "GET", "/api/rewards/badges");
+  expect(catalog.status).toBe(200);
+  const tiers = catalog.body as { id: string; name: string }[];
+  const koi = tiers.find((tier) => tier.name === "Koi");
+  if (!koi) throw new Error("Missing Koi in the tier catalog");
+  const points = Array.from({ length: 9 }, (_, index) => ({
+    rank: index + 1,
+    id: index === 8 ? ROLE_IDS.user : `rank-${index + 1}`,
+    display_name: `Player ${index + 1}`,
+    andrew_id: `player-${index + 1}`,
+    points: 100 - index,
+    avatar_url: null,
+    equipped_badges: {},
+    display_badges: [3, 8].includes(index) ? [koi.id] : [],
+  }));
+  await page.route("**/api/leaderboard/points?*", (route) =>
+    route.fulfill({ json: points }),
+  );
+  await page.route("**/api/leaderboard/climbers?*", (route) =>
+    route.fulfill({
+      json: [
+        { ...points[3], starting_rank: 5, current_rank: 4, places_gained: 1 },
+      ],
+    }),
+  );
+  await page.route("**/api/leaderboard/win-streaks?*", (route) =>
+    route.fulfill({
+      json: [{ ...points[3], current_streak: 2, longest_streak: 2 }],
+    }),
+  );
+  await signInAs("user");
+  await page.goto("/leaderboard");
+  await page.getByRole("button", { name: "All time" }).click();
+  const ranking = page.getByRole("region", { name: "Points ranking" });
+  const row = (section: Locator, name: string) =>
+    section
+      .getByRole("listitem")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  for (const item of [
+    row(ranking, "Player 4"),
+    row(page.getByRole("list", { name: "Your rank" }), "Player 9"),
+    row(page.getByRole("region", { name: "Top climbers" }), "Player 4"),
+    row(page.getByRole("region", { name: "Hot streaks" }), "Player 4"),
+  ]) {
+    const badge = item.getByRole("img", { name: "Koi", exact: true });
+    await expect(badge).toBeVisible();
+    await expect(badge.locator("svg")).toHaveAttribute("data-badge-art", "koi");
+  }
+  const newcomer = row(ranking, "Player 5");
+  await expect(newcomer).toBeVisible();
+  await expect(newcomer.locator("[data-badge-art]")).toHaveCount(0);
 });

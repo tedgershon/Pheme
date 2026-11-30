@@ -63,7 +63,10 @@ export const invalidateAfterClaim = (qc: QueryClient) =>
   ]);
 
 export const invalidateAfterProfileUpdate = (qc: QueryClient) =>
-  qc.invalidateQueries({ queryKey: queryKeys.me });
+  Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.me }),
+    qc.invalidateQueries({ queryKey: queryKeys.leaderboardAll }),
+  ]);
 
 export const invalidateAfterMarketCreate = (qc: QueryClient) =>
   Promise.all([
@@ -114,7 +117,7 @@ export const invalidateAfterNotificationsRead = (qc: QueryClient) =>
 export const invalidateAfterBadgeCheck = (qc: QueryClient) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.rewards }),
-    qc.invalidateQueries({ queryKey: ["badges"] }),
+    qc.invalidateQueries({ queryKey: queryKeys.leaderboardAll }),
   ]);
 
 // Market details/review results and portfolio data can contain private content.

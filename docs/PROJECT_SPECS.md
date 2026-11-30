@@ -119,9 +119,11 @@ against edits. See the SQL source for the currently implemented restrictions.
 
 ## Rewards
 
-Each track has five tiers. Profiles retain the highest earned tier in each track
-and may equip badges for the leaderboard. The track name heads its Rewards card
-at every tier; the tier names below are the CMU campus names.
+Each track has five tiers. By default, the points board, Top Climbers and Hot
+Streaks show a ranked user's highest earned badge per track. Equipping badges on
+Rewards shows just those selections, including lower tiers. Clearing the last
+selection restores the default. The track name heads its Rewards card at every
+tier. The tier names below are the CMU campus names.
 
 | Track | Progress measure | Thresholds, tier 1 to 5 |
 | --- | --- | --- |

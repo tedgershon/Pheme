@@ -3,7 +3,7 @@
 import { BadgeIcon } from "@/components/badge-icon";
 import type { BadgeDefinition } from "@/lib/types";
 
-/** An equipped badge beside a leaderboard name, labeled with its tier name. */
+/** A badge beside a leaderboard name, labeled with its tier name. */
 export function BadgeCircle({
   badge,
   size = 24,
@@ -12,7 +12,12 @@ export function BadgeCircle({
   size?: number;
 }) {
   return (
-    <div role="img" title={badge.name} aria-label={badge.name}>
+    <span
+      role="img"
+      title={badge.name}
+      aria-label={badge.name}
+      className="inline-flex shrink-0"
+    >
       <BadgeIcon
         track={badge.track}
         tier={badge.tier}
@@ -20,6 +25,6 @@ export function BadgeCircle({
         earned
         size={size}
       />
-    </div>
+    </span>
   );
 }
