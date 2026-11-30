@@ -268,7 +268,7 @@ def test_review_market_accepts_close_at_in_window_or_omitted():
 
 def test_market_categories_are_the_approved_list():
     assert MARKET_CATEGORIES == (
-        "All", "Academics", "Campus Life", "Sports & Clubs", "Tech", "Politics",
+        "All", "Buggy", "Academics", "Greek Life", "Sports", "Carnival", "Clubs", "Events", "Dining",
     )
 
 
@@ -287,7 +287,7 @@ def test_each_approved_category_is_accepted_and_trimmed(category):
 
 
 def test_several_categories_keep_their_order():
-    values = ["Tech", "Academics", "Politics"]
+    values = ["Buggy", "Academics", "Clubs"]
 
     assert CreateMarketRequest(**_categories_payload(categories=values)).categories == values
     assert ReviewMarketRequest(action="approve", categories=values).categories == values
@@ -313,7 +313,7 @@ def test_review_changes_categories_only_when_sent():
 @pytest.mark.parametrize(
     "fields, expected",
     [
-        ({"category": " Tech "}, ["Tech"]),
+        ({"category": " Buggy "}, ["Buggy"]),
         ({"category": "General"}, ["All"]),
     ],
 )
@@ -325,19 +325,19 @@ def test_older_clients_values_become_a_category_list(fields, expected):
 
 INVALID_SELECTIONS = [
     ({"category": ""}, "category", "Category must be one of"),
-    ({"category": "Sports"}, "category", "Category must be one of"),
-    ({"categories": ["tech"]}, "categories", "Category must be one of"),
-    ({"categories": ["Tech", "Campus  Life"]}, "categories", "Category must be one of"),
-    ({"categories": ["Tech", " Tech"]}, "categories", "Categories must not repeat"),
+    ({"category": "Other"}, "category", "Category must be one of"),
+    ({"categories": ["buggy"]}, "categories", "Category must be one of"),
+    ({"categories": ["Buggy", "Greek  Life"]}, "categories", "Category must be one of"),
+    ({"categories": ["Buggy", " Buggy"]}, "categories", "Categories must not repeat"),
     ({"categories": ["General"]}, "categories", "Category must be one of"),
-    ({"categories": ["All", "Tech"]}, "categories", "cannot be combined"),
-    ({"categories": ["Politics", "All"]}, "categories", "cannot be combined"),
+    ({"categories": ["All", "Buggy"]}, "categories", "cannot be combined"),
+    ({"categories": ["Clubs", "All"]}, "categories", "cannot be combined"),
     ({"categories": []}, "categories", "at least one"),
     ({"categories": None}, "categories", "at least one"),
-    ({"category": "Tech", "categories": None}, "categories", "not both"),
-    ({"category": None, "categories": ["Tech"]}, "categories", "not both"),
+    ({"category": "Buggy", "categories": None}, "categories", "not both"),
+    ({"category": None, "categories": ["Buggy"]}, "categories", "not both"),
     ({"category": None, "categories": None}, "categories", "not both"),
-    ({"category": "Tech", "categories": ["Tech"]}, "categories", "not both"),
+    ({"category": "Buggy", "categories": ["Buggy"]}, "categories", "not both"),
 ]
 
 
@@ -362,32 +362,32 @@ def test_invalid_categories_return_a_field_error(as_role, role, path, fields, fi
 
 
 def test_created_market_returns_the_list_and_the_first_category(as_role, fixture_database):
-    body = _categories_payload(close_at=_future_iso().isoformat(), categories=["Tech", "Politics"])
+    body = _categories_payload(close_at=_future_iso().isoformat(), categories=["Buggy", "Clubs"])
 
     response = as_role("user").post("/api/markets", json=body)
 
     markets = fixture_database.rows["markets"]
     markets[:] = [row for row in markets if row["id"] != response.json().get("id")]
     assert response.status_code == 201, response.json()
-    assert response.json()["categories"] == ["Tech", "Politics"]
-    assert response.json()["category"] == "Tech"
+    assert response.json()["categories"] == ["Buggy", "Clubs"]
+    assert response.json()["category"] == "Buggy"
 
 
 @pytest.mark.parametrize(
     "query, expected",
     [
-        ("Tech", {"both"}),
-        ("Politics", {"both"}),
+        ("Buggy", {"both"}),
+        ("Clubs", {"both"}),
         ("Academics", set()),
         ("All", {"untagged"}),
         ("General", {"untagged"}),
-        ("Sports", set()),
+        ("Other", set()),
         ("{", set()),
     ],
 )
 def test_category_filter_matches_any_of_a_markets_categories(as_role, seed_market, query, expected):
     ids = {
-        seed_market(categories=["Tech", "Politics"])["id"]: "both",
+        seed_market(categories=["Buggy", "Clubs"])["id"]: "both",
         seed_market(categories=["All"])["id"]: "untagged",
     }
 

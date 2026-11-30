@@ -35,8 +35,8 @@ Stores the identity, wallet state, and role of each user
 - `close_at` — when the market stops accepting bets
 - `status` — lifecycle state (see Status Values below)
 - `resolution_criteria` — how the market is resolved
-- `categories` — one or more of `All` (default), `Academics`, `Campus Life`,
-  `Sports & Clubs`, `Tech` and `Politics`, without repeats. `All` means no
+- `categories` — one or more of `All` (default), `Buggy`, `Academics`, `Greek Life`,
+  `Sports`, `Carnival`, `Clubs`, `Events` and `Dining`, without repeats. `All` means no
   specific topic and is never combined with another category. Omitting the
   category selection defaults to `All` on creation and preserves the current
   list on review. An explicit `categories` list must be nonempty. To clear
@@ -46,8 +46,7 @@ Stores the identity, wallet state, and role of each user
 - `category` — read-only, generated from the first entry of `categories` for
   clients that expect one value. The API also still accepts a single
   `category`, with `General` as an alias for `All`; sending it together with
-  `categories` is rejected. The frontend dropdowns still use the single value
-  and the name `General`
+  `categories` is rejected. The creator and reviewer can select zero or more topics in the category picker.
 - `market_type` — `'binary'` or `'multichoice'`, required with no default; new proposals must be `'binary'`
 - `multichoice_type` — `'exclusive'` or `'non_exclusive'` (nullable, required for multichoice)
 - `yes_pool_total` — total coins bet on YES (binary markets)

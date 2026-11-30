@@ -40,7 +40,7 @@ def test_defaults_to_the_overall_all_time_ranking(as_role, ranking):
 
 
 @pytest.mark.parametrize("period", ["daily", "weekly", "monthly", "all_time"])
-@pytest.mark.parametrize("category", ["Academics", "Campus Life", "Sports & Clubs", "Tech", "Politics"])
+@pytest.mark.parametrize("category", ["Buggy", "Academics", "Greek Life", "Sports", "Carnival", "Clubs", "Events", "Dining"])
 def test_passes_period_category_and_limit_to_the_database(as_role, ranking, period, category):
     response = as_role("user").get(URL, params={"period": period, "category": f" {category} ", "limit": 5})
 
@@ -65,7 +65,7 @@ def test_returns_only_public_fields(as_role, ranking):
         # "All" and its older name mean no topic; omit the category for the overall ranking.
         ({"category": "All"}, "category"),
         ({"category": "General"}, "category"),
-        ({"category": "Sports"}, "category"),
+        ({"category": "Other"}, "category"),
         ({"category": ""}, "category"),
         ({"limit": 0}, "limit"),
         ({"limit": 101}, "limit"),

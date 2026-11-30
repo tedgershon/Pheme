@@ -82,7 +82,7 @@ test("markets route retains full browsing and category filtering", async ({
 }) => {
   const open = await seedMarket({
     status: "open",
-    categories: ["Campus Life"],
+    categories: ["Buggy", "Clubs"],
     title: "Markets route open test market",
   });
   await seedMarket({ status: "pending_resolution" });
@@ -114,8 +114,11 @@ test("markets route retains full browsing and category filtering", async ({
   await expect(
     page.getByRole("button", { name: "All", exact: true }),
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "Campus Life" }).click();
+  await page.getByRole("button", { name: "Clubs" }).click();
   await expect(page.getByText(open.title).first()).toBeVisible();
+  await expect(
+    page.getByText("Markets route resolved test market"),
+  ).toHaveCount(0);
 });
 
 test("signed-in users see the home dashboard and browse link", async ({

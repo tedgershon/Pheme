@@ -40,13 +40,13 @@ INSERT INTO markets (id, title, description, creator_id, close_at, resolution_cr
 SELECT pg_temp.market(m.i), 'Points ' || m.i, 'Fixture', pg_temp.player(1),
        now() + interval '1 day', 'Fixture', 'open', 'binary', m.categories
 FROM (VALUES
-    (1, ARRAY['Tech', 'Politics']),  -- a win and a loss, in two categories
+    (1, ARRAY['Buggy', 'Clubs']),  -- a win and a loss, in two categories
     (2, ARRAY['All']),               -- bets on both sides
-    (3, ARRAY['Tech']),              -- ambiguous refund
+    (3, ARRAY['Buggy']),              -- ambiguous refund
     (4, ARRAY['Academics']),         -- empty winning pool
     (5, ARRAY['Academics']),         -- partly backrolled
-    (6, ARRAY['Tech']),              -- unresolved
-    (7, ARRAY['Politics'])           -- community settlement with voting rewards
+    (6, ARRAY['Buggy']),              -- unresolved
+    (7, ARRAY['Clubs'])           -- community settlement with voting rewards
 ) AS m(i, categories);
 
 SELECT pg_temp.check_true(pg_temp.ranking('all_time') = '', 'no resolved market gives an empty list');
@@ -84,11 +84,11 @@ SELECT pg_temp.check_true(
     'overall ranking: ' || pg_temp.ranking('all_time'));
 -- A multi-category market counts in full in each category; ties share a rank.
 SELECT pg_temp.check_true(
-    pg_temp.ranking('all_time', 'Tech') = '2=300@1 5=0@2 6=0@2 3=-300@4',
-    'Tech ranking: ' || pg_temp.ranking('all_time', 'Tech'));
+    pg_temp.ranking('all_time', 'Buggy') = '2=300@1 5=0@2 6=0@2 3=-300@4',
+    'Buggy ranking: ' || pg_temp.ranking('all_time', 'Buggy'));
 SELECT pg_temp.check_true(
-    pg_temp.ranking('all_time', 'Politics') = '2=300@1 5=10@2 6=-10@3 3=-300@4',
-    'Politics ranking: ' || pg_temp.ranking('all_time', 'Politics'));
+    pg_temp.ranking('all_time', 'Clubs') = '2=300@1 5=10@2 6=-10@3 3=-300@4',
+    'Clubs ranking: ' || pg_temp.ranking('all_time', 'Clubs'));
 -- Backroll nets to zero, and a user with only cancelled bets there is not listed
 -- for it; the empty-winning-pool refund nets to zero.
 SELECT pg_temp.check_true(
@@ -99,7 +99,7 @@ SELECT pg_temp.check_true(
                 WHERE market_id = pg_temp.market(5) AND user_id = pg_temp.player(5)),
     'a fully backrolled user has no result on the market');
 SELECT pg_temp.check_true(pg_temp.ranking('all_time', 'All') = '', '"All" is not a ranking of its own');
-SELECT pg_temp.check_true(pg_temp.ranking('all_time', 'Campus Life') = '', 'a category without results is empty');
+SELECT pg_temp.check_true(pg_temp.ranking('all_time', 'Greek Life') = '', 'a category without results is empty');
 SELECT pg_temp.check_true(pg_temp.ranking('all_time', NULL, 1) = '2=290@1', 'the limit applies after ranking');
 SELECT pg_temp.check_true(pg_temp.ranking('all_time', NULL, 0) = '2=290@1', 'the limit is at least one');
 

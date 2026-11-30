@@ -3,18 +3,19 @@
 import { ArrowLeft, Info } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { CategoryPicker } from "@/components/category-picker";
 import { CharacterCounter } from "@/components/character-counter";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import {
-  CATEGORIES,
   MAX_MARKET_CRITERIA_LENGTH,
   MAX_MARKET_DESCRIPTION_LENGTH,
   MAX_MARKET_LINK_LENGTH,
   MAX_MARKET_OFFICIAL_SOURCE_LENGTH,
   MAX_MARKET_RESOLUTION_LENGTH,
   MAX_MARKET_TITLE_LENGTH,
+  storedCategories,
   TIME_ZONE_OPTIONS,
 } from "@/lib/constants";
 import { zonedLocalDateTimeToUtcDate } from "@/lib/datetime";
@@ -84,7 +85,7 @@ export default function CreateMarketPage() {
   const [yesCriteria, setYesCriteria] = useState("");
   const [noCriteria, setNoCriteria] = useState("");
   const [ambiguityCriteria, setAmbiguityCriteria] = useState("");
-  const [category, setCategory] = useState("General");
+  const [topics, setTopics] = useState<string[]>([]);
   const [link, setLink] = useState("");
   const [errorsByField, setErrorsByField] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export default function CreateMarketPage() {
         close_at: convertedCloseAt.toISOString(),
         close_timezone: closeTimezone,
         resolution_criteria: resolutionCriteria.trim(),
-        category,
+        categories: storedCategories(topics),
         official_source: officialSource.trim(),
         link: normalizeMarketLink(link) || undefined,
         market_type: "binary",
@@ -555,29 +556,16 @@ export default function CreateMarketPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="category"
-                className="text-sm font-medium text-foreground"
-              >
-                Category
-              </label>
-              <select
-                id="category"
-                value={category}
-                onChange={(e) => {
-                  setCategory(e.target.value);
-                  clearError("category");
+              <CategoryPicker
+                id="categories"
+                selected={topics}
+                invalid={Boolean(errorsByField.categories)}
+                onChange={(next) => {
+                  setTopics(next);
+                  clearError("categories");
                 }}
-                className={inputClassFor("category")}
-                {...invalid("category")}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <FieldError id="category" message={errorsByField.category} />
+              />
+              <FieldError id="categories" message={errorsByField.categories} />
             </div>
           </FormSection>
 

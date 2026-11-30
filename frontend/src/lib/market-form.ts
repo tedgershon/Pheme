@@ -45,7 +45,7 @@ const FORM_FIELDS = new Set([
   "close_at",
   "close_timezone",
   "resolution_criteria",
-  "category",
+  "categories",
   "official_source",
   "yes_criteria",
   "no_criteria",

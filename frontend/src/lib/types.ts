@@ -87,7 +87,7 @@ export interface Market {
   disputed_at?: string | null;
   disputed_by?: string | null;
   voting_ends_at?: string | null;
-  category: string;
+  categories: string[];
   link?: string | null;
   reviewed_by?: string | null;
   review_date?: string | null;
@@ -164,7 +164,7 @@ export interface CreateMarketRequest {
   close_at: string;
   close_timezone?: string;
   resolution_criteria: string;
-  category?: string;
+  categories?: string[];
   official_source?: string;
   yes_criteria?: string;
   no_criteria?: string;
@@ -180,7 +180,7 @@ export interface ReviewMarketRequest {
   description?: string | null;
   resolution_criteria?: string | null;
   close_at?: string | null;
-  category?: string | null;
+  categories?: string[];
   link?: string | null;
 }
 

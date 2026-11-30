@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AdminDisputeSubmissions } from "@/components/admin-dispute-submissions";
+import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -49,7 +50,7 @@ function CaseCard({ item }: { item: AdminDisputeCase }) {
             {item.submission_count} concern
             {item.submission_count === 1 ? "" : "s"}
           </Badge>
-          <Badge variant="outline">{market.category}</Badge>
+          <MarketTopicBadges categories={market.categories} />
         </div>
         <Link
           href={`/markets/${market.id}`}
