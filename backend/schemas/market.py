@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 MAX_MARKET_TITLE_LENGTH = 120
 MAX_MARKET_DESCRIPTION_LENGTH = 800
@@ -63,7 +63,7 @@ def normalize_category(v: str) -> str:
 
 
 def _validate_category(v: str) -> str:
-    v = normalize_category(v)
+    v = v.strip()
     if v not in MARKET_CATEGORIES:
         raise ValueError(f"Category must be one of: {', '.join(MARKET_CATEGORIES)}")
     return v
@@ -125,24 +125,34 @@ class _CategorySelection(BaseModel):
     category: str | None = None
     categories: list[str] | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def require_one_category_input(cls, data):
+        if isinstance(data, dict) and "category" in data and "categories" in data:
+            raise ValidationError.from_exception_data(cls.__name__, [{
+                "type": "value_error",
+                "loc": ("categories",),
+                "input": data["categories"],
+                "ctx": {"error": ValueError("Send either categories or category, not both")},
+            }])
+        return data
+
     @field_validator("category")
     @classmethod
     def validate_category(cls, v: str | None) -> str | None:
-        return None if v is None else _validate_category(v)
+        return None if v is None else _validate_category(normalize_category(v))
 
     @field_validator("categories")
     @classmethod
-    def validate_categories(cls, v: list[str] | None, info) -> list[str] | None:
-        if v is None:
-            return None
-        if info.data.get("category") is not None:
-            raise ValueError("Send either categories or category, not both")
+    def validate_categories(cls, v: list[str] | None) -> list[str]:
+        if not v:
+            raise ValueError("Select at least one category")
         categories = [_validate_category(item) for item in v]
         if len(set(categories)) != len(categories):
             raise ValueError("Categories must not repeat")
         if DEFAULT_MARKET_CATEGORY in categories and len(categories) > 1:
             raise ValueError(f'"{DEFAULT_MARKET_CATEGORY}" cannot be combined with other categories')
-        return categories or [DEFAULT_MARKET_CATEGORY]
+        return categories
 
     @model_validator(mode="after")
     def fold_single_category(self):
@@ -211,6 +221,13 @@ class CreateMarketRequest(_CategorySelection):
             raise ValueError(
                 f"Official source must be {MAX_MARKET_OFFICIAL_SOURCE_LENGTH} characters or fewer"
             )
+        return v
+
+    @field_validator("category")
+    @classmethod
+    def require_named_category(cls, v: str | None) -> str:
+        if v is None:
+            raise ValueError("Select a category")
         return v
 
     @model_validator(mode="after")

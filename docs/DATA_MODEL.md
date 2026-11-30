@@ -37,7 +37,10 @@ Stores the identity, wallet state, and role of each user
 - `resolution_criteria` — how the market is resolved
 - `categories` — one or more of `All` (default), `Academics`, `Campus Life`,
   `Sports & Clubs`, `Tech` and `Politics`, without repeats. `All` means no
-  specific topic and is never combined with another category. The list is
+  specific topic and is never combined with another category. Omitting the
+  category selection defaults to `All` on creation and preserves the current
+  list on review. An explicit `categories` list must be nonempty. To clear
+  the topics in review, send `["All"]`. The list is
   fixed: the API (`MARKET_CATEGORIES` in `backend/schemas/market.py`) and the
   `markets_categories_check` constraint hold it
 - `category` — read-only, generated from the first entry of `categories` for

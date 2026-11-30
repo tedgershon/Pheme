@@ -293,14 +293,21 @@ def test_several_categories_keep_their_order():
     assert ReviewMarketRequest(action="approve", categories=values).categories == values
 
 
-@pytest.mark.parametrize("fields", [{}, {"categories": []}, {"categories": None}, {"category": None}])
-def test_new_market_defaults_to_all(fields):
-    assert CreateMarketRequest(**_categories_payload(**fields)).categories == ["All"]
+def test_new_market_defaults_to_all_when_categories_are_omitted():
+    assert CreateMarketRequest(**_categories_payload()).categories == ["All"]
+
+
+def test_create_rejects_an_explicit_null_single_category():
+    with pytest.raises(ValidationError) as exc:
+        CreateMarketRequest(**_categories_payload(category=None))
+    assert exc.value.errors()[0]["loc"] == ("category",)
 
 
 def test_review_changes_categories_only_when_sent():
-    assert "categories" not in ReviewMarketRequest(action="approve").model_dump(exclude_none=True)
-    assert ReviewMarketRequest(action="approve", categories=[]).categories == ["All"]
+    for fields in ({}, {"category": None}):
+        edits = ReviewMarketRequest(action="approve", **fields).model_dump(exclude_none=True)
+        assert edits == {"action": "approve"}
+    assert ReviewMarketRequest(action="approve", categories=["All"]).categories == ["All"]
 
 
 @pytest.mark.parametrize(
@@ -308,8 +315,6 @@ def test_review_changes_categories_only_when_sent():
     [
         ({"category": " Tech "}, ["Tech"]),
         ({"category": "General"}, ["All"]),
-        ({"categories": ["General"]}, ["All"]),
-        ({"category": "Tech", "categories": None}, ["Tech"]),
     ],
 )
 def test_older_clients_values_become_a_category_list(fields, expected):
@@ -324,9 +329,14 @@ INVALID_SELECTIONS = [
     ({"categories": ["tech"]}, "categories", "Category must be one of"),
     ({"categories": ["Tech", "Campus  Life"]}, "categories", "Category must be one of"),
     ({"categories": ["Tech", " Tech"]}, "categories", "Categories must not repeat"),
-    ({"categories": ["All", "General"]}, "categories", "Categories must not repeat"),
+    ({"categories": ["General"]}, "categories", "Category must be one of"),
     ({"categories": ["All", "Tech"]}, "categories", "cannot be combined"),
-    ({"categories": ["Politics", "General"]}, "categories", "cannot be combined"),
+    ({"categories": ["Politics", "All"]}, "categories", "cannot be combined"),
+    ({"categories": []}, "categories", "at least one"),
+    ({"categories": None}, "categories", "at least one"),
+    ({"category": "Tech", "categories": None}, "categories", "not both"),
+    ({"category": None, "categories": ["Tech"]}, "categories", "not both"),
+    ({"category": None, "categories": None}, "categories", "not both"),
     ({"category": "Tech", "categories": ["Tech"]}, "categories", "not both"),
 ]
 
