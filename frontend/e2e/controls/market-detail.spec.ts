@@ -823,12 +823,13 @@ describeControl("6a", "Backroll Panel", () => {
           market,
           "Backroll complete: 1 bet(s) cancelled, 10 Tartan Coin(s) refunded.",
         );
+        await expectCell("disabled", button(page, "Backroll Complete"));
         await expectCell(
-          "disabled",
-          button(page, "Backroll Complete"),
+          "hidden",
           page.getByLabel("Cutoff Date/Time"),
+          page.getByLabel("Also close market at cutoff date"),
+          button(page, "Execute Backroll"),
         );
-        await expectCell("hidden", button(page, "Execute Backroll"));
         const repeat = await apiAs(viewer, "POST", path, BACKROLL.body);
         expect(repeat.status, `POST ${path}`).toBe(409);
       });

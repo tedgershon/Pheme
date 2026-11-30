@@ -1343,7 +1343,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     {backrollError}
                   </p>
                 )}
-                {completedBackroll && (
+                {completedBackroll ? (
                   <output className="block space-y-0.5 text-xs">
                     <span className="block font-medium text-success">
                       {backrollSummary(completedBackroll)}
@@ -1356,33 +1356,34 @@ export default function MarketDetailClient({ id }: { id: string }) {
                       )}
                     </span>
                   </output>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="backroll-date"
+                        className="text-xs font-medium text-muted-foreground"
+                      >
+                        Cutoff Date/Time
+                      </label>
+                      <input
+                        id="backroll-date"
+                        type="datetime-local"
+                        value={backrollDate}
+                        onChange={(e) => setBackrollDate(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={backrollClose}
+                        onChange={(e) => setBackrollClose(e.target.checked)}
+                        className="rounded border-border"
+                      />
+                      Also close market at cutoff date
+                    </label>
+                  </>
                 )}
-                <div className="space-y-1">
-                  <label
-                    htmlFor="backroll-date"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    Cutoff Date/Time
-                  </label>
-                  <input
-                    id="backroll-date"
-                    type="datetime-local"
-                    value={backrollDate}
-                    onChange={(e) => setBackrollDate(e.target.value)}
-                    disabled={completedBackroll !== null}
-                    className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={backrollClose}
-                    onChange={(e) => setBackrollClose(e.target.checked)}
-                    disabled={completedBackroll !== null}
-                    className="rounded border-border"
-                  />
-                  Also close market at cutoff date
-                </label>
                 <Button
                   variant="destructive"
                   className="w-full"

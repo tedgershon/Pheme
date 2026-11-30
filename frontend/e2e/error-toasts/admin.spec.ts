@@ -239,7 +239,11 @@ async function expectBackrollDone(page: Page) {
   await expect(
     page.getByRole("button", { name: "Backroll Complete", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByLabel("Cutoff Date/Time")).toBeDisabled();
+  await expect(page.getByLabel("Cutoff Date/Time")).toBeHidden();
+  await expect(
+    page.getByLabel("Also close market at cutoff date"),
+  ).toBeHidden();
+  await expect(page.getByText(/^Cutoff: /)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Execute Backroll", exact: true }),
   ).toHaveCount(0);
