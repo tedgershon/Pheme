@@ -12,6 +12,7 @@ import { CATEGORIES } from "@/lib/constants";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   badgesQuery,
+  climbersLeaderboardQuery,
   leaderboardQuery,
   pointsLeaderboardQuery,
 } from "@/lib/query/queries/leaderboard";
@@ -110,14 +111,35 @@ function UserAvatar({
   );
 }
 
+function RankingValue({ value, points }: { value: number; points: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-1 text-base font-semibold",
+        value > 0
+          ? "text-success"
+          : value < 0
+            ? "text-danger"
+            : "text-muted-foreground",
+      )}
+    >
+      {value > 0 ? "+" : ""}
+      {!points && <TartanCoin size={16} />}
+      {value.toLocaleString()}
+      {points && " pts"}
+    </div>
+  );
+}
+
 const PERIOD_LABELS: Record<RankingPeriod, string> = {
   daily: "Today",
   weekly: "This week",
   monthly: "This month",
   all_time: "All time",
 };
-const PERIODS = ["daily", "weekly", "monthly", "all_time"] as const;
-const BOARDS = ["Net worth", "Points"] as const;
+const CLIMBER_PERIODS = ["daily", "weekly", "monthly"] as const;
+const PERIODS = [...CLIMBER_PERIODS, "all_time"] as const;
+const BOARDS = ["Net worth", "Points", "Top climbers"] as const;
 
 export default function LeaderboardPage() {
   const { user } = useMe();
@@ -133,12 +155,20 @@ export default function LeaderboardPage() {
     ...pointsLeaderboardQuery(period, category),
     enabled: board === "Points",
   });
-  const { data: rawEntries, isPending } =
-    board === "Net worth" ? netWorth : points;
+  const climberPeriod = period === "all_time" ? "weekly" : period;
+  const climbers = useQuery({
+    ...climbersLeaderboardQuery(climberPeriod, category),
+    enabled: board === "Top climbers",
+  });
+  const { data: rawEntries, isPending } = {
+    "Net worth": netWorth,
+    Points: points,
+    "Top climbers": climbers,
+  }[board];
   const entries =
     board === "Net worth"
       ? [...(netWorth.data ?? [])].sort((a, b) => b.gain - a.gain)
-      : (points.data ?? []);
+      : (rawEntries ?? []);
   const withEquipped = entries.filter(
     (entry) => getEquippedIds(entry).length > 0,
   );
@@ -170,7 +200,9 @@ export default function LeaderboardPage() {
         <p className="text-sm text-muted-foreground">
           {board === "Net worth"
             ? "Net-worth gain includes coins held in open bets."
-            : "Points are net profit from bets on markets resolved in the selected period."}
+            : board === "Points"
+              ? "Points are net profit from bets on markets resolved in the selected period."
+              : "Top climbers gained places on the cumulative points leaderboard during the selected period."}
         </p>
       </section>
 
@@ -185,8 +217,8 @@ export default function LeaderboardPage() {
           <>
             <FilterButtons
               label="Period"
-              options={PERIODS}
-              selected={period}
+              options={board === "Top climbers" ? CLIMBER_PERIODS : PERIODS}
+              selected={board === "Top climbers" ? climberPeriod : period}
               onSelect={setPeriod}
               labels={PERIOD_LABELS}
             />
@@ -212,14 +244,20 @@ export default function LeaderboardPage() {
         <p className="text-sm text-muted-foreground">
           {board === "Net worth"
             ? "No rankings yet."
-            : "No settled bets match these filters."}
+            : board === "Points"
+              ? "No settled bets match these filters."
+              : "No one gained places for these filters."}
         </p>
       ) : (
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="divide-y divide-border !p-0">
             {entries.map((entry, i) => {
-              const rank = "rank" in entry ? entry.rank : i + 1;
-              const value = "points" in entry ? entry.points : entry.gain;
+              const rank =
+                "current_rank" in entry
+                  ? entry.current_rank
+                  : "rank" in entry
+                    ? entry.rank
+                    : i + 1;
               const isCurrentUser = entry.id === user.id;
               const userBadges = badgeMap[entry.id] ?? [];
               const equippedBadges = getEquippedBadges(entry, userBadges);
@@ -270,21 +308,22 @@ export default function LeaderboardPage() {
                     )}
                   </div>
 
-                  <div
-                    className={cn(
-                      "flex items-center gap-1 text-base font-semibold",
-                      value > 0
-                        ? "text-success"
-                        : value < 0
-                          ? "text-danger"
-                          : "text-muted-foreground",
-                    )}
-                  >
-                    {value > 0 ? "+" : ""}
-                    {board === "Net worth" && <TartanCoin size={16} />}
-                    {value.toLocaleString()}
-                    {"points" in entry && " pts"}
-                  </div>
+                  {"places_gained" in entry ? (
+                    <div className="shrink-0 text-right">
+                      <p className="text-base font-semibold text-success">
+                        +{entry.places_gained}{" "}
+                        {entry.places_gained === 1 ? "place" : "places"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Rank {entry.starting_rank} → {entry.current_rank}
+                      </p>
+                    </div>
+                  ) : (
+                    <RankingValue
+                      value={"points" in entry ? entry.points : entry.gain}
+                      points={"points" in entry}
+                    />
+                  )}
                 </div>
               );
             })}

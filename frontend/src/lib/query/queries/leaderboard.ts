@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type { RankingPeriod } from "@/lib/types";
+import type { ClimberPeriod, RankingPeriod } from "@/lib/types";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
 
@@ -18,6 +18,17 @@ export const pointsLeaderboardQuery = (
   queryOptions({
     queryKey: queryKeys.pointsLeaderboard(period, category),
     queryFn: ({ signal }) => api.getPointsLeaderboard(period, category, signal),
+    staleTime: STALE.LEADERBOARD,
+  });
+
+export const climbersLeaderboardQuery = (
+  period: ClimberPeriod,
+  category: string | null,
+) =>
+  queryOptions({
+    queryKey: queryKeys.climbersLeaderboard(period, category),
+    queryFn: ({ signal }) =>
+      api.getClimbersLeaderboard(period, category, signal),
     staleTime: STALE.LEADERBOARD,
   });
 

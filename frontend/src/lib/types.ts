@@ -145,6 +145,13 @@ export interface LeaderboardEntry extends LeaderboardProfile {
 }
 
 export type RankingPeriod = "daily" | "weekly" | "monthly" | "all_time";
+export type ClimberPeriod = Exclude<RankingPeriod, "all_time">;
+export interface ClimberEntry extends LeaderboardProfile {
+  starting_rank: number;
+  current_rank: number;
+  places_gained: number;
+}
+
 export interface PointsEntry extends LeaderboardProfile {
   rank: number;
   points: number;

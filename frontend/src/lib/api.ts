@@ -14,6 +14,8 @@ import type {
   CastVoteRequest,
   CastVoteResponse,
   ClaimDailyResponse,
+  ClimberEntry,
+  ClimberPeriod,
   CommunityVote,
   CreateMarketRequest,
   CreateProfileRequest,
@@ -631,6 +633,17 @@ export function getPointsLeaderboard(
 ): Promise<PointsEntry[]> {
   return apiFetch(
     `/api/leaderboard/points?${rankingParams(period, category)}`,
+    { signal },
+  );
+}
+
+export function getClimbersLeaderboard(
+  period: ClimberPeriod,
+  category: string | null,
+  signal?: AbortSignal,
+): Promise<ClimberEntry[]> {
+  return apiFetch(
+    `/api/leaderboard/climbers?${rankingParams(period, category)}`,
     { signal },
   );
 }
