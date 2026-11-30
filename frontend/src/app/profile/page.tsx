@@ -2,6 +2,8 @@
 
 import { Camera } from "lucide-react";
 import { useRef, useState } from "react";
+import { ProfileStreaks } from "@/components/profile-streaks";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -13,6 +15,7 @@ import {
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
+import { cn } from "@/lib/utils";
 
 const MAX_DISPLAY_NAME_LENGTH = 32;
 
@@ -142,9 +145,11 @@ export default function ProfilePage() {
   const saving = updateProfile.isPending || deletingFiles;
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
+    <div className="mx-auto max-w-[480px] space-y-6 pt-4 pb-10">
       <section className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
+        <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
+          Profile
+        </h1>
         <p className="text-sm text-muted-foreground">
           Update your display name and profile photo
         </p>
@@ -244,7 +249,8 @@ export default function ProfilePage() {
                 !removingAvatar &&
                 displayName.trim() === user.display_name)
             }
-            className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+            data-slot="button"
+            className={cn(buttonVariants({ size: "lg" }), "w-full")}
           >
             {saving ? (
               <span className="flex items-center justify-center gap-2">
@@ -257,6 +263,8 @@ export default function ProfilePage() {
           </button>
         </CardContent>
       </Card>
+
+      <ProfileStreaks />
     </div>
   );
 }

@@ -1,88 +1,86 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { describePage } from "./matrix";
 
 describePage("/leaderboard");
 
-test("win streaks show current wins and shared ranks without period or category filters", async ({
-  page,
-}) => {
-  await page.route("**/api/leaderboard/win-streaks", (route) =>
+/** Answers the points board with nothing unless `respond` returns rows. */
+async function routePoints(
+  page: Page,
+  respond: (params: URLSearchParams) => unknown[] = () => [],
+) {
+  await page.route("**/api/leaderboard/points?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    await route.fulfill({ json: respond(params) });
+  });
+}
+
+async function pickTopic(page: Page, topic: string) {
+  await page.getByRole("button", { name: /^Category:/ }).click();
+  await page.getByRole("menuitemradio", { name: topic, exact: true }).click();
+}
+
+function bettor(id: string, name: string, extra: Record<string, unknown>) {
+  return {
+    id,
+    display_name: name,
+    andrew_id: id,
+    avatar_url: null,
+    equipped_badges: {},
+    ...extra,
+  };
+}
+
+test("hot streaks show running wins and shared ranks", async ({ page }) => {
+  await routePoints(page);
+  await page.route("**/api/leaderboard/win-streaks?*", (route) =>
     route.fulfill({
-      json: ["Ada", "Lin"].map((name) => ({
-        id: name,
-        display_name: name,
-        andrew_id: name.toLowerCase(),
-        rank: 1,
-        current_streak: 3,
-        longest_streak: 5,
-        avatar_url: null,
-        equipped_badges: {},
-      })),
+      json: ["Ada", "Lin"].map((name) =>
+        bettor(name.toLowerCase(), name, {
+          rank: 1,
+          current_streak: 3,
+          longest_streak: 5,
+        }),
+      ),
     }),
   );
   await page.goto("/leaderboard");
-  await page.getByRole("button", { name: "Win streaks" }).click();
-  await expect(page.getByText("3 wins", { exact: true })).toHaveCount(2);
-  await expect(page.getByText("1", { exact: true })).toHaveCount(2);
-  await expect(page.getByRole("group", { name: "Period" })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
+  const streaks = page.getByRole("region", { name: "Hot streaks" });
+  await expect(streaks.getByText("Ada")).toBeVisible();
+  await expect(streaks.getByText("Lin")).toBeVisible();
+  await expect(streaks.getByText("wins", { exact: true })).toHaveCount(2);
+  await expect(streaks.getByText("Best 5")).toHaveCount(2);
 });
 
-test("profit filters remain available with no bets and load the selected standings", async ({
+test("points filters stay available with no results and load the selected standings", async ({
   page,
 }) => {
-  await page.route("**/api/leaderboard/points?*", async (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const matches =
-      params.get("period") === "all_time" &&
-      params.get("category") === "Greek Life";
-    await route.fulfill({
-      json: matches
-        ? [
-            {
-              id: "first",
-              display_name: "First bettor",
-              andrew_id: "first",
-              rank: 1,
-              points: 10,
-              avatar_url: null,
-              equipped_badges: {},
-            },
-            {
-              id: "second",
-              display_name: "Second bettor",
-              andrew_id: "second",
-              rank: 1,
-              points: 10,
-              avatar_url: null,
-              equipped_badges: {},
-            },
-          ]
-        : [],
-    });
-  });
+  await routePoints(page, (params) =>
+    params.get("period") === "all_time" &&
+    params.get("category") === "Greek Life"
+      ? [
+          bettor("first", "First bettor", { rank: 1, points: 10 }),
+          bettor("second", "Second bettor", { rank: 1, points: 10 }),
+        ]
+      : [],
+  );
   await page.goto("/leaderboard");
-  await expect(page.getByRole("group", { name: "Period" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Profit", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Period" })).toBeVisible();
   await expect(
-    page.getByText("No settled bets match these filters."),
+    page.getByText("No calls have resolved this week"),
   ).toBeVisible();
   await page.getByRole("button", { name: "All time" }).click();
-  const category = page.getByRole("combobox", { name: "Category" });
-  await expect(category).toHaveValue("All");
-  await category.selectOption("Greek Life");
+  await pickTopic(page, "Greek Life");
   await expect(page.getByText("First bettor")).toBeVisible();
   await expect(page.getByText("Second bettor")).toBeVisible();
-  await expect(page.getByText("1", { exact: true })).toHaveCount(2);
-  await category.selectOption("All");
-  await expect(
-    page.getByText("No settled bets match these filters."),
-  ).toBeVisible();
+  // Points are signed and end in "pts", never with the coin.
+  await expect(page.getByText("+10", { exact: true })).toHaveCount(2);
+  await pickTopic(page, "All topics");
+  await expect(page.getByText("No calls have resolved yet")).toBeVisible();
 });
 
-test("climbers show rank movement for the chosen period and category", async ({
-  page,
-}) => {
+test("the climbers rail follows the period and topic", async ({ page }) => {
+  await routePoints(page);
   const requests: string[] = [];
   await page.route("**/api/leaderboard/climbers?*", async (route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -92,37 +90,24 @@ test("climbers show rank movement for the chosen period and category", async ({
     await route.fulfill({
       json: matches
         ? [
-            {
-              id: "bettor",
-              display_name: "Climbing bettor",
-              andrew_id: "bettor",
+            bettor("bettor", "Climbing bettor", {
               starting_rank: 5,
               current_rank: 2,
               places_gained: 3,
-              avatar_url: null,
-              equipped_badges: {},
-            },
+            }),
           ]
         : [],
     });
   });
   await page.goto("/leaderboard");
-  await page.getByRole("button", { name: "Profit", exact: true }).click();
+  const climbers = page.getByRole("region", { name: "Top climbers" });
+  await expect(climbers.getByText(/Nobody has moved up yet/)).toBeVisible();
+  // All time has no climbers: the rail keeps showing this week and says so.
   await page.getByRole("button", { name: "All time" }).click();
-  await page.getByRole("button", { name: "Climbers" }).click();
-  await expect(page.getByRole("button", { name: "This week" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByRole("button", { name: "All time" })).toHaveCount(0);
-  await expect(
-    page.getByText("No one gained places for these filters."),
-  ).toBeVisible();
+  await expect(climbers.getByText(/Showing this week/)).toBeVisible();
   await page.getByRole("button", { name: "This month" }).click();
-  await page.getByRole("combobox", { name: "Category" }).selectOption("Dining");
-  await expect(page.getByText("+3 places")).toBeVisible();
-  await expect(page.getByText("Rank 5 → 2")).toBeVisible();
+  await pickTopic(page, "Dining");
+  await expect(climbers.getByText("Climbing bettor")).toBeVisible();
+  await expect(climbers.getByText("#5 → #2")).toBeVisible();
   expect(requests).not.toContain("all_time");
-  await page.getByRole("button", { name: "Total" }).click();
-  await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
 });
