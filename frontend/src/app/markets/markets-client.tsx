@@ -160,7 +160,12 @@ function TrendingMarkets() {
 
 function NewestMarketChance({ market }: { market: Market }) {
   if (market.market_type === "binary") {
-    return <>Yes {getMarketProbability(market)}%</>;
+    const yes = getMarketProbability(market);
+    return yes >= 50 ? (
+      <span className="text-success">Yes {yes}%</span>
+    ) : (
+      <span className="text-danger">No {100 - yes}%</span>
+    );
   }
   const leader = getOutcomes(market)[0];
   return leader?.pct != null
