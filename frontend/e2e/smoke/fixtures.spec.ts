@@ -9,13 +9,13 @@ test("signInAs shows the signed-in navigation and signOut removes it", async ({
 }) => {
   await signInAs("user");
   await page.goto("/");
-  const createMarket = page.getByRole("link", { name: "Create Market" });
-  await expect(createMarket).toBeVisible();
+  const accountMenu = page.getByRole("button", { name: "Account menu" });
+  await expect(accountMenu).toBeVisible();
 
   await signOut();
   await page.reload();
   await expect(page.getByRole("link", { name: "Leaderboard" })).toBeVisible();
-  await expect(createMarket).toBeHidden();
+  await expect(accountMenu).toBeHidden();
 });
 
 test("seedMarket returns a market that its page renders", async ({

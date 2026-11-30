@@ -5,11 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NotificationsMenu } from "@/components/notifications-menu";
 import { PhemeMark } from "@/components/pheme-logo";
+import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
-import { buttonVariants } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
+import { useFirstVisitToday } from "@/lib/use-first-visit-today";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
@@ -18,71 +19,79 @@ const NAV_LINKS = [
   { href: "/leaderboard", label: "Leaderboard" },
 ];
 
+/**
+ * CMU black bar with a Carnegie red brand block flush left. The right cluster
+ * lines up with the page content's right edge (max-w-7xl, px-4).
+ */
 export function Navbar() {
   const pathname = usePathname();
   const { isDemo } = useSession();
   const { user } = useMe();
+  const streak = !isDemo ? user.current_streak : null;
+  const popStreak = useFirstVisitToday("streak-pop", streak != null);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-nav-background">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
-        <div className="flex items-center gap-3 md:gap-6">
-          <Link
-            href="/"
-            aria-label="Pheme at Carnegie Mellon University, home"
-            className="flex items-center gap-2 text-lg font-bold"
-          >
-            <PhemeMark size={28} />
-            <span>Pheme @</span>
-            <Image
-              src="/assets/cmu-wordmark.png"
-              alt=""
-              width={52}
-              height={34}
-              priority
-              className="h-[34px] w-auto dark:brightness-0 dark:invert"
-            />
-          </Link>
-          <nav className="hidden items-center gap-1 sm:flex">
-            {NAV_LINKS.map((link) => (
+    <header className="sticky top-0 z-50 flex h-14 items-stretch border-b border-border bg-nav-background">
+      <Link
+        href="/"
+        aria-label="Pheme at Carnegie Mellon University, home"
+        className="flex shrink-0 items-center gap-2.5 bg-nav-brand px-4 text-lg leading-[25px] font-bold text-nav-foreground sm:px-7"
+      >
+        <PhemeMark size={35} tone="light" />
+        <span aria-hidden="true">@</span>
+        <Image
+          src="/assets/cmu-wordmark.png"
+          alt=""
+          width={54}
+          height={35}
+          priority
+          className="h-[35px] w-auto brightness-0 invert"
+        />
+      </Link>
+
+      <div className="flex min-w-0 flex-1 items-stretch pr-[max(1rem,calc((100vw-80rem)/2+1rem))] pl-3 sm:pl-7">
+        <nav className="hidden items-stretch gap-2 sm:flex">
+          {NAV_LINKS.map((link) => {
+            const active = pathname === link.href;
+            return (
               <Link
                 key={link.href}
                 href={link.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-brand-tint hover:text-brand-tint-foreground",
-                  pathname === link.href
-                    ? "text-brand-tint-foreground"
-                    : "text-nav-muted-foreground",
+                  "relative flex items-center px-3 text-sm transition-colors",
+                  active
+                    ? "font-bold text-nav-foreground"
+                    : "font-medium text-nav-muted-foreground hover:text-nav-foreground",
                 )}
               >
                 {link.label}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[3px] bg-nav-brand"
+                  />
+                )}
               </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="flex items-center gap-2 sm:gap-3">
+            );
+          })}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
           {!isDemo && (
             <>
+              {streak != null && streak > 0 && (
+                <StreakPill days={streak} tone="dark" pop={popStreak} />
+              )}
               <Link
                 href="/portfolio"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "sm" }),
-                  "gap-1.5",
-                )}
+                aria-label={`Balance: ${user.tartan_coin_balance.toLocaleString()} Tartan Coins`}
+                className="flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-2.5 text-sm font-bold text-black tabular-nums [box-shadow:0_2px_0_black] transition-[transform,box-shadow] duration-100 active:translate-y-0.5 active:[box-shadow:0_0_0_black]"
               >
                 <TartanCoin size={16} />
                 <span>{user.tartan_coin_balance.toLocaleString()}</span>
               </Link>
               <NotificationsMenu />
-              <Link
-                href="/markets/create"
-                className={cn(
-                  buttonVariants({ variant: "default", size: "sm" }),
-                  "px-4",
-                )}
-              >
-                Create Market
-              </Link>
             </>
           )}
           <UserMenu />
