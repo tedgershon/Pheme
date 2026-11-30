@@ -406,13 +406,12 @@ export default function AdminResolutionQueuePage() {
 
   if (!isAdmin) return null;
 
-  // Shown on the market's card while it is still queued, and at the top of the
-  // page once the refetch has taken it out of the queue.
-  const orphanedError =
+  // Keep the error visible if the admin switches rows or a refetch removes the card.
+  const showPageError =
     resolveError &&
-    !items.some((item) => item.market.id === resolveError.marketId)
-      ? resolveError
-      : null;
+    (expandedId !== resolveError.marketId ||
+      isError ||
+      !items.some((item) => item.market.id === resolveError.marketId));
 
   return (
     <div className="space-y-5">
@@ -441,13 +440,13 @@ export default function AdminResolutionQueuePage() {
         </p>
       )}
 
-      {orphanedError && (
+      {showPageError && (
         <div className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-2 text-sm">
           <p className="font-medium">
-            Could not resolve &ldquo;{orphanedError.title}&rdquo;
+            Could not resolve &ldquo;{resolveError.title}&rdquo;
           </p>
           <p role="alert" className="text-danger">
-            {orphanedError.message}
+            {resolveError.message}
           </p>
         </div>
       )}

@@ -163,6 +163,48 @@ test("MARKET_NOT_PENDING_REVIEW → 'Market is not pending review.'", async ({
   await expectSafeMessage(page, "Market is not pending review.");
 });
 
+test("a resolution failure stays visible when the admin opens another market", async ({
+  page,
+  signInAs,
+  marketIn,
+  accessTokenFor,
+}) => {
+  const first = await marketIn("admin_review", { creator: "user" });
+  const second = await marketIn("admin_review", { creator: "user" });
+  await signInAs("admin");
+  await page.goto("/admin/resolve");
+  const firstCard = await openResolveCard(page, first.id, first.title);
+  const secondPanel = page.locator(`#resolve-panel-${second.id}`);
+
+  // Hold the POST until the second panel is open, then let the API reject it.
+  await changeRequest(page, ADMIN_RESOLVE, {
+    token: await accessTokenFor("user"),
+  });
+  await page.route(
+    `**/api/admin/markets/${first.id}/resolve`,
+    async (route) => {
+      if (route.request().method() === "POST") await secondPanel.waitFor();
+      await route.fallback();
+    },
+  );
+
+  await firstCard.getByRole("button", { name: "Resolve YES" }).click();
+  const response = await actAndAwaitResponse(page, ADMIN_RESOLVE, async () => {
+    await firstCard.getByRole("button", { name: "Confirm" }).click();
+    await openResolveCard(page, second.id, second.title);
+  });
+  expect(response.status()).toBe(403);
+  const heading = page.getByText(`Could not resolve “${first.title}”`);
+  await expect(heading).toBeVisible();
+  await expectSafeMessage(page, "Admin access required.");
+  await expect(firstCard.getByRole("alert")).toHaveCount(0);
+
+  await openResolveCard(page, first.id, first.title);
+  await expect(heading).toBeHidden();
+  await expect(firstCard.getByRole("alert")).toBeVisible();
+  await expectSafeMessage(page, "Admin access required.");
+});
+
 test("MARKET_ALREADY_RESOLVED on /admin/resolve → 'Market is already resolved.'", async ({
   page,
   signInAs,
