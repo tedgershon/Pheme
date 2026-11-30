@@ -160,7 +160,12 @@ function TrendingMarkets() {
 
 function NewestMarketChance({ market }: { market: Market }) {
   if (market.market_type === "binary") {
-    return <>Yes {getMarketProbability(market)}%</>;
+    const yes = getMarketProbability(market);
+    return yes >= 50 ? (
+      <span className="text-success">Yes {yes}%</span>
+    ) : (
+      <span className="text-danger">No {100 - yes}%</span>
+    );
   }
   const leader = getOutcomes(market)[0];
   return leader?.pct != null
@@ -206,9 +211,18 @@ export function NewestMarkets({ markets }: { markets: Market[] }) {
                 </h3>
                 <MarketTopicBadges categories={market.categories} max={2} />
               </div>
-              <span className="max-w-[45%] text-right text-sm font-bold break-words tabular-nums">
-                <NewestMarketChance market={market} />
-              </span>
+              <div className="flex max-w-[45%] flex-col items-end gap-1">
+                <span className="max-w-full text-right text-sm font-bold break-words tabular-nums">
+                  <NewestMarketChance market={market} />
+                </span>
+                <Link
+                  href={`/markets/${market.id}`}
+                  aria-label={`Predict on ${market.title}`}
+                  className={buttonVariants({ variant: "outline", size: "xs" })}
+                >
+                  Predict
+                </Link>
+              </div>
             </li>
           ))}
         </ul>

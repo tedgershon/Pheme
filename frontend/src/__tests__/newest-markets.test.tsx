@@ -23,20 +23,27 @@ const market: Market = {
 
 describe("Newest Markets rows", () => {
   it.each([
-    [45, 110, 29],
-    [110, 45, 71],
-    [0, 0, 50],
-  ])("labels the Yes share for pools of %i and %i", (yes, no, expected) => {
-    const row = renderToStaticMarkup(
-      <NewestMarkets
-        markets={[{ ...market, yes_pool_total: yes, no_pool_total: no }]}
-      />,
-    );
-    expect(row).toContain(`Yes ${expected}%`);
-    expect(row).toContain("Sports");
-    expect(row).toContain('href="/markets/game"');
-    expect(row).not.toContain("Predict");
-  });
+    [45, 110, "No 71%", "text-danger"],
+    [110, 45, "Yes 71%", "text-success"],
+    [10, 10, "Yes 50%", "text-success"],
+    [499, 501, "Yes 50%", "text-success"],
+    [0, 0, "Yes 50%", "text-success"],
+  ] as const)(
+    "labels the leading share for pools of %i and %i",
+    (yes, no, label, color) => {
+      const row = renderToStaticMarkup(
+        <NewestMarkets
+          markets={[{ ...market, yes_pool_total: yes, no_pool_total: no }]}
+        />,
+      );
+      expect(row).toContain(`class="${color}">${label}</span>`);
+      expect(row).toContain("Sports");
+      expect(row).toContain('href="/markets/game"');
+      expect(row).toMatch(
+        /<a\b(?=[^>]*href="\/markets\/game")(?=[^>]*aria-label="Predict on Will CMU win\?")[^>]*>Predict<\/a>/,
+      );
+    },
+  );
 
   it("names the leading multichoice option and omits the stored All category", () => {
     const option = {
