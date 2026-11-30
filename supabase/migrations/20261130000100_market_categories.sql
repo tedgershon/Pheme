@@ -57,6 +57,7 @@ ALTER TABLE public.markets
     ADD CONSTRAINT markets_categories_check CHECK (
         cardinality(categories) >= 1
         AND array_ndims(categories) = 1
+        AND array_lower(categories, 1) = 1
         AND categories <@ ARRAY[
             'All', 'Academics', 'Campus Life', 'Sports & Clubs', 'Tech', 'Politics'
         ]

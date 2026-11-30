@@ -234,7 +234,12 @@ def verify_category_upgrade():
     ):
         error = psql(update.format(categories_literal(invalid)), fail=True)
         assert "markets_categories_check" in error, (invalid, error)
-    for invalid in ("ARRAY['Tech', NULL]", "ARRAY[ARRAY['Tech'], ARRAY['Politics']]"):
+    for invalid in (
+        "ARRAY['Tech', NULL]",
+        "ARRAY[ARRAY['Tech'], ARRAY['Politics']]",
+        "'[0:0]={Tech}'::text[]",  # categories[1] would be null
+        "'[0:1]={Tech,Politics}'::text[]",  # categories[1] would be the second value
+    ):
         error = psql(update.format(invalid), fail=True)
         assert "markets_categories_check" in error, (invalid, error)
     error = psql(update.format("NULL"), fail=True)
