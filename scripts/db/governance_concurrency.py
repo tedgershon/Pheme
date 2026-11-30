@@ -117,6 +117,9 @@ def verify(psql, read_sql):
     assert len(approved_titles) == 1
     assert psql(f"SELECT title FROM markets WHERE id='{proposal}' AND status='open'") == approved_titles[0]
 
+    # The winning backroll may have closed the option market. Process its reminder
+    # before making the proposal the only market due in the reminder race.
+    psql("SELECT send_resolution_reminders();")
     psql(f"UPDATE markets SET status='closed' WHERE id='{proposal}'")
     with ThreadPoolExecutor(max_workers=6) as pool:
         counts = pool.map(lambda _: psql("SET statement_timeout='15s'; SELECT send_resolution_reminders();"), range(6))

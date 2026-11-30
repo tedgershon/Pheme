@@ -14,7 +14,8 @@ ALTER TABLE public.markets
         (backrolled_at IS NULL AND backrolled_by IS NULL AND backroll_cutoff_at IS NULL
             AND backroll_bets_cancelled IS NULL AND backroll_total_refunded IS NULL)
         OR (backrolled_at IS NOT NULL AND backrolled_by IS NOT NULL AND backroll_cutoff_at IS NOT NULL
-            AND backroll_bets_cancelled >= 0 AND backroll_total_refunded >= 0)
+            AND backroll_bets_cancelled IS NOT NULL AND backroll_bets_cancelled >= 0
+            AND backroll_total_refunded IS NOT NULL AND backroll_total_refunded >= 0)
     );
 
 CREATE OR REPLACE FUNCTION public.admin_backroll_market(

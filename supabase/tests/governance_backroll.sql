@@ -50,6 +50,16 @@ SELECT pg_temp.check_true((SELECT close_at=now()-interval '1 hour' AND backroll_
     FROM markets WHERE id=:'option_market'),'repeat request on a closed market keeps its close date');
 SELECT pg_temp.reject_sql($$INSERT INTO markets (title,description,creator_id,close_at,resolution_criteria,market_type,backrolled_at)
     VALUES ('Partial','Fixture','90000000-0000-0000-0000-000000000001',now()+interval '1 day','Fixture','binary',now())$$,'markets_backroll_record_check');
+SELECT pg_temp.reject_sql(format('UPDATE markets SET backroll_bets_cancelled=NULL WHERE id=%L',:'market'),'markets_backroll_record_check');
+SELECT pg_temp.reject_sql(format('UPDATE markets SET backroll_total_refunded=NULL WHERE id=%L',:'market'),'markets_backroll_record_check');
+
+-- A successful backroll with no bets still records both zeroes.
+INSERT INTO markets (title,description,creator_id,close_at,resolution_criteria,status,market_type)
+VALUES ('Empty market','Fixture',:'admin',now()+interval '1 day','Fixture','open','binary')
+RETURNING id AS empty_market \gset
+SELECT admin_backroll_market(:'empty_market',:'admin',now(),false);
+SELECT pg_temp.check_true((SELECT backrolled_at IS NOT NULL AND backroll_bets_cancelled=0 AND backroll_total_refunded=0
+    FROM markets WHERE id=:'empty_market'),'empty backroll records zero cancelled bets and zero refund');
 
 UPDATE markets SET status='pending_resolution',proposed_outcome='YES',dispute_deadline=now()+interval '1 day' WHERE id=:'market';
 SELECT file_dispute(:'market',:'bettor','Refunded bettor requests review.');
