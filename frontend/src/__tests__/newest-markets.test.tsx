@@ -39,7 +39,9 @@ describe("Newest Markets rows", () => {
       expect(row).toContain(`class="${color}">${label}</span>`);
       expect(row).toContain("Sports");
       expect(row).toContain('href="/markets/game"');
-      expect(row).not.toContain("Predict");
+      expect(row).toMatch(
+        /<a\b(?=[^>]*href="\/markets\/game")(?=[^>]*aria-label="Predict on Will CMU win\?")[^>]*>Predict<\/a>/,
+      );
     },
   );
 
