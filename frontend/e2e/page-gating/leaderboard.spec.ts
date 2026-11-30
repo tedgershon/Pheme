@@ -3,6 +3,31 @@ import { describePage } from "./matrix";
 
 describePage("/leaderboard");
 
+test("win streaks show current wins and shared ranks without period or category filters", async ({
+  page,
+}) => {
+  await page.route("**/api/leaderboard/win-streaks", (route) =>
+    route.fulfill({
+      json: ["Ada", "Lin"].map((name) => ({
+        id: name,
+        display_name: name,
+        andrew_id: name.toLowerCase(),
+        rank: 1,
+        current_streak: 3,
+        longest_streak: 5,
+        avatar_url: null,
+        equipped_badges: {},
+      })),
+    }),
+  );
+  await page.goto("/leaderboard");
+  await page.getByRole("button", { name: "Win streaks" }).click();
+  await expect(page.getByText("3 wins", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("1", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Period" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
+});
+
 test("profit filters remain available with no bets and load the selected standings", async ({
   page,
 }) => {

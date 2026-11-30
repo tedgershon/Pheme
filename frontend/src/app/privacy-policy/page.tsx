@@ -12,7 +12,9 @@ export default function PrivacyPolicyPage() {
           When you sign in, Google shares your account ID, email and basic
           profile, including your name and any Google profile picture. Pheme
           uses these details to check eligibility, create your profile and
-          recognize you when you return. Cookies keep you signed in.
+          recognize you when you return. Cookies keep you signed in. We store
+          your last active date and your current and longest login streaks to
+          show you how many consecutive days you have visited.
         </p>
         <p>
           We store your market proposals, predictions, votes, disputes and coin
@@ -26,8 +28,9 @@ export default function PrivacyPolicyPage() {
         <h2 className="text-xl font-semibold">What others can see</h2>
         <p>
           Public leaderboard entries include your campus ID (taken from your
-          email address), display name, coin totals, badges and uploaded photo.
-          Approved markets and dispute explanations are also public.
+          email address), display name, coin totals, win streaks, badges and
+          uploaded photo. Approved markets and dispute explanations are also
+          public.
         </p>
       </section>
       <section className="space-y-2">

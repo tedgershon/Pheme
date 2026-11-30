@@ -42,6 +42,7 @@ import type {
   UserSearchResult,
   VoteResponse,
   WeeklyLeaderboardResponse,
+  WinStreakEntry,
 } from "./types";
 
 export const MAX_PROFILE_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -646,6 +647,12 @@ export function getClimbersLeaderboard(
     `/api/leaderboard/climbers?${rankingParams(period, category)}`,
     { signal },
   );
+}
+
+export function getWinStreakLeaderboard(
+  signal?: AbortSignal,
+): Promise<WinStreakEntry[]> {
+  return apiFetch("/api/leaderboard/win-streaks", { signal });
 }
 
 export function getWeeklyLeaderboard(

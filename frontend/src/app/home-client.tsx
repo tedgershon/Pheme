@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { ArrowRight, CalendarCheck, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import {
   FeaturedMarket,
@@ -10,6 +10,7 @@ import {
 import { MarketCard } from "@/components/market-card";
 import { PendingResolutionList } from "@/components/pending-resolution-list";
 import { buttonVariants } from "@/components/ui/button";
+import { useMe } from "@/lib/query/queries/auth";
 import { hotMarketsQuery, marketsQuery } from "@/lib/query/queries/markets";
 import { isMarketOpen, type Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ const MAX_OPEN_MARKETS = 6;
 const MAX_PENDING_RESOLUTION_MARKETS = 3;
 
 export default function HomeClient() {
+  const { user } = useMe();
   const { data: markets, isPending, refetch } = useQuery(marketsQuery());
   const hot = useQuery(hotMarketsQuery());
 
@@ -39,6 +41,24 @@ export default function HomeClient() {
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
         What&apos;s happening at CMU?
       </h1>
+
+      {user.current_streak != null && user.longest_streak != null && (
+        <section
+          aria-label="Your login streak"
+          className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3"
+        >
+          <CalendarCheck aria-hidden="true" className="size-5 text-primary" />
+          <div>
+            <h2 className="text-sm font-semibold">
+              {user.current_streak}-day login streak
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Personal best: {user.longest_streak}{" "}
+              {user.longest_streak === 1 ? "day" : "days"}
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* DOM order is the phone order (featured, open, pending). From xl up
           the pending rail moves beside the featured market; narrower, the

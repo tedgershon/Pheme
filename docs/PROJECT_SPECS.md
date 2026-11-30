@@ -142,11 +142,12 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
   count in resolution order, with the market ID breaking ties. Users read their
   own current and longest streak (`GET /api/portfolio/win-streak`), and a public
   ranking (`GET /api/leaderboard/win-streaks`) lists running streaks by current
-  length, with equal lengths sharing a rank. Streaks are calculated from history;
-  no frontend view yet.
+  length, with equal lengths sharing a rank. The **Win streaks** board on
+  `/leaderboard` shows each ranked user's current count with a flame icon.
 - Login streaks count consecutive Eastern-time days on which a signed-in user
   visits. Loading the profile records the day and returns the user's current and
-  longest streak; no frontend view yet. A missed day restarts the count at 1.
+  longest streak. The home page shows both counts when available. A missed
+  day restarts the count at 1.
   Streaks are private to the user and award no coins. If a check-in fails, the
   profile still loads and the streaks are reported as unknown.
 
