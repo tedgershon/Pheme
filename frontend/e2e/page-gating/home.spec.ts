@@ -82,7 +82,7 @@ test("markets route retains full browsing and category filtering", async ({
 }) => {
   const open = await seedMarket({
     status: "open",
-    categories: ["Campus Life"],
+    category: "Browser test category",
     title: "Markets route open test market",
   });
   await seedMarket({ status: "pending_resolution" });
@@ -110,11 +110,7 @@ test("markets route retains full browsing and category filtering", async ({
     page.getByText("Markets route resolved test market"),
   ).toBeVisible();
 
-  // Markets tagged "All" do not add a second "All" filter button.
-  await expect(
-    page.getByRole("button", { name: "All", exact: true }),
-  ).toHaveCount(1);
-  await page.getByRole("button", { name: "Campus Life" }).click();
+  await page.getByRole("button", { name: "Browser test category" }).click();
   await expect(page.getByText(open.title).first()).toBeVisible();
 });
 

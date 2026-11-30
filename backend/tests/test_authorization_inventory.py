@@ -28,7 +28,6 @@ PUBLIC = {
         "/api/markets/{market_id}/bets",
         "/api/markets/resolutions", "/api/markets/{market_id}/community-votes",
         "/api/rewards/badges/{user_id}", "/api/leaderboard", "/api/leaderboard/weekly",
-        "/api/leaderboard/points", "/api/leaderboard/climbers",
     )
 }
 AUTHENTICATED = {

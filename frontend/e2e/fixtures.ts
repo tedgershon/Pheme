@@ -254,7 +254,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
             title: `E2E market ${randomUUID().slice(0, 8)}`,
             description: "Seeded by the browser test fixtures.",
             resolution_criteria: "Resolves according to the test's setup.",
-            categories: ["All"],
+            category: "General",
             close_at: new Date(
               Date.now() + 7 * 24 * 60 * 60 * 1000,
             ).toISOString(),

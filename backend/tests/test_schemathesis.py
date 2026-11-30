@@ -31,8 +31,6 @@ pytestmark = pytest.mark.skipif(
 PUBLIC_ENDPOINTS = {
     ("GET", "/"),
     ("GET", "/api/leaderboard"),
-    ("GET", "/api/leaderboard/climbers"),
-    ("GET", "/api/leaderboard/points"),
     ("GET", "/api/leaderboard/weekly"),
     ("GET", "/api/markets"),
     ("GET", "/api/markets/hot"),

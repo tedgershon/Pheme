@@ -141,23 +141,6 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
 - The leaderboard supports net-worth gain (balance plus unresolved stakes minus
   grants/claims) and a weekly payout-based view. Those measures are different;
   do not label gross payouts as net prediction returns.
-- Points rankings (`GET /api/leaderboard/points`; no frontend view yet) order
-  users by net profit from bets: the `bet_placement`, `payout` and `refund`
-  entries on resolved markets, dated by when each market resolved. Voting
-  rewards, daily claims and the starting grant do not count, so refunded and
-  backrolled stakes net to zero. Periods are the current day, week (from Monday)
-  or month in Eastern time, or all time. Everyone holding a bet on a matching
-  market is listed, including zero and negative totals; equal points share a
-  rank. A topic category counts each market that carries it in full, so category
-  totals can exceed overall points. `All` markets count only in the unfiltered
-  ranking.
-- Top climbers (`GET /api/leaderboard/climbers`; no frontend view yet) compare
-  each user's rank on the cumulative points ranking when the current day, week or
-  month began with their rank now, optionally within one topic category. Only
-  users who gained places are listed, largest gain first; users with no rank at
-  the start are left out, and there is no all-time view. New participants can
-  shift others' ranks. Both rankings are recalculated from the ledger, with no
-  stored snapshots.
 - The notification menu shows market review, closure, reminders, settlement,
   payouts and badge awards. Full history and email delivery are tracked in
   [#34](https://github.com/tedgershon/Pheme/issues/34) and

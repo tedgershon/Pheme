@@ -85,9 +85,6 @@ class TestQuery:
     def is_(self, key, value):
         return self._where(lambda row: (row.get(key) is None) == (value == "null"))
 
-    def contains(self, key, values):
-        return self._where(lambda row: set(values) <= set(row.get(key) or ()))
-
     def ilike(self, key, pattern):
         needle = pattern.strip("%").lower()
         return self._where(lambda row: needle in str(row.get(key, "")).lower())
@@ -132,9 +129,6 @@ class TestQuery:
             **TABLE_DEFAULTS.get(self.name, {}),
             **payload,
         }
-        if self.name == "markets" and "categories" in row:
-            # Stands in for the column generated from the first category.
-            row["category"] = row["categories"][0]
         self.database.rows[self.name].append(row)
         return row
 
@@ -278,7 +272,7 @@ def seed_market(fixture_database):
             "close_at": "2099-01-01T00:00:00+00:00",
             "status": status,
             "resolution_criteria": "Published result",
-            "categories": ["All"],
+            "category": "General",
             "yes_pool_total": 0,
             "no_pool_total": 0,
             "market_type": "binary",

@@ -7,9 +7,6 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | --- | --- |
 | `20261129000000` | Baseline: the complete current schema, transactional betting and settlement engine, row-level security, exact API-role privileges, Auth signup hooks, the avatar bucket and the badge catalog. |
 | `20261130000000` | Once-per-market backroll: the market's backroll record columns, and `admin_backroll_market` refusing a second backroll under the market row lock. |
-| `20261130000100` | Replaces the single `markets.category` with a `categories` list from a fixed set and keeps `category` as a generated first value. Values differing only in case or spacing take the listed spelling; all others, including `General`, become `All`, with a warning for each changed value. Preview them with the query in the file before pushing. Deploy the backend with this migration: the earlier backend cannot create markets against it. |
-| `20261130000200` | Adds the points rankings: the `private.market_net_results` view, period and standings helpers and the public `get_points_leaderboard` function. Changes no data. |
-| `20261130000300` | Adds the public `get_top_climbers` function. Changes no data. |
 
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 A database created from that chain must be rebuilt rather than migrated; see
@@ -81,13 +78,6 @@ The same command runs in CI. It bootstraps an empty Supabase project from
 the chain and checks:
 
 - the recorded versions match the files and a repeat `migration up` is a no-op;
-- the category constraint matches the API list, upgrading from the baseline
-  maps existing values into the list column, invalid lists are refused, and
-  review edits and the admin notification handle several categories;
-- points rankings against engine-written ledgers: refunds, backrolls, voting
-  rewards, categories, ties, period and DST boundaries, and client privileges;
-- top climbers: ties, new entrants, users who fall, categories and period
-  boundaries;
 - signup/domain enforcement, initial grant, binary and option bets, creator
   proposal/dispute window, community vote, atomic settlement, same-outcome automatic retries and conflicting-outcome rejection;
 - capped claims, New York date boundaries, unique-index enforcement and six

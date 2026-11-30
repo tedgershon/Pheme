@@ -29,12 +29,10 @@ from schemas.dispute import (
 )
 from schemas.errors import error_responses
 from schemas.market import (
-    MARKET_CATEGORIES,
     CreateMarketRequest,
     MarketResponse,
     ProposeResolutionRequest,
     ProposeResolutionResponse,
-    normalize_category,
 )
 from services.market_state_machine import normalize_market_state, normalize_markets
 
@@ -106,10 +104,6 @@ async def list_markets(
     current_user: Annotated[dict | None, Depends(get_current_user_optional)],
     token: str | None = Depends(get_user_token),
 ):
-    if category:
-        category = normalize_category(category)
-        if category not in MARKET_CATEGORIES:
-            return []
     private = market_status in PRIVATE_STATUSES
     if private and current_user is None:
         return []
@@ -134,7 +128,7 @@ async def list_markets(
         if owner_only:
             query = query.eq("creator_id", current_user["id"])
         if category:
-            query = query.contains("categories", [category])
+            query = query.eq("category", category)
         result = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
 
         markets = _normalize_for_response(result.data or [], service)
@@ -268,7 +262,7 @@ async def create_market(
         "creator_id": current_user["id"],
         "close_at": _to_eastern(linted.close_at).isoformat(),
         "resolution_criteria": linted.resolution_criteria,
-        "categories": linted.categories,
+        "category": linted.category,
         "official_source": linted.official_source,
         "yes_criteria": linted.yes_criteria,
         "no_criteria": linted.no_criteria,

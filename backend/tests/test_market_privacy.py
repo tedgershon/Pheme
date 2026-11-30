@@ -29,10 +29,6 @@ class Query:
         self.predicates.append(lambda row: row.get(field) == value)
         return self
 
-    def contains(self, field, values):
-        self.predicates.append(lambda row: set(values) <= set(row.get(field) or ()))
-        return self
-
     @property
     def not_(self):
         self.negated = True
@@ -93,7 +89,7 @@ def privacy_api(monkeypatch):
                 "resolution_criteria": "Private criteria", "official_source": "Private source",
                 "review_notes": "Private review notes", "status": status,
                 "created_at": f"2026-01-0{index + 1}T00:00:00+00:00",
-                "close_at": "2099-01-01T00:00:00+00:00", "category": "All", "categories": ["All"],
+                "close_at": "2099-01-01T00:00:00+00:00", "category": "General",
                 "yes_pool_total": 0, "no_pool_total": 0, "market_type": "multichoice",
             })
     database = SimpleNamespace(rows={"markets": rows, "profiles": profiles, "market_options": [], "transactions": [], "bets": []})

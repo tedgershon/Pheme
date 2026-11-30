@@ -88,7 +88,7 @@ def test_community_resolution_start_is_a_guarded_server_write(market_api, monkey
     started = {
         "id": "m1", "title": "T", "description": "D", "creator_id": "u1",
         "created_at": "2026-01-01T00:00:00+00:00", "close_at": "2026-01-02T00:00:00+00:00",
-        "status": "pending_resolution", "resolution_criteria": "R", "category": "All", "categories": ["All"],
+        "status": "pending_resolution", "resolution_criteria": "R", "category": "General",
         "yes_pool_total": 0, "no_pool_total": 0, "market_type": "binary",
     }
     query.execute.return_value = SimpleNamespace(data=[started])

@@ -15,7 +15,7 @@ from dependencies import (
 MARKET = {
     "id": "m-dispute", "title": "Disputed", "description": "d", "creator_id": "creator",
     "created_at": "2026-11-01T00:00:00+00:00", "close_at": "2026-11-02T00:00:00+00:00",
-    "status": "admin_review", "resolution_criteria": "Official result", "category": "All", "categories": ["All"],
+    "status": "admin_review", "resolution_criteria": "Official result", "category": "General",
     "yes_pool_total": 100, "no_pool_total": 50, "official_source": "Registrar",
     "yes_criteria": "Yes if", "no_criteria": "No if", "ambiguity_criteria": "Refund if",
     "proposed_outcome": "YES", "proposed_at": "2026-11-02T01:00:00+00:00",
