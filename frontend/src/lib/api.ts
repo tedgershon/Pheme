@@ -28,6 +28,8 @@ import type {
   NotificationResponse,
   PlaceBetRequest,
   PlaceBetResponse,
+  PointsEntry,
+  RankingPeriod,
   ResolveMarketRequest,
   ResolveMarketResponse,
   ReviewMarketRequest,
@@ -614,6 +616,23 @@ export function getLeaderboard(params?: {
   if (params?.limit != null) sp.set("limit", String(params.limit));
   const qs = sp.toString();
   return apiFetch(`/api/leaderboard${qs ? `?${qs}` : ""}`);
+}
+
+function rankingParams(period: RankingPeriod, category: string | null) {
+  const params = new URLSearchParams({ period });
+  if (category) params.set("category", category);
+  return params;
+}
+
+export function getPointsLeaderboard(
+  period: RankingPeriod,
+  category: string | null,
+  signal?: AbortSignal,
+): Promise<PointsEntry[]> {
+  return apiFetch(
+    `/api/leaderboard/points?${rankingParams(period, category)}`,
+    { signal },
+  );
 }
 
 export function getWeeklyLeaderboard(

@@ -4,6 +4,7 @@ import type {
   ListMarketsParams,
   ListTransactionsParams,
 } from "@/lib/api";
+import type { RankingPeriod } from "@/lib/types";
 
 /**
  * Query key factory. The **only** place query keys are defined in the app.
@@ -39,6 +40,8 @@ export const queryKeys = {
   me: ["me"] as const,
   leaderboardAll: ["leaderboard"] as const,
   leaderboard: (p?: { limit?: number }) => ["leaderboard", p ?? {}] as const,
+  pointsLeaderboard: (period: RankingPeriod, category: string | null) =>
+    ["leaderboard", "points", period, category] as const,
   weeklyLeaderboard: (limit?: number) =>
     ["leaderboard", "weekly", limit ?? 10] as const,
   rewards: ["rewards"] as const,

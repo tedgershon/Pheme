@@ -1,7 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { FilterButtons } from "@/components/filter-buttons";
 
 export function CategoryFilter({
   categories,
@@ -15,25 +14,12 @@ export function CategoryFilter({
   return (
     <div className="border-b border-border" data-testid="category-filter">
       <div className="mx-auto flex max-w-7xl flex-wrap gap-2 px-4 py-2.5">
-        <Button
-          variant={selected === null ? "default" : "outline"}
-          size="sm"
-          onClick={() => onSelect(null)}
-          className={cn(selected === null && "pointer-events-none")}
-        >
-          All
-        </Button>
-        {categories.map((category) => (
-          <Button
-            key={category}
-            variant={selected === category ? "default" : "outline"}
-            size="sm"
-            onClick={() => onSelect(category)}
-            className={cn(selected === category && "pointer-events-none")}
-          >
-            {category}
-          </Button>
-        ))}
+        <FilterButtons
+          label="Category"
+          options={["All", ...categories]}
+          selected={selected ?? "All"}
+          onSelect={(value) => onSelect(value === "All" ? null : value)}
+        />
       </div>
     </div>
   );

@@ -141,7 +141,7 @@ Mill Foreman (10,000), Mill Owner (20,000), and Steel Baron (50,000 Tartan Coins
 - The leaderboard supports net-worth gain (balance plus unresolved stakes minus
   grants/claims) and a weekly payout-based view. Those measures are different;
   do not label gross payouts as net prediction returns.
-- Points rankings (`GET /api/leaderboard/points`; no frontend view yet) order
+- Points rankings (`GET /api/leaderboard/points`, available under **Points** on `/leaderboard`) order
   users by net profit from bets: the `bet_placement`, `payout` and `refund`
   entries on resolved markets, dated by when each market resolved. Voting
   rewards, daily claims and the starting grant do not count, so refunded and

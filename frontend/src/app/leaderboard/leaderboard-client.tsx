@@ -1,15 +1,21 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Trophy } from "lucide-react";
 import Image from "next/image";
+import { useState } from "react";
 import { BadgeCircle } from "@/components/badge";
+import { FilterButtons } from "@/components/filter-buttons";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { CATEGORIES } from "@/lib/constants";
 import { useMe } from "@/lib/query/queries/auth";
-import { badgesQuery, leaderboardQuery } from "@/lib/query/queries/leaderboard";
-import type { LeaderboardEntry, UserBadge } from "@/lib/types";
+import {
+  badgesQuery,
+  leaderboardQuery,
+  pointsLeaderboardQuery,
+} from "@/lib/query/queries/leaderboard";
+import type { LeaderboardProfile, RankingPeriod, UserBadge } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const TRACK_ORDER = [
@@ -20,12 +26,12 @@ const TRACK_ORDER = [
   "whale",
 ] as const;
 
-function getEquippedIds(entry: LeaderboardEntry): string[] {
+function getEquippedIds(entry: LeaderboardProfile): string[] {
   return Object.values(entry.equipped_badges);
 }
 
 function getEquippedBadges(
-  entry: LeaderboardEntry,
+  entry: LeaderboardProfile,
   userBadges: UserBadge[],
 ): UserBadge[] {
   return TRACK_ORDER.map((track) => {
@@ -53,7 +59,7 @@ function RankBadge({ rank }: { rank: number }) {
               : "bg-amber-700"
         }`}
       >
-        <Trophy size={10} />
+        {rank}
       </div>
     );
   }
@@ -104,17 +110,35 @@ function UserAvatar({
   );
 }
 
+const PERIOD_LABELS: Record<RankingPeriod, string> = {
+  daily: "Today",
+  weekly: "This week",
+  monthly: "This month",
+  all_time: "All time",
+};
+const PERIODS = ["daily", "weekly", "monthly", "all_time"] as const;
+const BOARDS = ["Net worth", "Points"] as const;
+
 export default function LeaderboardPage() {
   const { user } = useMe();
-  const { data: rawEntries, isPending } = useQuery(leaderboardQuery());
-  const gainValue = (entry: LeaderboardEntry) =>
-    Number.isFinite(entry.gain) ? entry.gain : 0;
-
-  // sort by gain, and only fetch badges for users who have equipped any —
-  // saves a ton of requests on a big leaderboard
-  const entries = [...(rawEntries ?? [])].sort(
-    (a, b) => gainValue(b) - gainValue(a),
-  );
+  const [board, setBoard] = useState<(typeof BOARDS)[number]>("Net worth");
+  const [period, setPeriod] = useState<RankingPeriod>("weekly");
+  const [topic, setTopic] = useState("All");
+  const category = topic === "All" ? null : topic;
+  const netWorth = useQuery({
+    ...leaderboardQuery(),
+    enabled: board === "Net worth",
+  });
+  const points = useQuery({
+    ...pointsLeaderboardQuery(period, category),
+    enabled: board === "Points",
+  });
+  const { data: rawEntries, isPending } =
+    board === "Net worth" ? netWorth : points;
+  const entries =
+    board === "Net worth"
+      ? [...(netWorth.data ?? [])].sort((a, b) => b.gain - a.gain)
+      : (points.data ?? []);
   const withEquipped = entries.filter(
     (entry) => getEquippedIds(entry).length > 0,
   );
@@ -144,9 +168,37 @@ export default function LeaderboardPage() {
       <section className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
         <p className="text-sm text-muted-foreground">
-          Who's stacking the most Tartan Coins? See who's leading the pack.
+          {board === "Net worth"
+            ? "Net-worth gain includes coins held in open bets."
+            : "Points are net profit from bets on markets resolved in the selected period."}
         </p>
       </section>
+
+      <div className="space-y-4">
+        <FilterButtons
+          label="Ranking"
+          options={BOARDS}
+          selected={board}
+          onSelect={setBoard}
+        />
+        {board !== "Net worth" && (
+          <>
+            <FilterButtons
+              label="Period"
+              options={PERIODS}
+              selected={period}
+              onSelect={setPeriod}
+              labels={PERIOD_LABELS}
+            />
+            <FilterButtons
+              label="Category"
+              options={["All", ...CATEGORIES]}
+              selected={topic}
+              onSelect={setTopic}
+            />
+          </>
+        )}
+      </div>
 
       {isPending ? (
         <div className="flex justify-center py-12">
@@ -157,12 +209,17 @@ export default function LeaderboardPage() {
           Leaderboard rankings are unavailable.
         </p>
       ) : entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No rankings yet.</p>
+        <p className="text-sm text-muted-foreground">
+          {board === "Net worth"
+            ? "No rankings yet."
+            : "No settled bets match these filters."}
+        </p>
       ) : (
         <Card size="sm" className="!gap-0 !py-0">
           <CardContent className="divide-y divide-border !p-0">
             {entries.map((entry, i) => {
-              const rank = i + 1;
+              const rank = "rank" in entry ? entry.rank : i + 1;
+              const value = "points" in entry ? entry.points : entry.gain;
               const isCurrentUser = entry.id === user.id;
               const userBadges = badgeMap[entry.id] ?? [];
               const equippedBadges = getEquippedBadges(entry, userBadges);
@@ -216,16 +273,17 @@ export default function LeaderboardPage() {
                   <div
                     className={cn(
                       "flex items-center gap-1 text-base font-semibold",
-                      gainValue(entry) > 0
+                      value > 0
                         ? "text-success"
-                        : gainValue(entry) < 0
+                        : value < 0
                           ? "text-danger"
                           : "text-muted-foreground",
                     )}
                   >
-                    {gainValue(entry) > 0 ? "+" : ""}
-                    <TartanCoin size={16} />
-                    {gainValue(entry).toLocaleString()}
+                    {value > 0 ? "+" : ""}
+                    {board === "Net worth" && <TartanCoin size={16} />}
+                    {value.toLocaleString()}
+                    {"points" in entry && " pts"}
                   </div>
                 </div>
               );

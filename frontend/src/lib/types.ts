@@ -131,14 +131,23 @@ export interface Transaction {
   created_at: string;
 }
 
-export interface LeaderboardEntry {
+export interface LeaderboardProfile {
   id: string;
   andrew_id: string;
   display_name: string;
-  tartan_coin_balance: number;
-  gain: number;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
+}
+
+export interface LeaderboardEntry extends LeaderboardProfile {
+  tartan_coin_balance: number;
+  gain: number;
+}
+
+export type RankingPeriod = "daily" | "weekly" | "monthly" | "all_time";
+export interface PointsEntry extends LeaderboardProfile {
+  rank: number;
+  points: number;
 }
 
 export interface WeeklyLeaderboardEntry {
