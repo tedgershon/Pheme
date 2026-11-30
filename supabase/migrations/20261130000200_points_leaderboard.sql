@@ -45,8 +45,8 @@ RETURNS TABLE (user_id uuid, points numeric, rank bigint)
     SET search_path TO public, pg_temp
     AS $$
     SELECT r.user_id,
-           round(sum(r.net), 2),
-           rank() OVER (ORDER BY round(sum(r.net), 2) DESC)
+           sum(r.net),
+           rank() OVER (ORDER BY sum(r.net) DESC)
     FROM private.market_net_results AS r
     WHERE (p_from IS NULL OR r.resolved_at >= p_from)
       AND (p_before IS NULL OR r.resolved_at < p_before)

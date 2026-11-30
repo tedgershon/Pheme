@@ -100,6 +100,18 @@ SELECT pg_temp.check_period('daily');
 SELECT pg_temp.check_period('weekly');
 SELECT pg_temp.check_period('monthly');
 
+-- Fractional losses within the same hundredth can still change places.
+SELECT pg_temp.settle('before', ARRAY['Sports & Clubs'], 2, 3, 1.004),
+       pg_temp.settle('before', ARRAY['Sports & Clubs'], 2, 9, 1.001);
+SELECT pg_temp.settle('during', ARRAY['Sports & Clubs'], 2, 9, 0.0035);
+SELECT pg_temp.date_markets('daily');
+SELECT pg_temp.check_true(
+    (SELECT points = -1.004 AND rank = 2 FROM get_points_leaderboard('all_time', 'Sports & Clubs')
+     WHERE id = pg_temp.player(3)), 'points keep the exact ledger total and rank');
+SELECT pg_temp.check_true(
+    pg_temp.climbers('daily', 'Sports & Clubs') = '3:3>2=1',
+    'a fractional change in net profit moves a player up one place');
+
 CREATE FUNCTION pg_temp.check_rejected(period text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN
     PERFORM get_top_climbers(period);
     RAISE EXCEPTION 'Expected period % to be rejected', period;
