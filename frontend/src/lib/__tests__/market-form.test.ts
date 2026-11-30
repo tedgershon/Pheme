@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_MARKET_TITLE_LENGTH } from "../constants";
 import { formatInstantInZone, zonedLocalDateTimeToUtcDate } from "../datetime";
 import {
+  addCalendarYears,
   closeAtPickerBounds,
   type MarketFormValues,
   mapFieldErrors,
@@ -56,16 +57,26 @@ describe("mapFieldErrors", () => {
 });
 
 describe("closeAtPickerBounds", () => {
-  it("is now + 1h and now + 180d in the selected zone", () => {
+  it("is now + 1h and two calendar years out in the selected zone", () => {
     expect(closeAtPickerBounds(NOW, "UTC")).toEqual({
       min: "2026-06-01T13:00",
-      max: "2026-11-28T12:00",
+      max: "2028-06-01T12:00",
     });
-    // EDT is UTC-4 in June; 180 days later it is EST (UTC-5).
+    // The limit is the same instant; June is EDT (UTC-4) in both years.
     expect(closeAtPickerBounds(NOW, "America/New_York")).toEqual({
       min: "2026-06-01T09:00",
-      max: "2026-11-28T07:00",
+      max: "2028-06-01T08:00",
     });
+    // A November request ends in November, but the zone offset is still EST.
+    expect(
+      closeAtPickerBounds(new Date("2026-11-01T12:00:00Z"), "America/New_York"),
+    ).toEqual({ min: "2026-11-01T08:00", max: "2028-11-01T08:00" });
+  });
+
+  it("uses the February 28 fallback when the request is on February 29", () => {
+    expect(
+      closeAtPickerBounds(new Date("2028-02-29T12:00:00Z"), "UTC").max,
+    ).toBe("2030-02-28T12:00");
   });
 
   it("round-trips through the zoned conversion across a DST change", () => {
@@ -75,8 +86,23 @@ describe("closeAtPickerBounds", () => {
       new Date(now.getTime() + 3_600_000),
     );
     expect(zonedLocalDateTimeToUtcDate(max, "America/New_York")).toEqual(
-      new Date(now.getTime() + 180 * 86_400_000),
+      addCalendarYears(now, 2),
     );
+  });
+});
+
+describe("addCalendarYears", () => {
+  it.each([
+    ["2026-01-01T00:00:00Z", "2028-01-01T00:00:00Z"],
+    ["2026-12-31T23:59:59Z", "2028-12-31T23:59:59Z"],
+    // The interval spans Feb 29, 2028 but the anniversary is unchanged.
+    ["2027-03-01T09:30:00Z", "2029-03-01T09:30:00Z"],
+    // Leap day to leap day.
+    ["2026-02-28T12:00:00Z", "2028-02-28T12:00:00Z"],
+    // Feb 29 has no anniversary in 2030, so Feb 28.
+    ["2028-02-29T12:00:00Z", "2030-02-28T12:00:00Z"],
+  ])("moves %s to %s", (from, to) => {
+    expect(addCalendarYears(new Date(from), 2)).toEqual(new Date(to));
   });
 });
 
@@ -146,14 +172,44 @@ describe("validateMarketForm", () => {
       validateMarketForm(values({ closeAt: "2026-06-01T12:30" }), NOW).close_at,
     ).toMatch(/at least 1 hour/);
     expect(
-      validateMarketForm(values({ closeAt: "2027-01-01T12:00" }), NOW).close_at,
-    ).toMatch(/within 180 days/);
+      validateMarketForm(values({ closeAt: "2028-06-01T12:01" }), NOW).close_at,
+    ).toBe("Close date must be no more than 2 years from now.");
     expect(
       validateMarketForm(values({ closeAt: "2026-06-01T14:00" }), NOW).close_at,
     ).toBeUndefined();
     expect(validateMarketForm(values({ closeAt: "" }), NOW).close_at).toBe(
       "Close date is required.",
     );
+  });
+
+  it("accepts dates beyond 180 days up to and including two years", () => {
+    for (const closeAt of ["2027-01-01T12:00", "2028-06-01T12:00"]) {
+      expect(
+        validateMarketForm(values({ closeAt }), NOW).close_at,
+      ).toBeUndefined();
+    }
+  });
+
+  it("applies the leap-day rule at the two-year limit", () => {
+    const feb29 = new Date("2028-02-29T12:00:00Z");
+    expect(
+      validateMarketForm(values({ closeAt: "2030-02-28T12:00" }), feb29)
+        .close_at,
+    ).toBeUndefined();
+    expect(
+      validateMarketForm(values({ closeAt: "2030-02-28T12:01" }), feb29)
+        .close_at,
+    ).toMatch(/no more than 2 years/);
+    // Spanning Feb 29, 2028 does not shorten or extend the window.
+    const mar1 = new Date("2027-03-01T09:30:00Z");
+    expect(
+      validateMarketForm(values({ closeAt: "2029-03-01T09:30" }), mar1)
+        .close_at,
+    ).toBeUndefined();
+    expect(
+      validateMarketForm(values({ closeAt: "2029-03-01T09:31" }), mar1)
+        .close_at,
+    ).toMatch(/no more than 2 years/);
   });
 
   it("applies the window in the selected timezone", () => {
