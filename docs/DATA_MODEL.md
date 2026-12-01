@@ -230,10 +230,11 @@ Win streaks are calculated from the same view and are not stored either.
 
 - `id` — UUID, PK
 - `user_id` — FK to `profiles`
-- `type` — category: `market_approved`, `market_denied`, `market_closed`, `market_resolved`, `payout_received`, `badge_earned`, `system`, `market_submitted`, `resolution_reminder` (requires the later notification migrations)
+- `type` — the baseline constraint permits `market_approved`, `market_denied`, `market_closed`, `market_resolved`, `payout_received`, `badge_earned`, `system`, `market_submitted` and `resolution_reminder`
 - `title` — notification title
 - `body` — notification content
 - `metadata` — JSONB for flexible data (market_id, badge_id, etc.)
+- `market_id` — stored UUID generated from `metadata.market_id` for market-specific notifications
 - `is_read` — boolean (default false)
 - `created_at` — timestamp
 

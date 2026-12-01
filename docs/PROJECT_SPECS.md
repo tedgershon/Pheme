@@ -38,10 +38,9 @@ real role. See
 The initial grant is 1,000 Tartan Coins. A user can claim once per
 `America/New_York` calendar day when spendable balance is below 5,000. The
 amount is `min(1000, 5000 - tartan_coin_balance)`; active stakes do not count toward
-that cap. Bets, claims, refunds and payouts must update balances and ledger
-entries transactionally. This is the development contract; remaining SQL
-enforcement and retry gaps are tracked in
-[#38](https://github.com/tedgershon/Pheme/issues/38).
+that cap. The database records each bet, claim, refund or payout in the ledger
+in the same transaction that updates the wallet. A unique daily-claim index
+prevents duplicate credits for the same user and Eastern date.
 
 ## Market creation and betting
 
@@ -156,32 +155,32 @@ supplied images in `frontend/public/assets/`.
   count in resolution order, with the market ID breaking ties. Users read their
   own current and longest streak (`GET /api/portfolio/win-streak`), and a public
   ranking (`GET /api/leaderboard/win-streaks`) lists running streaks by current
-  length, with equal lengths sharing a rank. The **Win streaks** board on
-  `/leaderboard` shows each ranked user's current count with a flame icon.
+  length, with equal lengths sharing a rank. The **Hot streaks** panel on
+  `/leaderboard` shows the top four entries and the signed-in user's own streak.
 - Login streaks count consecutive Eastern-time days on which a signed-in user
-  visits. Loading the profile records the day and returns the user's current and
-  longest streak. The home page shows both counts when available. A missed
+  visits. Loading the account via `GET /api/auth/me` records the day and returns
+  the current and longest streak. The navbar shows the current streak. The
+  daily claim popup shows the current and best streak when available. A missed
   day restarts the count at 1.
   Streaks are private to the user and award no coins. If a check-in fails, the
   profile still loads and the streaks are reported as unknown.
 
-- Portfolio shows positions, transaction history and proposed-market sections.
-  Proposal ownership isolation is being corrected in
-  [#9](https://github.com/tedgershon/Pheme/issues/9).
-- The leaderboard opens on **Total**, which ranks users by net-worth gain (balance plus unresolved stakes minus
-  grants/claims). There is also a weekly payout-based view. Those measures are different;
-  do not label gross payouts as net prediction returns.
-- Points rankings (`GET /api/leaderboard/points`, available under **Profit** on `/leaderboard`) order
-  users by net profit from bets: the `bet_placement`, `payout` and `refund`
+- The Portfolio page shows the signed-in user's positions, transactions and
+  proposed markets. Each endpoint scopes its query to the caller.
+- The Leaderboard opens on **This week** across all topics. Its main ranking
+  uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
+  (`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
+- Points measure net profit from bets using the `bet_placement`, `payout` and `refund`
   entries on resolved markets, dated by when each market resolved. Voting
   rewards, daily claims and the starting grant do not count, so refunded and
   backrolled stakes net to zero. Periods are the current day, week (from Monday)
   or month in Eastern time, or all time. Everyone holding a bet on a matching
-  market is listed, including zero and negative totals; equal points share a
-  rank. A topic category counts each market that carries it in full, so category
+  resolved market qualifies for the ranking, including users with zero or
+  negative totals. Equal points share a rank. The API returns the top 25 entries
+  by default. A topic category counts each market that carries it in full, so category
   totals can exceed overall points. `All` markets count only in the unfiltered
   ranking.
-- Top climbers (`GET /api/leaderboard/climbers`, available under **Climbers** on `/leaderboard`) compare
+- The **Top climbers** panel (`GET /api/leaderboard/climbers`) compares
   each user's rank on the cumulative points ranking when the current day, week or
   month began with their rank now, optionally within one topic category. Only
   users who gained places are listed, largest gain first; users with no rank at
@@ -196,14 +195,14 @@ supplied images in `frontend/public/assets/`.
   as `greek-life`. Each filter change adds a browser history entry, and explicit
   defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
   canonical path. Top climbers follows the topic and shows This week for All
-  time; Win streaks stays unfiltered.
+  time. Hot streaks always shows the overall ranking.
 - The notification menu shows market review, closure, reminders, settlement,
   payouts and badge awards. Full history and email delivery are tracked in
   [#34](https://github.com/tedgershon/Pheme/issues/34) and
   [#33](https://github.com/tedgershon/Pheme/issues/33).
-- Home currently reuses market browsing. Distinct home/browse layouts remain
-  in [#18](https://github.com/tedgershon/Pheme/issues/18) and
-  [#19](https://github.com/tedgershon/Pheme/issues/19).
+- Home (`/`) features an open market, up to three markets pending resolution,
+  leaderboard highlights and up to six other popular open markets ordered by
+  pool size. **Browse all markets** opens the full listing at `/markets`.
 
 See [DATA_MODEL.md](DATA_MODEL.md) for persistence details and
 [MIGRATIONS.md](MIGRATIONS.md) before provisioning a database.

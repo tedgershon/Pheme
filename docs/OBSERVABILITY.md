@@ -61,7 +61,9 @@ only for recognized database errors; diagnostic text never becomes the message.
 
 ### User-facing messages
 
-The backend is the only source of the `message` a user sees. Each domain code
+For a structured API error, the frontend displays the backend's `message`.
+The frontend supplies messages for network failures, cancellations and malformed
+responses. Each domain code
 has one HTTP status and one message, listed below, whichever route or condition
 raises it. The generic codes `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`,
 `VALIDATION_FAILED` and `INTERNAL_ERROR` instead carry a message that names the

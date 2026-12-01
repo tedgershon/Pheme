@@ -120,7 +120,7 @@ Different surfaces have different "allowed answers." Use these vocabularies, not
 | `403` | Authenticated but role insufficient, or context overlay forbids (e.g., `creator(M)` trying to bet on `M`). |
 | `404` | Resource doesn't exist *or* exists but the role shouldn't know it does. Prefer `404` over `403` for resource-existence privacy. |
 | `409` | Conflict (e.g., already voted, market closed). |
-| `429` | Rate-limited (planned in issue #30). |
+| `429` | Reserved for rate limiting. The API defines `RATE_LIMITED` for this status. |
 | `5xx-ok` | Genuine server error allowed (e.g., DB unreachable). Not "an exception leaked." |
 | `5xx-bug` | Should never occur for this role; if observed, that's a bug to fix. |
 
@@ -513,9 +513,10 @@ Likewise, UI redirect destinations do not conceal the existence of route URLs.
    when they affect interpretation of the matrix.
 5. API coverage exists ([#11](https://github.com/tedgershon/Pheme/issues/11),
    [#12](https://github.com/tedgershon/Pheme/issues/12)): add the section 7 row
-   and its cell in `backend/tests/_matrix_cells.py` together. Optional schema
-   fuzzing ([#13](https://github.com/tedgershon/Pheme/issues/13)) is planned;
-   do not describe it as existing enforcement.
+   and its cell in `backend/tests/_matrix_cells.py` together. The optional
+   Schemathesis job runs when the repository variable `SCHEMATHESIS` is `1`
+   or the manual workflow input enables it. Failures produce a CI warning.
+   See the [local Schemathesis instructions](../backend/README.md#run-schemathesis-locally).
 6. Page coverage exists ([#15](https://github.com/tedgershon/Pheme/issues/15)):
    the Playwright page-gating tests read section 5 directly. Add a row and its
    `describePage()` call in `frontend/e2e/page-gating/` together; the coverage
