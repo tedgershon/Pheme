@@ -37,8 +37,10 @@ npx --no-install supabase db reset --local
 npx --no-install supabase migration list --local
 ```
 
-Use only the timestamped files in `supabase/migrations/`. All three versions
-listed in [MIGRATIONS.md](MIGRATIONS.md) must be recorded. There are no seeded
+Compare the recorded versions with the timestamped files in
+[`supabase/migrations/`](../supabase/migrations/). After a fresh local reset,
+the Local and Remote columns of the local migration list should match for every
+file. [MIGRATIONS.md](MIGRATIONS.md) describes each version. There are no seeded
 users, markets, balances or privileged accounts. New signups receive the normal
 1,000-coin grant and matching ledger entry through the database trigger.
 

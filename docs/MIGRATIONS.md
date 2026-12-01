@@ -18,8 +18,8 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 Deploy the backend with `GET /api/rewards/badges` before the leaderboard frontend that uses it. The catalog endpoint works with either set of tier names, so the badge rename migration can run independently.
 
 The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
-A database created from that chain must be rebuilt rather than migrated; see
-[rebuilding a hosted project](HOSTED_DEVELOPMENT.md#rebuild-a-project-created-before-the-baseline).
+For a hosted database with versions from that chain, see
+[Projects created before the baseline](HOSTED_DEVELOPMENT.md#projects-created-before-the-baseline).
 
 Never edit an applied version. Add a new timestamped file for future changes.
 The baseline contains initial `CREATE TABLE` statements and must **never** be
