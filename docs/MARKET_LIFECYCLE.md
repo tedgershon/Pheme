@@ -31,7 +31,7 @@ flowchart TD
     PC -->|Window ends: 3+ votes and no tie| R3([resolved: vote winner])
     PC -->|Window ends: under 3 votes or a tie| AR
 
-    AR -->|Admin decides YES / NO| R4([resolved: payout])
+    AR -->|Admin decides YES / NO on a binary market| R4([resolved: payout])
     AR -->|Admin decides AMBIGUOUS| R5([resolved: every bet refunded])
 ```
 
@@ -45,7 +45,9 @@ Admin dashboard panels, in the order a market reaches them:
 
 - **Approve New Markets** (`/admin/review`)
 - **Monitor Disputes** (`/admin/disputes`), which is view-only
-- **Resolve Markets** (`/admin/resolve`)
+- **Resolve Markets** (`/admin/resolve`). If an admin created the market,
+  another admin must settle it. Binary markets support YES, NO and AMBIGUOUS. For
+  multichoice markets the available decision is AMBIGUOUS, which refunds all stakes.
 - **Platform Statistics** (`/admin/stats`)
 - **Manage User Roles** (`/admin/users`), for super admins only
 
@@ -57,8 +59,8 @@ Admin dashboard panels, in the order a market reaches them:
 | `closed` | Approve New Markets, **Approved** (badge: Closed) | Backroll panel on the market page; resolution reminders |
 | `pending_resolution` | Approve New Markets, **Approved** (badge: Pending Resolution) | Backroll panel on the market page |
 | `disputed` | Monitor Disputes, **Voting**; **Approved** (badge: Disputed) | Read concerns and tallies; vote like any neutral user; backroll |
-| `admin_review` (from a dispute) | Resolve Markets (decide here); Monitor Disputes, **Pending Admin**; **Approved** (badge: Pending Admin) | Resolve YES, NO or AMBIGUOUS |
-| `admin_review` (from community resolution) | Resolve Markets (no dispute case, so not in Monitor Disputes); **Approved** (badge: Pending Admin) | Resolve YES, NO or AMBIGUOUS |
+| `admin_review` (from a dispute) | Resolve Markets (decide here); Monitor Disputes, **Pending Admin**; **Approved** (badge: Pending Admin) | Adjudicate in Resolve Markets under the rules above |
+| `admin_review` (from community resolution) | Resolve Markets (no dispute case, so not in Monitor Disputes); **Approved** (badge: Pending Admin) | Adjudicate in Resolve Markets under the rules above |
 | `resolved` | Approve New Markets, **Approved** (badge: Resolved) | None (backroll refuses resolved markets) |
 
 Platform Statistics counts markets in every status.
