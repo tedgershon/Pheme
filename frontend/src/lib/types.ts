@@ -64,6 +64,8 @@ export interface MarketOption {
 
 export interface Market {
   id: string;
+  /** Unique and fixed at creation; the market's page is /markets/<slug>. */
+  slug: string;
   title: string;
   description: string;
 
@@ -114,6 +116,8 @@ export interface Bet {
   option_id?: string | null;
   amount: number;
   created_at: string;
+  /** The market's slug; only portfolio responses carry it. */
+  market_slug?: string | null;
 }
 
 export type TransactionType =
@@ -416,6 +420,8 @@ export interface NotificationResponse {
   title: string;
   body: string;
   metadata: Record<string, unknown>;
+  /** Slug of the market in metadata, when the reader can see that market. */
+  market_slug?: string | null;
   is_read: boolean;
   created_at: string;
 }

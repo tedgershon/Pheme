@@ -1,5 +1,6 @@
 import { ArrowRight, Clock3, Scale } from "lucide-react";
 import Link from "next/link";
+import { marketPath } from "@/lib/market-paths";
 import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,7 @@ export function PendingResolutionList({
         {markets.map((market, index) => (
           <li key={market.id} data-testid="home-pending-market-card">
             <Link
-              href={`/markets/${market.id}`}
+              href={marketPath(market)}
               className="group flex gap-3 rounded-md py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
+import { marketPath } from "@/lib/market-paths";
 import {
   useCastCommunityVote,
   useCastDisputeVote,
@@ -140,7 +141,7 @@ function ResolutionCard({
     <section className="flex flex-col gap-3 rounded-xl border border-black/[0.06] bg-card p-4 text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:border-white/10">
       <div className="space-y-2">
         <h2 className="text-base leading-snug font-bold">
-          <Link href={`/markets/${market.id}`} className="hover:underline">
+          <Link href={marketPath(market)} className="hover:underline">
             {market.title}
           </Link>
         </h2>

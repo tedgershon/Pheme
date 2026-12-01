@@ -17,6 +17,8 @@ export type { Role };
 
 export interface SeededMarket {
   id: string;
+  /** Assigned by the database from the title; the page is /markets/<slug>. */
+  slug: string;
   title: string;
   status: string;
   creator_id: string;

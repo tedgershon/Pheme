@@ -177,9 +177,9 @@ export function describePage(route: string) {
         // Dynamic routes get a real seeded row; its title is the marker.
         let visit = SAMPLE_PATHS[route] ?? route;
         let markerName = MARKERS[route];
-        if (route === "/markets/[id]") {
+        if (route === "/markets/[slug]") {
           const market: SeededMarket = await seedMarket();
-          visit = `/markets/${market.id}`;
+          visit = `/markets/${market.slug}`;
           markerName = market.title;
         }
         if (!markerName) throw new Error(`No marker heading for ${route}`);

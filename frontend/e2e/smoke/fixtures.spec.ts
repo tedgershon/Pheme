@@ -27,7 +27,7 @@ test("seedMarket returns a market that its page renders", async ({
   const market = await seedMarket({ status: "open" });
   expect(market.id).toMatch(UUID);
 
-  await page.goto(`/markets/${market.id}`);
+  await page.goto(`/markets/${market.slug}`);
   await expect(page.getByRole("heading", { name: market.title })).toBeVisible();
 });
 
@@ -55,7 +55,7 @@ test("setBalance changes the balance the app shows", async ({
   await setBalance("user", 0);
   await signInAs("user");
 
-  await page.goto(`/markets/${market.id}`);
+  await page.goto(`/markets/${market.slug}`);
   await expect(page.getByRole("heading", { name: market.title })).toBeVisible();
   await expect(page.locator('header a[href="/portfolio"]')).toHaveText("0");
 });

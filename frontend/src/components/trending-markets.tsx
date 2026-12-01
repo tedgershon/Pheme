@@ -7,6 +7,7 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { marketPath } from "@/lib/market-paths";
 import {
   topMarketsQuery,
   trendingMarketsQuery,
@@ -52,7 +53,7 @@ function RankedMarketList({ markets }: { markets: Market[] }) {
           return (
             <Link
               key={market.id}
-              href={`/markets/${market.id}`}
+              href={marketPath(market)}
               className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-accent/50"
             >
               <span className="flex w-8 shrink-0 items-center justify-center text-xl font-bold text-muted-foreground">

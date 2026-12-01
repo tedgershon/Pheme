@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
+import { marketPath } from "@/lib/market-paths";
 import {
   useDeleteNotification,
   useMarkNotificationsRead,
@@ -20,10 +21,11 @@ import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
 
 function marketHref(n: NotificationResponse): string | null {
-  if (typeof n.metadata?.market_id !== "string") return null;
+  const id = n.metadata?.market_id;
+  if (typeof id !== "string") return null;
   return n.type === "market_submitted"
-    ? `/admin/review?marketId=${n.metadata.market_id}`
-    : `/markets/${n.metadata.market_id}`;
+    ? `/admin/review?marketId=${id}`
+    : marketPath({ id, slug: n.market_slug });
 }
 
 function timeAgo(iso: string): string {

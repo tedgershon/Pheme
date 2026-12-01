@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { type AdminDisputeCaseParams, parseApiError } from "@/lib/api";
+import { marketPath } from "@/lib/market-paths";
 import { adminDisputeCasesQuery } from "@/lib/query/queries/admin";
 import { useMe } from "@/lib/query/queries/auth";
 import type { AdminDisputeCase } from "@/lib/types";
@@ -53,7 +54,7 @@ function CaseCard({ item }: { item: AdminDisputeCase }) {
           <MarketTopicBadges categories={market.categories} />
         </div>
         <Link
-          href={`/markets/${market.id}`}
+          href={marketPath(market)}
           className="text-lg font-semibold hover:underline"
         >
           {market.title}

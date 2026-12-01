@@ -13,6 +13,7 @@ import {
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { marketTopics } from "@/lib/constants";
+import { marketPath } from "@/lib/market-paths";
 import { betsForMarketQuery } from "@/lib/query/queries/markets";
 import type { Bet, Market, PricePoint } from "@/lib/types";
 
@@ -129,7 +130,7 @@ export function FeaturedMarket({ market }: { market: Market }) {
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 @2xl:col-start-1 @2xl:row-start-2 @2xl:self-end">
           <Link
-            href={`/markets/${market.id}`}
+            href={marketPath(market)}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-white px-4 text-sm font-bold text-(--feature-ink) transition-[transform,box-shadow,background-color] duration-100 [box-shadow:0_4px_0_rgb(255_255_255/30%)] hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white active:translate-y-0.5 active:[box-shadow:0_2px_0_rgb(255_255_255/30%)] [&_svg]:size-4"
           >
             View market <ArrowRight aria-hidden="true" />

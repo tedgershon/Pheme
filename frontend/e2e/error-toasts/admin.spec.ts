@@ -247,8 +247,11 @@ const BACKROLL_DONE =
   "Backroll complete: 1 bet(s) cancelled, 10 Tartan Coin(s) refunded.";
 
 /** Opens the market's backroll panel with a cutoff entered. */
-async function openBackroll(page: Page, market: { id: string; title: string }) {
-  await page.goto(`/markets/${market.id}`);
+async function openBackroll(
+  page: Page,
+  market: { slug: string; title: string },
+) {
+  await page.goto(`/markets/${market.slug}`);
   await expect(page.getByRole("heading", { name: market.title })).toBeVisible();
   const cutoff = page.getByLabel("Cutoff Date/Time");
   const execute = page.getByRole("button", {
@@ -328,7 +331,7 @@ test("a failed backroll can be retried; a successful one stays disabled after re
   await expectBackrollDone(page);
 
   await signInAs("super_admin");
-  await page.goto(`/markets/${market.id}`);
+  await page.goto(`/markets/${market.slug}`);
   await expectBackrollDone(page);
 });
 

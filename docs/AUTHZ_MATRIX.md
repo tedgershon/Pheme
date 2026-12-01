@@ -135,7 +135,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Curated dashboard with a featured open market and capped open/pending-resolution cards; market reads are public, betting requires auth. |
 | `/markets` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Full market browsing with open, pending-resolution and closed sections. Shows the All topic filter, which includes uncategorized markets; each topic has its own path (`/markets/[category]`). |
 | `/markets/[category]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | The `/markets` page filtered to one topic by its slug (`/markets/greek-life`), served by the `[id]` route. `/markets/all` redirects to `/markets`. |
-| `/markets/[id]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page. Bet/resolve/dispute controls per UI matrix. |
+| `/markets/[slug]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page at the market's slug (`/markets/will-cmu-win-homecoming`), served by the `[id]` route. Bet/resolve/dispute controls per UI matrix. A `/markets/<uuid>` link from before slugs opens the same market: public markets redirect on the server (`308`); for a private market the viewer can see, the page loads by UUID and then shows the slug path. Neither path reveals a private market, or its slug, to anyone else. Market slugs never equal `create`, `all` or a topic segment. |
 | `/markets/create` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Anonymous/demo cannot create markets; the proxy redirects before rendering. |
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
 | `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own profile only; no `/profile/[id]` route exists. |
@@ -184,7 +184,7 @@ of browser coverage (§6d).
 
 Only mutating or context-conditional controls are listed. Read-only sections (probability charts, market info) follow page-matrix rules.
 
-### 6a. Market detail page (`/markets/[id]`)
+### 6a. Market detail page (`/markets/[slug]`)
 
 `M` = the market being viewed.
 

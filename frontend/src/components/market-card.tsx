@@ -4,6 +4,7 @@ import { getMarketPool } from "@/components/market-outcomes";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
+import { marketPath } from "@/lib/market-paths";
 import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -123,7 +124,7 @@ export function MarketCard({ market }: { market: Market }) {
 
   return (
     <Link
-      href={`/markets/${market.id}`}
+      href={marketPath(market)}
       className="group flex h-full min-w-0 flex-col gap-4 rounded-xl border border-black/[0.06] bg-card p-[18px] text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(0,0,0,0.05),0_10px_20px_-4px_rgba(0,0,0,0.1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
     >
       <div className="min-w-0 space-y-1.5">

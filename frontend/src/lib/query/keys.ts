@@ -27,6 +27,9 @@ export const queryKeys = {
     resolutions: ["markets", "resolutions"] as const,
     review: ["markets", "review"] as const,
   },
+  // The market ID a slug names. Outside "markets" so market invalidations,
+  // which never change it, do not refetch it.
+  marketIdForSlug: (slug: string) => ["market-slug", slug] as const,
   bets: {
     forMarket: (marketId: string, p?: ListBetsParams) =>
       ["bets", "market", marketId, p ?? {}] as const,

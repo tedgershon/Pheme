@@ -12,6 +12,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
+- `market-paths/`: market pages at `/markets/<slug>` (#138): duplicate,
+  reserved and letterless titles, direct navigation, and redirects from
+  `/markets/<uuid>` links under the market visibility rules.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page.
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default

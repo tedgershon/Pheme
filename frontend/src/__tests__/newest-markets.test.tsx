@@ -5,6 +5,7 @@ import type { Market } from "@/lib/types";
 
 const market: Market = {
   id: "game",
+  slug: "will-cmu-win",
   title: "Will CMU win?",
   description: "",
   creator_id: "creator",
@@ -38,9 +39,9 @@ describe("Newest Markets rows", () => {
       );
       expect(row).toContain(`class="${color}">${label}</span>`);
       expect(row).toContain("Sports");
-      expect(row).toContain('href="/markets/game"');
+      expect(row).toContain('href="/markets/will-cmu-win"');
       expect(row).toMatch(
-        /<a\b(?=[^>]*href="\/markets\/game")(?=[^>]*aria-label="Predict on Will CMU win\?")[^>]*>Predict<\/a>/,
+        /<a\b(?=[^>]*href="\/markets\/will-cmu-win")(?=[^>]*aria-label="Predict on Will CMU win\?")[^>]*>Predict<\/a>/,
       );
     },
   );

@@ -20,6 +20,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { CATEGORIES } from "@/lib/constants";
 import { marketsPath, marketsTopic, pushFilterPath } from "@/lib/filter-paths";
+import { marketPath } from "@/lib/market-paths";
 import {
   betsForMarketQuery,
   marketsQuery,
@@ -103,7 +104,7 @@ function TrendingMarkets() {
         </p>
       ) : (
         <Link
-          href={`/markets/${activeMarket.id}`}
+          href={marketPath(activeMarket)}
           className="group grid gap-3 sm:grid-cols-[minmax(0,363fr)_minmax(0,372fr)]"
         >
           <div className="flex min-w-0 flex-col gap-2">
@@ -204,10 +205,7 @@ export function NewestMarkets({ markets }: { markets: Market[] }) {
             <li key={market.id} className="flex items-center gap-4 px-4 py-2">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <h3 className="text-sm font-semibold">
-                  <Link
-                    href={`/markets/${market.id}`}
-                    className="hover:underline"
-                  >
+                  <Link href={marketPath(market)} className="hover:underline">
                     {market.title}
                   </Link>
                 </h3>
@@ -218,7 +216,7 @@ export function NewestMarkets({ markets }: { markets: Market[] }) {
                   <NewestMarketChance market={market} />
                 </span>
                 <Link
-                  href={`/markets/${market.id}`}
+                  href={marketPath(market)}
                   aria-label={`Predict on ${market.title}`}
                   className={buttonVariants({ variant: "outline", size: "xs" })}
                 >
