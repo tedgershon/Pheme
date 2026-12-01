@@ -169,7 +169,7 @@ def test_eligibility_for_an_unknown_market_is_404(monkeypatch):
 
 def _market(market_id, status, **extra):
     return {
-        "id": market_id, "title": market_id, "description": "d", "creator_id": "creator",
+        "id": market_id, "slug": market_id, "title": market_id, "description": "d", "creator_id": "creator",
         "created_at": "2026-11-01T00:00:00+00:00", "close_at": "2026-11-02T00:00:00+00:00",
         "status": status, "resolution_criteria": "Official result", "category": "All", "categories": ["All"],
         "yes_pool_total": 10, "no_pool_total": 5, "market_type": "binary",

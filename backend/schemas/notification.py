@@ -10,6 +10,8 @@ class NotificationResponse(BaseModel):
     title: str
     body: str
     metadata: dict = {}
+    # Slug of the market in metadata, when the reader can see that market.
+    market_slug: str | None = None
     is_read: bool
     created_at: datetime
 

@@ -38,6 +38,11 @@ class BetResponse(BaseModel):
     created_at: datetime
 
 
+class PortfolioBetResponse(BetResponse):
+    # The bet's market page is /markets/<market_slug>.
+    market_slug: str | None = None
+
+
 class PlaceBetResponse(BaseModel):
     bet_id: str
     new_balance: float

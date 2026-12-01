@@ -282,7 +282,7 @@ streak is exposed.
 | GET | `/hot` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/trending` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/top` | `200` | `200` | `200` | `200` | `200` |
-| GET | `/{id}` | `200` / `404` | `200` / `404` | `200` | `200` | `200` |
+| GET | `/{id}` (UUID or slug) | `200` / `404` | `200` / `404` | `200` | `200` | `200` |
 | POST | `` | `401` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` |
 | POST | `/{id}/resolve` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
 | POST | `/{id}/community-resolution` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
@@ -300,6 +300,8 @@ and all matching records to admins and super-admins. Category and pagination
 apply after the ownership restriction. Detail requests for those private states
 return the same `404 MARKET_NOT_FOUND` as a missing ID unless the caller is the
 creator or an admin. Approved market states remain publicly readable.
+`GET /{id}` accepts the market's UUID or its slug (#138) and applies the same
+rules to both; a canonical UUID is always looked up as an ID.
 
 These rules also apply to direct Supabase reads through SELECT RLS. Option
 labels inherit their parent market's visibility. The backend passes validated
@@ -407,6 +409,10 @@ from `p_admin_id`, and anonymous database clients cannot execute it. Direct
 | POST | `/read` | `401` | `200` (marks own) | n/a | `200` | `200` |
 | POST | `/{id}/read` | `401` | `200` | `404` | `200` if owner else `404` | same |
 | DELETE | `/{id}` | `401` | `200` | `404` | `200` if owner else `404` | same |
+
+Each listed notification carries `market_slug` for the market in its metadata,
+looked up with the caller's session, so it is `null` when the caller cannot
+read that market.
 
 Owner mark-read and delete preserve the existing `200 {"status":"ok"}`
 contract. A repeated mark-read succeeds while the row exists; deleting it again

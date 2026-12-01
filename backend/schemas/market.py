@@ -311,6 +311,8 @@ class MarketOptionResponse(BaseModel):
 
 class MarketResponse(BaseModel):
     id: str
+    # Unique and fixed at creation; the market page is /markets/<slug>.
+    slug: str
     title: str
     description: str
     creator_id: str

@@ -11,6 +11,7 @@ from dependencies import (
 )
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
+from services.market_slugs import market_slugs
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"], responses=error_responses(400, 401))
 
@@ -24,7 +25,12 @@ async def list_notifications(
     supabase: Annotated[Client, Depends(get_supabase_client)],
     token: str | None = Depends(get_user_token),
 ):
-    """List the user's notifications, newest first."""
+    """List the user's notifications, newest first.
+
+    Each carries ``market_slug`` for the market in its metadata, so the link can
+    use the market's readable path; null when there is no market or the caller
+    cannot read it.
+    """
     with user_auth(supabase, token):
         result = (
             supabase.table("notifications")
@@ -34,7 +40,14 @@ async def list_notifications(
             .range(offset, offset + limit - 1)
             .execute()
         )
-    return result.data or []
+        notifications = result.data or []
+        slugs = market_slugs(supabase, (_metadata_market_id(n) for n in notifications))
+    return [{**n, "market_slug": slugs.get(_metadata_market_id(n))} for n in notifications]
+
+
+def _metadata_market_id(notification: dict) -> object:
+    metadata = notification.get("metadata")
+    return metadata.get("market_id") if isinstance(metadata, dict) else None
 
 
 @router.get("/unread-count")
