@@ -1,10 +1,8 @@
 "use client";
 
-import { Scale, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PhemeMark } from "@/components/pheme-logo";
-import { TartanCoin } from "@/components/tartan-coin";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
@@ -16,6 +14,7 @@ import {
   safeNextPath,
 } from "@/lib/sign-in-redirect";
 import { supabase } from "@/lib/supabase";
+import { SignInFeatures } from "./sign-in-features";
 
 /** Keeps the return path for the OAuth callback; `/` clears it. */
 function rememberNext(next: string) {
@@ -113,41 +112,7 @@ export default function SignInPage() {
         </p>
       </div>
 
-      <ul className="mt-6 space-y-3 px-1">
-        {[
-          {
-            icon: <TartanCoin size={16} />,
-            tile: "bg-warning-foreground",
-            title: "Predict with Tartan Coins",
-            body: "Virtual coins only. Nothing to buy, nothing to cash out.",
-          },
-          {
-            icon: <Scale className="size-4 text-success" />,
-            tile: "bg-success/10",
-            title: "Help resolve outcomes",
-            body: "Vote on results and earn a share of the pool.",
-          },
-          {
-            icon: <Trophy className="size-4 text-brand-accent" />,
-            tile: "bg-brand-tint",
-            title: "Climb the leaderboard",
-            body: "Weekly points, top climbers and hot streaks.",
-          },
-        ].map((item) => (
-          <li key={item.title} className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.tile}`}
-            >
-              {item.icon}
-            </span>
-            <div>
-              <p className="text-sm font-semibold">{item.title}</p>
-              <p className="text-xs text-muted-foreground">{item.body}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <SignInFeatures />
     </div>
   );
 }
