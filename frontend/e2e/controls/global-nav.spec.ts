@@ -118,36 +118,74 @@ describeControl("6b", '"Admin Panel" menu link', () => {
 });
 
 describeControl("6b", "Role-preview toggle", () => {
-  // The toggle lives in the account dropdown; anon has no dropdown at all.
-  // Its behavior (what a preview hides and keeps) is in role-preview.spec.ts.
+  // An eye icon in the header, immediately left of the bell. It renders from
+  // the real role; what a preview hides and keeps is in role-preview.spec.ts.
   const toggle = (page: Page) =>
-    page.getByRole("button", { name: /^View as User( \(on\))?$/ });
+    page
+      .getByRole("banner")
+      .getByRole("button", { name: "View as user", exact: true });
 
   test("anon → hidden", async ({ page, signInAs }) => {
     await openShell(page, signInAs, "anon");
-    await expectCell("hidden", accountMenu(page), toggle(page));
+    await expectCell("hidden", toggle(page));
   });
 
-  for (const [caller, cell] of [
-    ["user", "hidden"],
-    ["admin", "visible"],
-    ["super_admin", "visible"],
-  ] as const) {
-    test(`${caller} → ${cell} in the open account menu`, async ({
-      page,
-      signInAs,
-    }) => {
-      await openShell(page, signInAs, caller);
-      // Profile is in every open menu, so it proves the menu rendered.
-      const profile = page.getByRole("link", { name: "Profile", exact: true });
-      await expect(async () => {
-        if (!(await profile.isVisible())) await accountMenu(page).click();
-        await expect(profile).toBeVisible({ timeout: 1_000 });
-      }).toPass();
-      await expectCell(cell, toggle(page));
-      if (cell === "visible") {
+  test("user → hidden", async ({ page, signInAs }) => {
+    await openShell(page, signInAs, "user");
+    await expect(bell(page)).toBeVisible();
+    await expectCell("hidden", toggle(page));
+    // Not in the account dropdown either.
+    const profile = page.getByRole("link", { name: "Profile", exact: true });
+    await expect(async () => {
+      if (!(await profile.isVisible())) await accountMenu(page).click();
+      await expect(profile).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await expectCell(
+      "hidden",
+      page.getByRole("button", { name: /View as user/i }),
+    );
+  });
+
+  for (const caller of ["admin", "super_admin"] as const) {
+    for (const [layout, viewport] of [
+      ["desktop", { width: 1280, height: 800 }],
+      ["mobile", { width: 390, height: 844 }],
+    ] as const) {
+      test(`${caller} → visible beside the bell on ${layout}`, async ({
+        page,
+        signInAs,
+      }) => {
+        await page.setViewportSize(viewport);
+        await openShell(page, signInAs, caller);
+        await expectCell("visible", toggle(page));
         await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-      }
-    });
+
+        // Immediately left of the bell, same size, same row.
+        const [icon, bellBox] = await Promise.all([
+          toggle(page).boundingBox(),
+          bell(page).boundingBox(),
+        ]);
+        if (!icon || !bellBox) throw new Error("icon or bell has no box");
+        expect(icon.width).toBeCloseTo(bellBox.width, 0);
+        expect(icon.height).toBeCloseTo(bellBox.height, 0);
+        expect(icon.y).toBeCloseTo(bellBox.y, 0);
+        const gap = bellBox.x - (icon.x + icon.width);
+        expect(gap).toBeGreaterThanOrEqual(0);
+        expect(gap).toBeLessThanOrEqual(16);
+        // Nothing else in the header sits between them.
+        const between = await page
+          .getByRole("banner")
+          .locator("a, button")
+          .evaluateAll(
+            (els, [left, right]) =>
+              els.filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.left >= left && r.right <= right;
+              }).length,
+            [icon.x + icon.width, bellBox.x],
+          );
+        expect(between).toBe(0);
+      });
+    }
   }
 });

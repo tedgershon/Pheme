@@ -4,8 +4,9 @@
 // preview lives in memory only. The §6b cells themselves are checked in
 // global-nav.spec.ts.
 //
-// The toggle flips state, so tests only click it when it is in the opposite
-// state, and retry inside toPass() because clicks before hydration are lost.
+// The toggle is the eye icon beside the notification bell. It flips state, so
+// tests only click it when it is in the opposite state, and retry inside
+// toPass() because clicks before hydration are lost.
 
 import type { Page, Request } from "@playwright/test";
 import type { Role } from "../fixtures";
@@ -25,10 +26,15 @@ const NOTES = {
 const accountMenu = (page: Page) =>
   page.getByRole("button", { name: "Account menu" });
 const toggle = (page: Page) =>
-  page.getByRole("button", { name: /^View as User( \(on\))?$/ });
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "View as user", exact: true });
 const previewBar = (page: Page) => page.getByText(BAR_TEXT, { exact: true });
-const exitPreview = (page: Page) =>
-  page.getByRole("button", { name: "Exit preview", exact: true });
+// The bar's own box: the innermost div holding its text.
+const barBox = (page: Page) =>
+  page.locator("div", { has: previewBar(page) }).last();
+const closeBar = (page: Page) =>
+  barBox(page).getByRole("button", { name: "Close", exact: true });
 const profileLink = (page: Page) =>
   page.getByRole("link", { name: "Profile", exact: true });
 const adminPanel = (page: Page) =>
@@ -53,11 +59,10 @@ async function openMenu(page: Page) {
   }).toPass();
 }
 
-/** Turns the preview on or off with the dropdown toggle. */
+/** Turns the preview on or off with the header icon. */
 async function setPreview(page: Page, on: boolean) {
   await expect(async () => {
     if ((await previewBar(page).isVisible()) !== on) {
-      if (!(await toggle(page).isVisible())) await accountMenu(page).click();
       await expect(toggle(page)).toHaveAttribute("aria-pressed", String(!on), {
         timeout: 1_000,
       });
@@ -101,15 +106,20 @@ test.describe("role preview", () => {
     const market = await marketIn("open", { creator: "super_admin" });
     await openMarket(page, signInAs, "admin", market, NOTES.balance);
     await expectCell("visible", backroll(page));
-    await expectCell("hidden", previewBar(page), exitPreview(page));
+    await expectCell("hidden", previewBar(page));
 
     await setPreview(page, true);
     await expect(page.getByText(NOTES.balance).first()).toBeVisible();
     await expectCell("hidden", backroll(page));
+    // The icon stays, pressed, with the same name and tooltip; the dropdown no
+    // longer has it.
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle(page)).toHaveAttribute("title", "View as user");
     await openMenu(page);
     await expectCell("hidden", adminPanel(page));
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(toggle(page)).toHaveText("View as User (on)");
+    await expect(
+      page.getByRole("button", { name: /View as user/i }),
+    ).toHaveCount(1);
     // The role badge follows the preview too.
     await expectCell(
       "hidden",
@@ -118,15 +128,15 @@ test.describe("role preview", () => {
     );
     await accountMenu(page).click();
 
-    // "Exit preview" in the bar ends it, with no reload.
+    // Selecting the icon again ends it, with no reload, and unpresses it.
     await markDocument(page);
-    await expectCell("visible", exitPreview(page));
-    await exitPreview(page).click();
-    await expectCell("hidden", previewBar(page), exitPreview(page));
+    await setPreview(page, false);
+    await expectCell("hidden", previewBar(page));
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle(page)).toHaveAttribute("title", "View as user");
     await expectCell("visible", backroll(page));
     await openMenu(page);
     await expectCell("visible", adminPanel(page));
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     expect(await documentMarked(page)).toBe(true);
   });
 
@@ -143,10 +153,61 @@ test.describe("role preview", () => {
     await expect(page.getByText(NOTES.adminReview).first()).toBeVisible();
     await expectCell("hidden", resolveBanner(page), backroll(page));
 
-    // The toggle ends it as well as the bar's button.
     await setPreview(page, false);
-    await expectCell("hidden", exitPreview(page));
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     await expectCell("visible", resolveBanner(page));
+  });
+
+  test("the icon works from the keyboard with Enter and Space", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("admin");
+    await page.goto("/");
+    await expect(toggle(page)).toBeVisible();
+
+    // Retry because a key press before hydration is lost.
+    await expect(async () => {
+      if (!(await previewBar(page).isVisible())) {
+        await toggle(page).focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect(previewBar(page)).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await expect(toggle(page)).toBeFocused();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+
+    await page.keyboard.press("Space");
+    await expectCell("hidden", previewBar(page));
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("Close hides the bar until the preview is next turned on", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("admin");
+    await page.goto("/");
+    await setPreview(page, true);
+
+    // Closing hides only the bar: the preview stays on.
+    await closeBar(page).click();
+    await expectCell("hidden", previewBar(page), closeBar(page));
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await openMenu(page);
+    await expectCell("hidden", adminPanel(page));
+    await accountMenu(page).click();
+    await navLink(page, "Leaderboard").click();
+    await expect(heading(page, "Leaderboard")).toBeVisible(NAV);
+    await expectCell("hidden", previewBar(page));
+
+    // Turning the preview off and on again brings the bar back.
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expectCell("hidden", previewBar(page));
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expectCell("visible", previewBar(page), closeBar(page));
   });
 
   test("admin+creator previewing on their own open market keeps the creator restriction", async ({
@@ -201,7 +262,7 @@ test.describe("role preview", () => {
     expect(await documentMarked(page)).toBe(true);
 
     // After exit the admin pages render again, all without a reload.
-    await exitPreview(page).click();
+    await setPreview(page, false);
     await openMenu(page);
     await adminPanel(page).click();
     await expect(heading(page, "Admin Dashboard")).toBeVisible(NAV);
@@ -222,6 +283,17 @@ test.describe("role preview", () => {
     await page.goto("/");
     await expect(accountMenu(page)).toBeVisible();
     await setPreview(page, true);
+    // The bar sits directly under the navbar; its only control is Close.
+    const [nav, bar] = await Promise.all([
+      page.getByRole("banner").boundingBox(),
+      previewBar(page).boundingBox(),
+    ]);
+    if (!nav || !bar) throw new Error("navbar or preview bar has no box");
+    expect(bar.y).toBeGreaterThanOrEqual(nav.y + nav.height);
+    expect(bar.y).toBeLessThan(nav.y + nav.height + 12);
+    const barButtons = barBox(page).getByRole("button");
+    await expect(barButtons).toHaveCount(1);
+    await expect(barButtons).toHaveAccessibleName("Close");
     await markDocument(page);
 
     await navLink(page, "Leaderboard").click();
@@ -236,9 +308,9 @@ test.describe("role preview", () => {
     await expect(heading(page, "Resolutions")).toBeVisible();
     await expect(accountMenu(page)).toBeVisible();
     await expectCell("hidden", previewBar(page));
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     await openMenu(page);
     await expectCell("visible", adminPanel(page));
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     await accountMenu(page).click();
 
     await setPreview(page, true);

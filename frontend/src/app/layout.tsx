@@ -65,8 +65,8 @@ export default async function RootLayout({
             <SessionGate
               shell={
                 <>
-                  <RolePreviewBar />
                   <Navbar />
+                  <RolePreviewBar />
                   <DailyClaimBanner />
                   <DailyClaimModal />
                 </>

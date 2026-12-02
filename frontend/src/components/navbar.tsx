@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NotificationsMenu } from "@/components/notifications-menu";
 import { PhemeMark } from "@/components/pheme-logo";
+import { RolePreviewToggle } from "@/components/role-preview-toggle";
 import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { UserMenu } from "@/components/user-menu";
@@ -93,6 +94,7 @@ export function Navbar() {
                 <TartanCoin size={16} />
                 <span>{user.tartan_coin_balance.toLocaleString()}</span>
               </Link>
+              <RolePreviewToggle />
               <NotificationsMenu />
             </>
           )}

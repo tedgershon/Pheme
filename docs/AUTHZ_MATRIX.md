@@ -47,7 +47,7 @@ service role cannot write that list. Approved signups still receive only the
 
 ### Role-preview override (admin tooling)
 
-An `admin` or `super_admin` can use the role-preview toggle in the account dropdown (§6b) to *render the UI as if* they were `user`. **It is presentation-only:** the backend, the proxy and the database still read the actual profile role for every decision, and the preview is never sent to the API. The tables below describe intended page, control and API authorization; the role-preview toggle does not bypass server-side checks.
+An `admin` or `super_admin` can use the role-preview toggle beside the notification bell (§6b) to *render the UI as if* they were `user`. **It is presentation-only:** the backend, the proxy and the database still read the actual profile role for every decision, and the preview is never sent to the API. The tables below describe intended page, control and API authorization; the role-preview toggle does not bypass server-side checks.
 
 - **Target.** `user` only. A super admin cannot preview as `admin`, and there is no signed-out preview; use a signed-out window for `anon`/`demo`.
 - **Role, not identity.** Only the role changes. Context overlays (§3) still use the real account, so an admin previewing on a market they created or bet on still gets the creator or bettor restrictions.
@@ -210,11 +210,15 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | "Admin Panel" menu link | `hidden` | `hidden` | `visible` (in the account dropdown) | `visible` |
 | Role-preview toggle | `hidden` | `hidden` | `visible` | `visible` |
 
-The role-preview toggle (§2) sits in the account dropdown next to "Admin
-Panel". It renders from the real role, so it stays visible while previewing and
-the admin can always end the preview. While a preview is active, a bar on every
-page says the UI is shown as a regular user with permissions unchanged, and has
-an "Exit preview" button. The other cells in this section and in §6a and §6c
+The role-preview toggle (§2) is an icon-only "View as user" button in the
+header, immediately left of the notification bell on desktop and mobile. It
+shows an eye when the preview is off and a crossed-out eye when it is on, and
+reports its state with `aria-pressed`. It renders from the real role, so it
+stays visible while previewing and the admin can always end the preview. While a
+preview is active, a bar directly under the navbar on every page says the UI is
+shown as a regular user with permissions unchanged. Its close button hides the
+bar while the preview continues, and the bar returns the next time the preview
+is turned on. Only the icon (or a reload or sign-out) ends the preview. The other cells in this section and in §6a and §6c
 follow the previewed role.
 
 ### 6c. Admin pages

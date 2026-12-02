@@ -1,28 +1,35 @@
 "use client";
 
-import { Eye } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Eye, X } from "lucide-react";
 import { useMe } from "@/lib/query/queries/auth";
 import { useUiStore } from "@/lib/stores/uiStore";
 
-// Shown on every page while an admin previews the UI as a regular user, so
-// the preview is never forgotten. It is a view: permissions are unchanged.
+// Shown under the navbar while an admin previews the UI as a regular user, so
+// the preview is never forgotten. It is a view: permissions are unchanged. The
+// "View as user" icon in the header ends the preview; the close button only
+// hides this bar until the preview is next turned on.
 export function RolePreviewBar() {
   const { isPreviewing } = useMe();
-  const clearRolePreview = useUiStore((s) => s.clearRolePreview);
+  const dismissed = useUiStore((s) => s.rolePreviewBarDismissed);
+  const dismiss = useUiStore((s) => s.dismissRolePreviewBar);
 
-  if (!isPreviewing) return null;
+  if (!isPreviewing || dismissed) return null;
 
   return (
     <div className="border-b border-border bg-muted text-muted-foreground">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2">
-        <p className="flex items-center gap-2 text-sm">
-          <Eye size={16} className="shrink-0" />
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1">
+        <p className="flex items-center gap-1.5 text-[13px]">
+          <Eye size={14} className="shrink-0" />
           <span>Viewing as a user. Your admin permissions are unchanged.</span>
         </p>
-        <Button variant="outline" size="sm" onClick={clearRolePreview}>
-          Exit preview
-        </Button>
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Close"
+          className="-mr-1 shrink-0 rounded-md p-1 opacity-60 transition-opacity hover:opacity-100"
+        >
+          <X className="size-4" />
+        </button>
       </div>
     </div>
   );
