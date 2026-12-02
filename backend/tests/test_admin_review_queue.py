@@ -13,7 +13,7 @@ from dependencies import (
 )
 
 MARKET = {
-    "id": "m-dispute", "title": "Disputed", "description": "d", "creator_id": "creator",
+    "id": "m-dispute", "slug": "disputed", "title": "Disputed", "description": "d", "creator_id": "creator",
     "created_at": "2026-11-01T00:00:00+00:00", "close_at": "2026-11-02T00:00:00+00:00",
     "status": "admin_review", "resolution_criteria": "Official result", "category": "All", "categories": ["All"],
     "yes_pool_total": 100, "no_pool_total": 50, "official_source": "Registrar",
@@ -23,7 +23,8 @@ MARKET = {
     "market_type": "binary", "creator": {"andrew_id": "creator", "display_name": "Creator"},
 }
 COMMUNITY = {
-    **MARKET, "id": "m-community", "title": "Tied community vote", "proposed_outcome": None,
+    **MARKET, "id": "m-community", "slug": "tied-community-vote", "title": "Tied community vote",
+    "proposed_outcome": None,
     "dispute_deadline": None, "resolution_window_end": "2026-11-03T00:00:00+00:00",
     "market_type": "multichoice", "multichoice_type": "exclusive",
 }

@@ -421,8 +421,14 @@ export function listMarkets(
   });
 }
 
-export function getMarket(marketId: string, opts?: FetchOpts): Promise<Market> {
-  return apiFetch(`/api/markets/${marketId}`, { signal: opts?.signal });
+/** One market by its UUID or its slug; both follow the same visibility rules. */
+export function getMarket(
+  marketIdOrSlug: string,
+  opts?: FetchOpts,
+): Promise<Market> {
+  return apiFetch(`/api/markets/${encodeURIComponent(marketIdOrSlug)}`, {
+    signal: opts?.signal,
+  });
 }
 
 export function createMarket(body: CreateMarketRequest): Promise<Market> {

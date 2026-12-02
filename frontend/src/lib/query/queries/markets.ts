@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import * as api from "@/lib/api";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
@@ -18,6 +18,24 @@ export const marketQuery = (id: string) =>
     queryKey: queryKeys.markets.detail(id),
     queryFn: ({ signal }) => api.getMarket(id, { signal }),
     staleTime: STALE.MARKET_DETAIL,
+  });
+
+/**
+ * The ID of the market a slug names (#138). The market fetched to find it
+ * fills marketQuery(id), so the page that reads it next needs no second
+ * request. Market pages use the ID for every other query and mutation, so the
+ * existing keys and invalidators keep working. A slug always names the same
+ * market, so the answer stays fresh until a session change resets it.
+ */
+export const marketIdForSlugQuery = (qc: QueryClient, slug: string) =>
+  queryOptions({
+    queryKey: queryKeys.marketIdForSlug(slug),
+    queryFn: async ({ signal }) => {
+      const market = await api.getMarket(slug, { signal });
+      qc.setQueryData(queryKeys.markets.detail(market.id), market);
+      return market.id;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
 export const hotMarketsQuery = (limit?: number) =>

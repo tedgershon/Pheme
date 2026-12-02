@@ -1,11 +1,14 @@
+import type { DehydratedState } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LeaderboardPage from "@/app/leaderboard/[[...filters]]/page";
 import MarketDetailClient from "@/app/markets/[id]/detail-client";
 import MarketSegmentPage from "@/app/markets/[id]/page";
+import MarketSlugClient from "@/app/markets/[id]/slug-client";
 import { MarketsView } from "@/app/markets/markets-view";
 import MarketsPage from "@/app/markets/page";
 import {
+  ApiError,
   getMarket,
   getPointsLeaderboard,
   listBetsForMarket,
@@ -13,13 +16,18 @@ import {
 } from "@/lib/api";
 import { CATEGORIES } from "@/lib/constants";
 import { topicSlug } from "@/lib/filter-paths";
+import { queryKeys } from "@/lib/query/keys";
+import type { Market } from "@/lib/types";
 
-// Server routing for the filter paths in #133: which page a path renders,
-// which list it prefetches, and which explicit defaults redirect.
+// Server routing for the filter paths in #133 and the market paths in #138:
+// which page a path renders, what it prefetches, and which paths redirect.
 
 const navigation = vi.hoisted(() => ({
   redirect: vi.fn((path: string) => {
     throw new Error(`redirect ${path}`);
+  }),
+  permanentRedirect: vi.fn((path: string) => {
+    throw new Error(`permanent redirect ${path}`);
   }),
   notFound: vi.fn(() => {
     throw new Error("not found");
@@ -37,6 +45,12 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 }));
 
 const MARKET_ID = "3f1c2a4e-9b7d-4e2a-8c61-5d0f7a9b1e23";
+const MARKET = {
+  id: MARKET_ID,
+  slug: "will-cmu-win-homecoming",
+  title: "Will CMU win Homecoming?",
+} as Market;
+const MISSING = new ApiError(404, "");
 const TOPICS: [string, string | null][] = [
   ["All", null],
   ...CATEGORIES.map((topic): [string, string] => [topic, topic]),
@@ -91,17 +105,91 @@ describe("Markets routes", () => {
     await expect(segmentPage("all")).rejects.toThrow("redirect /markets");
     expect(navigation.redirect).toHaveBeenCalledWith("/markets");
   });
+});
 
-  it("/markets/<uuid> still renders the market detail page", async () => {
-    const page = (await segmentPage(MARKET_ID)) as ReactElement<{
-      children: ReactElement<{ id: string }>;
+describe("Market paths", () => {
+  /** The hydrated cache a slug page sends, by query key. */
+  function hydrated(page: ReactElement<{ state: DehydratedState }>) {
+    return new Map(
+      page.props.state.queries.map((q) => [
+        JSON.stringify(q.queryKey),
+        q.state.data,
+      ]),
+    );
+  }
+
+  it("/markets/<slug> renders the market and prefetches it by ID", async () => {
+    vi.mocked(getMarket).mockResolvedValueOnce(MARKET);
+    const page = (await segmentPage(MARKET.slug)) as ReactElement<{
+      state: DehydratedState;
+      children: ReactElement<{ slug: string }>;
     }>;
-    const detail = page.props.children;
-    expect(detail.type).toBe(MarketDetailClient);
-    expect(detail.props.id).toBe(MARKET_ID);
-    expect(getMarket).toHaveBeenCalledWith(MARKET_ID, expect.anything());
-    expect(listBetsForMarket).toHaveBeenCalled();
+    const client = page.props.children;
+    expect(client.type).toBe(MarketSlugClient);
+    expect(client.props.slug).toBe(MARKET.slug);
+    expect(getMarket).toHaveBeenCalledTimes(1);
+    expect(getMarket).toHaveBeenCalledWith(MARKET.slug, expect.anything());
+    expect(listBetsForMarket).toHaveBeenCalledWith(
+      MARKET_ID,
+      undefined,
+      expect.anything(),
+    );
+    const cache = hydrated(page);
+    expect(
+      cache.get(JSON.stringify(queryKeys.marketIdForSlug(MARKET.slug))),
+    ).toBe(MARKET_ID);
+    expect(cache.get(JSON.stringify(queryKeys.markets.detail(MARKET_ID)))).toBe(
+      MARKET,
+    );
+    expect(navigation.permanentRedirect).not.toHaveBeenCalled();
     expect(listMarkets).not.toHaveBeenCalled();
+  });
+
+  it("/markets/<slug> the server cannot see is left to the client", async () => {
+    // Private markets and unknown slugs: the client looks again with the session.
+    vi.mocked(getMarket).mockRejectedValueOnce(MISSING);
+    const page = (await segmentPage("pending-proposal")) as ReactElement<{
+      children: ReactElement<{ slug: string }>;
+    }>;
+    expect(page.props.children.type).toBe(MarketSlugClient);
+    expect(page.props.children.props.slug).toBe("pending-proposal");
+    expect(listBetsForMarket).not.toHaveBeenCalled();
+  });
+
+  it.each(CATEGORIES.map((topic) => [`${topicSlug(topic)}-2`]))(
+    "/markets/%s is a market page, not a topic filter",
+    async (slug) => {
+      vi.mocked(getMarket).mockResolvedValueOnce({ ...MARKET, slug });
+      const page = (await segmentPage(slug)) as ReactElement<{
+        children: ReactElement<{ slug: string }>;
+      }>;
+      expect(page.props.children.type).toBe(MarketSlugClient);
+      expect(getMarket).toHaveBeenCalledWith(slug, expect.anything());
+      expect(listMarkets).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([MARKET_ID, MARKET_ID.toUpperCase()])(
+    "/markets/%s redirects to the market's slug path",
+    async (id) => {
+      vi.mocked(getMarket).mockResolvedValueOnce(MARKET);
+      await expect(segmentPage(id)).rejects.toThrow(
+        `permanent redirect /markets/${MARKET.slug}`,
+      );
+      expect(getMarket).toHaveBeenCalledWith(id, expect.anything());
+      expect(listBetsForMarket).not.toHaveBeenCalled();
+    },
+  );
+
+  it("/markets/<uuid> the server cannot see renders the detail page by ID", async () => {
+    // The client loads it with the session, then shows the slug path.
+    vi.mocked(getMarket).mockRejectedValueOnce(MISSING);
+    const page = (await segmentPage(MARKET_ID)) as ReactElement<{
+      id: string;
+    }>;
+    expect(page.type).toBe(MarketDetailClient);
+    expect(page.props.id).toBe(MARKET_ID);
+    expect(navigation.permanentRedirect).not.toHaveBeenCalled();
   });
 });
 

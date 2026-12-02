@@ -102,6 +102,7 @@ def verify():
     psql(read_sql("supabase/tests/top_climbers.sql"))
     psql(read_sql("supabase/tests/login_streaks.sql"))
     psql(read_sql("supabase/tests/win_streaks.sql"))
+    psql(read_sql("supabase/tests/market_slugs.sql"))
     # Check every literal app RPC exists in the database, including service calls.
     rpc_names = set()
     for path in (ROOT / "backend").rglob("*.py"):
@@ -186,6 +187,43 @@ def verify_concurrent_check_ins():
         assert psql(state) == "2/2"
     psql(f"DELETE FROM transactions WHERE user_id = '{user}'; DELETE FROM auth.users WHERE id = '{user}';")
     print("  concurrent login check-ins passed", flush=True)
+
+
+def verify_market_slug_reservations():
+    """Market slugs never take /markets/create or a topic filter's segment."""
+    # The topic segment is the category lowercased with hyphens for spaces, as in
+    # frontend/src/lib/filter-paths.ts. "All" gives the explicit All segment.
+    segments = {"create", *(name.lower().replace(" ", "-") for name in api_categories())}
+    for segment in sorted(segments):
+        reserved = psql(f"SELECT private.market_slug_reserved('{segment}')")
+        assert reserved == "t", f"/markets/{segment} is not reserved from market slugs"
+    print("  market slug reservations match the categories passed", flush=True)
+
+
+def verify_concurrent_market_slugs():
+    """Overlapping inserts of one title each get their own slug."""
+    creator = "d2000000-0000-0000-0000-000000000001"
+    psql(f"INSERT INTO auth.users (id, email) VALUES ('{creator}', 'slugrace@andrew.cmu.edu');")
+
+    def create(_):
+        # Keep the transaction open briefly so the sessions really overlap.
+        output = psql(f"""BEGIN;
+            INSERT INTO markets
+                (title, description, creator_id, close_at, resolution_criteria, status, market_type)
+            VALUES ('Slug race!', 'Fixture', '{creator}', now() + interval '1 day', 'Fixture',
+                    'open', 'binary')
+            RETURNING slug;
+            SELECT pg_sleep(0.2);
+            COMMIT;""")
+        return output.splitlines()[0]
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        slugs = sorted(pool.map(create, range(6)))
+    assert slugs == sorted(["slug-race", *(f"slug-race-{n}" for n in range(2, 7))]), slugs
+    psql(f"""DELETE FROM markets WHERE creator_id = '{creator}';
+        DELETE FROM transactions WHERE user_id = '{creator}';
+        DELETE FROM auth.users WHERE id = '{creator}';""")
+    print("  concurrent market slugs passed", flush=True)
 
 
 def api_categories():
@@ -374,6 +412,44 @@ def verify_badge_rename_upgrade():
     print("  CMU badge names for existing earned and equipped badges passed", flush=True)
 
 
+def verify_market_slug_upgrade():
+    """Existing markets get unique slugs, oldest first, and new ones continue the numbering."""
+    upgrade = next(path for path in MIGRATIONS if path.name.endswith("_market_slugs.sql"))
+    reset(MIGRATIONS[: MIGRATIONS.index(upgrade)])
+    creator = "d3000000-0000-0000-0000-000000000001"
+    psql(f"INSERT INTO auth.users (id, email) VALUES ('{creator}', 'slugupgrade@andrew.cmu.edu');")
+    # (title, status, days since creation, slug after the upgrade), inserted in
+    # this order, which is not the order of creation.
+    cases = [
+        ("Will CMU win Homecoming?", "open", 1, "will-cmu-win-homecoming-2"),
+        ("Will CMU win homecoming", "resolved", 5, "will-cmu-win-homecoming"),
+        ("Sports", "denied", 4, "sports-2"),
+        ("???", "pending_review", 3, "market"),
+        ("¿¿¿", "closed", 2, "market-2"),
+    ]
+    for title, status, days, _ in cases:
+        psql(f"""INSERT INTO markets
+            (title, description, creator_id, created_at, close_at, resolution_criteria, status, market_type)
+            VALUES ('{title}', 'Fixture', '{creator}', now() - interval '{days} days',
+                    now() + interval '1 day', 'Fixture', '{status}', 'binary');""")
+    for migration in MIGRATIONS[MIGRATIONS.index(upgrade):]:
+        shutil.copyfile(migration, WORK / "supabase/migrations" / migration.name)
+    cli("migration", "up", "--local")
+
+    slug = "SELECT slug FROM markets WHERE title = '{}'"
+    for title, _, _, expected in cases:
+        assert psql(slug.format(title)) == expected, (title, psql(slug.format(title)))
+    psql(f"""INSERT INTO markets
+        (title, description, creator_id, close_at, resolution_criteria, status, market_type)
+        VALUES ('will cmu win homecoming', 'Fixture', '{creator}', now() + interval '1 day',
+                'Fixture', 'pending_review', 'binary');""")
+    assert psql(slug.format("will cmu win homecoming")) == "will-cmu-win-homecoming-3"
+    psql(f"""DELETE FROM markets WHERE creator_id = '{creator}';
+        DELETE FROM transactions WHERE user_id = '{creator}';
+        DELETE FROM auth.users WHERE id = '{creator}';""")
+    print("  market slug backfill for existing markets passed", flush=True)
+
+
 def verify_operator_bootstrap():
     target = "80000000-0000-0000-0000-000000000001"
     other = "80000000-0000-0000-0000-000000000002"
@@ -453,10 +529,13 @@ def main():
     verify()
     verify_category_constraint()
     verify_concurrent_check_ins()
+    verify_market_slug_reservations()
+    verify_concurrent_market_slugs()
     verify_operator_bootstrap()
     cli("migration", "up", "--local")  # no pending versions, no replay
     verify_category_upgrade()
     verify_badge_rename_upgrade()
+    verify_market_slug_upgrade()
     print("Fresh bootstrap passed.", flush=True)
 
 

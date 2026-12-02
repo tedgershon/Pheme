@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
+import { marketPath } from "@/lib/market-paths";
 import { useAdminResolveMarket } from "@/lib/query/mutations/admin";
 import { adminReviewQueueQuery } from "@/lib/query/queries/admin";
 import { useMe } from "@/lib/query/queries/auth";
@@ -199,7 +200,7 @@ function QueueItem({
               )}
               <MarketTopicBadges categories={market.categories} />
               <Link
-                href={`/markets/${market.id}`}
+                href={marketPath(market)}
                 className="text-sm text-primary hover:underline"
               >
                 View market page

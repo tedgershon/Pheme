@@ -34,7 +34,7 @@ async function openMarket(
   market: StatedMarket,
   marker: string | RegExp,
 ) {
-  await page.goto(`/markets/${market.id}`);
+  await page.goto(`/markets/${market.slug}`);
   await expect(page.getByRole("heading", { name: market.title })).toBeVisible();
   await expect(page.getByText(marker).first()).toBeVisible();
 }

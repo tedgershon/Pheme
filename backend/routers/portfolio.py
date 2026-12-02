@@ -10,11 +10,12 @@ from dependencies import (
     get_user_token,
     user_auth,
 )
-from schemas.bet import BetResponse
+from schemas.bet import PortfolioBetResponse
 from schemas.errors import error_responses
 from schemas.market import MarketResponse
 from schemas.transaction import TransactionResponse
 from schemas.user import WinStreakResponse
+from services.market_slugs import market_slugs
 
 router = APIRouter(prefix="/api", tags=["portfolio"], responses=error_responses(400, 401))
 
@@ -47,7 +48,7 @@ async def get_my_win_streak(
     return supabase.rpc("get_user_win_streak", {"p_user_id": current_user["id"]}).execute().data
 
 
-@router.get("/portfolio", response_model=list[BetResponse])
+@router.get("/portfolio", response_model=list[PortfolioBetResponse])
 async def get_portfolio(
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
@@ -62,8 +63,10 @@ async def get_portfolio(
             .order("created_at", desc=True)
             .execute()
         )
+        bets = result.data or []
+        slugs = market_slugs(supabase, (bet["market_id"] for bet in bets))
 
-    return result.data or []
+    return [{**bet, "market_slug": slugs.get(bet["market_id"])} for bet in bets]
 
 
 @router.get("/transactions", response_model=list[TransactionResponse])

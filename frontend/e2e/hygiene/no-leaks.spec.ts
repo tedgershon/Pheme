@@ -61,7 +61,7 @@ test.describe("no session token in the rendered page", () => {
   }) => {
     const market = await seedMarket({ status: "open", creatorRole: "admin" });
     await signInAs("user");
-    await page.goto(`/markets/${market.id}`);
+    await page.goto(`/markets/${market.slug}`);
     await expect(
       page.getByRole("heading", { name: market.title }),
     ).toBeVisible();
@@ -98,7 +98,7 @@ test.describe("another account's Andrew ID", () => {
       "/profile",
       "/resolutions",
       "/rewards",
-      `/markets/${open.id}`,
+      `/markets/${open.slug}`,
     ]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
@@ -133,7 +133,7 @@ test.describe("another account's Andrew ID", () => {
       { method: "POST", path: /^\/api\/markets\/[^/]+\/bets$/ },
       { token: await accessTokenFor("admin") },
     );
-    await page.goto(`/markets/${market.id}`);
+    await page.goto(`/markets/${market.slug}`);
     await expect(page.getByText("Your balance:")).toBeVisible();
 
     await actAndAwaitResponse(
@@ -159,10 +159,10 @@ test.describe("server failures", () => {
   async function openForBet(
     page: Page,
     signInAs: (role: "user") => Promise<void>,
-    market: { id: string; title: string },
+    market: { slug: string; title: string },
   ) {
     await signInAs("user");
-    await page.goto(`/markets/${market.id}`);
+    await page.goto(`/markets/${market.slug}`);
     await expect(
       page.getByRole("heading", { name: market.title }),
     ).toBeVisible();
@@ -201,7 +201,7 @@ test.describe("server failures", () => {
         () => (window as unknown as { __noReload?: boolean }).__noReload,
       ),
     ).toBe(true);
-    expect(page.url()).toContain(`/markets/${market.id}`);
+    expect(page.url()).toContain(`/markets/${market.slug}`);
   });
 
   test("a 5xx with a raw error body shows a generic message, not the body", async ({

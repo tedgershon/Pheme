@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { BetForm } from "@/components/bet-form";
 import {
@@ -36,6 +37,7 @@ import {
   marketBackroll,
   responseBackroll,
 } from "@/lib/backroll";
+import { marketPath } from "@/lib/market-paths";
 import { useBackrollMarket } from "@/lib/query/mutations/admin";
 import { usePlaceBet } from "@/lib/query/mutations/bets";
 import {
@@ -130,6 +132,31 @@ function useResolutionCountdown(end: string | null | undefined) {
   }, [end]);
 
   return { text, urgent };
+}
+
+export function MarketLoading() {
+  return (
+    <output className="block text-sm text-muted-foreground">
+      Loading market...
+    </output>
+  );
+}
+
+/** A market the viewer cannot load: missing, private to others, or an error. */
+export function MarketUnavailable({ error }: { error: unknown }) {
+  const notFound = error instanceof ApiError && error.status === 404;
+  return (
+    <div className="space-y-4 py-12 text-center">
+      <h1 className="text-2xl font-bold">
+        {notFound
+          ? "Market not found"
+          : "This market is unavailable right now."}
+      </h1>
+      <Link href="/" className="text-primary underline">
+        Back to markets
+      </Link>
+    </div>
+  );
 }
 
 export default function MarketDetailClient({ id }: { id: string }) {
@@ -230,6 +257,17 @@ export default function MarketDetailClient({ id }: { id: string }) {
 
   const countdown = useResolutionCountdown(market?.resolution_window_end);
 
+  // A link by UUID, from before slugs, shows the market's slug path. The
+  // server redirects public markets; this covers ones only the viewer can see.
+  const pathname = usePathname();
+  const legacyPath = market ? marketPath({ id: market.id }) : null;
+  const slugPath = market?.slug ? marketPath(market) : null;
+  useEffect(() => {
+    if (slugPath && pathname?.toLowerCase() === legacyPath) {
+      window.history.replaceState(null, "", slugPath);
+    }
+  }, [legacyPath, slugPath, pathname]);
+
   const isMultichoice = market?.market_type === "multichoice";
   const marketOptions = market?.options ?? [];
   const mcTotalPool = marketOptions.reduce((s, o) => s + o.pool_total, 0);
@@ -260,26 +298,10 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }, [isMultichoice, marketOptions, visibleOptionIds.length]);
 
   if (!market) {
-    if (marketPending) {
-      return (
-        <output className="block text-sm text-muted-foreground">
-          Loading market...
-        </output>
-      );
-    }
-    const notFound =
-      marketError instanceof ApiError && marketError.status === 404;
-    return (
-      <div className="space-y-4 py-12 text-center">
-        <h1 className="text-2xl font-bold">
-          {notFound
-            ? "Market not found"
-            : "This market is unavailable right now."}
-        </h1>
-        <Link href="/" className="text-primary underline">
-          Back to markets
-        </Link>
-      </div>
+    return marketPending ? (
+      <MarketLoading />
+    ) : (
+      <MarketUnavailable error={marketError} />
     );
   }
 

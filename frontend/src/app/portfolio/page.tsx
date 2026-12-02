@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import { marketTopics } from "@/lib/constants";
+import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
@@ -181,7 +182,10 @@ export default function PortfolioPage() {
               return (
                 <Link
                   key={bet.id}
-                  href={`/markets/${bet.market_id}`}
+                  href={marketPath({
+                    id: bet.market_id,
+                    slug: market?.slug ?? bet.market_slug,
+                  })}
                   className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-muted/50"
                 >
                   <div className="min-w-0 flex-1 space-y-1">

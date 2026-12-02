@@ -134,6 +134,16 @@ def balance(amount: float, inner: Setup) -> Setup:
     return setup
 
 
+def by_slug(status="open", creator="other") -> Setup:
+    """A market named in the path by its slug instead of its UUID (#138)."""
+
+    def setup(w: World) -> dict:
+        m = w.market(status, creator)
+        return {"market_id": m["slug"], "id": m["id"]}
+
+    return setup
+
+
 def multichoice_option(status="open", creator="other") -> Setup:
     def setup(w: World) -> dict:
         m = w.market(status, creator, market_type="multichoice")
@@ -246,6 +256,11 @@ def _is_that_market(response, ctx):
     assert ids(response) == [ctx["id"]]
 
 
+def _is_slug_market(response, ctx):
+    body = response.json()
+    assert (body["id"], body["slug"]) == (ctx["id"], ctx["market_id"]), body
+
+
 MATRIX_CELLS += [
     *each(ALL_ROLES, "GET", _M, 200, setup=_public_list, check=_only_open, note="private states excluded by default"),
     MatrixCell("GET", _M, "anon", 200, params={"status": "pending_review"}, setup=_private_pair,
@@ -269,6 +284,17 @@ MATRIX_CELLS += [
     *each(["user", "admin"], "GET", f"{_M}/{{market_id}}", 200, setup=market("pending_review", "self"),
           note="creator(M) reads own pending market"),
     *each(["anon", "user"], "GET", f"{_M}/{{market_id}}", 404, "MARKET_NOT_FOUND", note="missing id"),
+    # GET /{id} by slug: the same outcomes as by UUID
+    *each(ALL_ROLES, "GET", f"{_M}/{{market_id}}", 200, setup=by_slug("open"), check=_is_slug_market,
+          note="by slug"),
+    *each(["anon", "user"], "GET", f"{_M}/{{market_id}}", 404, "MARKET_NOT_FOUND",
+          setup=by_slug("pending_review", "other"), note="private state by slug, caller is not creator/admin"),
+    *each(["admin", "super_admin"], "GET", f"{_M}/{{market_id}}", 200, setup=by_slug("pending_review", "other"),
+          check=_is_slug_market, note="admin reads any private market by slug"),
+    *each(["user", "admin"], "GET", f"{_M}/{{market_id}}", 200, setup=by_slug("pending_review", "self"),
+          check=_is_slug_market, note="creator(M) reads own pending market by slug"),
+    *each(["anon", "user"], "GET", f"{_M}/{{market_id}}", 404, "MARKET_NOT_FOUND",
+          setup=lambda w: {"market_id": "no-such-market"}, note="missing slug"),
     # POST (create)
     *each(["anon"], "POST", _M, 401, "UNAUTHORIZED", body=valid_market_body),
     *each(MEMBERS, "POST", _M, 201, body=valid_market_body,

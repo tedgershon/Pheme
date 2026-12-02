@@ -5,6 +5,9 @@
 //
 // The defaults (All topics, This week) have no segment. Topic slugs come from
 // CATEGORIES; none may collide with "all", "create", "week" or "month".
+// Market pages share /markets/<segment> (market-paths.ts): a new category's
+// slug must also be reserved from market slugs in the database
+// (private.market_slug_reserved).
 
 import { CATEGORIES } from "@/lib/constants";
 import type { RankingPeriod } from "@/lib/types";

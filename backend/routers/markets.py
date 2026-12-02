@@ -36,6 +36,7 @@ from schemas.market import (
     ProposeResolutionResponse,
     normalize_category,
 )
+from services.market_slugs import is_market_id
 from services.market_state_machine import normalize_market_state, normalize_markets
 
 router = APIRouter(prefix="/api/markets", tags=["markets"])
@@ -230,9 +231,11 @@ async def get_market(
     current_user: Annotated[dict | None, Depends(get_current_user_optional)],
     token: str | None = Depends(get_user_token),
 ):
+    """One market by its UUID or its slug, with the same visibility for both."""
+    column = "id" if is_market_id(market_id) else "slug"
     with user_auth(supabase, token if current_user else None):
         try:
-            result = supabase.table("markets").select("*").eq("id", market_id).single().execute()
+            result = supabase.table("markets").select("*").eq(column, market_id).single().execute()
         except APIError as exc:
             if exc.code == "PGRST116":
                 raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.") from exc

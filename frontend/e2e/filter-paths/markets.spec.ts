@@ -154,7 +154,7 @@ test("the create form and market detail keep their paths", async ({
   signInAs,
 }) => {
   const market = await seedMarket();
-  await page.goto(`/markets/${market.id}`);
+  await page.goto(`/markets/${market.slug}`);
   await expect(
     page.getByRole("heading", { level: 1, name: market.title }),
   ).toBeVisible();

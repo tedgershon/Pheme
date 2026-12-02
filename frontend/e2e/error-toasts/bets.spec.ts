@@ -16,7 +16,7 @@ import {
 const BET = { method: "POST", path: /^\/api\/markets\/[^/]+\/bets$/ };
 /** Opens the market and waits until the page knows the viewer and their balance. */
 async function openMarket(page: Page, market: SeededMarket) {
-  await page.goto(`/markets/${market.id}`);
+  await page.goto(`/markets/${market.slug}`);
   await expect(page.getByRole("heading", { name: market.title })).toBeVisible();
   await expect(page.getByText("Your balance:")).toBeVisible();
 }

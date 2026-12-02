@@ -146,6 +146,9 @@ class TestQuery:
         if self.name == "markets" and "categories" in row:
             # Stands in for the column generated from the first category.
             row["category"] = row["categories"][0]
+        if self.name == "markets":
+            # Stands in for the insert trigger that assigns a unique slug.
+            row.setdefault("slug", f"fixture-market-{row['id']}")
         self.database.rows[self.name].append(row)
         return row
 

@@ -88,7 +88,10 @@ def privacy_api(monkeypatch):
     for profile in profiles:
         for index, status in enumerate(["pending_review", "denied", "open"]):
             rows.append({
-                "id": f"{profile['id']}-{status}", "creator_id": profile["id"],
+                # These IDs are not UUIDs, so detail requests look them up as
+                # slugs; test_market_slugs.py covers both forms.
+                "id": f"{profile['id']}-{status}", "slug": f"{profile['id']}-{status}",
+                "creator_id": profile["id"],
                 "title": f"{profile['id']} private title", "description": "Private description",
                 "resolution_criteria": "Private criteria", "official_source": "Private source",
                 "review_notes": "Private review notes", "status": status,

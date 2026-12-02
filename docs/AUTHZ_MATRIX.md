@@ -135,7 +135,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Curated dashboard with a featured open market and capped open/pending-resolution cards; market reads are public, betting requires auth. |
 | `/markets` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Full market browsing with open, pending-resolution and closed sections. Shows the All topic filter, which includes uncategorized markets; each topic has its own path (`/markets/[category]`). |
 | `/markets/[category]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | The `/markets` page filtered to one topic by its slug (`/markets/greek-life`), served by the `[id]` route. `/markets/all` redirects to `/markets`. |
-| `/markets/[id]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page. Bet/resolve/dispute controls per UI matrix. |
+| `/markets/[slug]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page at the market's slug (`/markets/will-cmu-win-homecoming`), served by the `[id]` route. Bet/resolve/dispute controls per UI matrix. A `/markets/<uuid>` link from before slugs opens the same market: public markets redirect on the server (`308`); for a private market the viewer can see, the page loads by UUID and then shows the slug path. Neither path reveals a private market, or its slug, to anyone else. Market slugs never equal `create`, `all` or a topic segment. |
 | `/markets/create` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Anonymous/demo cannot create markets; the proxy redirects before rendering. |
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
 | `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own profile only; no `/profile/[id]` route exists. |
@@ -184,7 +184,7 @@ of browser coverage (§6d).
 
 Only mutating or context-conditional controls are listed. Read-only sections (probability charts, market info) follow page-matrix rules.
 
-### 6a. Market detail page (`/markets/[id]`)
+### 6a. Market detail page (`/markets/[slug]`)
 
 `M` = the market being viewed.
 
@@ -282,7 +282,7 @@ streak is exposed.
 | GET | `/hot` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/trending` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/top` | `200` | `200` | `200` | `200` | `200` |
-| GET | `/{id}` | `200` / `404` | `200` / `404` | `200` | `200` | `200` |
+| GET | `/{id}` (UUID or slug) | `200` / `404` | `200` / `404` | `200` | `200` | `200` |
 | POST | `` | `401` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` |
 | POST | `/{id}/resolve` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
 | POST | `/{id}/community-resolution` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
@@ -300,6 +300,8 @@ and all matching records to admins and super-admins. Category and pagination
 apply after the ownership restriction. Detail requests for those private states
 return the same `404 MARKET_NOT_FOUND` as a missing ID unless the caller is the
 creator or an admin. Approved market states remain publicly readable.
+`GET /{id}` accepts the market's UUID or its slug (#138) and applies the same
+rules to both; a canonical UUID is always looked up as an ID.
 
 These rules also apply to direct Supabase reads through SELECT RLS. Option
 labels inherit their parent market's visibility. The backend passes validated
@@ -407,6 +409,10 @@ from `p_admin_id`, and anonymous database clients cannot execute it. Direct
 | POST | `/read` | `401` | `200` (marks own) | n/a | `200` | `200` |
 | POST | `/{id}/read` | `401` | `200` | `404` | `200` if owner else `404` | same |
 | DELETE | `/{id}` | `401` | `200` | `404` | `200` if owner else `404` | same |
+
+Each listed notification carries `market_slug` for the market in its metadata,
+looked up with the caller's session, so it is `null` when the caller cannot
+read that market.
 
 Owner mark-read and delete preserve the existing `200 {"status":"ok"}`
 contract. A repeated mark-read succeeds while the row exists; deleting it again

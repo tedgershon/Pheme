@@ -14,6 +14,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261130000500` | Adds daily login streaks: the `private.login_streaks` table and the service-only `record_login_check_in` function. Past visits are not backfilled. |
 | `20261130000600` | Adds win streaks: `private.win_streaks`, the public `get_win_streak_leaderboard` function and the service-only `get_user_win_streak`. Changes no data. |
 | `20261130000700` | Gives the badge tiers their CMU names, renaming each `badge_definitions` row in place by track and tier. IDs, thresholds, colors, descriptions and award rules are unchanged, so earned and equipped badges show the new names. Fails unless all 25 rows are renamed. Notifications already sent keep their original names. |
+| `20261201000000` | Adds the unique, immutable `markets.slug` for readable market URLs (#138). Existing markets are backfilled oldest first, and an insert trigger assigns new ones from the title; numbered suffixes keep duplicate titles apart, and slugs that `/markets` uses for the create form, the All filter, topics or UUIDs are skipped. Deploy the backend with this migration and before the frontend that links by slug. |
 
 Deploy the backend with `GET /api/rewards/badges` before the leaderboard frontend that uses it. The catalog endpoint works with either set of tier names, so the badge rename migration can run independently.
 

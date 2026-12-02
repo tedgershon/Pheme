@@ -44,6 +44,15 @@ Streaks award no coins.
 ### Market
 
 - `id` — UUID, PK
+- `slug` — unique, URL-safe name from the title, assigned by the database on
+  insert (any value the writer sends is replaced) and never changed, so the
+  market's page `/markets/<slug>` survives title edits. It is the title's
+  lowercase ASCII words joined by hyphens, at most 60 characters before any
+  number; identical titles get `-2`, `-3` and so on in creation order, and a
+  title with no letters or digits uses `market`. It never equals `create`,
+  `all`, a topic segment or a UUID, which `/markets/<segment>` routes elsewhere
+  (`private.market_slug_reserved`; reserve a new category's segment there
+  when adding the category)
 - `title` — market question/title
 - `description` — detailed description
 - `creator_id` — FK to `profiles`
