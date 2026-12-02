@@ -10,9 +10,12 @@ Feature proposals, implementation plans and acceptance criteria belong in issues
    assign yourself and apply `in-progress`.
 2. Branch from `origin/main` with a prefix from the table below.
 3. Commit in 2 to 4 logical steps, each leaving the codebase valid.
-4. Push the branch and open a PR to `main`, using the PR template and
+4. Before opening a PR, use the [docs index](docs/README.md) to find guides
+   affected by your change. If the change makes a description, example, or
+   command inaccurate, update it in the same PR.
+5. Push the branch and open a PR to `main`, using the PR template and
    `Closes #<number>` for the issue being completed.
-5. Wait for green CI and one review before squash-merging.
+6. Wait for green CI and one review before squash-merging.
 
 ## 2. Branch naming
 

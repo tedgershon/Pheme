@@ -23,9 +23,11 @@ parallel; anything both touch should not run concurrently.
 1. Comment on the issue to claim it, assign yourself, move to `in-progress`.
 2. Branch off `origin/main`: `<area>/<slug>` (see CONTRIBUTING.md for prefixes).
 3. Commit in 2 to 4 logical steps, each leaving the codebase in a valid state.
-4. Open a PR referencing the issue (`Closes #<n>`); use the PR template's
+4. Follow the [documentation check in CONTRIBUTING.md](CONTRIBUTING.md#1-workflow)
+   before opening the PR.
+5. Open a PR referencing the issue (`Closes #<n>`); use the PR template's
    checklist. CI must be green; one review required before squash-merge.
-5. Commit subjects, the PR title and description, and the squash-merge message
+6. Commit subjects, the PR title and description, and the squash-merge message
    follow [CONTRIBUTING.md section 7](CONTRIBUTING.md#7-commit-pr-and-squash-merge-format).
    Start from [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md);
    section 7 has the rules and a worked example. You do not need to look up
