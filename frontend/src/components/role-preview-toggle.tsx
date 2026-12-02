@@ -22,9 +22,9 @@ export function RolePreviewToggle() {
   return (
     <button
       type="button"
-      aria-label="View as User"
+      aria-label="View as user"
       aria-pressed={isPreviewing}
-      title={isPreviewing ? "View as User (on)" : "View as User"}
+      title="View as user"
       onClick={() => {
         if (isPreviewing) clearRolePreview();
         else setRolePreview("user");

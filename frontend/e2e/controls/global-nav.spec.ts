@@ -123,7 +123,7 @@ describeControl("6b", "Role-preview toggle", () => {
   const toggle = (page: Page) =>
     page
       .getByRole("banner")
-      .getByRole("button", { name: "View as User", exact: true });
+      .getByRole("button", { name: "View as user", exact: true });
 
   test("anon → hidden", async ({ page, signInAs }) => {
     await openShell(page, signInAs, "anon");
@@ -142,7 +142,7 @@ describeControl("6b", "Role-preview toggle", () => {
     }).toPass();
     await expectCell(
       "hidden",
-      page.getByRole("button", { name: /View as User/ }),
+      page.getByRole("button", { name: /View as user/i }),
     );
   });
 

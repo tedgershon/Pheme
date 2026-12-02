@@ -40,9 +40,9 @@ and other admin pages accept `admin` or `super_admin`. Unavailable authenticatio
 
 API authorization still applies independently. Role preview does not change
 the database role or grant page access. An admin or super admin can select the
-"View as User" eye icon beside the notification bell to see the UI as a
-regular user; a bar on every page shows the preview is on and has an "Exit
-preview" button. The preview is in-memory client state
+"View as user" eye icon beside the notification bell to see the UI as a
+regular user and select it again to return; a bar under the navbar on every
+page shows the preview is on. The preview is in-memory client state
 (`src/lib/stores/uiStore.ts`, applied in `useMe()`): it changes only the
 rendered role, never the identity or any API request, and a reload or
 sign-out ends it. See AUTHZ_MATRIX.md section 2.

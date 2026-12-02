@@ -210,13 +210,14 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | "Admin Panel" menu link | `hidden` | `hidden` | `visible` (in the account dropdown) | `visible` |
 | Role-preview toggle | `hidden` | `hidden` | `visible` | `visible` |
 
-The role-preview toggle (§2) is an icon-only "View as User" button in the
+The role-preview toggle (§2) is an icon-only "View as user" button in the
 header, immediately left of the notification bell on desktop and mobile. It
 shows an eye when the preview is off and a crossed-out eye when it is on, and
 reports its state with `aria-pressed`. It renders from the real role, so it
-stays visible while previewing and the admin can always end the preview. While a preview is active, a bar on every
-page says the UI is shown as a regular user with permissions unchanged, and has
-an "Exit preview" button. The other cells in this section and in §6a and §6c
+stays visible while previewing and the admin can always end the preview. While a
+preview is active, a bar directly under the navbar on every page says the UI is
+shown as a regular user with permissions unchanged. The bar has no controls;
+the icon ends the preview. The other cells in this section and in §6a and §6c
 follow the previewed role.
 
 ### 6c. Admin pages
