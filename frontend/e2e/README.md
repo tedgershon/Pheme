@@ -9,6 +9,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `page-gating/`: [AUTHZ_MATRIX.md](../../docs/AUTHZ_MATRIX.md) section 5.
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).
+- `daily-claim/`: the daily claim popup (#146): its single close control, a
+  dismissal that lasts the Eastern day, and its return after Eastern midnight
+  in a browser outside Eastern time.
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.

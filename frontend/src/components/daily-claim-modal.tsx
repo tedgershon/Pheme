@@ -22,6 +22,10 @@ import { cn } from "@/lib/utils";
  * Daily claim popup: today's coins next to the private visit streak (#117).
  * Opens from the banner's "Claim now" and once on the first visit of each
  * Eastern day while a claim is available. The streak never awards coins.
+ * The header's × (or Escape) is the only way to dismiss it (#146); a dismissal
+ * holds for the rest of the Eastern day because the automatic prompt is
+ * recorded when shown, and the coins stay claimable from the banner or
+ * Portfolio.
  */
 export function DailyClaimModal() {
   const { user } = useMe();
@@ -77,9 +81,10 @@ export function DailyClaimModal() {
         <Dialog.Backdrop className="fixed inset-0 z-[60] bg-[#0a0f1f]/40 transition-opacity duration-200 ease-out data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-[70] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[20px] bg-card text-card-foreground shadow-[0_24px_48px_-12px_rgba(10,15,31,0.24)] outline-none transition-[opacity,scale] duration-[240ms] ease-out data-[ending-style]:scale-96 data-[ending-style]:opacity-0 data-[ending-style]:duration-150 data-[starting-style]:scale-96 data-[starting-style]:opacity-0">
           <div className="relative flex flex-col items-center gap-3.5 bg-feature-ink px-6 pt-7 pb-6 text-center">
+            {/* The only close control. A 44px target, centred where the 18px icon always sat. */}
             <Dialog.Close
               aria-label="Close"
-              className="absolute top-4 right-4 rounded-md p-0.5 text-white/80 transition-colors hover:text-white"
+              className="absolute top-[5px] right-[5px] flex size-11 items-center justify-center rounded-lg text-white/80 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/70"
             >
               <X className="size-[18px]" />
             </Dialog.Close>
@@ -143,16 +148,6 @@ export function DailyClaimModal() {
                 )}
               </Button>
             )}
-            {streak != null && streak > 0 && (
-              <p className="text-xs leading-4 font-medium text-muted-foreground">
-                {claimed
-                  ? `See you tomorrow for day ${streak + 1}. Visit before midnight ET.`
-                  : `Come back tomorrow to make it ${streak + 1} days in a row.`}
-              </p>
-            )}
-            <Dialog.Close className="text-[13px] leading-[18px] font-semibold text-muted-foreground transition-colors hover:text-foreground">
-              {claimed ? "Close" : "Maybe later"}
-            </Dialog.Close>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

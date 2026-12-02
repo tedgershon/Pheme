@@ -128,6 +128,9 @@ Write tests with the fixtures from `e2e/fixtures.ts`. Import `test` and
   that send a browser request as a different account.
 - `resetDailyClaim(role)` deletes that account's daily-claim ledger rows so it
   can claim again. Claims made during a test are removed afterwards.
+- The daily claim popup is marked as already seen for the day, so it does not
+  cover the page under test. A test of the popup sets
+  `test.use({ claimPopup: "live" })` to let it open as it would for a user.
 
 Global setup creates or repairs the three fixture accounts. They use the same
 UUIDs as the backend API fixtures (`backend/tests/fixture_identities.json`).
