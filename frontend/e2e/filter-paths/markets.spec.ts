@@ -84,8 +84,12 @@ for (const topic of CATEGORY_OPTIONS) {
     await page.goForward();
     await expectView(page, topic, [inTopic], others);
 
-    // Clearing the filter adds one too.
-    await page.getByRole("button", { name: "Reset filters" }).click();
+    // Clearing the filter from the keyboard with "All" adds one too.
+    await chip(page, ALL.label).press("Enter");
+    await expectView(page, ALL, everything, []);
+    await page.goBack();
+    await expectView(page, topic, [inTopic], others);
+    await page.goForward();
     await expectView(page, ALL, everything, []);
     await page.goBack();
     await expectView(page, topic, [inTopic], others);
