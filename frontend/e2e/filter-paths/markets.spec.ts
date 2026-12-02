@@ -50,11 +50,19 @@ async function expectView(
   );
 }
 
-test("the filter offers All and every category", async ({ page }) => {
-  await page.goto("/markets");
+/** The filter holds only the topic chips; "All" is the one way to clear it. */
+async function expectOnlyTopicChips(page: Page) {
   await expect(filter(page).getByRole("button")).toHaveText(
     TOPIC_OPTIONS.map((t) => t.label),
   );
+  await expect(page.getByRole("button", { name: "Reset filters" })).toHaveCount(
+    0,
+  );
+}
+
+test("the filter offers All and every category", async ({ page }) => {
+  await page.goto("/markets");
+  await expectOnlyTopicChips(page);
 });
 
 for (const topic of CATEGORY_OPTIONS) {
@@ -79,6 +87,7 @@ for (const topic of CATEGORY_OPTIONS) {
     // Choosing the topic adds a history entry; Back and Forward walk it.
     await chip(page, topic.label).click();
     await expectView(page, topic, [inTopic], others);
+    await expectOnlyTopicChips(page);
     await page.goBack();
     await expectView(page, ALL, everything, []);
     await page.goForward();
