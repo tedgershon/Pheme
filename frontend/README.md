@@ -39,8 +39,8 @@ and other admin pages accept `admin` or `super_admin`. Unavailable authenticatio
 `/sign-in/callback` remains accessible for OAuth. Refreshed/deleted session cookies survive redirects.
 
 API authorization still applies independently. Role preview does not change
-the database role or grant page access. An admin or super admin can open the
-account menu and choose "View as User" to see the UI as a
+the database role or grant page access. An admin or super admin can select the
+"View as User" eye icon beside the notification bell to see the UI as a
 regular user; a bar on every page shows the preview is on and has an "Exit
 preview" button. The preview is in-memory client state
 (`src/lib/stores/uiStore.ts`, applied in `useMe()`): it changes only the
