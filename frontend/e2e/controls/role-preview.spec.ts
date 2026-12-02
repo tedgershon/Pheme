@@ -28,10 +28,8 @@ const accountMenu = (page: Page) =>
 const toggle = (page: Page) =>
   page
     .getByRole("banner")
-    .getByRole("button", { name: "View as User", exact: true });
+    .getByRole("button", { name: "View as user", exact: true });
 const previewBar = (page: Page) => page.getByText(BAR_TEXT, { exact: true });
-const exitPreview = (page: Page) =>
-  page.getByRole("button", { name: "Exit preview", exact: true });
 const profileLink = (page: Page) =>
   page.getByRole("link", { name: "Profile", exact: true });
 const adminPanel = (page: Page) =>
@@ -103,17 +101,19 @@ test.describe("role preview", () => {
     const market = await marketIn("open", { creator: "super_admin" });
     await openMarket(page, signInAs, "admin", market, NOTES.balance);
     await expectCell("visible", backroll(page));
-    await expectCell("hidden", previewBar(page), exitPreview(page));
+    await expectCell("hidden", previewBar(page));
 
     await setPreview(page, true);
     await expect(page.getByText(NOTES.balance).first()).toBeVisible();
     await expectCell("hidden", backroll(page));
-    // The icon stays, pressed, with the same name; the dropdown no longer has it.
+    // The icon stays, pressed, with the same name and tooltip; the dropdown no
+    // longer has it.
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle(page)).toHaveAttribute("title", "View as user");
     await openMenu(page);
     await expectCell("hidden", adminPanel(page));
     await expect(
-      page.getByRole("button", { name: /View as User/ }),
+      page.getByRole("button", { name: /View as user/i }),
     ).toHaveCount(1);
     // The role badge follows the preview too.
     await expectCell(
@@ -123,12 +123,12 @@ test.describe("role preview", () => {
     );
     await accountMenu(page).click();
 
-    // "Exit preview" in the bar ends it, with no reload, and unpresses the icon.
+    // Selecting the icon again ends it, with no reload, and unpresses it.
     await markDocument(page);
-    await expectCell("visible", exitPreview(page));
-    await exitPreview(page).click();
-    await expectCell("hidden", previewBar(page), exitPreview(page));
+    await setPreview(page, false);
+    await expectCell("hidden", previewBar(page));
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle(page)).toHaveAttribute("title", "View as user");
     await expectCell("visible", backroll(page));
     await openMenu(page);
     await expectCell("visible", adminPanel(page));
@@ -148,10 +148,8 @@ test.describe("role preview", () => {
     await expect(page.getByText(NOTES.adminReview).first()).toBeVisible();
     await expectCell("hidden", resolveBanner(page), backroll(page));
 
-    // The icon ends it as well as the bar's button.
     await setPreview(page, false);
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-    await expectCell("hidden", exitPreview(page));
     await expectCell("visible", resolveBanner(page));
   });
 
@@ -231,7 +229,7 @@ test.describe("role preview", () => {
     expect(await documentMarked(page)).toBe(true);
 
     // After exit the admin pages render again, all without a reload.
-    await exitPreview(page).click();
+    await setPreview(page, false);
     await openMenu(page);
     await adminPanel(page).click();
     await expect(heading(page, "Admin Dashboard")).toBeVisible(NAV);
@@ -252,6 +250,20 @@ test.describe("role preview", () => {
     await page.goto("/");
     await expect(accountMenu(page)).toBeVisible();
     await setPreview(page, true);
+    // The bar sits directly under the navbar and has no controls of its own.
+    const [nav, bar] = await Promise.all([
+      page.getByRole("banner").boundingBox(),
+      previewBar(page).boundingBox(),
+    ]);
+    if (!nav || !bar) throw new Error("navbar or preview bar has no box");
+    expect(bar.y).toBeGreaterThanOrEqual(nav.y + nav.height);
+    expect(bar.y).toBeLessThan(nav.y + nav.height + 12);
+    await expect(
+      page
+        .locator("div", { has: previewBar(page) })
+        .last()
+        .getByRole("button"),
+    ).toHaveCount(0);
     await markDocument(page);
 
     await navLink(page, "Leaderboard").click();
