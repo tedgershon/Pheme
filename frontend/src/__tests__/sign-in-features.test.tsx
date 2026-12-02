@@ -11,7 +11,10 @@ describe("sign-in features", () => {
   });
 
   it("reads each heading then its caption, in order", () => {
-    const text = [...html.matchAll(/<p\b[^>]*>([^<]*)<\/p>/g)].map((m) => m[1]);
+    // A forced line break reads as a space.
+    const text = [...html.matchAll(/<p\b[^>]*>(.*?)<\/p>/g)].map((m) =>
+      m[1].replace(/<br\/>/g, " "),
+    );
     expect(text).toEqual([
       "Predict",
       "with virtual Tartan Coins",
