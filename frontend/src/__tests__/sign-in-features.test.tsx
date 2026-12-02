@@ -16,7 +16,7 @@ describe("sign-in features", () => {
       "Predict",
       "with virtual Tartan Coins",
       "Resolve",
-      "markets to earn coins",
+      "to earn a coin reward",
       "Climb",
       "the campus leaderboard",
     ]);

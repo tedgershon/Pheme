@@ -12,7 +12,7 @@ export const SIGN_IN_FEATURES = [
     icon: <Scale className="size-5 text-success" />,
     tile: "bg-success/10",
     heading: "Resolve",
-    caption: "markets to earn coins",
+    caption: "to earn a coin reward",
   },
   {
     icon: <Trophy className="size-5 text-brand-accent" />,
