@@ -12,13 +12,7 @@ export const SIGN_IN_FEATURES = [
     icon: <Scale className="size-5 text-success" />,
     tile: "bg-success/10",
     heading: "Resolve",
-    // Fits on one line where the other captions wrap; break it to match.
-    caption: (
-      <>
-        to earn a<br />
-        coin reward
-      </>
-    ),
+    caption: "markets to earn a coin reward",
   },
   {
     icon: <Trophy className="size-5 text-brand-accent" />,
