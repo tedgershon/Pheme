@@ -76,6 +76,18 @@ describe("role preview store", () => {
     expect(useUiStore.getState().rolePreview).toBeNull();
   });
 
+  it("shows the bar again each time the preview is turned on", () => {
+    const store = useUiStore.getState;
+    store().setRolePreview("user");
+    expect(store().rolePreviewBarDismissed).toBe(false);
+    store().dismissRolePreviewBar();
+    expect(store().rolePreviewBarDismissed).toBe(true);
+    expect(store().rolePreview).toBe("user");
+    store().clearRolePreview();
+    store().setRolePreview("user");
+    expect(store().rolePreviewBarDismissed).toBe(false);
+  });
+
   it("is not written to any browser storage", () => {
     const storage = { setItem: vi.fn(), getItem: vi.fn() };
     vi.stubGlobal("localStorage", storage);

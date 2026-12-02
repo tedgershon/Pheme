@@ -216,8 +216,9 @@ shows an eye when the preview is off and a crossed-out eye when it is on, and
 reports its state with `aria-pressed`. It renders from the real role, so it
 stays visible while previewing and the admin can always end the preview. While a
 preview is active, a bar directly under the navbar on every page says the UI is
-shown as a regular user with permissions unchanged. The bar has no controls;
-the icon ends the preview. The other cells in this section and in §6a and §6c
+shown as a regular user with permissions unchanged. Its close button hides the
+bar while the preview continues, and the bar returns the next time the preview
+is turned on. Only the icon (or a reload or sign-out) ends the preview. The other cells in this section and in §6a and §6c
 follow the previewed role.
 
 ### 6c. Admin pages

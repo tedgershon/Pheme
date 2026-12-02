@@ -30,6 +30,11 @@ const toggle = (page: Page) =>
     .getByRole("banner")
     .getByRole("button", { name: "View as user", exact: true });
 const previewBar = (page: Page) => page.getByText(BAR_TEXT, { exact: true });
+// The bar's own box: the innermost div holding its text.
+const barBox = (page: Page) =>
+  page.locator("div", { has: previewBar(page) }).last();
+const closeBar = (page: Page) =>
+  barBox(page).getByRole("button", { name: "Close", exact: true });
 const profileLink = (page: Page) =>
   page.getByRole("link", { name: "Profile", exact: true });
 const adminPanel = (page: Page) =>
@@ -177,6 +182,34 @@ test.describe("role preview", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
   });
 
+  test("Close hides the bar until the preview is next turned on", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("admin");
+    await page.goto("/");
+    await setPreview(page, true);
+
+    // Closing hides only the bar: the preview stays on.
+    await closeBar(page).click();
+    await expectCell("hidden", previewBar(page), closeBar(page));
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await openMenu(page);
+    await expectCell("hidden", adminPanel(page));
+    await accountMenu(page).click();
+    await navLink(page, "Leaderboard").click();
+    await expect(heading(page, "Leaderboard")).toBeVisible(NAV);
+    await expectCell("hidden", previewBar(page));
+
+    // Turning the preview off and on again brings the bar back.
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expectCell("hidden", previewBar(page));
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expectCell("visible", previewBar(page), closeBar(page));
+  });
+
   test("admin+creator previewing on their own open market keeps the creator restriction", async ({
     page,
     signInAs,
@@ -250,7 +283,7 @@ test.describe("role preview", () => {
     await page.goto("/");
     await expect(accountMenu(page)).toBeVisible();
     await setPreview(page, true);
-    // The bar sits directly under the navbar and has no controls of its own.
+    // The bar sits directly under the navbar; its only control is Close.
     const [nav, bar] = await Promise.all([
       page.getByRole("banner").boundingBox(),
       previewBar(page).boundingBox(),
@@ -258,12 +291,9 @@ test.describe("role preview", () => {
     if (!nav || !bar) throw new Error("navbar or preview bar has no box");
     expect(bar.y).toBeGreaterThanOrEqual(nav.y + nav.height);
     expect(bar.y).toBeLessThan(nav.y + nav.height + 12);
-    await expect(
-      page
-        .locator("div", { has: previewBar(page) })
-        .last()
-        .getByRole("button"),
-    ).toHaveCount(0);
+    const barButtons = barBox(page).getByRole("button");
+    await expect(barButtons).toHaveCount(1);
+    await expect(barButtons).toHaveAccessibleName("Close");
     await markDocument(page);
 
     await navLink(page, "Leaderboard").click();

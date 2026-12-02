@@ -11,6 +11,9 @@ interface UiState {
   rolePreview: RolePreview;
   setRolePreview: (preview: RolePreview) => void;
   clearRolePreview: () => void;
+  // the preview bar's close button hides it until the preview is next turned on
+  rolePreviewBarDismissed: boolean;
+  dismissRolePreviewBar: () => void;
   // daily claim popup, opened from the banner or on the first visit of a day
   claimModalOpen: boolean;
   setClaimModalOpen: (open: boolean) => void;
@@ -18,8 +21,12 @@ interface UiState {
 
 export const useUiStore = create<UiState>()((set) => ({
   rolePreview: null,
-  setRolePreview: (rolePreview) => set({ rolePreview }),
-  clearRolePreview: () => set({ rolePreview: null }),
+  setRolePreview: (rolePreview) =>
+    set({ rolePreview, rolePreviewBarDismissed: false }),
+  clearRolePreview: () =>
+    set({ rolePreview: null, rolePreviewBarDismissed: false }),
+  rolePreviewBarDismissed: false,
+  dismissRolePreviewBar: () => set({ rolePreviewBarDismissed: true }),
   claimModalOpen: false,
   setClaimModalOpen: (claimModalOpen) => set({ claimModalOpen }),
 }));
