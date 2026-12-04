@@ -48,13 +48,12 @@ turned on. The preview is in-memory client state
 rendered role, never the identity or any API request, and a reload or
 sign-out ends it. See AUTHZ_MATRIX.md section 2.
 
-Give an icon-only control whose purpose is not obvious a short label with
-`IconTooltip` (`src/components/ui/tooltip.tsx`), as the navbar coin balance,
-eye, bell and avatar and the notification delete button have. The label shows
-on pointer hover and keyboard focus, stays while the pointer is over it, and
-Escape hides it; a touch tap never shows it and still performs the action. It
-is visual only, so the control keeps an `aria-label` that contains the label
-text, and no `title`. Controls with visible text need no label.
+Use `IconTooltip` (`src/components/ui/tooltip.tsx`) to explain a compact
+indicator or icon-only control. In the navbar, the streak explains the day
+count and the bell identifies Notifications. Both show their labels on hover
+and keyboard focus. The label stays visible when the pointer moves onto it.
+Escape dismisses it, and a touch tap activates the control directly.
+Give the trigger its own accessible name and omit the HTML `title`.
 
 Use existing query keys/invalidators after mutations. The resolutions list
 and notification unread count poll; Redis/WebSocket synchronization remains

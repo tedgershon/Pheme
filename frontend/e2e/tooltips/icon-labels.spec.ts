@@ -99,6 +99,24 @@ async function openNotifications(page: Page, open: () => Promise<void>) {
 }
 
 test.describe("navbar icon labels", () => {
+  test("the streak shows its day count on hover and keyboard focus", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("user");
+    await page.goto("/");
+    const streak = banner(page).getByRole("img", {
+      name: /^[1-9]\d*-day visit streak$/,
+    });
+    const label = `${await streak.innerText()}-day visit streak`;
+    await hoverUntilLabel(page, streak, label);
+    await expectNamedOnce(streak, label);
+    await tabUntilLabel(page, streak, label);
+    await page.keyboard.press("Escape");
+    await expect(tooltip(page)).toHaveCount(0);
+    await expect(streak).toBeFocused();
+  });
+
   test("the coin balance, bell and avatar show their labels on hover and keep their names", async ({
     page,
     signInAs,
@@ -196,13 +214,15 @@ test.describe("navbar icon labels", () => {
       await hoverUntilLabel(page, toggle, "Exit user preview");
       await expectNamedOnce(toggle, "View as user");
 
-      // The preview bar's X hides only the bar, and says so.
-      const hideBar = page.getByRole("button", {
-        name: "Hide preview bar",
-        exact: true,
-      });
-      await hoverUntilLabel(page, hideBar, "Hide preview bar");
-      await expectNamedOnce(hideBar, "Hide preview bar");
+      // A dialog can also have a Close button.
+      const closeBar = page
+        .getByRole("region", { name: "User preview" })
+        .getByRole("button", {
+          name: "Close",
+          exact: true,
+        });
+      await hoverUntilLabel(page, closeBar, "Close");
+      await expectNamedOnce(closeBar, "Close");
 
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-pressed", "false");

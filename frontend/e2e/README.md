@@ -19,7 +19,7 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   reserved and letterless titles, direct navigation, and redirects from
   `/markets/<uuid>` links under the market visibility rules.
 - `tooltips/`: hover and keyboard-focus labels on icon-only controls (#149):
-  the navbar coin balance, bell, avatar and eye, the preview bar's hide
+  the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
   button and the notification delete button, with a mouse, the keyboard
   (Escape hides the label without activating the control) and a touch tap.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in

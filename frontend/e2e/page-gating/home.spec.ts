@@ -31,7 +31,9 @@ test("home shows a featured market and capped open and pending sections", async 
   await page.goto("/");
 
   // The visit streak is private: guests never see one.
-  await expect(page.getByText(/-day visit streak/)).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: /-day visit streak$/ }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { level: 1, name: /Markets/ }),
   ).toHaveCount(0);
@@ -132,7 +134,9 @@ test("signed-in users see the home dashboard and browse link", async ({
 
   // The navbar's streak pill carries the private visit streak.
   await expect(
-    page.getByRole("banner").getByText(/^[1-9]\d*-day visit streak$/),
+    page
+      .getByRole("banner")
+      .getByRole("img", { name: /^[1-9]\d*-day visit streak$/ }),
   ).toBeAttached();
   await expect(
     page.getByRole("heading", {

@@ -30,11 +30,10 @@ const toggle = (page: Page) =>
     .getByRole("banner")
     .getByRole("button", { name: "View as user", exact: true });
 const previewBar = (page: Page) => page.getByText(BAR_TEXT, { exact: true });
-// The bar's own box: the innermost div holding its text.
 const barBox = (page: Page) =>
-  page.locator("div", { has: previewBar(page) }).last();
+  page.getByRole("region", { name: "User preview" });
 const closeBar = (page: Page) =>
-  barBox(page).getByRole("button", { name: "Hide preview bar", exact: true });
+  barBox(page).getByRole("button", { name: "Close", exact: true });
 const profileLink = (page: Page) =>
   page.getByRole("link", { name: "Profile", exact: true });
 const adminPanel = (page: Page) =>
@@ -180,7 +179,7 @@ test.describe("role preview", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("Hide preview bar hides the bar until the preview is next turned on", async ({
+  test("Close hides the bar until the preview is next turned on", async ({
     page,
     signInAs,
   }) => {
@@ -291,7 +290,7 @@ test.describe("role preview", () => {
     expect(bar.y).toBeLessThan(nav.y + nav.height + 12);
     const barButtons = barBox(page).getByRole("button");
     await expect(barButtons).toHaveCount(1);
-    await expect(barButtons).toHaveAccessibleName("Hide preview bar");
+    await expect(barButtons).toHaveAccessibleName("Close");
     await markDocument(page);
 
     await navLink(page, "Leaderboard").click();
