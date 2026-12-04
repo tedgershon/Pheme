@@ -8,6 +8,7 @@ import { PhemeMark } from "@/components/pheme-logo";
 import { RolePreviewToggle } from "@/components/role-preview-toggle";
 import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { UserMenu } from "@/components/user-menu";
 import { unfilteredPath } from "@/lib/filter-paths";
 import { useMe } from "@/lib/query/queries/auth";
@@ -86,14 +87,16 @@ export function Navbar() {
               {streak != null && streak > 0 && (
                 <StreakPill days={streak} tone="dark" pop={popStreak} />
               )}
-              <Link
-                href="/portfolio"
-                aria-label={`Balance: ${user.tartan_coin_balance.toLocaleString()} Tartan Coins`}
-                className="flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-2.5 text-sm font-bold text-black tabular-nums [box-shadow:0_2px_0_black] transition-[transform,box-shadow] duration-100 active:translate-y-0.5 active:[box-shadow:0_0_0_black]"
-              >
-                <TartanCoin size={16} />
-                <span>{user.tartan_coin_balance.toLocaleString()}</span>
-              </Link>
+              <IconTooltip label="Coin balance">
+                <Link
+                  href="/portfolio"
+                  aria-label={`Coin balance: ${user.tartan_coin_balance.toLocaleString()} Tartan Coins`}
+                  className="flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-2.5 text-sm font-bold text-black tabular-nums [box-shadow:0_2px_0_black] transition-[transform,box-shadow] duration-100 active:translate-y-0.5 active:[box-shadow:0_0_0_black]"
+                >
+                  <TartanCoin size={16} />
+                  <span>{user.tartan_coin_balance.toLocaleString()}</span>
+                </Link>
+              </IconTooltip>
               <RolePreviewToggle />
               <NotificationsMenu />
             </>

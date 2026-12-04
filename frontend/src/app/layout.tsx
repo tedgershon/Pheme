@@ -4,6 +4,7 @@ import { DailyClaimBanner } from "@/components/daily-claim-banner";
 import { DailyClaimModal } from "@/components/daily-claim-modal";
 import { Navbar } from "@/components/navbar";
 import { RolePreviewBar } from "@/components/role-preview-bar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { isRejectedSession } from "@/lib/auth-errors";
 import { QueryProvider } from "@/lib/query/QueryProvider";
 import { SessionGate } from "@/lib/SessionGate";
@@ -61,20 +62,22 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans antialiased">
         <QueryProvider>
-          <SessionProvider initialUser={initialUser}>
-            <SessionGate
-              shell={
-                <>
-                  <Navbar />
-                  <RolePreviewBar />
-                  <DailyClaimBanner />
-                  <DailyClaimModal />
-                </>
-              }
-            >
-              {children}
-            </SessionGate>
-          </SessionProvider>
+          <TooltipProvider>
+            <SessionProvider initialUser={initialUser}>
+              <SessionGate
+                shell={
+                  <>
+                    <Navbar />
+                    <RolePreviewBar />
+                    <DailyClaimBanner />
+                    <DailyClaimModal />
+                  </>
+                }
+              >
+                {children}
+              </SessionGate>
+            </SessionProvider>
+          </TooltipProvider>
         </QueryProvider>
       </body>
     </html>

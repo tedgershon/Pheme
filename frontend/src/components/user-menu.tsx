@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { useMe } from "@/lib/query/queries/auth";
 import { isAdminRole } from "@/lib/role-preview";
 import { useSession } from "@/lib/SessionProvider";
@@ -62,24 +63,26 @@ export function UserMenu() {
 
   return (
     <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="relative flex items-center"
-        aria-label="Account menu"
-      >
-        <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-card text-xs font-medium text-black transition-opacity hover:opacity-90">
-          {user.avatar_url ? (
-            <img
-              src={user.avatar_url}
-              alt=""
-              className="size-full object-cover"
-            />
-          ) : (
-            initials
-          )}
-        </div>
-      </button>
+      <IconTooltip label="Account menu" disabled={open}>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          className="relative flex items-center"
+          aria-label="Account menu"
+        >
+          <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-card text-xs font-medium text-black transition-opacity hover:opacity-90">
+            {user.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt=""
+                className="size-full object-cover"
+              />
+            ) : (
+              initials
+            )}
+          </div>
+        </button>
+      </IconTooltip>
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-card text-card-foreground shadow-lg">
