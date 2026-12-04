@@ -47,6 +47,23 @@ describe("proposed-market privacy and refresh", () => {
     },
   );
 
+  it("refreshes the notification list and unread count after admin review", async () => {
+    const qc = new QueryClient();
+    try {
+      const keys = [
+        queryKeys.notifications.unreadCount,
+        queryKeys.notifications.list({ limit: 20 }),
+      ];
+      for (const key of keys) qc.setQueryData(key, "cached");
+      await invalidateAfterAdminReview(qc);
+      for (const key of keys) {
+        expect(qc.getQueryState(key)?.isInvalidated, String(key)).toBe(true);
+      }
+    } finally {
+      qc.clear();
+    }
+  });
+
   it("clears private data on an account switch and discards the old in-flight response", async () => {
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false } },

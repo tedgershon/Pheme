@@ -75,11 +75,14 @@ export const invalidateAfterMarketCreate = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: queryKeys.markets.review }),
   ]);
 
+// A decided proposal's review request leaves the reviewer's notifications.
 export const invalidateAfterAdminReview = (qc: QueryClient) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.portfolio.proposedMarkets }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.review }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.notifications.unreadCount }),
+    qc.invalidateQueries({ queryKey: queryKeys.notifications.list() }),
   ]);
 
 export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
