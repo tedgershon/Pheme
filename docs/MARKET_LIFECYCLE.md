@@ -67,6 +67,11 @@ Platform Statistics counts markets in every status.
 
 Notes:
 
+- **Review requests:** each admin's notification bell holds a request for every
+  `pending_review` market, linking to it in Approve New Markets. When any admin
+  approves or denies the market, the request disappears for every admin; the
+  decision stays in the Approved or Denied list, and the creator receives the
+  outcome notification.
 - **Approved list:** this is the approval history, holding the latest 50 approved
   markets whatever has happened since. A badge shows each market's current
   status.
