@@ -42,11 +42,18 @@ API authorization still applies independently. Role preview does not change
 the database role or grant page access. An admin or super admin can select the
 "View as user" eye icon beside the notification bell to see the UI as a
 regular user and select it again to return; a bar under the navbar on every
-page shows the preview is on until closed, and returns each time the preview is
+page shows the preview is on until hidden, and returns each time the preview is
 turned on. The preview is in-memory client state
 (`src/lib/stores/uiStore.ts`, applied in `useMe()`): it changes only the
 rendered role, never the identity or any API request, and a reload or
 sign-out ends it. See AUTHZ_MATRIX.md section 2.
+
+Use `IconTooltip` (`src/components/ui/tooltip.tsx`) to explain a compact
+indicator or icon-only control. In the navbar, the streak explains the day
+count and the bell identifies Notifications. Both show their labels on hover
+and keyboard focus. The label stays visible when the pointer moves onto it.
+Escape dismisses it, and a touch tap activates the control directly.
+Give the trigger its own accessible name and omit the HTML `title`.
 
 Use existing query keys/invalidators after mutations. The resolutions list
 and notification unread count poll; Redis/WebSocket synchronization remains

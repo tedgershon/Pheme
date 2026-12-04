@@ -1,4 +1,5 @@
 import { Flame } from "lucide-react";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 /** Gold flame used by every streak surface (visit and win streaks). */
@@ -28,29 +29,32 @@ export function StreakPill({
   pop?: boolean;
   className?: string;
 }) {
-  const label = `${days}-day visit streak`;
+  const pillClass = cn(
+    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full pr-3 pl-2.5 text-[13px] leading-[18px]",
+    tone === "dark"
+      ? "bg-card font-bold text-black"
+      : "border border-streak bg-streak-tint font-semibold text-foreground",
+    className,
+  );
+  const flame = (
+    <StreakFlame className={cn(pop && "motion-safe:animate-streak-pop")} />
+  );
+  if (tone === "dark") {
+    const label = `${days}-day visit streak`;
+    return (
+      <IconTooltip label={label}>
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users focus the streak to read its tooltip. */}
+        <span role="img" aria-label={label} tabIndex={0} className={pillClass}>
+          {flame}
+          {days}
+        </span>
+      </IconTooltip>
+    );
+  }
   return (
-    <span
-      title={tone === "dark" ? label : undefined}
-      className={cn(
-        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full pr-3 pl-2.5 text-[13px] leading-[18px]",
-        tone === "dark"
-          ? "bg-card font-bold text-black"
-          : "border border-streak bg-streak-tint font-semibold text-foreground",
-        className,
-      )}
-    >
-      <StreakFlame className={cn(pop && "motion-safe:animate-streak-pop")} />
-      {tone === "dark" ? (
-        <>
-          <span aria-hidden="true">{days}</span>
-          <span className="sr-only">{label}</span>
-        </>
-      ) : days === 1 ? (
-        "Day 1"
-      ) : (
-        `${days}-day streak`
-      )}
+    <span className={pillClass}>
+      {flame}
+      {days === 1 ? "Day 1" : `${days}-day streak`}
     </span>
   );
 }

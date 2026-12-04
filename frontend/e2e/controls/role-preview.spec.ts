@@ -30,9 +30,8 @@ const toggle = (page: Page) =>
     .getByRole("banner")
     .getByRole("button", { name: "View as user", exact: true });
 const previewBar = (page: Page) => page.getByText(BAR_TEXT, { exact: true });
-// The bar's own box: the innermost div holding its text.
 const barBox = (page: Page) =>
-  page.locator("div", { has: previewBar(page) }).last();
+  page.getByRole("region", { name: "User preview" });
 const closeBar = (page: Page) =>
   barBox(page).getByRole("button", { name: "Close", exact: true });
 const profileLink = (page: Page) =>
@@ -111,10 +110,9 @@ test.describe("role preview", () => {
     await setPreview(page, true);
     await expect(page.getByText(NOTES.balance).first()).toBeVisible();
     await expectCell("hidden", backroll(page));
-    // The icon stays, pressed, with the same name and tooltip; the dropdown no
-    // longer has it.
+    // The icon stays, pressed, with the same name (its hover label is checked
+    // in tooltips/icon-labels.spec.ts); the dropdown does not have it.
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(toggle(page)).toHaveAttribute("title", "View as user");
     await openMenu(page);
     await expectCell("hidden", adminPanel(page));
     await expect(
@@ -133,7 +131,6 @@ test.describe("role preview", () => {
     await setPreview(page, false);
     await expectCell("hidden", previewBar(page));
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(toggle(page)).toHaveAttribute("title", "View as user");
     await expectCell("visible", backroll(page));
     await openMenu(page);
     await expectCell("visible", adminPanel(page));
@@ -283,7 +280,7 @@ test.describe("role preview", () => {
     await page.goto("/");
     await expect(accountMenu(page)).toBeVisible();
     await setPreview(page, true);
-    // The bar sits directly under the navbar; its only control is Close.
+    // The bar sits directly under the navbar; its only control hides it.
     const [nav, bar] = await Promise.all([
       page.getByRole("banner").boundingBox(),
       previewBar(page).boundingBox(),

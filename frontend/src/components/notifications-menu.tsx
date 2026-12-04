@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { parseApiError } from "@/lib/api";
 import { marketPath } from "@/lib/market-paths";
 import {
@@ -80,24 +81,27 @@ export function NotificationsMenu() {
 
   return (
     <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setMenuOpen(!open)}
-        aria-label={
-          hasUnread ? `Notifications, ${unreadCount} unread` : "Notifications"
-        }
-        className={cn(
-          buttonVariants({ size: "sm" }),
-          "relative w-9 rounded-[10px] bg-card px-0 text-black [box-shadow:0_2px_0_black] hover:bg-card/90 active:[box-shadow:0_0_0_black]",
-        )}
-      >
-        <Bell size={16} />
-        {hasUnread && (
-          <span className="absolute -top-1.5 -right-1.5 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-destructive-foreground ring-2 ring-white">
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        )}
-      </button>
+      {/* No label over the open list: it would cover the first row. */}
+      <IconTooltip label="Notifications" disabled={open}>
+        <button
+          type="button"
+          onClick={() => setMenuOpen(!open)}
+          aria-label={
+            hasUnread ? `Notifications, ${unreadCount} unread` : "Notifications"
+          }
+          className={cn(
+            buttonVariants({ size: "sm" }),
+            "relative w-9 rounded-[10px] bg-card px-0 text-black [box-shadow:0_2px_0_black] hover:bg-card/90 active:[box-shadow:0_0_0_black]",
+          )}
+        >
+          <Bell size={16} />
+          {hasUnread && (
+            <span className="absolute -top-1.5 -right-1.5 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-destructive-foreground ring-2 ring-white">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+        </button>
+      </IconTooltip>
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 flex w-80 flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg">
@@ -162,30 +166,32 @@ export function NotificationsMenu() {
                           {n.body}
                         </p>
                       </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="shrink-0 text-muted-foreground hover:text-destructive"
-                        title="Delete"
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setError(null);
-                          remove.mutate(n.id, {
-                            onError: (err) =>
-                              setError(
-                                parseApiError(
-                                  err,
-                                  "Could not delete the notification.",
-                                ).message,
-                              ),
-                          });
-                        }}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      <IconTooltip label="Delete notification" side="left">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          className="shrink-0 text-muted-foreground hover:text-destructive"
+                          aria-label="Delete notification"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setError(null);
+                            remove.mutate(n.id, {
+                              onError: (err) =>
+                                setError(
+                                  parseApiError(
+                                    err,
+                                    "Could not delete the notification.",
+                                  ).message,
+                                ),
+                            });
+                          }}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </IconTooltip>
                     </div>
                   );
 

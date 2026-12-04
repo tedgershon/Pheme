@@ -213,11 +213,12 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 The role-preview toggle (§2) is an icon-only "View as user" button in the
 header, immediately left of the notification bell on desktop and mobile. It
 shows an eye when the preview is off and a crossed-out eye when it is on, and
-reports its state with `aria-pressed`. It renders from the real role, so it
+reports its state with `aria-pressed`. Its hover and keyboard-focus label says
+what a click will do: "View as user" or "Exit user preview". It renders from the real role, so it
 stays visible while previewing and the admin can always end the preview. While a
 preview is active, a bar directly under the navbar on every page says the UI is
-shown as a regular user with permissions unchanged. Its close button hides the
-bar while the preview continues, and the bar returns the next time the preview
+shown as a regular user with permissions unchanged. Its "Close"
+button (an X) hides the bar while the preview continues, and the bar returns the next time the preview
 is turned on. Only the icon (or a reload or sign-out) ends the preview. The other cells in this section and in §6a and §6c
 follow the previewed role.
 

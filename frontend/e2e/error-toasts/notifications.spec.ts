@@ -80,7 +80,9 @@ test("NOTIFICATION_NOT_FOUND from the menu → 'Notification not found.'", async
     }).toPass();
 
     const response = await actAndAwaitResponse(page, DELETE, async () => {
-      await item.getByTitle("Delete").click();
+      await item
+        .getByRole("button", { name: "Delete notification", exact: true })
+        .click();
     });
 
     expect(response.status()).toBe(404);
