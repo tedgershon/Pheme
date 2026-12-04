@@ -418,6 +418,10 @@ Each listed notification carries `market_slug` for the market in its metadata,
 looked up with the caller's session, so it is `null` when the caller cannot
 read that market.
 
+A `market_submitted` review request is listed and counted only while its market
+is `pending_review` and the caller can read that market. Once it is hidden,
+mark-read and delete on it return 404 like any other unreadable notification.
+
 Owner mark-read and delete preserve the existing `200 {"status":"ok"}`
 contract. A repeated mark-read succeeds while the row exists; deleting it again
 returns 404.
