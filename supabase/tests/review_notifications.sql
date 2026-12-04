@@ -1,6 +1,7 @@
 -- Review request notifications (#145): an admin sees a market_submitted
 -- notification, in the list and the unread count, only while its market is
--- pending review. Two admins receive each request. Everything rolls back.
+-- pending review. Also covers a creator who loses their admin role.
+-- Everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void
 LANGUAGE plpgsql AS $$ BEGIN
@@ -58,7 +59,20 @@ SELECT ('e2000000-0000-0000-0000-00000000000' || n)::uuid, 'Review fixture ' || 
        'e1000000-0000-0000-0000-000000000001', now() + interval '2 days', 'Fixture', 'pending_review', 'binary'
 FROM generate_series(1, 3) AS n;
 
+-- The creator is also an admin when they submit the first proposal.
+UPDATE profiles SET role = 'admin' WHERE id = 'e1000000-0000-0000-0000-000000000001';
 SELECT pg_temp.notify_admins('e2000000-0000-0000-0000-000000000001');
+SELECT pg_temp.expect_requests('e1000000-0000-0000-0000-000000000001', '1', 1, 'admin creator before demotion');
+UPDATE profiles SET role = 'user' WHERE id = 'e1000000-0000-0000-0000-000000000001';
+SELECT pg_temp.expect_requests('e1000000-0000-0000-0000-000000000001', '', 0, 'creator after demotion');
+SELECT set_config('request.jwt.claim.sub', 'e1000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.check_true(EXISTS (SELECT 1 FROM markets
+    WHERE id = 'e2000000-0000-0000-0000-000000000001' AND status = 'pending_review'),
+    'former admin can still read their pending proposal');
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true);
+
 SELECT pg_temp.notify_admins('e2000000-0000-0000-0000-000000000002');
 SELECT pg_temp.expect_requests('e1000000-0000-0000-0000-000000000002', '1,2', 2, 'admin before review');
 SELECT pg_temp.expect_requests('e1000000-0000-0000-0000-000000000003', '1,2', 2, 'super admin before review');
@@ -116,7 +130,7 @@ SELECT set_config('request.jwt.claim.sub', '', true);
 SELECT pg_temp.check_true((SELECT string_agg(status || ':' || right(reviewed_by::text, 1), ',' ORDER BY id)
     FROM markets WHERE id::text LIKE 'e2000000-%') = 'open:2,denied:3,open:2', 'review history');
 SET LOCAL ROLE service_role;
-SELECT pg_temp.check_true((SELECT count(*) = 6 FROM notifications WHERE type = 'market_submitted'
+SELECT pg_temp.check_true((SELECT count(*) = 7 FROM notifications WHERE type = 'market_submitted'
     AND user_id::text LIKE 'e1000000-%'), 'service role reads every stored request');
 RESET ROLE;
 ROLLBACK;

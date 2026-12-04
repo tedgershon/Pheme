@@ -419,7 +419,8 @@ looked up with the caller's session, so it is `null` when the caller cannot
 read that market.
 
 A `market_submitted` review request is listed and counted only while its market
-is `pending_review` and the caller can read that market. Once it is hidden,
+is `pending_review` and the recipient has the `admin` or `super_admin` role.
+This role requirement also applies to the market's creator. Once the request is hidden,
 mark-read and delete on it return 404 like any other unreadable notification.
 
 Owner mark-read and delete preserve the existing `200 {"status":"ok"}`

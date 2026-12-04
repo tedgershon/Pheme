@@ -264,8 +264,8 @@ award can still commit. Signed-in users can read only their own notices.
 
 Submitting a market sends each admin and super admin a `market_submitted`
 review request. The read policy shows the request only while its market's
-stored status is `pending_review` and the reader can see that market. Once any
-admin approves or denies the market, the request leaves every recipient's list
+stored status is `pending_review` and the recipient is still an admin or super
+admin. Once any admin approves or denies the market, the request leaves every recipient's list
 and unread count, whether it was read or not and even if it was written after
 the review committed. A failed review leaves it visible. The rows stay stored.
 
