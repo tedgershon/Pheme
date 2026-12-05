@@ -1,5 +1,5 @@
--- Market slugs (#138): generation, uniqueness, reserved segments, stability and
--- privileges. Everything rolls back.
+-- Market slugs (#138, #162): generation, shortening, uniqueness, reserved
+-- segments, stability and privileges. Everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void
 LANGUAGE plpgsql AS $$ BEGIN
@@ -57,12 +57,89 @@ SELECT pg_temp.expect_base('100% of 15-112 students pass?', '100-of-15-112-stude
 SELECT pg_temp.expect_base('???', '');
 SELECT pg_temp.expect_base('日本語', '');
 SELECT pg_temp.expect_base('', '');
--- Long titles keep the whole words that fit in 60 characters.
+-- Titles whose words fit in 45 characters keep every word.
+SELECT pg_temp.expect_base('Will the Tartans win the UAA title again soon?',
+                           'will-the-tartans-win-the-uaa-title-again-soon');
+SELECT pg_temp.expect_base('Will Pike rejoin the Greek Quad for 2028–29?',
+                           'will-pike-rejoin-the-greek-quad-for-2028-29');
+SELECT pg_temp.expect_base('Will SDC win the men''s final at Raceday 2026?',
+                           'will-sdc-win-the-mens-final-at-raceday-2026');
+-- Longer ones lose the question framing and filler words.
+SELECT pg_temp.expect_base('Will the Tartans win the UAA title in 2026, too?',
+                           'tartans-win-uaa-title-2026-too');
+SELECT pg_temp.expect_base('Will CMU volleyball win the national championship in Pittsburgh this week?',
+                           'cmu-volleyball-win-national-title-pittsburgh');
+SELECT pg_temp.expect_base('Will No. 6 CMU volleyball beat Batten in Wednesday''s national quarterfinal?',
+                           'cmu-volleyball-beat-batten-wed-national-quarterfinal');
+SELECT pg_temp.expect_base('Will CMU’s December hazing report name a new fraternity or sorority?',
+                           'cmu-dec-hazing-report-name-new-greek');
+SELECT pg_temp.expect_base('Will CMU women''s cross country finish top 10 at NCAA nationals?',
+                           'cmu-womens-xc-finish-top-10-ncaa-nationals');
+SELECT pg_temp.expect_base('Which club will finish first in the Sweepstakes design competition?',
+                           'which-club-finish-first-sweepstakes-design-competition');
+
+-- A year, a threshold, a comparison or a negation alone tells long titles apart.
+SELECT pg_temp.expect_base('Will a fraternity or sorority booth win Overall at Carnival 2026?',
+                           'greek-booth-win-overall-carnival-2026');
+SELECT pg_temp.expect_base('Will a fraternity or sorority booth win Overall at Carnival 2027?',
+                           'greek-booth-win-overall-carnival-2027');
+SELECT pg_temp.expect_base('Will a robot make it through all 14 gates of the Mobot slalom outside Wean?',
+                           'robot-make-through-all-14-gates-mobot-slalom-outside-wean');
+SELECT pg_temp.expect_base('Will a robot make it through all 15 gates of the Mobot slalom outside Wean?',
+                           'robot-make-through-all-15-gates-mobot-slalom-outside-wean');
+SELECT pg_temp.expect_base('Will a self-driving Robobuggy roll the course in under 3:30 at Raceday 2027?',
+                           'self-driving-robobuggy-roll-course-under-3m30s-raceday-2027');
+SELECT pg_temp.expect_base('Will a self-driving Robobuggy roll the course in over 3:30 at Raceday 2027?',
+                           'self-driving-robobuggy-roll-course-over-3m30s-raceday-2027');
+SELECT pg_temp.expect_base('Will Greek Sing raise more than $30,000 for Cancer Bridges this spring?',
+                           'greek-sing-raise-over-30k-cancer-bridges-spring');
+SELECT pg_temp.expect_base('Will Greek Sing raise less than $30,000 for Cancer Bridges this spring?',
+                           'greek-sing-raise-under-30k-cancer-bridges-spring');
+SELECT pg_temp.expect_base('Will at least 40% of first-years attend the Activities Fair this semester?',
+                           'at-least-40-pct-first-years-attend-activities-fair');
+SELECT pg_temp.expect_base('Will at most 40% of first-years attend the Activities Fair this semester?',
+                           'at-most-40-pct-first-years-attend-activities-fair');
+SELECT pg_temp.expect_base('Will the Spring Carnival midway open on Thursday because of heavy rain?',
+                           'spring-carnival-midway-open-thu-because-heavy-rain');
+SELECT pg_temp.expect_base('Will the Spring Carnival midway NOT open on Thursday because of heavy rain?',
+                           'spring-carnival-midway-not-open-thu-because-heavy-rain');
+
+-- Times, money and units keep their values.
+SELECT pg_temp.expect_base('Will the Fence be painted more than 3 times before 11:59 p.m. on Friday?',
+                           'fence-painted-over-3-times-before-1159pm-fri');
+SELECT pg_temp.expect_base('Will the shuttle wait exceed 1:05:30 during the Mellon Institute snowstorm?',
+                           'shuttle-wait-exceed-1h05m30s-during-mellon-institute');
+SELECT pg_temp.expect_base('Will a women''s buggy break 2:55 at Mini Raceday this year?',
+                           'womens-buggy-break-2m55s-mini-raceday');
+SELECT pg_temp.expect_base('Will Carnegie Mellon University raise $2,000,000 for the new gym by March 15?',
+                           'cmu-raise-2m-new-gym-by-mar-15');
+SELECT pg_temp.expect_base('Will Grow to Give hit its 250-pound produce goal by Dec. 4?',
+                           'grow-give-hit-250-pound-produce-goal-by-dec-4');
+
+-- Past 60 characters, the distinguishing words stay and the others are kept
+-- from the start while they fit.
+SELECT pg_temp.expect_base('Will AB''s Carnival 2027 concert headliner have a Billboard Hot 100 top-10 hit?',
+                           'ab-carnival-2027-concert-headliner-hot-100-top-10-hit');
+SELECT pg_temp.expect_base('Will Scotty the dog appear at the football game against Case Western Reserve University on Saturday?',
+                           'scotty-dog-appear-football-game-against-case-western-reserve');
+SELECT pg_temp.expect_base('Will a robot not make it through all 14 gates of the Mobot slalom outside Wean?',
+                           'robot-not-make-through-all-14-gates-mobot-slalom-outside');
 SELECT pg_temp.expect_base(repeat('word ', 20), rtrim(repeat('word-', 12), '-'));
 SELECT pg_temp.expect_base(repeat('a', 80), repeat('a', 60));
+SELECT pg_temp.expect_base('Will ' || repeat('a', 80) || ' happen?', repeat('a', 60));
 SELECT pg_temp.check_true(
     length(private.market_slug_base(repeat('Will the longest possible title fit? ', 4))) <= 60,
     'bases are at most 60 characters');
+SELECT pg_temp.check_true(
+    bool_and(length(private.market_slug_base(title)) <= 60
+             AND private.market_slug_base(title) ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    'shortened bases are at most 60 characters and well formed')
+FROM unnest(ARRAY[
+    'Will the No. 1 seed beat #2 Emory by 10% or more in the 2027 UAA semifinal on Saturday at 7:30 PM?',
+    'Will at least 1,000,000 people watch the 2027 Raceday livestream, the Sweepstakes final, or both?',
+    'Will the the the the the the the the the the the the the the the the the the the?',
+    'Will ''s ''s ''s No. 1 No. 2 #3 : : 1:00 1:00:00 % % & & — – Carnival 2027 not over under?'
+]) AS titles(title);
 
 -- Identical titles are numbered in insertion order.
 SELECT pg_temp.expect_slug('Will CMU win Homecoming?', 'will-cmu-win-homecoming');
@@ -70,6 +147,13 @@ SELECT pg_temp.expect_slug('Will CMU win homecoming', 'will-cmu-win-homecoming-2
 SELECT pg_temp.expect_slug('WILL CMU WIN HOMECOMING!', 'will-cmu-win-homecoming-3');
 -- A title that matches a numbered slug's base gets its own number.
 SELECT pg_temp.expect_slug('Will CMU win homecoming 2', 'will-cmu-win-homecoming-2-2');
+-- Long titles that differ only in words the shortening drops are numbered too.
+SELECT pg_temp.expect_slug('Will a fraternity or sorority booth win Overall at Carnival 2026?',
+                           'greek-booth-win-overall-carnival-2026');
+SELECT pg_temp.expect_slug('Will the fraternity or sorority booth win Overall at Carnival 2026?',
+                           'greek-booth-win-overall-carnival-2026-2');
+SELECT pg_temp.expect_slug('Will a fraternity or sorority booth win Overall at Carnival 2027?',
+                           'greek-booth-win-overall-carnival-2027');
 
 -- Segments routed elsewhere under /markets are never market slugs.
 SELECT pg_temp.expect_slug('Sports', 'sports-2');
@@ -139,7 +223,9 @@ SELECT pg_temp.check_true(
     bool_and(NOT has_function_privilege(actor, fn, 'EXECUTE')),
     'slug functions are closed to API roles')
 FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS roles(actor)
-CROSS JOIN unnest(ARRAY['private.market_slug_base(text)', 'private.market_slug_reserved(text)',
+CROSS JOIN unnest(ARRAY['private.market_slug_fold(text)', 'private.market_slug_words(text)',
+                        'private.market_slug_cut(text)',
+                        'private.market_slug_base(text)', 'private.market_slug_reserved(text)',
                         'private.next_market_slug(text)', 'private.assign_market_slug()',
                         'private.guard_market_slug()']) AS functions(fn);
 SELECT pg_temp.check_true(
