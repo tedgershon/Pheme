@@ -46,11 +46,24 @@ Streaks award no coins.
 - `id` — UUID, PK
 - `slug` — unique, URL-safe name from the title, assigned by the database on
   insert (any value the writer sends is replaced) and never changed, so the
-  market's page `/markets/<slug>` survives title edits. It is the title's
-  lowercase ASCII words joined by hyphens, at most 60 characters before any
-  number; identical titles get `-2`, `-3` and so on in creation order, and a
-  title with no letters or digits uses `market`. It never equals `create`,
-  `all`, a topic segment or a UUID, which `/markets/<segment>` routes elsewhere
+  market's page `/markets/<slug>` survives title edits. Only a migration
+  reassigns slugs, as `20261205000000` did once for every market. A title whose
+  lowercase ASCII words fit in 45 characters keeps them all, joined by
+  hyphens. A longer title loses its question framing (`Will`, `Does` and the
+  article after it) and filler words (articles, possessive determiners,
+  linking verbs, short prepositions), takes short forms (`fraternity or
+  sorority` to `greek`, `cross country` to `xc`, `championship` to `title`,
+  months and weekdays to three letters, `$30,000` to `30k`, `3:30` to `3m30s`)
+  and drops ranks such as `No. 6`, aiming for about 45 characters. If it is
+  still over 60, it keeps numbers and the words beside them, negations,
+  comparisons and opponents, then as many other words from the start as fit.
+  `private.market_slug_base` lists every rule; the result is at most 60
+  characters before any number and always the same for the same title, and
+  titles differing only in a year, a threshold, a comparison or a negation get
+  different slugs. Titles that give the same slug get `-2`, `-3` and so on in
+  creation order, and a title with no letters or digits uses `market`. It
+  never equals `create`, `all`, a topic segment or a UUID, which
+  `/markets/<segment>` routes elsewhere
   (`private.market_slug_reserved`; reserve a new category's segment there
   when adding the category)
 - `title` — market question/title
