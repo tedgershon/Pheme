@@ -50,6 +50,74 @@ export function findMyStanding(
   };
 }
 
+/** Students on each page of the points board, the podium included. */
+export const POINTS_PAGE_SIZE = 15;
+
+const PODIUM_SIZE = 3;
+
+export interface PointsPage {
+  /** Zero-based page, clamped to the pages that exist. */
+  page: number;
+  pageCount: number;
+  /** Index of the first entry on the page. */
+  start: number;
+  /** Index after the last entry on the page. */
+  end: number;
+  /** The top three, on the first page only. */
+  podium: PointsEntry[];
+  /** The list rows: entries 4 to 15 on the first page, all 15 after it. */
+  rows: PointsEntry[];
+  /**
+   * The signed-in user's entry when it is on another page: `above` the rows
+   * when it ranks earlier, `below` when later, with the count of entries
+   * between it and the page.
+   */
+  pinned: {
+    entry: PointsEntry;
+    position: "above" | "below";
+    between: number;
+  } | null;
+}
+
+/** One page of a points board, in the order and ranks the API returned. */
+export function pointsPage(
+  entries: PointsEntry[],
+  requested: number,
+  userId: string | null,
+): PointsPage {
+  const pageCount = Math.max(1, Math.ceil(entries.length / POINTS_PAGE_SIZE));
+  const page = Math.min(Math.max(0, requested), pageCount - 1);
+  const start = page * POINTS_PAGE_SIZE;
+  const end = Math.min(entries.length, start + POINTS_PAGE_SIZE);
+  const shown = entries.slice(start, end);
+  const myIndex = userId
+    ? entries.findIndex((entry) => entry.id === userId)
+    : -1;
+  let pinned: PointsPage["pinned"] = null;
+  if (myIndex !== -1 && myIndex < start) {
+    pinned = {
+      entry: entries[myIndex],
+      position: "above",
+      between: start - myIndex - 1,
+    };
+  } else if (myIndex >= end) {
+    pinned = {
+      entry: entries[myIndex],
+      position: "below",
+      between: myIndex - end,
+    };
+  }
+  return {
+    page,
+    pageCount,
+    start,
+    end,
+    podium: page === 0 ? shown.slice(0, PODIUM_SIZE) : [],
+    rows: page === 0 ? shown.slice(PODIUM_SIZE) : shown,
+    pinned,
+  };
+}
+
 /** "46" or "100+" when the response hit the API limit. */
 export function rankedCount(count: number): string {
   return count >= 100 ? "100+" : String(count);
