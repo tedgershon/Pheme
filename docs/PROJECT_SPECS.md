@@ -197,10 +197,13 @@ supplied images in `frontend/public/assets/`.
   canonical path. Top climbers follows the topic and shows This week for All
   time. Hot streaks always shows the overall ranking.
 - Each market's page has a readable path from its title, such as
-  `/markets/will-cmu-win-homecoming`. The slug is set when the market is
-  created and kept when the title is edited. Repeated titles are numbered
-  (`-2`, `-3`), and a title that matches another `/markets` path, such as
-  "Sports", is numbered too, so `/markets/sports` stays the Sports filter.
+  `/markets/will-cmu-win-homecoming`. Long titles are shortened to about 45
+  characters while keeping the details that tell similar markets apart, such
+  as `/markets/greek-booth-win-overall-carnival-2027`. The slug is set when the
+  market is created and kept when the title is edited. Repeated titles are
+  numbered (`-2`, `-3`), and a title that matches another `/markets` path,
+  such as "Sports", is numbered too, so `/markets/sports` stays the Sports
+  filter.
   Older `/markets/<uuid>` links redirect to the slug path under the same
   visibility rules.
 - The notification menu shows market review, closure, reminders, settlement,

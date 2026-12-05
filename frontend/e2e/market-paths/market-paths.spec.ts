@@ -1,13 +1,16 @@
-// Readable market paths (#138). A market opens at /markets/<slug>, where the
-// database makes the slug from the title. Identical titles, titles that name
-// another /markets path and titles with no letters still get their own page,
-// and /markets/<uuid> links from before slugs redirect to the slug path under
-// the usual visibility rules.
+// Readable market paths (#138, #162). A market opens at /markets/<slug>, where
+// the database makes the slug from the title and shortens long ones; market
+// lists, portfolios and notifications link there. Identical titles, titles
+// that name another /markets path and titles with no letters still get their
+// own page, and /markets/<uuid> links from before slugs redirect to the slug
+// path under the usual visibility rules.
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, type SeededMarket, test } from "../fixtures";
 import { CATEGORY_OPTIONS, expectPath } from "../support/filter-paths";
+import { ROLE_IDS } from "../support/local-stack";
+import { serviceClient } from "../support/supabase";
 
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
@@ -52,6 +55,60 @@ test("a market card opens the market at its slug path", async ({
   await tab.goto(`/markets/${market.slug}`);
   await expectMarketPage(tab, market);
   await tab.close();
+});
+
+test("a long title's short slug opens from lists, portfolios and notifications", async ({
+  page,
+  seedMarket,
+  seedBet,
+  signInAs,
+}) => {
+  const tag = `x${randomUUID().slice(0, 8)}`;
+  const market = await seedMarket({
+    title: `Will a fraternity or sorority booth win Overall at Carnival 2027, round ${tag}?`,
+    description: "The 2027 booth.",
+  });
+  expect(market.slug).toBe(
+    `greek-booth-win-overall-carnival-2027-round-${tag}`,
+  );
+
+  await page.goto("/markets");
+  await page
+    .getByRole("link")
+    .filter({ hasText: market.title })
+    .first()
+    .click();
+  await expectMarketPage(page, market);
+
+  await seedBet(market, { role: "user", side: "YES" });
+  const { error } = await serviceClient()
+    .from("notifications")
+    .insert({
+      user_id: ROLE_IDS.user,
+      type: "system",
+      title: `Booth market ${tag}`,
+      body: "Seeded by the browser test fixtures.",
+      metadata: { market_id: market.id },
+    });
+  if (error) throw new Error(`Could not seed a notification: ${error.message}`);
+  await signInAs("user");
+
+  await page.goto("/portfolio");
+  await page
+    .getByRole("link")
+    .filter({ hasText: market.title })
+    .first()
+    .click();
+  await expectMarketPage(page, market);
+
+  await page.goto("/portfolio");
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  const notification = page
+    .getByRole("link")
+    .filter({ hasText: `Booth market ${tag}` });
+  await expect(notification).toHaveAttribute("href", `/markets/${market.slug}`);
+  await notification.click();
+  await expectMarketPage(page, market);
 });
 
 test("markets with identical titles each open their own page", async ({

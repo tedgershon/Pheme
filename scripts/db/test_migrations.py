@@ -451,6 +451,121 @@ def verify_market_slug_upgrade():
     print("  market slug backfill for existing markets passed", flush=True)
 
 
+# The 20 slugs approved in #162 for the longest titles of the December 2
+# catalog. Some titles use the typographic apostrophe, as a creator might.
+APPROVED_SLUGS = [
+    ("Will AB’s Carnival 2027 concert headliner have a Billboard Hot 100 top-10 hit?", "ab-carnival-2027-headliner-hot-100-top-10"),
+    ("Will a self-driving Robobuggy roll the course in under 3:30 at Raceday 2027?", "robobuggy-under-3m30s-raceday-2027"),
+    ("Will a robot make it through all 14 gates of the Mobot slalom outside Wean?", "mobot-slalom-clear-all-14-gates"),
+    ("Will No. 6 CMU volleyball beat Batten in Wednesday's national quarterfinal?", "cmu-volleyball-beat-batten-national-quarterfinal"),
+    ("Will CMU volleyball win the national championship in Pittsburgh this week?", "cmu-volleyball-win-national-title-pittsburgh"),
+    ("Will Apex, fastest at Mini Raceday, make the men's final at Raceday 2027?", "apex-make-mens-final-raceday-2027"),
+    ("Will CMU men's soccer beat SUNY Cortland in Friday's national semifinal?", "cmu-mens-soccer-beat-cortland-national-semi"),
+    ("Will CMU’s December hazing report name a new fraternity or sorority?", "cmu-dec-hazing-report-name-new-greek-chapter"),
+    ("Will a fraternity or sorority booth win Overall at Carnival 2026?", "greek-booth-win-overall-carnival-2026"),
+    ("Will a fraternity or sorority booth win Overall at Carnival 2027?", "greek-booth-win-overall-carnival-2027"),
+    ("Will CMU men's soccer beat Bowdoin to reach its first Final Four?", "cmu-mens-soccer-beat-bowdoin-first-final-four"),
+    ("Will the All Gender Buggy record of 2:25.62 fall at Raceday 2027?", "all-gender-buggy-record-fall-raceday-2027"),
+    ("Will CMU men's cross country crack the top 15 at NCAA nationals?", "cmu-mens-xc-top-15-ncaa-nationals"),
+    ("Will SigEp repeat as fraternity Booth champion at Carnival 2027?", "sigep-repeat-fraternity-booth-champ-2027"),
+    ("Will the Greek Quad start housing non-Greek students in 2028–29?", "greek-quad-house-non-greek-students-2028-29"),
+    ("Will CMU women's cross country finish top 10 at NCAA nationals?", "cmu-womens-xc-top-10-ncaa-nationals"),
+    ("Will No. 6 CMU volleyball beat No. 3 Ithaca on its home court?", "cmu-volleyball-beat-ithaca"),
+    ("Will Greek Sing raise $30,000 for Cancer Bridges this spring?", "greek-sing-raise-30k-for-cancer-bridges-spring"),
+    ("Will TartanHacks 2027 top last year's 242 submitted projects?", "tartanhacks-2027-over-242-projects"),
+    ("Will Delta Gamma take first place at this fall's Greek Sing?", "delta-gamma-win-fall-greek-sing"),
+]
+
+
+def verify_concise_market_slug_upgrade():
+    """Every existing market gets its approved or shortened slug and keeps its data."""
+    upgrade = next(path for path in MIGRATIONS if path.name.endswith("_concise_market_slugs.sql"))
+    reset(MIGRATIONS[: MIGRATIONS.index(upgrade)])
+    creator = "d4000000-0000-0000-0000-000000000001"
+    bettor = "d4000000-0000-0000-0000-000000000002"
+    psql(f"""INSERT INTO auth.users (id, email) VALUES
+        ('{creator}', 'conciseslugs@andrew.cmu.edu'), ('{bettor}', 'conciseslugbets@andrew.cmu.edu');""")
+    statuses = ["open", "resolved", "closed", "pending_resolution", "disputed", "admin_review",
+                "pending_review", "denied"]
+    first_id = "d4000001-0000-0000-0000-000000000001"
+    former_placeholder = "slug-pending-" + first_id.replace("-", "")
+    # (title, slug after the upgrade), oldest first.
+    cases = [
+        # Created before the approved market whose slug it holds as a short title.
+        ("Greek booth win Overall Carnival 2026", "greek-booth-win-overall-carnival-2026-2"),
+        *APPROVED_SLUGS,
+        # A repeated approved title: the newer market follows the general rule.
+        ("Will No. 6 CMU volleyball beat No. 3 Ithaca on its home court?",
+         "cmu-volleyball-beat-ithaca-home-court"),
+        # Short titles keep their slugs.
+        ("Will CMU win Homecoming?", "will-cmu-win-homecoming"),
+        ("Will Pike rejoin the Greek Quad for 2028–29?", "will-pike-rejoin-the-greek-quad-for-2028-29"),
+        ("Sports", "sports-2"),
+        # Other long titles follow the general rule; differing filler collides.
+        ("Will CMU men's soccer win the national championship?", "cmu-mens-soccer-win-national-title"),
+        ("Will the Tartans beat WashU at home again on Jan. 31?", "tartans-beat-washu-home-again-jan-31"),
+        ("Will CMU name its 2027 Commencement speaker before April 1?",
+         "cmu-name-2027-commencement-speaker-before-apr-1"),
+        ("Will CMU name the 2027 Commencement speaker before April 1?",
+         "cmu-name-2027-commencement-speaker-before-apr-1-2"),
+        # The general rule gives a slug that an approved market already holds.
+        ("Will a fraternity or sorority booth win Overall at the Carnival 2027?",
+         "greek-booth-win-overall-carnival-2027-2"),
+        # A real title can own the temporary slug formerly used for the first row.
+        (former_placeholder, former_placeholder),
+    ]
+    count = len(cases)
+    values = []
+    for index, (title, _) in enumerate(cases):
+        quoted = title.replace("'", "''")
+        market_id = f"'{first_id}'" if index == 0 else "DEFAULT"
+        values.append(f"""({market_id}, '{quoted}', 'Fixture', '{creator}', now() - interval '{count - index} hours',
+                          now() + interval '1 day', 'Fixture', '{statuses[index % len(statuses)]}', 'binary')""")
+    psql("INSERT INTO markets (id, title, description, creator_id, created_at, close_at,"
+         " resolution_criteria, status, market_type) VALUES " + ",\n".join(values))
+    psql(f"""INSERT INTO bets (user_id, market_id, side, amount)
+            SELECT '{bettor}', id, 'YES', 10 FROM markets WHERE creator_id = '{creator}';
+        INSERT INTO notifications (user_id, type, title, body, metadata)
+            SELECT '{bettor}', 'system', 'Fixture', 'Fixture', jsonb_build_object('market_id', id)
+            FROM markets WHERE creator_id = '{creator}';""")
+    markets = (
+        "SELECT string_agg(concat_ws(':', m.id, m.status,"
+        " (SELECT count(*) FROM bets b WHERE b.market_id = m.id),"
+        " (SELECT count(*) FROM notifications n WHERE n.market_id = m.id)), '|'"
+        " ORDER BY m.created_at) FROM markets m"
+    )
+    before = psql(markets)
+    for migration in MIGRATIONS[MIGRATIONS.index(upgrade):]:
+        shutil.copyfile(migration, WORK / "supabase/migrations" / migration.name)
+    cli("migration", "up", "--local")
+
+    assert psql(markets) == before, "market IDs, statuses, bets or notifications changed"
+    actual = psql("SELECT slug FROM markets ORDER BY created_at").splitlines()
+    assert actual == [slug for _, slug in cases], [
+        (title, want, got) for (title, want), got in zip(cases, actual) if want != got
+    ]
+    # Slugs stay fixed again, and a title edit keeps the new slug.
+    error = psql("UPDATE markets SET slug = 'renamed' WHERE slug = 'cmu-volleyball-beat-ithaca'",
+                 fail=True)
+    assert "Market slug is fixed after creation" in error, error
+    psql("UPDATE markets SET title = 'Retitled' WHERE slug = 'mobot-slalom-clear-all-14-gates'")
+    assert psql("SELECT slug FROM markets WHERE title = 'Retitled'") == "mobot-slalom-clear-all-14-gates"
+    # New markets are numbered after the reassigned ones.
+    psql(f"""INSERT INTO markets
+        (title, description, creator_id, close_at, resolution_criteria, status, market_type)
+        VALUES ('Will the fraternity or sorority booth win Overall at Carnival 2026?', 'Fixture',
+                '{creator}', now() + interval '1 day', 'Fixture', 'pending_review', 'binary');""")
+    assert psql("SELECT slug FROM markets WHERE created_at = (SELECT max(created_at) FROM markets)") == (
+        "greek-booth-win-overall-carnival-2026-3"
+    )
+    psql(f"""DELETE FROM notifications WHERE user_id = '{bettor}';
+        DELETE FROM bets WHERE user_id = '{bettor}';
+        DELETE FROM markets WHERE creator_id = '{creator}';
+        DELETE FROM transactions WHERE user_id IN ('{creator}', '{bettor}');
+        DELETE FROM auth.users WHERE id IN ('{creator}', '{bettor}');""")
+    print("  concise slugs for existing markets passed", flush=True)
+
+
 def verify_operator_bootstrap():
     target = "80000000-0000-0000-0000-000000000001"
     other = "80000000-0000-0000-0000-000000000002"
@@ -537,6 +652,7 @@ def main():
     verify_category_upgrade()
     verify_badge_rename_upgrade()
     verify_market_slug_upgrade()
+    verify_concise_market_slug_upgrade()
     print("Fresh bootstrap passed.", flush=True)
 
 
