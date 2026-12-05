@@ -1,16 +1,25 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Crown,
+  Info,
+  TrendingUp,
+  Trophy,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BadgeCircle } from "@/components/badge";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SegmentedControl } from "@/components/segmented-control";
 import { StreakFlame } from "@/components/streak-pill";
 import { TopicMenu } from "@/components/topic-menu";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
   BOARD_PERIODS,
@@ -23,6 +32,7 @@ import {
 import {
   findMyStanding,
   formatPoints,
+  pointsPage,
   pointsTone,
   rankedCount,
 } from "@/lib/points";
@@ -56,9 +66,6 @@ const PERIOD_LABELS: Record<BoardPeriod, string> = {
   monthly: "This month",
   all_time: "All time",
 };
-
-/** Rows shown before the pinned "You" row: the podium plus five. */
-const VISIBLE_ROWS = 8;
 
 const CARD = "rounded-2xl border border-border bg-card text-card-foreground";
 
@@ -175,13 +182,23 @@ const PODIUM = {
   },
 } as const;
 
+function YouLabel() {
+  return (
+    <span className="shrink-0 rounded-md bg-brand-accent px-1.5 text-[11px] leading-4 font-bold text-white">
+      You
+    </span>
+  );
+}
+
 function PodiumPlace({
   entry,
   place,
+  isYou,
   badges,
 }: {
   entry: PointsEntry;
   place: 1 | 2 | 3;
+  isYou: boolean;
   badges: BadgeDefinition[];
 }) {
   const style = PODIUM[place];
@@ -206,8 +223,11 @@ function PodiumPlace({
           badges.length > 1 && "flex-col",
         )}
       >
-        <span className="min-w-0 truncate max-w-full text-sm leading-5 font-bold">
-          {entry.display_name}
+        <span className="flex max-w-full min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate text-sm leading-5 font-bold">
+            {entry.display_name}
+          </span>
+          {isYou && <YouLabel />}
         </span>
         {badges.length > 0 && (
           <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
@@ -262,11 +282,7 @@ function PointsRow({
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
           <span className="truncate">{entry.display_name}</span>
-          {isYou && (
-            <span className="rounded-md bg-brand-accent px-1.5 text-[11px] leading-4 font-bold text-white">
-              You
-            </span>
-          )}
+          {isYou && <YouLabel />}
           <NameBadges badges={badges} />
         </p>
         <p className="truncate text-xs text-muted-foreground">
@@ -288,107 +304,168 @@ function PointsBoard({
   period: BoardPeriod;
 }) {
   const countdown = useResetCountdown(period);
-  const podium = entries.slice(0, 3);
-  const rows = entries.slice(3, VISIBLE_ROWS);
-  const myIndex = userId ? entries.findIndex((e) => e.id === userId) : -1;
-  const pinned = myIndex >= VISIBLE_ROWS ? entries[myIndex] : null;
+  // Pages slice the response already fetched for these filters; the parent
+  // remounts the board, back on page one, when the period or topic changes.
+  const [requested, setRequested] = useState(0);
+  const ranking = useRef<HTMLElement>(null);
+  const { page, pageCount, start, end, podium, rows, pinned } = pointsPage(
+    entries,
+    requested,
+    userId,
+  );
   const rankCounts = new Map<number, number>();
   for (const e of entries)
     rankCounts.set(e.rank, (rankCounts.get(e.rank) ?? 0) + 1);
   const tied = (e: PointsEntry) => (rankCounts.get(e.rank) ?? 0) > 1;
-  const shown = Math.min(entries.length, VISIBLE_ROWS) + (pinned ? 1 : 0);
-  const badgesFor = useBadgeLookup([
-    ...podium,
-    ...rows,
-    ...(pinned ? [pinned] : []),
-  ]);
+  const badgesFor = useBadgeLookup(entries);
+
+  const goTo = (next: number) => {
+    setRequested(next);
+    // Bring the top of the new page into view when the reader has scrolled
+    // past it, as they have after reaching the controls below the list.
+    requestAnimationFrame(() => {
+      const section = ranking.current;
+      if (section && section.getBoundingClientRect().top < 0) {
+        section.scrollIntoView({ block: "start" });
+      }
+    });
+  };
+
+  const pinnedRow = pinned && (
+    <ol aria-label="Your rank">
+      <PointsRow
+        entry={pinned.entry}
+        isYou
+        tied={tied(pinned.entry)}
+        badges={badgesFor(pinned.entry)}
+      />
+    </ol>
+  );
+  const gap = pinned && pinned.between > 0 && (
+    <p className="border-y border-border bg-muted py-1.5 pl-4 text-xs font-medium text-muted-foreground">
+      {"··· "}
+      {pinned.position === "below"
+        ? `${pinned.between} more between #${entries[end - 1].rank} and you`
+        : `${pinned.between} more between you and #${entries[start].rank}`}
+    </p>
+  );
 
   return (
     <div className="space-y-4">
-      <section
-        aria-labelledby="podium-heading"
-        className={cn(CARD, "px-5 pt-5")}
-      >
-        <div className="flex items-center gap-2">
-          <Trophy aria-hidden="true" className="size-[18px] text-warning" />
-          <h2
-            id="podium-heading"
-            className="text-lg leading-6 font-extrabold tracking-[-0.02em]"
-          >
-            {podiumTitle(period)}
-          </h2>
-          <span aria-hidden="true" className="flex-1" />
-          {countdown && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-feature-ink py-[5px] pr-3 pl-2.5 text-xs leading-4 font-bold text-white">
-              <Clock aria-hidden="true" className="size-3" />
-              Resets in {countdown}
-            </span>
-          )}
-        </div>
-        <div className="flex items-end justify-center gap-2 pt-3 sm:gap-3.5">
-          {([2, 1, 3] as const).map((place) => {
-            const entry = podium[place - 1];
-            return (
-              entry && (
-                <PodiumPlace
-                  key={entry.id}
-                  entry={entry}
-                  place={place}
-                  badges={badgesFor(entry)}
-                />
-              )
-            );
-          })}
-        </div>
-      </section>
-
-      {(rows.length > 0 || pinned) && (
+      {page === 0 && (
         <section
-          aria-label="Points ranking"
-          className="overflow-hidden rounded-xl border border-border bg-card"
+          aria-labelledby="podium-heading"
+          className={cn(CARD, "px-5 pt-5")}
         >
-          <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-3 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-muted-foreground">
-            <span className="w-9">RANK</span>
-            <span className="flex-1">STUDENT</span>
-            <span>POINTS</span>
+          <div className="flex items-center gap-2">
+            <Trophy aria-hidden="true" className="size-[18px] text-warning" />
+            <h2
+              id="podium-heading"
+              className="text-lg leading-6 font-extrabold tracking-[-0.02em]"
+            >
+              {podiumTitle(period)}
+            </h2>
+            <span aria-hidden="true" className="flex-1" />
+            {countdown && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-feature-ink py-[5px] pr-3 pl-2.5 text-xs leading-4 font-bold text-white">
+                <Clock aria-hidden="true" className="size-3" />
+                Resets in {countdown}
+              </span>
+            )}
           </div>
-          <ol>
-            {rows.map((entry) => (
-              <PointsRow
-                key={entry.id}
-                entry={entry}
-                isYou={entry.id === userId}
-                tied={tied(entry)}
-                badges={badgesFor(entry)}
-              />
-            ))}
-          </ol>
-          {pinned && (
-            <>
-              {myIndex > VISIBLE_ROWS && (
-                <p className="border-y border-border bg-muted py-1.5 pl-4 text-xs font-medium text-muted-foreground">
-                  {"···"}
-                  {"  "}
-                  {myIndex - VISIBLE_ROWS} more between #
-                  {entries[VISIBLE_ROWS - 1].rank} and you
-                </p>
-              )}
-              <ol aria-label="Your rank">
-                <PointsRow
-                  entry={pinned}
-                  isYou
-                  tied={tied(pinned)}
-                  badges={badgesFor(pinned)}
-                />
-              </ol>
-            </>
-          )}
-          <p className="flex items-center gap-2 border-t border-border px-4 py-3 text-xs font-medium text-muted-foreground">
-            <Info aria-hidden="true" className="size-3.5" />
-            Showing {shown} of {rankedCount(entries.length)}
-          </p>
+          <div className="flex items-end justify-center gap-2 pt-3 sm:gap-3.5">
+            {([2, 1, 3] as const).map((place) => {
+              const entry = podium[place - 1];
+              return (
+                entry && (
+                  <PodiumPlace
+                    key={entry.id}
+                    entry={entry}
+                    place={place}
+                    isYou={entry.id === userId}
+                    badges={badgesFor(entry)}
+                  />
+                )
+              );
+            })}
+          </div>
         </section>
       )}
+
+      <section
+        ref={ranking}
+        aria-label="Points ranking"
+        className="scroll-mt-20 overflow-hidden rounded-xl border border-border bg-card"
+      >
+        {rows.length > 0 && (
+          <>
+            <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-3 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-muted-foreground">
+              <span className="w-9">RANK</span>
+              <span className="flex-1">STUDENT</span>
+              <span>POINTS</span>
+            </div>
+            {pinned?.position === "above" && (
+              <>
+                {pinnedRow}
+                {gap}
+              </>
+            )}
+            <ol>
+              {rows.map((entry) => (
+                <PointsRow
+                  key={entry.id}
+                  entry={entry}
+                  isYou={entry.id === userId}
+                  tied={tied(entry)}
+                  badges={badgesFor(entry)}
+                />
+              ))}
+            </ol>
+            {pinned?.position === "below" && (
+              <>
+                {gap}
+                {pinnedRow}
+              </>
+            )}
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
+          <p
+            aria-live="polite"
+            className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
+          >
+            <Info aria-hidden="true" className="size-3.5" />
+            Showing {end - start > 1 ? `${start + 1}–${end}` : end} of{" "}
+            {rankedCount(entries.length)}
+          </p>
+          {pageCount > 1 && (
+            <nav aria-label="Ranking pages" className="ml-auto flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                focusableWhenDisabled
+                disabled={page === 0}
+                onClick={() => goTo(page - 1)}
+                className="data-disabled:opacity-50"
+              >
+                <ChevronLeft aria-hidden="true" data-icon="inline-start" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                focusableWhenDisabled
+                disabled={page === pageCount - 1}
+                onClick={() => goTo(page + 1)}
+                className="data-disabled:opacity-50"
+              >
+                Next
+                <ChevronRight aria-hidden="true" data-icon="inline-end" />
+              </Button>
+            </nav>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

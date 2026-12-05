@@ -227,15 +227,16 @@ test("earned badges appear on regular and pinned rows and both leaderboard side 
   const tiers = catalog.body as { id: string; name: string }[];
   const koi = tiers.find((tier) => tier.name === "Koi");
   if (!koi) throw new Error("Missing Koi in the tier catalog");
-  const points = Array.from({ length: 9 }, (_, index) => ({
+  // The first page shows 15, so the user at 17 is pinned beneath it.
+  const points = Array.from({ length: 17 }, (_, index) => ({
     rank: index + 1,
-    id: index === 8 ? ROLE_IDS.user : `rank-${index + 1}`,
+    id: index === 16 ? ROLE_IDS.user : `rank-${index + 1}`,
     display_name: `Player ${index + 1}`,
     andrew_id: `player-${index + 1}`,
     points: 100 - index,
     avatar_url: null,
     equipped_badges: {},
-    display_badges: [3, 8].includes(index) ? [koi.id] : [],
+    display_badges: [3, 16].includes(index) ? [koi.id] : [],
   }));
   await page.route("**/api/leaderboard/points?*", (route) =>
     route.fulfill({ json: points }),
@@ -262,7 +263,7 @@ test("earned badges appear on regular and pinned rows and both leaderboard side 
       .filter({ has: page.getByText(name, { exact: true }) });
   for (const item of [
     row(ranking, "Player 4"),
-    row(page.getByRole("list", { name: "Your rank" }), "Player 9"),
+    row(page.getByRole("list", { name: "Your rank" }), "Player 17"),
     row(page.getByRole("region", { name: "Top climbers" }), "Player 4"),
     row(page.getByRole("region", { name: "Hot streaks" }), "Player 4"),
   ]) {
