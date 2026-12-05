@@ -392,78 +392,80 @@ function PointsBoard({
         </section>
       )}
 
-      {(rows.length > 0 || pinned) && (
-        <section
-          ref={ranking}
-          aria-label="Points ranking"
-          className="scroll-mt-20 overflow-hidden rounded-xl border border-border bg-card"
-        >
-          <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-3 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-muted-foreground">
-            <span className="w-9">RANK</span>
-            <span className="flex-1">STUDENT</span>
-            <span>POINTS</span>
-          </div>
-          {pinned?.position === "above" && (
-            <>
-              {pinnedRow}
-              {gap}
-            </>
-          )}
-          <ol>
-            {rows.map((entry) => (
-              <PointsRow
-                key={entry.id}
-                entry={entry}
-                isYou={entry.id === userId}
-                tied={tied(entry)}
-                badges={badgesFor(entry)}
-              />
-            ))}
-          </ol>
-          {pinned?.position === "below" && (
-            <>
-              {gap}
-              {pinnedRow}
-            </>
-          )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
-            <p
-              aria-live="polite"
-              className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
-            >
-              <Info aria-hidden="true" className="size-3.5" />
-              Showing {end - start > 1 ? `${start + 1}–${end}` : end} of{" "}
-              {rankedCount(entries.length)}
-            </p>
-            {pageCount > 1 && (
-              <nav aria-label="Ranking pages" className="ml-auto flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  focusableWhenDisabled
-                  disabled={page === 0}
-                  onClick={() => goTo(page - 1)}
-                  className="data-disabled:opacity-50"
-                >
-                  <ChevronLeft aria-hidden="true" data-icon="inline-start" />
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  focusableWhenDisabled
-                  disabled={page === pageCount - 1}
-                  onClick={() => goTo(page + 1)}
-                  className="data-disabled:opacity-50"
-                >
-                  Next
-                  <ChevronRight aria-hidden="true" data-icon="inline-end" />
-                </Button>
-              </nav>
+      <section
+        ref={ranking}
+        aria-label="Points ranking"
+        className="scroll-mt-20 overflow-hidden rounded-xl border border-border bg-card"
+      >
+        {rows.length > 0 && (
+          <>
+            <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-3 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-muted-foreground">
+              <span className="w-9">RANK</span>
+              <span className="flex-1">STUDENT</span>
+              <span>POINTS</span>
+            </div>
+            {pinned?.position === "above" && (
+              <>
+                {pinnedRow}
+                {gap}
+              </>
             )}
-          </div>
-        </section>
-      )}
+            <ol>
+              {rows.map((entry) => (
+                <PointsRow
+                  key={entry.id}
+                  entry={entry}
+                  isYou={entry.id === userId}
+                  tied={tied(entry)}
+                  badges={badgesFor(entry)}
+                />
+              ))}
+            </ol>
+            {pinned?.position === "below" && (
+              <>
+                {gap}
+                {pinnedRow}
+              </>
+            )}
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
+          <p
+            aria-live="polite"
+            className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
+          >
+            <Info aria-hidden="true" className="size-3.5" />
+            Showing {end - start > 1 ? `${start + 1}–${end}` : end} of{" "}
+            {rankedCount(entries.length)}
+          </p>
+          {pageCount > 1 && (
+            <nav aria-label="Ranking pages" className="ml-auto flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                focusableWhenDisabled
+                disabled={page === 0}
+                onClick={() => goTo(page - 1)}
+                className="data-disabled:opacity-50"
+              >
+                <ChevronLeft aria-hidden="true" data-icon="inline-start" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                focusableWhenDisabled
+                disabled={page === pageCount - 1}
+                onClick={() => goTo(page + 1)}
+                className="data-disabled:opacity-50"
+              >
+                Next
+                <ChevronRight aria-hidden="true" data-icon="inline-end" />
+              </Button>
+            </nav>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
