@@ -15,6 +15,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
+- `leaderboard/`: points leaderboard pages (#166): 15 students a page with
+  the podium on the first, Previous and Next through the top 100, ties across
+  a page break, and the signed-in student's highlighted and pinned rows.
 - `market-paths/`: market pages at `/markets/<slug>` (#138): duplicate,
   reserved and letterless titles, direct navigation, and redirects from
   `/markets/<uuid>` links under the market visibility rules.
