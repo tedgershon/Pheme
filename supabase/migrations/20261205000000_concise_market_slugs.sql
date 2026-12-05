@@ -54,8 +54,9 @@ $$;
 -- "Will CMU win Homecoming?" -> will-cmu-win-homecoming. A longer title is
 -- shortened by fixed rules, so the same title always gives the same slug:
 --
--- 1. Possessives drop their "'s" except in "men's" and "women's", and a rank
---    such as "No. 6" or "#6" is dropped. Thousands separators go, and round
+-- 1. Possessives drop their "'s" except in "men's" and "women's". Drop seed
+--    labels on the question's subject or opponent, but keep predicted ranks.
+--    Thousands separators go, and round
 --    thousands and millions of five or more digits become 30k and 2m. Times
 --    become 330pm (with am or pm), 3m30s (minutes and seconds) or 1h05m00s,
 --    and "%" becomes "pct".
@@ -100,8 +101,11 @@ BEGIN
     v_text := private.market_slug_fold(p_title);
     v_text := regexp_replace(v_text, '\m(wo)?men[''’]s\M', '\1mens', 'g');
     v_text := regexp_replace(v_text, '[''’]s\M', '', 'g');
-    v_text := regexp_replace(v_text, '\mno\.\s*\d+\M', ' ', 'g');
-    v_text := regexp_replace(v_text, '#\d+\M', ' ', 'g');
+    -- "Will No. 6 CMU beat #3 Ithaca?" names teams. "Finish No. 2"
+    -- describes the outcome; only the rank marker is incidental there.
+    v_text := regexp_replace(v_text, '^(\s*(?:(?:will|can|does|did|would|could)\s+)?)(?:no\.\s*|#)\d+\s+(?=[a-z])', '\1');
+    v_text := regexp_replace(v_text, '(\m(?:beat|beats|defeat|defeats|face|faces|against|versus|vs)\s+)(?:no\.\s*|#)\d+\s+(?=[a-z])', '\1', 'g');
+    v_text := regexp_replace(v_text, '\mno\.\s*(?=\d)', '', 'g');
     LOOP
         v_previous := v_text;
         v_text := regexp_replace(v_text, '(\d),(\d{3})\M', '\1\2', 'g');
@@ -219,9 +223,10 @@ REVOKE ALL ON FUNCTION private.market_slug_cut(text) FROM PUBLIC, anon, authenti
 -- off only inside this migration's transaction.
 ALTER TABLE public.markets DISABLE TRIGGER guard_market_slug;
 
--- Free every current slug first, so a new slug can be one that another market
--- held before. The placeholder fits the slug format and no title produces it.
-UPDATE public.markets SET slug = 'slug-pending-' || replace(id::text, '-', '');
+-- NULL occupies no URL and the unique constraint permits multiple NULLs.
+-- Restore NOT NULL before releasing the transaction's table lock.
+ALTER TABLE public.markets ALTER COLUMN slug DROP NOT NULL;
+UPDATE public.markets SET slug = NULL;
 
 -- The slugs approved in #162, matched on the title's words so that apostrophe
 -- and dash variants match. When a title is repeated, its oldest market gets
@@ -265,11 +270,12 @@ DECLARE
     v_market record;
 BEGIN
     FOR v_market IN SELECT id, title FROM public.markets
-                    WHERE slug LIKE 'slug-pending-%' ORDER BY created_at, id LOOP
+                    WHERE slug IS NULL ORDER BY created_at, id LOOP
         UPDATE public.markets SET slug = private.next_market_slug(v_market.title)
         WHERE id = v_market.id;
     END LOOP;
 END;
 $$;
 
+ALTER TABLE public.markets ALTER COLUMN slug SET NOT NULL;
 ALTER TABLE public.markets ENABLE TRIGGER guard_market_slug;

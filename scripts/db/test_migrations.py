@@ -487,6 +487,8 @@ def verify_concise_market_slug_upgrade():
         ('{creator}', 'conciseslugs@andrew.cmu.edu'), ('{bettor}', 'conciseslugbets@andrew.cmu.edu');""")
     statuses = ["open", "resolved", "closed", "pending_resolution", "disputed", "admin_review",
                 "pending_review", "denied"]
+    first_id = "d4000001-0000-0000-0000-000000000001"
+    former_placeholder = "slug-pending-" + first_id.replace("-", "")
     # (title, slug after the upgrade), oldest first.
     cases = [
         # Created before the approved market whose slug it holds as a short title.
@@ -509,14 +511,18 @@ def verify_concise_market_slug_upgrade():
         # The general rule gives a slug that an approved market already holds.
         ("Will a fraternity or sorority booth win Overall at the Carnival 2027?",
          "greek-booth-win-overall-carnival-2027-2"),
+        # A real title can own the temporary slug formerly used for the first row.
+        (former_placeholder, former_placeholder),
     ]
     count = len(cases)
+    values = []
     for index, (title, _) in enumerate(cases):
         quoted = title.replace("'", "''")
-        psql(f"""INSERT INTO markets
-            (title, description, creator_id, created_at, close_at, resolution_criteria, status, market_type)
-            VALUES ('{quoted}', 'Fixture', '{creator}', now() - interval '{count - index} hours',
-                    now() + interval '1 day', 'Fixture', '{statuses[index % len(statuses)]}', 'binary');""")
+        market_id = f"'{first_id}'" if index == 0 else "DEFAULT"
+        values.append(f"""({market_id}, '{quoted}', 'Fixture', '{creator}', now() - interval '{count - index} hours',
+                          now() + interval '1 day', 'Fixture', '{statuses[index % len(statuses)]}', 'binary')""")
+    psql("INSERT INTO markets (id, title, description, creator_id, created_at, close_at,"
+         " resolution_criteria, status, market_type) VALUES " + ",\n".join(values))
     psql(f"""INSERT INTO bets (user_id, market_id, side, amount)
             SELECT '{bettor}', id, 'YES', 10 FROM markets WHERE creator_id = '{creator}';
         INSERT INTO notifications (user_id, type, title, body, metadata)

@@ -63,23 +63,14 @@ test("a long title's short slug opens from lists, portfolios and notifications",
   seedBet,
   signInAs,
 }) => {
-  // #162: the slug drops the framing and filler but keeps the year, so the
-  // two markets differ only by it. "x" keeps the tag from reading as a number.
   const tag = `x${randomUUID().slice(0, 8)}`;
-  const title = (year: number) =>
-    `Will a fraternity or sorority booth win Overall at Carnival ${year}, round ${tag}?`;
-  const older = await seedMarket({
-    title: title(2026),
-    description: "The 2026 booth.",
-  });
   const market = await seedMarket({
-    title: title(2027),
+    title: `Will a fraternity or sorority booth win Overall at Carnival 2027, round ${tag}?`,
     description: "The 2027 booth.",
   });
-  expect([older.slug, market.slug]).toEqual([
-    `greek-booth-win-overall-carnival-2026-round-${tag}`,
+  expect(market.slug).toBe(
     `greek-booth-win-overall-carnival-2027-round-${tag}`,
-  ]);
+  );
 
   await page.goto("/markets");
   await page
@@ -110,11 +101,13 @@ test("a long title's short slug opens from lists, portfolios and notifications",
     .click();
   await expectMarketPage(page, market);
 
+  await page.goto("/portfolio");
   await page.getByRole("button", { name: /^Notifications/ }).click();
-  await page
+  const notification = page
     .getByRole("link")
-    .filter({ hasText: `Booth market ${tag}` })
-    .click();
+    .filter({ hasText: `Booth market ${tag}` });
+  await expect(notification).toHaveAttribute("href", `/markets/${market.slug}`);
+  await notification.click();
   await expectMarketPage(page, market);
 });
 

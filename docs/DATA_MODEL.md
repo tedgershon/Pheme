@@ -54,8 +54,9 @@ Streaks award no coins.
   linking verbs, short prepositions), takes short forms (`fraternity or
   sorority` to `greek`, `cross country` to `xc`, `championship` to `title`,
   months and weekdays to three letters, `$30,000` to `30k`, `3:30` to `3m30s`)
-  and drops ranks such as `No. 6`, aiming for about 45 characters. If it is
-  still over 60, it keeps numbers and the words beside them, negations,
+  and aims for about 45 characters. Seed labels on teams can drop out of
+  long titles, while a predicted rank such as `finish No. 2` keeps its number.
+  If the slug is still over 60, it keeps numbers and the words beside them, negations,
   comparisons and opponents, then as many other words from the start as fit.
   `private.market_slug_base` lists every rule; the result is at most 60
   characters before any number and always the same for the same title, and

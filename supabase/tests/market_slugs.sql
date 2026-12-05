@@ -79,6 +79,10 @@ SELECT pg_temp.expect_base('Which club will finish first in the Sweepstakes desi
                            'which-club-finish-first-sweepstakes-design-competition');
 
 -- A year, a threshold, a comparison or a negation alone tells long titles apart.
+SELECT pg_temp.expect_base('Will CMU volleyball finish No. 1 in the national championship?',
+                           'cmu-volleyball-finish-1-national-title');
+SELECT pg_temp.expect_base('Will CMU volleyball finish No. 2 in the national championship?',
+                           'cmu-volleyball-finish-2-national-title');
 SELECT pg_temp.expect_base('Will a fraternity or sorority booth win Overall at Carnival 2026?',
                            'greek-booth-win-overall-carnival-2026');
 SELECT pg_temp.expect_base('Will a fraternity or sorority booth win Overall at Carnival 2027?',
