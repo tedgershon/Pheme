@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as api from "@/lib/api";
+import type { DashboardPeriod } from "@/lib/types";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
 
@@ -8,6 +9,23 @@ export const adminStatsQuery = () =>
     queryKey: queryKeys.admin.stats,
     queryFn: () => api.getAdminStats(),
     staleTime: STALE.ADMIN,
+  });
+
+export const dashboardActivityQuery = (period: DashboardPeriod) =>
+  queryOptions({
+    queryKey: queryKeys.admin.dashboardActivity(period),
+    queryFn: () => api.getDashboardActivity(period),
+    staleTime: STALE.ADMIN,
+  });
+
+// Other admins and users move markets between queues; poll while the dashboard
+// is open. Deadlines also schedule a refetch (see the dashboard page).
+export const marketQueuesQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.admin.marketQueues,
+    queryFn: () => api.getMarketQueues(),
+    staleTime: STALE.ADMIN,
+    refetchInterval: 60_000,
   });
 
 export const marketsForReviewQuery = () =>

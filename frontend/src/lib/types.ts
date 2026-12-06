@@ -44,6 +44,40 @@ export interface AdminStats {
   total_active_bets: number;
 }
 
+/** Activity filter on the admin dashboard; the leaderboard's periods. */
+export type DashboardPeriod = "weekly" | "monthly" | "all_time";
+
+/** `GET /api/admin/dashboard/activity`: totals aggregated over every row. */
+export interface DashboardActivity {
+  period: DashboardPeriod;
+  /** Eastern start of the week (Monday) or month; null for all time. */
+  period_start: string | null;
+  generated_at: string;
+  users: { total: number; users: number; admins: number };
+  /** `total` and `open_now` are current; `closed_in_period` uses the period. */
+  markets: { total: number; open_now: number; closed_in_period: number };
+  /** Bets placed in the period; `active` + `past` = `total`. */
+  bets: { total: number; active: number; past: number; bettors: number };
+  tartan_coins_traded: number;
+}
+
+export interface QueueAge {
+  count: number;
+  /** When the longest wait started; null for an empty queue. */
+  oldest_at: string | null;
+}
+
+/** `GET /api/admin/dashboard/queues`: current counts, not filtered by period. */
+export interface MarketQueues {
+  generated_at: string;
+  awaiting_approval: QueueAge;
+  disputes_to_monitor: { count: number; next_deadline_at: string | null };
+  awaiting_resolution: QueueAge;
+  awaiting_creator: QueueAge;
+  /** The next deadline that can move a market between queues. */
+  next_change_at: string | null;
+}
+
 export interface UserSearchResult {
   id: string;
   andrew_id: string;

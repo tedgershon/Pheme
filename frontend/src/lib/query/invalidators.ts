@@ -41,6 +41,7 @@ export const invalidateAfterDispute = (qc: QueryClient, marketId: string) =>
     // Admins see every concern grouped under the market's case.
     qc.invalidateQueries({ queryKey: queryKeys.admin.disputeCases }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.reviewQueue }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
   ]);
 
 export const invalidateAfterDisputeVote = (qc: QueryClient, marketId: string) =>
@@ -73,6 +74,7 @@ export const invalidateAfterMarketCreate = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: queryKeys.portfolio.proposedMarkets }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.review }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
   ]);
 
 // A decided proposal's review request leaves the reviewer's notifications.
@@ -83,6 +85,7 @@ export const invalidateAfterAdminReview = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
     qc.invalidateQueries({ queryKey: queryKeys.notifications.unreadCount }),
     qc.invalidateQueries({ queryKey: queryKeys.notifications.list() }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
   ]);
 
 export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
@@ -90,6 +93,7 @@ export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
     qc.invalidateQueries({ queryKey: queryKeys.markets.detail(marketId) }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.stats }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
   ]);
 
 // Settlement moves wallets, positions and rankings, not just the queue row.
@@ -101,6 +105,7 @@ export const invalidateAfterAdminResolution = (
     qc.invalidateQueries({ queryKey: queryKeys.admin.reviewQueue }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.disputeCases }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.stats }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.detail(marketId) }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
     qc.invalidateQueries({ queryKey: queryKeys.portfolio.all }),
@@ -109,7 +114,10 @@ export const invalidateAfterAdminResolution = (
   ]);
 
 export const invalidateAfterUserRoleUpdate = (qc: QueryClient) =>
-  qc.invalidateQueries({ queryKey: ["admin", "users"] });
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ["admin", "users"] }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
+  ]);
 
 export const invalidateAfterNotificationsRead = (qc: QueryClient) =>
   Promise.all([

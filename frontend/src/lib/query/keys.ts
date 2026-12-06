@@ -4,7 +4,11 @@ import type {
   ListMarketsParams,
   ListTransactionsParams,
 } from "@/lib/api";
-import type { ClimberPeriod, RankingPeriod } from "@/lib/types";
+import type {
+  ClimberPeriod,
+  DashboardPeriod,
+  RankingPeriod,
+} from "@/lib/types";
 
 /**
  * Query key factory. The **only** place query keys are defined in the app.
@@ -60,6 +64,10 @@ export const queryKeys = {
   },
   admin: {
     stats: ["admin", "stats"] as const,
+    dashboard: ["admin", "dashboard"] as const,
+    dashboardActivity: (period: DashboardPeriod) =>
+      ["admin", "dashboard", "activity", period] as const,
+    marketQueues: ["admin", "dashboard", "queues"] as const,
     reviewQueue: ["admin", "review-queue"] as const,
     disputeCases: ["admin", "dispute-cases"] as const,
     disputeCasePage: (p: AdminDisputeCaseParams) =>

@@ -16,7 +16,10 @@ import { describeControl, expectCell } from "./matrix";
 const dashboardLinks = (page: Page) =>
   page.getByRole("main").locator('a[href^="/admin/"]');
 
-/** One test per admin role; also checks the card count (4 admin, 5 super_admin). */
+/**
+ * One test per admin role; also checks the link count: three queue links and
+ * three cards for admin, plus Manage User Roles for super_admin.
+ */
 function cardCases(title: string, href: string, superAdminOnly = false) {
   for (const role of ["admin", "super_admin"] as const) {
     const cell = superAdminOnly && role === "admin" ? "hidden" : "visible";
@@ -26,7 +29,7 @@ function cardCases(title: string, href: string, superAdminOnly = false) {
       await expect(
         page.getByRole("heading", { level: 1, name: "Admin Dashboard" }),
       ).toBeVisible();
-      await expect(dashboardLinks(page)).toHaveCount(role === "admin" ? 4 : 5);
+      await expect(dashboardLinks(page)).toHaveCount(role === "admin" ? 6 : 7);
       await expectCell(
         cell,
         page.getByRole("main").locator(`a[href="${href}"]`, { hasText: title }),
@@ -47,11 +50,21 @@ describeControl("6c", '/admin dashboard card "Resolve Markets"', () => {
   cardCases("Resolve Markets", "/admin/resolve");
 });
 
-describeControl("6c", '/admin dashboard card "Platform Statistics"', () => {
-  cardCases("Platform Statistics", "/admin/stats");
-});
+describeControl(
+  "6c",
+  '/admin market queue links "Awaiting approval", "Disputes to monitor" and "Awaiting admin resolution"',
+  () => {
+    for (const [title, href] of [
+      ["Awaiting approval", "/admin/review"],
+      ["Disputes to monitor", "/admin/disputes"],
+      ["Awaiting admin resolution", "/admin/resolve"],
+    ] as const) {
+      test.describe(title, () => cardCases(title, href));
+    }
+  },
+);
 
-describeControl("6c", '/admin dashboard card "Manage User Roles"', () => {
+describeControl("6c", '/admin Users panel button "Manage User Roles"', () => {
   cardCases("Manage User Roles", "/admin/users", true);
 });
 

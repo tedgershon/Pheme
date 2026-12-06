@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useMe } from "@/lib/query/queries/auth";
+import { DashboardStats } from "./dashboard-stats";
+import { MarketQueuesGraphic } from "./market-queues";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -29,6 +31,10 @@ export default function AdminPage() {
           Approve markets, follow disputes, make final calls and manage users.
         </p>
       </section>
+
+      <DashboardStats isSuperAdmin={isSuperAdmin} />
+
+      <MarketQueuesGraphic />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* ordered the way a market moves: approve, watch disputes, resolve */}
@@ -73,35 +79,6 @@ export default function AdminPage() {
             </CardContent>
           </Card>
         </Link>
-
-        <Link href="/admin/stats">
-          <Card className="transition-shadow hover:shadow-md">
-            <CardHeader>
-              <CardTitle>Platform Statistics</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Totals for users, markets by status, Tartan Coins traded and
-                active bets.
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        {isSuperAdmin && (
-          <Link href="/admin/users">
-            <Card className="transition-shadow hover:shadow-md">
-              <CardHeader>
-                <CardTitle>Manage User Roles</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Search users by Andrew ID and change their roles.
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-        )}
       </div>
     </div>
   );
