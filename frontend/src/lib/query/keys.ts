@@ -65,6 +65,7 @@ export const queryKeys = {
   admin: {
     stats: ["admin", "stats"] as const,
     dashboard: ["admin", "dashboard"] as const,
+    dashboardActivities: ["admin", "dashboard", "activity"] as const,
     dashboardActivity: (period: DashboardPeriod) =>
       ["admin", "dashboard", "activity", period] as const,
     marketQueues: ["admin", "dashboard", "queues"] as const,

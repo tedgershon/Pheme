@@ -17,6 +17,8 @@ import { dashboardActivityQuery } from "@/lib/query/queries/admin";
 import type { DashboardPeriod } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { DashboardRefreshError } from "./dashboard-refresh-error";
+
 export const PANEL =
   "rounded-2xl border border-border bg-card p-5 text-card-foreground";
 
@@ -126,6 +128,13 @@ function UsersPanel({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           </Link>
         )}
       </div>
+      {activity.isRefetchError && activity.data && (
+        <DashboardRefreshError
+          label="user statistics"
+          generatedAt={activity.data.generated_at}
+          onRetry={activity.refetch}
+        />
+      )}
       {users ? (
         <>
           <p className="flex items-baseline gap-2">
@@ -197,6 +206,13 @@ function ActivityPanel() {
         />
       </div>
 
+      {activity.isRefetchError && data && (
+        <DashboardRefreshError
+          label="activity statistics"
+          generatedAt={data.generated_at}
+          onRetry={activity.refetch}
+        />
+      )}
       {data ? (
         <div className="grid gap-6 md:grid-cols-3">
           <Stat title="Total markets">

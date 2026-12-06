@@ -16,6 +16,7 @@ import {
 import { marketQueuesQuery } from "@/lib/query/queries/admin";
 import type { MarketQueues } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { DashboardRefreshError } from "./dashboard-refresh-error";
 import { PANEL } from "./dashboard-stats";
 
 const markets = (n: number) =>
@@ -24,9 +25,16 @@ const markets = (n: number) =>
 /**
  * The current time, re-read every 30 seconds and exactly when a wait crosses
  * its threshold. A deadline that can move a market between queues refetches
- * the counts a second after it passes, once the API has applied it.
+ * the counts when it passes; the API applies the transition before responding.
  */
-function useQueueClock(queues: MarketQueues | undefined, refetch: () => void) {
+function useQueueClock(
+  queues: MarketQueues | undefined,
+  receivedAt: number,
+  refetch: () => void,
+) {
+  // Schedule server deadlines against elapsed client time, even if the
+  // browser clock is ahead of the database clock.
+  const offset = queues ? Date.parse(queues.generated_at) - receivedAt : 0;
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -36,20 +44,32 @@ function useQueueClock(queues: MarketQueues | undefined, refetch: () => void) {
 
   useEffect(() => {
     if (!queues) return;
-    const event = nextQueueEvent(queues, now);
-    if (!event) return;
-    const delay = event.at - Date.now() + (event.refetch ? 1_000 : 1);
-    const id = setTimeout(
-      () => {
-        setNow(Date.now());
-        if (event.refetch) refetch();
-      },
-      Math.min(Math.max(0, delay), 2 ** 31 - 1),
-    );
-    return () => clearTimeout(id);
-  }, [queues, now, refetch]);
+    let timeout: ReturnType<typeof setTimeout>;
+    function schedule(snapshot: MarketQueues, since: number) {
+      const event = nextQueueEvent(snapshot, since);
+      if (!event) return;
+      const delay = Math.max(0, event.at - (Date.now() + offset));
+      timeout = setTimeout(
+        () => {
+          const current = Date.now();
+          setNow(current);
+          if (current + offset < event.at) {
+            schedule(snapshot, since);
+          } else if (event.refetch) {
+            refetch();
+          } else {
+            // A sleeping tab can wake after both a threshold and a deadline.
+            schedule(snapshot, event.at);
+          }
+        },
+        Math.min(delay, 2 ** 31 - 1),
+      );
+    }
+    schedule(queues, Date.parse(queues.generated_at));
+    return () => clearTimeout(timeout);
+  }, [queues, refetch, offset]);
 
-  return now;
+  return Math.max(now, receivedAt) + offset;
 }
 
 /**
@@ -148,7 +168,7 @@ function StageCount({ count, pending }: { count?: number; pending: boolean }) {
 export function MarketQueueLinks() {
   const queues = useQuery(marketQueuesQuery());
   const { data, refetch } = queues;
-  const now = useQueueClock(data, refetch);
+  const now = useQueueClock(data, queues.dataUpdatedAt, refetch);
   const creator = data?.awaiting_creator;
 
   return (
@@ -160,6 +180,13 @@ export function MarketQueueLinks() {
         Market queues
       </h2>
 
+      {queues.isRefetchError && data && (
+        <DashboardRefreshError
+          label="queue counts"
+          generatedAt={data.generated_at}
+          onRetry={refetch}
+        />
+      )}
       {queues.isError && !data && (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm text-destructive">

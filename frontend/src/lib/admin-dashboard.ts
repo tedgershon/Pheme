@@ -91,9 +91,13 @@ export function disputeCountdown(
 ): TimerIndicator {
   const remaining = Math.max(0, Date.parse(deadline) - now);
   return {
-    label: `Ends in ${shortDuration(remaining)}`,
+    label: remaining
+      ? `Ends in ${shortDuration(remaining)}`
+      : "Deadline passed",
     overdue: false,
-    accessibleLabel: `Earliest dispute vote ends in ${longDuration(remaining)}`,
+    accessibleLabel: remaining
+      ? `Earliest dispute vote ends in ${longDuration(remaining)}`
+      : "Dispute voting deadline passed",
     detail: `Voting ends ${fullTimestamp(deadline)}.`,
   };
 }

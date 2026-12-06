@@ -23,7 +23,17 @@ export const dashboardActivityQuery = (period: DashboardPeriod) =>
 export const marketQueuesQuery = () =>
   queryOptions({
     queryKey: queryKeys.admin.marketQueues,
-    queryFn: () => api.getMarketQueues(),
+    queryFn: async ({ client, signal }) => {
+      const queues = await api.getMarketQueues();
+      // The queues endpoint applies due transitions. An activity request
+      // already in flight can still return the pre-settlement numbers.
+      if (!signal.aborted) {
+        const activity = { queryKey: queryKeys.admin.dashboardActivities };
+        await client.cancelQueries(activity);
+        void client.invalidateQueries(activity);
+      }
+      return queues;
+    },
     staleTime: STALE.ADMIN,
     refetchInterval: 60_000,
   });

@@ -9,6 +9,7 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
   page,
   signInAs,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await signInAs("super_admin");
   await page.goto("/admin");
   const main = page.getByRole("main");
@@ -20,6 +21,13 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
     "Platform activity",
   ]);
   await expect(main.getByText("Admins", { exact: true })).toBeVisible();
+
+  await expect(
+    main.getByRole("link", { name: /^Review proposals/ }),
+  ).toBeInViewport();
+  await expect(
+    main.getByRole("link", { name: /^Resolve markets/ }),
+  ).toBeInViewport();
 
   // All time is the default; the closed-market label names the period.
   const allTime = main.getByRole("button", { name: "All time" });
@@ -113,4 +121,92 @@ test("failed statistics are not shown as zero and the queue links still work", a
   await expect(
     page.getByRole("heading", { level: 1, name: "Approve New Markets" }),
   ).toBeVisible();
+});
+
+test("a deadline refresh flags stale counts and refreshes the selected activity period after recovery", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("admin");
+  const start = Date.now();
+  const generated = new Date(start).toISOString();
+  const deadline = new Date(start + 5000).toISOString();
+  let queueReads = 0;
+  let recover = false;
+  let settled = false;
+  const empty = { count: 0, oldest_at: null };
+  await page.clock.install({ time: new Date(start) });
+  await page.route("**/api/admin/dashboard/queues", async (route) => {
+    queueReads++;
+    if (queueReads > 1 && !recover) {
+      await route.fulfill({ status: 503, json: {} });
+      return;
+    }
+    settled = recover;
+    await route.fulfill({
+      json: {
+        generated_at: settled ? deadline : generated,
+        awaiting_approval: empty,
+        awaiting_resolution: empty,
+        awaiting_creator: empty,
+        disputes_to_monitor: settled
+          ? { count: 0, next_deadline_at: null }
+          : { count: 1, next_deadline_at: deadline },
+        next_change_at: settled ? null : deadline,
+      },
+    });
+  });
+  await page.route("**/api/admin/dashboard/activity?*", (route) =>
+    route.fulfill({
+      json: {
+        period: new URL(route.request().url()).searchParams.get("period"),
+        period_start: null,
+        generated_at: settled ? deadline : generated,
+        users: { total: 2, users: 1, admins: 1 },
+        markets: { total: 1, open_now: 0, closed_in_period: 1 },
+        bets: {
+          total: 1,
+          active: settled ? 0 : 1,
+          past: settled ? 1 : 0,
+          bettors: 1,
+        },
+        tartan_coins_traded: 10,
+      },
+    }),
+  );
+  await page.goto("/admin");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("link", { name: "Monitor disputes: 1 market" }),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "This week" }).click();
+  await expect(main.getByText("Closed this week")).toBeVisible();
+  const pastBets = main.getByText("Past", { exact: true }).locator("..");
+  await expect(pastBets).toContainText("0");
+  await page.clock.runFor(5100);
+  await expect.poll(() => queueReads).toBeGreaterThan(1);
+  await page.clock.runFor(2000);
+  const warning = main
+    .getByRole("alert")
+    .filter({ hasText: "refresh queue counts" });
+  await expect(warning).toContainText("Last updated");
+  await expect(warning.locator("time")).toHaveAttribute("datetime", generated);
+  await expect(
+    main.getByRole("link", { name: "Review proposals: 0 markets" }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Deadline passed", { exact: true }),
+  ).toBeVisible();
+
+  recover = true;
+  await main.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    main.getByRole("link", { name: "Monitor disputes: 0 markets" }),
+  ).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await expect(pastBets).toContainText("1");
+  await expect(main.getByRole("button", { name: "This week" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

@@ -94,7 +94,8 @@ describe("disputeCountdown", () => {
     expect(countdown.accessibleLabel).toBe(
       "Earliest dispute vote ends in 6 hours",
     );
-    expect(disputeCountdown(ahead(-minute), now).label).toBe("Ends in 1m");
+    expect(disputeCountdown(ahead(0), now).label).toBe("Deadline passed");
+    expect(disputeCountdown(ahead(-minute), now).label).toBe("Deadline passed");
   });
 });
 

@@ -116,7 +116,10 @@ calendar boundaries (weeks start Monday 12:00 AM ET). The period applies to:
 **Queues.** Three queue links show current counts, independent of the
 period. The queues endpoint applies expired transitions first, so a market is
 counted where it has effectively arrived. The page polls every minute and also
-refetches just after the next deadline that can move a market between queues.
+refetches at the next deadline that can move a market between queues.
+After a successful queue read, the visible activity figures are fetched again
+so they reflect any resulting closures or settlements. A failed background
+refresh displays the last successful timestamp beside a retry control.
 
 | Stage | Counts | Timer | Flagged at |
 | --- | --- | --- | --- |
