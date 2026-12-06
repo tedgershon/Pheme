@@ -41,15 +41,12 @@ has no timeout for it; admins can only send reminders
 
 ## Where each status appears for admins
 
-The admin dashboard (`/admin`) shows, from top to bottom, platform statistics,
-the market queues described below, and the action panels, in the order a
-market reaches them:
-
-- **Approve New Markets** (`/admin/review`)
-- **Monitor Disputes** (`/admin/disputes`), which is view-only
-- **Resolve Markets** (`/admin/resolve`). If an admin created the market,
-  another admin must settle it. Binary markets support YES, NO and AMBIGUOUS. For
-  multichoice markets the available decision is AMBIGUOUS, which refunds all stakes.
+The admin dashboard (`/admin`) opens with the market queues. **Review proposals**
+opens `/admin/review`. **Resolve markets** opens `/admin/resolve` for escalations
+from either resolution track. **Monitor disputes** opens the view-only Voting
+filter at `/admin/disputes?status=disputed`. A direct visit to `/admin/disputes`
+includes both voting and escalated cases. Creator follow-up is shown under the
+links, followed by user and platform activity statistics.
 
 Super admins reach **Manage User Roles** (`/admin/users`) from the Users
 panel. **Platform Statistics** (`/admin/stats`) is no longer linked from the
@@ -116,16 +113,16 @@ calendar boundaries (weeks start Monday 12:00 AM ET). The period applies to:
 - **Tartan Coins traded:** the sum of those placements' stakes. Payouts,
   refunds and grants add nothing.
 
-**Queues.** Three linked stages show current counts, independent of the
+**Queues.** Three queue links show current counts, independent of the
 period. The queues endpoint applies expired transitions first, so a market is
 counted where it has effectively arrived. The page polls every minute and also
 refetches just after the next deadline that can move a market between queues.
 
 | Stage | Counts | Timer | Flagged at |
 | --- | --- | --- | --- |
-| Awaiting approval | `pending_review` markets whose `close_at` has not passed | Oldest submission (`created_at`) | 72 hours |
-| Disputes to monitor | `disputed` markets whose dispute vote is still running | Time until the earliest `disputes.voting_deadline` | Never (countdown) |
-| Awaiting admin resolution | Every `admin_review` market | Longest wait since the vote ended: `disputes.voting_deadline`, or `resolution_window_end` for a community vote | 24 hours |
+| Review proposals | `pending_review` markets whose `close_at` has not passed | Oldest submission (`created_at`) | 72 hours |
+| Monitor disputes | `disputed` markets whose dispute vote is still running | Time until the earliest `disputes.voting_deadline` | Never (countdown) |
+| Resolve markets | Every `admin_review` market | Longest wait since the vote ended: `disputes.voting_deadline`, or `resolution_window_end` for a community vote | 24 hours |
 | Awaiting creator (secondary line) | `closed` markets, and `open` markets past `close_at` | Longest wait since `close_at` | 72 hours |
 
 A flagged timer turns red and gains a warning icon, and its accessible name

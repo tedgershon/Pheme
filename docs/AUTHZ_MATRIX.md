@@ -146,7 +146,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/resolutions` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Voting controls require auth. |
 | `/rewards` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Per-user badge progress. |
 | `/sign-in` | `render` | `render` | `redirect→/` | `redirect→/` | `redirect→/` | Sign-in page; redirect already-signed-in users (to a safe `next` path when given). With `reason=session_expired` it renders for everyone (§2 rejected sessions). |
-| `/admin` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | Admin landing: user and activity statistics, the three market queues with timers, then the action cards. |
+| `/admin` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | Admin landing: decision queues, view-only dispute monitoring and creator follow-up, followed by statistics. |
 | `/admin/review` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Approve New Markets": `pending_review` queue, plus the latest 50 approved markets (any later status, shown as a badge) and 50 denied. |
 | `/admin/disputes` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Monitor Disputes": view-only dispute cases (`disputed`, and `admin_review` with a case) and their submissions. |
 | `/admin/resolve` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Resolve Markets": the admin resolution queue (`admin_review` status), one collapsed row per market (title and escalation reason); selecting a row opens its evidence and settlement controls, and `#resolve-<market-id>` opens that row. It also has loading, empty and error states. |
@@ -226,10 +226,7 @@ follow the previewed role.
 
 | Control | `user` | `admin` | `super_admin` |
 |---|---|---|---|
-| `/admin` dashboard card "Approve New Markets" | n/a (page redirects) | `visible` | `visible` |
-| `/admin` dashboard card "Monitor Disputes" | n/a | `visible` | `visible` |
-| `/admin` dashboard card "Resolve Markets" | n/a | `visible` | `visible` |
-| `/admin` market queue links "Awaiting approval", "Disputes to monitor" and "Awaiting admin resolution" | n/a | `visible` | `visible` |
+| `/admin` market queue links "Review proposals", "Resolve markets" and "Monitor disputes" | n/a | `visible` | `visible` |
 | `/admin` Users panel button "Manage User Roles" | n/a | `hidden` | `visible` |
 | Approve Market button (`/admin/review`) | n/a (page redirects) | `visible` for `pending_review` markets | `visible` |
 | Deny Market button (`/admin/review`) | n/a | `visible` for `pending_review` markets | `visible` |
@@ -237,16 +234,10 @@ follow the previewed role.
 | Search Users input (`/admin/users`) | n/a | `hidden` (page redirects) | `visible` |
 | Promote/Demote User (`/admin/users`) | n/a | `hidden` | `visible` on `user` and `admin` rows; `hidden` on `super_admin` rows, including self (the API also refuses a self change) |
 
-**Dashboard link count by role** (ordered the way a market moves: approve,
-watch disputes, resolve):
-
-- `admin` → the three market queue links (`/admin/review`, `/admin/disputes`,
-  `/admin/resolve`) + the `Approve New Markets`, `Monitor Disputes` and
-  `Resolve Markets` cards = **6 links**
-- `super_admin` → those six + the `Manage User Roles` button = **7 links**
-
-The dashboard renders these counts. It no longer links to `/admin/stats`,
-which stays reachable directly (section 5).
+Admins have three queue links on the dashboard: `/admin/review`, `/admin/resolve`
+and `/admin/disputes?status=disputed` (Voting). Opening `/admin/disputes`
+directly shows All. Super admins also have **Manage User Roles**. The statistics
+page remains accessible at `/admin/stats` (section 5).
 
 ### 6d. Defense-in-depth requirement
 

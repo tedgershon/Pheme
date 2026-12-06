@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Clock3, TriangleAlert } from "lucide-react";
+import { Clock3, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,7 @@ function QueueTimer({ indicator }: { indicator: TimerIndicator }) {
       <button
         type="button"
         className={cn(
-          "inline-flex cursor-default items-center gap-1 self-start rounded-sm text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          "relative inline-flex cursor-default items-center gap-1 self-start rounded-sm text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           indicator.overdue ? "text-danger" : "text-muted-foreground",
         )}
       >
@@ -79,10 +79,9 @@ function QueueTimer({ indicator }: { indicator: TimerIndicator }) {
 }
 
 interface Stage {
-  step: number;
   title: string;
   href: string;
-  description: string;
+  description?: string;
   count?: number;
   timer: TimerIndicator | null;
 }
@@ -93,10 +92,8 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
   const resolution = queues?.awaiting_resolution;
   return [
     {
-      step: 1,
-      title: "Awaiting approval",
+      title: "Review proposals",
       href: "/admin/review",
-      description: "Proposals to approve or deny",
       count: approval?.count,
       timer:
         approval?.count && approval.oldest_at
@@ -104,25 +101,22 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
           : null,
     },
     {
-      step: 2,
-      title: "Disputes to monitor",
-      href: "/admin/disputes",
-      description: "Dispute votes in progress (view-only)",
-      count: disputes?.count,
-      timer:
-        disputes?.count && disputes.next_deadline_at
-          ? disputeCountdown(disputes.next_deadline_at, now)
-          : null,
-    },
-    {
-      step: 3,
-      title: "Awaiting admin resolution",
+      title: "Resolve markets",
       href: "/admin/resolve",
-      description: "Escalated votes that need a final call",
       count: resolution?.count,
       timer:
         resolution?.count && resolution.oldest_at
           ? waitIndicator("resolution", resolution.oldest_at, now)
+          : null,
+    },
+    {
+      title: "Monitor disputes",
+      href: "/admin/disputes?status=disputed",
+      description: "View only",
+      count: disputes?.count,
+      timer:
+        disputes?.count && disputes.next_deadline_at
+          ? disputeCountdown(disputes.next_deadline_at, now)
           : null,
     },
   ];
@@ -131,7 +125,7 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
 function StageCount({ count, pending }: { count?: number; pending: boolean }) {
   if (count !== undefined) {
     return (
-      <span className="text-3xl font-bold tabular-nums">
+      <span className="font-semibold tabular-nums">
         {count.toLocaleString("en-US")}
       </span>
     );
@@ -151,12 +145,7 @@ function StageCount({ count, pending }: { count?: number; pending: boolean }) {
   );
 }
 
-/**
- * Approval, dispute monitoring and admin resolution as three linked stages
- * with current platform-wide counts, then the markets waiting on their
- * creators. Independent of the activity period.
- */
-export function MarketQueuesGraphic() {
+export function MarketQueueLinks() {
   const queues = useQuery(marketQueuesQuery());
   const { data, refetch } = queues;
   const now = useQueueClock(data, refetch);
@@ -167,14 +156,9 @@ export function MarketQueuesGraphic() {
       aria-labelledby="dashboard-queues"
       className={cn(PANEL, "space-y-4")}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id="dashboard-queues" className="text-base font-semibold">
-          Market queues
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Current counts across the platform
-        </p>
-      </div>
+      <h2 id="dashboard-queues" className="text-base font-semibold">
+        Market queues
+      </h2>
 
       {queues.isError && !data && (
         <div className="flex flex-wrap items-center gap-3">
@@ -187,11 +171,11 @@ export function MarketQueuesGraphic() {
         </div>
       )}
 
-      <ol className="grid gap-3 md:grid-cols-3">
-        {stages(data, now).map((stage, index) => (
+      <ul className="grid gap-2 md:grid-cols-3">
+        {stages(data, now).map((stage) => (
           <li
             key={stage.href}
-            className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border p-4"
+            className="relative flex min-w-0 flex-col gap-1 rounded-xl border border-border px-4 py-3 hover:bg-muted/40"
           >
             <Link
               href={stage.href}
@@ -200,11 +184,8 @@ export function MarketQueuesGraphic() {
                   ? stage.title
                   : `${stage.title}: ${markets(stage.count)}`
               }
-              className="group flex flex-col gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+              className="group flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-md after:absolute after:inset-0 after:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <span className="text-xs font-medium text-muted-foreground">
-                Step {stage.step}
-              </span>
               <span className="font-semibold group-hover:underline">
                 {stage.title}
               </span>
@@ -216,20 +197,16 @@ export function MarketQueuesGraphic() {
                   </span>
                 )}
               </span>
+            </Link>
+            {stage.description && (
               <span className="text-xs text-muted-foreground">
                 {stage.description}
               </span>
-            </Link>
-            {stage.timer && <QueueTimer indicator={stage.timer} />}
-            {index < 2 && (
-              <ChevronRight
-                aria-hidden="true"
-                className="absolute top-1/2 -right-3 z-10 hidden size-5 -translate-y-1/2 rounded-full bg-card text-muted-foreground md:block"
-              />
             )}
+            {stage.timer && <QueueTimer indicator={stage.timer} />}
           </li>
         ))}
-      </ol>
+      </ul>
 
       {/* Creator follow-up sits outside the admin decision totals. */}
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm">
@@ -246,10 +223,6 @@ export function MarketQueuesGraphic() {
             indicator={waitIndicator("creator", creator.oldest_at, now)}
           />
         ) : null}
-        <span className="basis-full text-xs text-muted-foreground">
-          Closed markets whose creator has not proposed an outcome or started a
-          community vote.
-        </span>
       </p>
     </section>
   );

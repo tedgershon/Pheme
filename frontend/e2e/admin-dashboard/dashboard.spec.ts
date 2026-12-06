@@ -1,12 +1,11 @@
-// The /admin landing page (#164): statistics, the market queue graphic with
-// its timers, and the action cards. Counts come from a shared database, so
+// The /admin landing page (#164): statistics, the queue links and their timers. Counts come from a shared database, so
 // these tests check labels and lower bounds; the SQL suite checks exact counts.
 
 import { expect, test } from "../fixtures";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-test("statistics, queues and action cards render in order with a period selector", async ({
+test("queue links precede statistics and monitoring opens the Voting filter", async ({
   page,
   signInAs,
 }) => {
@@ -16,9 +15,9 @@ test("statistics, queues and action cards render in order with a period selector
 
   const sections = main.getByRole("heading", { level: 2 });
   await expect(sections).toHaveText([
+    "Market queues",
     "Users",
     "Platform activity",
-    "Market queues",
   ]);
   await expect(main.getByText("Admins", { exact: true })).toBeVisible();
 
@@ -33,9 +32,9 @@ test("statistics, queues and action cards render in order with a period selector
   await expect(main.getByText("Closed this month")).toBeVisible();
 
   for (const name of [
-    /^Awaiting approval: [\d,]+ markets?$/,
-    /^Disputes to monitor: [\d,]+ markets?$/,
-    /^Awaiting admin resolution: [\d,]+ markets?$/,
+    /^Review proposals: [\d,]+ markets?$/,
+    /^Monitor disputes: [\d,]+ markets?$/,
+    /^Resolve markets: [\d,]+ markets?$/,
   ]) {
     await expect(main.getByRole("link", { name })).toBeVisible();
   }
@@ -43,6 +42,16 @@ test("statistics, queues and action cards render in order with a period selector
   await expect(
     main.getByRole("link", { name: "Manage User Roles" }),
   ).toHaveAttribute("href", "/admin/users");
+
+  await main.getByRole("link", { name: /^Monitor disputes/ }).click();
+  await expect(page.getByRole("button", { name: "Voting" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goto("/admin/disputes");
+  await expect(
+    page.getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("an overdue proposal shows a red timer with a warning and its threshold on focus", async ({
@@ -61,7 +70,7 @@ test("an overdue proposal shows a red timer with a warning and its threshold on 
 
   await expect(
     main.getByRole("link", {
-      name: /^Awaiting approval: [1-9][\d,]* markets?$/,
+      name: /^Review proposals: [1-9][\d,]* markets?$/,
     }),
   ).toBeVisible();
   const timer = main.getByRole("button", {
@@ -73,7 +82,7 @@ test("an overdue proposal shows a red timer with a warning and its threshold on 
   await expect(page.getByText(/Flagged after 72 hours\./)).toBeVisible();
 });
 
-test("failed statistics are not shown as zero and the action cards still work", async ({
+test("failed statistics are not shown as zero and the queue links still work", async ({
   page,
   signInAs,
 }) => {
@@ -100,7 +109,7 @@ test("failed statistics are not shown as zero and the action cards still work", 
   ).toBeVisible();
   await expect(main.getByText("Count unavailable")).toHaveCount(4);
 
-  await main.getByRole("link", { name: /Approve New Markets/ }).click();
+  await main.getByRole("link", { name: /Review proposals/ }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Approve New Markets" }),
   ).toBeVisible();
