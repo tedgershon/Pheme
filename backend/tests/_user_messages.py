@@ -64,6 +64,7 @@ VARIANT_MESSAGES = {
         "Failed to create market.",
         "Failed to file dispute.",
         "Failed to load badges.",
+        "Failed to load dashboard statistics.",
         "Failed to load community votes.",
         "Failed to load dispute submissions.",
         "Failed to place bet.",
