@@ -19,6 +19,7 @@ from services import market_state_machine as msm
 @dataclass
 class FakeResult:
     data: Any
+    count: int | None = None
 
 
 class FakeRpc:
@@ -56,9 +57,13 @@ class FakeQuery:
         self._filters_eq: dict[str, Any] = {}
         self._filters_in: dict[str, list[Any]] = {}
         self._single = False
+        self._after_id = None
+        self._limit = None
+        self._count_only = False
         self._update_payload: dict[str, Any] | None = None
 
-    def select(self, _fields: str):
+    def select(self, _fields: str, *, count=None, head=False):
+        self._count_only = head and count == "exact"
         return self
 
     def eq(self, field: str, value: Any):
@@ -67,6 +72,19 @@ class FakeQuery:
 
     def in_(self, field: str, values: list[Any]):
         self._filters_in[field] = values
+        return self
+
+    def order(self, field):
+        assert field == "id"
+        return self
+
+    def limit(self, count):
+        self._limit = count
+        return self
+
+    def gt(self, field, value):
+        assert field == "id"
+        self._after_id = value
         return self
 
     def single(self):
@@ -85,6 +103,12 @@ class FakeQuery:
         for field, values in self._filters_in.items():
             rows = [row for row in rows if row.get(field) in values]
 
+        if self._limit is not None:
+            rows = sorted(rows, key=lambda row: row["id"])
+            if self._after_id is not None:
+                rows = [row for row in rows if row["id"] > self._after_id]
+            rows = rows[:self._limit]
+
         if self._update_payload is not None:
             updated_rows = []
             for row in rows:
@@ -93,9 +117,11 @@ class FakeQuery:
                 updated_rows.append(deepcopy(target))
             rows = updated_rows
 
+        if self._count_only:
+            return FakeResult([], count=len(rows))
         if self._single:
             return FakeResult(deepcopy(rows[0]) if rows else None)
-        return FakeResult(deepcopy(rows))
+        return FakeResult(deepcopy(rows[:1000]))
 
 
 class FakeSupabase:
@@ -361,3 +387,29 @@ def test_badge_failure_for_one_participant_allows_remaining_checks(caplog):
     msm._check_badges_for_market_participants(db, "m")
     assert set(attempted) == {"creator", "bettor"}
     assert "Badge check failed" in caplog.text
+
+
+def test_normalization_reaches_expired_dispute_beyond_first_api_page(monkeypatch):
+    now = datetime.now(UTC)
+    markets = [
+        {"id": f"m{i:04}", "status": "open", "close_at": _iso(now + timedelta(days=1))}
+        for i in range(1000)
+    ]
+    markets[0]["close_at"] = _iso(now)
+    markets.append({"id": "m1000", "status": "disputed"})
+    db = FakeSupabase(markets, disputes=[{"id": "d", "market_id": "m1000", "voting_deadline": _iso(now)}])
+    monkeypatch.setattr(msm, "notify_market_closed", lambda *_: None)
+
+    msm.normalize_markets(db, now=now)
+
+    assert db.markets["m0000"]["status"] == "closed"
+    assert db.markets["m1000"]["status"] == "admin_review"
+
+
+def test_community_majority_includes_votes_beyond_api_limit():
+    now = datetime.now(UTC)
+    db = FakeSupabase(
+        [{"id": "m", "status": "pending_resolution", "resolution_window_end": _iso(now)}],
+        community_votes=[{"market_id": "m", "selected_outcome": v} for v in ["YES", "NO"] * 500 + ["NO"]],
+    )
+    assert msm.normalize_market_state(db, "m", now=now)["resolved_outcome"] == "NO"

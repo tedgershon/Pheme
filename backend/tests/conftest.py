@@ -59,6 +59,7 @@ class TestQuery:
         self.window = None
         self.negate = False
         self.want_count = False
+        self.order_by_id = False
 
     @property
     def not_(self):
@@ -90,6 +91,9 @@ class TestQuery:
         values = list(values)
         return self._where(lambda row: row.get(key) in values)
 
+    def gt(self, key, value):
+        return self._where(lambda row: row.get(key) is not None and row[key] > value)
+
     def gte(self, key, value):
         return self._where(lambda row: row.get(key) is not None and row[key] >= value)
 
@@ -103,7 +107,8 @@ class TestQuery:
         needle = pattern.strip("%").lower()
         return self._where(lambda row: needle in str(row.get(key, "")).lower())
 
-    def order(self, *_args, **_kwargs):
+    def order(self, key, **kwargs):
+        self.order_by_id = key == "id" and not kwargs.get("desc", False)
         return self
 
     def range(self, start, end):
@@ -173,6 +178,8 @@ class TestQuery:
                 rows.remove(row)
             return SimpleNamespace(data=matching, count=None)
         total = len(matching)
+        if self.order_by_id:
+            matching.sort(key=lambda row: row["id"])
         if self.window:
             matching = matching[self.window[0]:self.window[1]]
         found = [dict(row) for row in matching]
