@@ -41,15 +41,19 @@ has no timeout for it; admins can only send reminders
 
 ## Where each status appears for admins
 
-Admin dashboard panels, in the order a market reaches them:
+The admin dashboard (`/admin`) shows, from top to bottom, platform statistics,
+the market queues described below, and the action panels, in the order a
+market reaches them:
 
 - **Approve New Markets** (`/admin/review`)
 - **Monitor Disputes** (`/admin/disputes`), which is view-only
 - **Resolve Markets** (`/admin/resolve`). If an admin created the market,
   another admin must settle it. Binary markets support YES, NO and AMBIGUOUS. For
   multichoice markets the available decision is AMBIGUOUS, which refunds all stakes.
-- **Platform Statistics** (`/admin/stats`)
-- **Manage User Roles** (`/admin/users`), for super admins only
+
+Super admins reach **Manage User Roles** (`/admin/users`) from the Users
+panel. **Platform Statistics** (`/admin/stats`) is no longer linked from the
+dashboard but stays available at its URL.
 
 | Status | Admin panel location | Admin action available |
 | --- | --- | --- |
@@ -87,3 +91,46 @@ Notes:
 - **Dispute voting:** the creator and anyone who bet on the market, including
   refunded bettors, cannot vote. Anyone except the creator can file one
   concern. See [AUTHZ_MATRIX.md](AUTHZ_MATRIX.md).
+
+## Dashboard statistics and queues
+
+The dashboard reads `GET /api/admin/dashboard/activity` and
+`GET /api/admin/dashboard/queues`. Both count every row in SQL
+(`admin_dashboard_activity`, `admin_market_queues`), so API row limits cannot
+truncate a total.
+
+**Statistics.** The Users panel shows all accounts split into users and admins
+(admin and super admin together). The activity panel has a period selector:
+All time (the default), This week or This month, with the leaderboard's Eastern
+calendar boundaries (weeks start Monday 12:00 AM ET). The period applies to:
+
+- **Closed markets:** markets whose `close_at` fell in the period and have
+  passed it, counted once whatever their later status. Pending and denied
+  proposals never opened. The market total (every status) and the open count
+  are current.
+- **Bets:** one per `bet_placement` ledger entry in the period, split into
+  active (the market is not yet resolved, including `admin_review`) and past
+  (settled, refunded on an AMBIGUOUS decision, or cancelled by a backroll).
+- **Bettors:** distinct accounts with a placement in the period; a later refund
+  keeps the participation.
+- **Tartan Coins traded:** the sum of those placements' stakes. Payouts,
+  refunds and grants add nothing.
+
+**Queues.** Three linked stages show current counts, independent of the
+period. The queues endpoint applies expired transitions first, so a market is
+counted where it has effectively arrived. The page polls every minute and also
+refetches just after the next deadline that can move a market between queues.
+
+| Stage | Counts | Timer | Flagged at |
+| --- | --- | --- | --- |
+| Awaiting approval | `pending_review` markets whose `close_at` has not passed | Oldest submission (`created_at`) | 72 hours |
+| Disputes to monitor | `disputed` markets whose dispute vote is still running | Time until the earliest `disputes.voting_deadline` | Never (countdown) |
+| Awaiting admin resolution | Every `admin_review` market | Longest wait since the vote ended: `disputes.voting_deadline`, or `resolution_window_end` for a community vote | 24 hours |
+| Awaiting creator (secondary line) | `closed` markets, and `open` markets past `close_at` | Longest wait since `close_at` | 72 hours |
+
+A flagged timer turns red and gains a warning icon, and its accessible name
+ends in "overdue". Thresholds compare exact elapsed time; labels round down
+("Oldest 2d" until the full 72 hours). Hover or keyboard focus shows the full
+timestamp and threshold. An empty queue shows 0 and no timer. Awaiting creator
+is outside the admin decision totals; a market leaves it once its creator
+proposes an outcome or starts a community vote.
