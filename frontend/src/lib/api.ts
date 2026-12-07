@@ -20,6 +20,7 @@ import type {
   CommunityVote,
   CreateMarketRequest,
   CreateProfileRequest,
+  CreatorFollowUpPage,
   DashboardActivity,
   DashboardPeriod,
   DisputeEligibility,
@@ -695,6 +696,26 @@ export function getDashboardActivity(
   period: DashboardPeriod,
 ): Promise<DashboardActivity> {
   return apiFetch(`/api/admin/dashboard/activity?period=${period}`);
+}
+
+export function getCreatorFollowUp(
+  offset: number,
+  limit: number,
+): Promise<CreatorFollowUpPage> {
+  return apiFetch(
+    `/api/admin/creator-follow-up?offset=${offset}&limit=${limit}`,
+  );
+}
+
+export function proposeOverdueResolution(
+  marketId: string,
+  outcome: "YES" | "NO",
+  evidence: string,
+): Promise<ResolveMarketResponse> {
+  return apiFetch(`/api/admin/markets/${marketId}/propose`, {
+    method: "POST",
+    body: JSON.stringify({ outcome, evidence }),
+  });
 }
 
 export function getMarketQueues(): Promise<MarketQueues> {

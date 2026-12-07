@@ -74,6 +74,7 @@ export interface MarketQueues {
   disputes_to_monitor: { count: number; next_deadline_at: string | null };
   awaiting_resolution: QueueAge;
   awaiting_creator: QueueAge;
+  creator_follow_up: QueueAge;
   /** The next deadline that can move a market between queues. */
   next_change_at: string | null;
 }
@@ -118,6 +119,9 @@ export interface Market {
   no_criteria?: string | null;
   ambiguity_criteria?: string | null;
   proposed_outcome?: BetSide | null;
+  admin_proposer_id?: string | null;
+  admin_proposer_name?: string | null;
+  proposal_evidence?: string | null;
   proposed_at?: string | null;
   dispute_deadline?: string | null;
   resolved_outcome: ResolvedOutcome | null;
@@ -523,4 +527,13 @@ export function isMarketOpen(
 ): boolean {
   if (market.status !== "open") return false;
   return new Date(market.close_at).getTime() > Date.now();
+}
+
+export type CreatorFollowUpItem = Pick<
+  Market,
+  "id" | "slug" | "title" | "close_at" | "resolution_criteria"
+>;
+export interface CreatorFollowUpPage {
+  items: CreatorFollowUpItem[];
+  total: number;
 }

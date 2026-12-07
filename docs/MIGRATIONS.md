@@ -18,6 +18,8 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261204000000` | Shows a `market_submitted` review request in the notification list and unread count only while its market is `pending_review` (#145), by replacing the notifications read policy. Existing requests for reviewed markets are hidden; no rows change, and the service role still reads them. |
 | `20261204000100` | Requires the recipient of a pending review request to hold the current admin or super admin role, including when the recipient created the proposal. |
 | `20261205000000` | Shortens slugs for long market titles (#162): titles whose words fit in 45 characters keep their slug, and longer ones drop question framing and filler while keeping years, thresholds, comparisons, negations and opponents. Reassigns the slug of every existing market, whatever its status: the 20 titles reviewed in #162 get their approved slugs (matched on the title's words, oldest market first), and the rest follow the new rule oldest first, numbered when taken. Market IDs, bets, notifications and visibility are unchanged; links that use an old slug stop working. Needs no backend or frontend deploy. |
+| `20261206000000` | Adds the admin dashboard queue and activity aggregates used by #175. |
+| `20261206000100` | Adds the overdue creator follow-up queue, admin proposal attribution and the proposal function. Deploy this migration before the backend and dashboard for #176. |
 
 Deploy the backend with `GET /api/rewards/badges` before the leaderboard frontend that uses it. The catalog endpoint works with either set of tier names, so the badge rename migration can run independently.
 

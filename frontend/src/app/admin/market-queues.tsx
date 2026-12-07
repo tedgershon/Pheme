@@ -130,6 +130,14 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
           : null,
     },
     {
+      title: "Creator follow-up",
+      href: "/admin/creator-follow-up",
+      count: queues?.creator_follow_up?.count,
+      timer: queues?.creator_follow_up?.oldest_at
+        ? waitIndicator("creator", queues.creator_follow_up.oldest_at, now)
+        : null,
+    },
+    {
       title: "Monitor disputes",
       href: "/admin/disputes?status=disputed",
       description: "View only",
@@ -169,7 +177,6 @@ export function MarketQueueLinks() {
   const queues = useQuery(marketQueuesQuery());
   const { data, refetch } = queues;
   const now = useQueueClock(data, queues.dataUpdatedAt, refetch);
-  const creator = data?.awaiting_creator;
 
   return (
     <section
@@ -198,7 +205,7 @@ export function MarketQueueLinks() {
         </div>
       )}
 
-      <ul className="grid gap-2 md:grid-cols-3">
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {stages(data, now).map((stage) => (
           <li
             key={stage.href}
@@ -234,23 +241,6 @@ export function MarketQueueLinks() {
           </li>
         ))}
       </ul>
-
-      {/* Creator follow-up sits outside the admin decision totals. */}
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm">
-        <span className="font-medium">Awaiting creator</span>
-        <span className="tabular-nums text-muted-foreground">
-          {creator
-            ? markets(creator.count)
-            : queues.isPending
-              ? "Loading…"
-              : "Count unavailable"}
-        </span>
-        {creator?.count && creator.oldest_at ? (
-          <QueueTimer
-            indicator={waitIndicator("creator", creator.oldest_at, now)}
-          />
-        ) : null}
-      </p>
     </section>
   );
 }

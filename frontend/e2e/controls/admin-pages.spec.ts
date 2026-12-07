@@ -25,7 +25,7 @@ function linkCases(title: string, href: string, superAdminOnly = false) {
       await expect(
         page.getByRole("heading", { level: 1, name: "Admin Dashboard" }),
       ).toBeVisible();
-      await expect(dashboardLinks(page)).toHaveCount(role === "admin" ? 3 : 4);
+      await expect(dashboardLinks(page)).toHaveCount(role === "admin" ? 4 : 5);
       await expectCell(
         cell,
         page.getByRole("main").locator(`a[href="${href}"]`, { hasText: title }),
@@ -36,11 +36,12 @@ function linkCases(title: string, href: string, superAdminOnly = false) {
 
 describeControl(
   "6c",
-  '/admin market queue links "Review proposals", "Resolve markets" and "Monitor disputes"',
+  '/admin market queue links "Review proposals", "Resolve markets", "Creator follow-up" and "Monitor disputes"',
   () => {
     for (const [title, href] of [
       ["Review proposals", "/admin/review"],
       ["Resolve markets", "/admin/resolve"],
+      ["Creator follow-up", "/admin/creator-follow-up"],
       ["Monitor disputes", "/admin/disputes?status=disputed"],
     ] as const) {
       test.describe(title, () => linkCases(title, href));
@@ -425,5 +426,57 @@ describeControl("6c", "Promote/Demote User (/admin/users)", () => {
       { role: "admin" },
     );
     expect(result.status).toBe(403);
+  });
+});
+
+describeControl("6c", "Propose outcome (/admin/creator-follow-up)", () => {
+  test("an admin proposes from creator follow-up and the creator can challenge it", async ({
+    page,
+    signInAs,
+    seedMarket,
+  }) => {
+    const market = await seedMarket({
+      status: "closed",
+      creatorRole: "user",
+      close_at: "2000-01-01T00:00:00Z",
+    });
+    const recent = await seedMarket({
+      status: "closed",
+      creatorRole: "user",
+      close_at: new Date().toISOString(),
+    });
+    await signInAs("admin");
+    await page.goto("/admin");
+    await page.getByRole("link", { name: /^Creator follow-up/ }).click();
+    const row = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: market.title }) });
+    await row.getByRole("button", { name: "Propose outcome" }).click();
+    await expect(page.getByRole("link", { name: recent.title })).toHaveCount(0);
+    await row.getByRole("radio", { name: "YES" }).check();
+    await row
+      .getByRole("textbox", { name: "Evidence" })
+      .fill("The final official score was 3–1.");
+    await row.getByRole("button", { name: "Submit proposal" }).click();
+    await expect(page.getByText(/The creator has been notified/)).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await signInAs("user");
+    await page.goto("/");
+    await page.getByRole("button", { name: /^Notifications/ }).click();
+    const notice = page
+      .getByRole("link", { name: /An admin proposed a market outcome/ })
+      .filter({ hasText: market.title });
+    await expect(notice).toHaveAttribute("href", `/markets/${market.slug}`);
+    await notice.click();
+    await expect(
+      page.getByText("The final official score was 3–1."),
+    ).toBeVisible();
+    await page
+      .getByPlaceholder("Why are you disputing this outcome?")
+      .fill("The score was corrected.");
+    await page.getByRole("button", { name: "Submit Dispute" }).click();
+    await expect(
+      page.getByText("The score was corrected.", { exact: true }),
+    ).toBeVisible();
   });
 });

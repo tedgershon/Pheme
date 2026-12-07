@@ -146,8 +146,9 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/resolutions` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Voting controls require auth. |
 | `/rewards` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Per-user badge progress. |
 | `/sign-in` | `render` | `render` | `redirect→/` | `redirect→/` | `redirect→/` | Sign-in page; redirect already-signed-in users (to a safe `next` path when given). With `reason=session_expired` it renders for everyone (§2 rejected sessions). |
-| `/admin` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | Admin landing: decision queues, view-only dispute monitoring and creator follow-up, followed by statistics. |
+| `/admin` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | Admin landing: decision and creator follow-up queues and view-only dispute monitoring, followed by statistics. |
 | `/admin/review` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Approve New Markets": `pending_review` queue, plus the latest 50 approved markets (any later status, shown as a badge) and 50 denied. |
+| `/admin/creator-follow-up` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | Closed binary markets eligible for an admin proposal, oldest first. |
 | `/admin/disputes` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Monitor Disputes": view-only dispute cases (`disputed`, and `admin_review` with a case) and their submissions. |
 | `/admin/resolve` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Resolve Markets": the admin resolution queue (`admin_review` status), one collapsed row per market (title and escalation reason); selecting a row opens its evidence and settlement controls, and `#resolve-<market-id>` opens that row. It also has loading, empty and error states. |
 | `/admin/stats` | `redirect→/` | `redirect→/` | `redirect→/` | `render` | `render` | "Platform Statistics": cumulative stats. |
@@ -194,7 +195,7 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | Place Bet (multichoice) | `hidden` | `hidden` | `hidden` | `hidden` | `hidden` | `hidden` |
 | Propose Resolution (YES / NO) | `hidden` | `hidden` | `visible` if `M.status='closed'` | `hidden` | same creator restriction | same creator restriction |
 | Start Community Resolution | `hidden` | `hidden` | `visible` if `M.status='closed'` | `hidden` | same creator restriction | same creator restriction |
-| Submit Dispute / Concern | `hidden` (sign-in note) | `visible` if proposal and dispute window active, or `M.status='disputed'`, voting not ended and not `submitter(D)` | `hidden` (explanatory note instead) | same as `user` (active and refunded bettors may submit) | same as `user` | same as `user` |
+| Submit Dispute / Concern | `hidden` (sign-in note) | `visible` if proposal and dispute window active, or `M.status='disputed'`, voting not ended and not `submitter(D)`; excludes the proposer | same as user for another person’s admin proposal, otherwise hidden | same as `user` (active and refunded bettors may submit) | same as `user` | same as `user` |
 | Cast Dispute Vote (YES / NO) | `hidden` (tally and sign-in note only) | `visible` if `M.status='disputed'`; `disabled` once `dispute-voter(D)` or voting ended | `disabled` (tally shown, with reason) | `disabled` with reason (active and refunded bettors excluded for fairness) | same as `user` | same as `user` |
 | Cast Community Vote (YES / NO) | `hidden` (sign-in note) | `visible` if community window active and not `community-voter(M)` | `hidden` | `visible` | `visible` | `visible` |
 | Backroll Panel | `hidden` | `hidden` | `hidden` | `hidden` | `visible` if `M.status != 'resolved'`; Execute `disabled` once the market has been backrolled, with the stored result shown | same as `admin` |
@@ -226,16 +227,17 @@ follow the previewed role.
 
 | Control | `user` | `admin` | `super_admin` |
 |---|---|---|---|
-| `/admin` market queue links "Review proposals", "Resolve markets" and "Monitor disputes" | n/a | `visible` | `visible` |
+| `/admin` market queue links "Review proposals", "Resolve markets", "Creator follow-up" and "Monitor disputes" | n/a | `visible` | `visible` |
 | `/admin` Users panel button "Manage User Roles" | n/a | `hidden` | `visible` |
+| Propose outcome (`/admin/creator-follow-up`) | n/a (page redirects) | `visible` for eligible markets | `visible` |
 | Approve Market button (`/admin/review`) | n/a (page redirects) | `visible` for `pending_review` markets | `visible` |
 | Deny Market button (`/admin/review`) | n/a | `visible` for `pending_review` markets | `visible` |
 | Resolve as YES / NO / AMBIGUOUS buttons (`/admin/resolve`) | n/a | `visible` in the expanded row of an `admin_review` market; multichoice markets show only AMBIGUOUS; `hidden` on markets the admin created | same as `admin` |
 | Search Users input (`/admin/users`) | n/a | `hidden` (page redirects) | `visible` |
 | Promote/Demote User (`/admin/users`) | n/a | `hidden` | `visible` on `user` and `admin` rows; `hidden` on `super_admin` rows, including self (the API also refuses a self change) |
 
-Admins have three queue links on the dashboard: `/admin/review`, `/admin/resolve`
-and `/admin/disputes?status=disputed` (Voting). Opening `/admin/disputes`
+Admins have four queue links on the dashboard: `/admin/review`, `/admin/resolve`
+`/admin/creator-follow-up` and `/admin/disputes?status=disputed` (Voting). Opening `/admin/disputes`
 directly shows All. Super admins also have **Manage User Roles**. The statistics
 page remains accessible at `/admin/stats` (section 5).
 
@@ -332,6 +334,8 @@ or account changes, including private market details and admin review results.
 | POST | `/markets/resolution-reminders/run` | `401` / `403` | `200` | `200` |
 | GET | `/stats` | `401` / `403` | `200` | `200` |
 | GET | `/dashboard/activity` | `401` / `403` | `200`; `422` for a period other than `weekly`, `monthly` or `all_time` | same |
+| GET | `/creator-follow-up?offset=&limit=` | `401` / `403` | `200` | `200` |
+| POST | `/markets/{id}/propose` | `401` / `403` | `200` on an eligible binary market with YES/NO and evidence, `409` if ineligible | same |
 | GET | `/dashboard/queues` | `401` / `403` | `200` | `200` |
 | GET | `/users/search` | `401` / `403` | `403` | `200` |
 | PUT | `/users/{id}/role` | `401` / `403` | `403` | `200`; `400` if target=self |
@@ -340,7 +344,7 @@ or account changes, including private market details and admin review results.
 | POST | `/markets/{id}/review` | `401` / `403` | `200` if `M.status='pending_review'` else `400`; `409` once `close_at` has passed | same |
 | GET | `/markets/admin-review` | `401` / `403` | `200` | `200` |
 | GET | `/markets/disputes` | `401` / `403` | `200` | `200` |
-| POST | `/markets/{id}/resolve` | `401` / `403` | `200` if `M.status='admin_review'`; `400` for other states or YES/NO on multichoice; `403` if `creator(M)` | same |
+| POST | `/markets/{id}/resolve` | `401` / `403` | `200` if `M.status='admin_review'`; `400` for other states or YES/NO on multichoice; `403` for the market creator or proposing admin | same |
 
 **Admin dashboard (#164):** both dashboard routes return counts only, never
 market or user rows. They call `admin_dashboard_activity` and
@@ -359,9 +363,9 @@ distinct bettors. It does not list individual voters.
 one (market `pending_resolution` with a proposal and an open dispute window)
 opens the market's single dispute case: the market becomes `disputed` and the
 48-hour voting deadline starts. While the market is `disputed` and that
-deadline has not passed, any other non-creator can add one concern; it never
+deadline has not passed, any other participant except the proposer can add one concern; it never
 moves a deadline or creates a second case. Responses: `403
-DISPUTE_CREATOR_RESTRICTED` (creator), `409 DISPUTE_ALREADY_FILED` (the caller
+DISPUTE_CREATOR_RESTRICTED` (creator of a creator proposal), `409 DISPUTE_ALREADY_FILED` (the caller
 already submitted; submissions cannot be amended), `409
 RESOLUTION_WINDOW_EXPIRED` (window closed), `400
 MARKET_NOT_PENDING_RESOLUTION` (any other state, including `admin_review`),
@@ -376,6 +380,8 @@ is_mine}` rows, oldest first. Submitters are anonymous to everyone but admins.
 writable by API roles. `dispute_submissions` has no table
 grants for `anon`/`authenticated` and is reachable only through `list_dispute_submissions` (public, anonymised) and
 `admin_dispute_submissions` (admins only).
+
+The creator can file a concern against an admin proposal. The proposing admin cannot file a concern, vote on the dispute, or adjudicate the escalation.
 
 *Caller eligibility.* `GET /{id}/dispute/eligibility` (signed in) returns the
 caller's own `is_creator`, `is_bettor` (active or refunded, the same rule as
@@ -396,7 +402,7 @@ same submissions are embedded in each `GET /markets/admin-review` item.
 
 **`POST /markets/{id}/resolve`:** accepts `YES`, `NO` or `AMBIGUOUS` (other
 values are `422`). One SQL transaction checks the admin role, locks the market,
-requires `admin_review`, rejects the market's creator, and settles: YES/NO pay
+requires `admin_review`, rejects the market's creator and the proposing admin, and settles: YES/NO pay
 binary winners through the existing settlement; AMBIGUOUS refunds every stake
 (binary or option). The response adds `refunded_total` and `refunded_users` for
 AMBIGUOUS. Repeats or concurrent submissions after settlement return
@@ -554,7 +560,7 @@ Likewise, UI redirect destinations do not conceal the existence of route URLs.
 - [Home/browse layout work](https://github.com/tedgershon/Pheme/issues/19)
 - [Input-validation work](https://github.com/tedgershon/Pheme/issues/20)
 
-Dispute filing allows active and refunded bettors, enforces creator exclusion, binds the submitter to the caller's JWT and requires a creator proposal with an active deadline (or an open case, for additional submissions). The release accepts binary proposals and bets only. Direct Supabase market inserts follow the same scope, and bets must go through the transactional engine.
+Dispute filing allows active and refunded bettors, excludes the proposer, binds the submitter to the caller's JWT and requires a proposal with an active deadline (or an open case, for additional submissions). The release accepts binary proposals and bets only. Direct Supabase market inserts follow the same scope, and bets must go through the transactional engine.
 
 Active/refunded bettors may submit explanations but remain excluded from dispute voting; filing never grants a vote. Submissions are grouped under the market's case for admin review (#49).
 

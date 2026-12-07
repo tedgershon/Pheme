@@ -24,6 +24,7 @@ function queues(over: Partial<MarketQueues> = {}): MarketQueues {
     disputes_to_monitor: { count: 0, next_deadline_at: null },
     awaiting_resolution: { count: 0, oldest_at: null },
     awaiting_creator: { count: 0, oldest_at: null },
+    creator_follow_up: { count: 0, oldest_at: null },
     next_change_at: null,
     ...over,
   };

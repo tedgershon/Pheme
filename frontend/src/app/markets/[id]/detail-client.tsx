@@ -311,6 +311,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const isOpen = isMarketOpen(market);
   const isDisputed = market.status === "disputed";
   const isMarketCreator = user.id === market.creator_id;
+  const isProposer =
+    user.id === (market.admin_proposer_id ?? market.creator_id);
   const hasSubmittedConcern = disputeSubmissions?.has_submitted ?? false;
   const votingEndsAt = disputeDetails?.voting_deadline
     ? new Date(disputeDetails.voting_deadline)
@@ -325,17 +327,19 @@ export default function MarketDetailClient({ id }: { id: string }) {
     !!disputeEligibility?.can_vote;
   const disputeVoteNote = isMarketCreator
     ? "You created this market, so you cannot vote on its dispute."
-    : disputeEligibility?.is_bettor
-      ? "You bet on this market, so you cannot vote on its dispute."
-      : disputeEligibility?.vote
-        ? `You voted ${disputeEligibility.vote}.`
-        : votingClosed
-          ? "Voting has ended."
-          : !votingEndsAt || !disputeEligibility
-            ? disputePending || eligibilityPending
-              ? "Checking voting eligibility..."
-              : "Voting eligibility is unavailable."
-            : "Cast your vote on the final outcome.";
+    : user.id === market.admin_proposer_id
+      ? "You proposed this outcome, so you cannot vote on its dispute."
+      : disputeEligibility?.is_bettor
+        ? "You bet on this market, so you cannot vote on its dispute."
+        : disputeEligibility?.vote
+          ? `You voted ${disputeEligibility.vote}.`
+          : votingClosed
+            ? "Voting has ended."
+            : !votingEndsAt || !disputeEligibility
+              ? disputePending || eligibilityPending
+                ? "Checking voting eligibility..."
+                : "Voting eligibility is unavailable."
+              : "Cast your vote on the final outcome.";
   const disputeDeadline = market.dispute_deadline
     ? new Date(market.dispute_deadline)
     : null;
@@ -350,7 +354,9 @@ export default function MarketDetailClient({ id }: { id: string }) {
         ? "This market has been resolved."
         : isCommunityResolutionMode
           ? "This market is pending review from community voters and no longer accepting bets."
-          : "This market is pending review from the market creator and no longer accepting bets.";
+          : market.admin_proposer_id
+            ? "Betting is closed."
+            : "This market is pending review from the market creator and no longer accepting bets.";
   const resolutionWindowExpired = countdown.text === "Expired";
   const isCreator = user.id === market.creator_id;
   const isAdmin = user.role === "admin" || user.role === "super_admin";
@@ -525,7 +531,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
     if (
       !market ||
       isDemo ||
-      isMarketCreator ||
+      isProposer ||
       (isDisputed &&
         (!disputeSubmissions ||
           !votingEndsAt ||
@@ -907,15 +913,28 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     {bettingClosedMessage}
                   </p>
 
-                  {market.status === "admin_review" && isAdmin && (
-                    <Link
-                      href={`/admin/resolve#resolve-${market.id}`}
-                      className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                    >
-                      <AlertTriangle className="size-4" />
-                      Make the final call in Resolve Markets
-                    </Link>
+                  {market.admin_proposer_id && (
+                    <section className="space-y-1 text-sm">
+                      <h3 className="font-semibold">
+                        Admin proposal · {market.proposed_outcome}
+                      </h3>
+                      <p>Proposed by {market.admin_proposer_name}</p>
+                      <p className="whitespace-pre-wrap break-words">
+                        {market.proposal_evidence}
+                      </p>
+                    </section>
                   )}
+                  {market.status === "admin_review" &&
+                    isAdmin &&
+                    user.id !== market.admin_proposer_id && (
+                      <Link
+                        href={`/admin/resolve#resolve-${market.id}`}
+                        className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                      >
+                        <AlertTriangle className="size-4" />
+                        Make the final call in Resolve Markets
+                      </Link>
+                    )}
 
                   {hasResolutionWindow && (
                     <div className="space-y-3 mt-4 pt-4 border-t">
@@ -1104,7 +1123,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                           Sign in with your CMU email address to dispute this
                           outcome.
                         </p>
-                      ) : isMarketCreator ? (
+                      ) : isProposer ? (
                         <p className="text-xs italic text-muted-foreground">
                           You proposed this outcome, so you cannot dispute it.
                         </p>
@@ -1147,7 +1166,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             concern.
                           </p>
                         )
-                      ) : isMarketCreator ? (
+                      ) : isProposer ? (
                         <p className="text-xs italic text-muted-foreground">
                           You proposed this outcome, so you cannot add a
                           concern.

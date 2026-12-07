@@ -4,6 +4,7 @@ import { describePage } from "./matrix";
 describePage("/admin");
 describePage("/admin/review");
 describePage("/admin/disputes");
+describePage("/admin/creator-follow-up");
 describePage("/admin/resolve");
 describePage("/admin/stats");
 describePage("/admin/users");

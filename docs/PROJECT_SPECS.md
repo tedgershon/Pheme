@@ -80,11 +80,12 @@ transition that a concurrent request already applied is accepted.
    market's community track.
 2. The creator can propose YES/NO, entering `pending_resolution` with a
    24-hour dispute window. An uncontested proposal is finalized after expiry.
-3. Authenticated non-creators, including active and refunded bettors, may
-   dispute a proposal with an explanation. The filing RPC excludes creators,
+   After 72 hours from betting close, an admin can propose YES/NO with evidence on a still-unclaimed binary market. The creator receives an immediate notification and may dispute it. The proposing admin cannot contest, vote on, or adjudicate that proposal.
+3. Authenticated users other than the proposer, including active and refunded bettors, may
+   dispute a proposal with an explanation. The filing RPC excludes proposers,
    binds the submitter to the caller's JWT and requires a non-null proposal
    and active dispute deadline. The first submission opens one market-level
-   case; until the case's voting deadline, other non-creators can add one
+   case; until the case's voting deadline, other participants except the proposer can add one
    concern each (no amendments, no deadline extension, no second case).
    Neutral dispute voters choose YES/NO; voting requires no stake.
    After the 48-hour voting deadline, at least three votes and a non-tied majority settle the market;
@@ -96,7 +97,7 @@ transition that a concurrent request already applied is accepted.
    enters `admin_review`.
 5. Escalated markets appear in the Resolve Markets queue (`/admin/resolve`) with their
    criteria, proposal, dispute explanation, vote tallies and deadlines. A
-   non-creator admin resolves YES or NO (binary payout) or AMBIGUOUS (every
+   different admin who neither created the market nor proposed its outcome resolves YES or NO (binary payout) or AMBIGUOUS (every
    stake refunded, recorded as `refund` ledger entries) through
    `admin_resolve_market`, which locks the market and settles in one
    transaction; repeats are rejected without new credits. Only this admin path

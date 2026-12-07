@@ -20,10 +20,11 @@ flowchart TD
 
     C -->|Creator proposes YES/NO| PP["pending_resolution<br/>(proposal, 24h dispute window)"]
     C -->|Creator starts community resolution| PC["pending_resolution<br/>(no proposal, 24h community vote)"]
-    C -.->|Creator does nothing| C
+    C -->|Admin proposes with evidence after 72 hours| PP
+    C -.->|Nobody acts| C
 
     PP -->|Window ends with no concern filed| R([resolved: proposed outcome])
-    PP -->|A non-creator files the first concern| DS["disputed<br/>(48h neutral vote; more concerns may join)"]
+    PP -->|Someone other than the proposer files the first concern| DS["disputed<br/>(48h neutral vote; more concerns may join)"]
 
     DS -->|Voting ends: 3+ votes and no tie| R2([resolved: vote winner])
     DS -->|Voting ends: under 3 votes or a tie| AR["admin_review<br/>(shown in Resolve Markets)"]
@@ -35,9 +36,12 @@ flowchart TD
     AR -->|Admin decides AMBIGUOUS| R5([resolved: every bet refunded])
 ```
 
-A closed market whose creator never acts stays `closed`. The state machine
-has no timeout for it; admins can only send reminders
-(`POST /api/admin/markets/resolution-reminders/run`).
+After 72 elapsed hours from betting close, an admin can propose YES or NO on
+a closed binary market with no proposal or community vote. They record
+evidence and the creator receives an immediate market notification. The same
+24-hour dispute window begins at submission. The creator may contest an
+admin proposal. The proposing admin cannot file a concern, vote on the
+dispute, or make the final decision on escalation.
 
 ## Where each status appears for admins
 
@@ -45,8 +49,8 @@ The admin dashboard (`/admin`) opens with the market queues. **Review proposals*
 opens `/admin/review`. **Resolve markets** opens `/admin/resolve` for escalations
 from either resolution track. **Monitor disputes** opens the view-only Voting
 filter at `/admin/disputes?status=disputed`. A direct visit to `/admin/disputes`
-includes both voting and escalated cases. Creator follow-up is shown under the
-links, followed by user and platform activity statistics.
+includes both voting and escalated cases. **Creator follow-up** links to the eligible markets at `/admin/creator-follow-up`.
+User and platform activity statistics appear below the queues.
 
 Super admins reach **Manage User Roles** (`/admin/users`) from the Users
 panel. **Platform Statistics** (`/admin/stats`) is no longer linked from the
@@ -86,7 +90,7 @@ Notes:
   admin, and repeat requests return `409 MARKET_ALREADY_BACKROLLED`. A failed
   attempt records nothing and can be retried.
 - **Dispute voting:** the creator and anyone who bet on the market, including
-  refunded bettors, cannot vote. Anyone except the creator can file one
+  refunded bettors, cannot vote. Anyone except the proposer can file one
   concern. See [AUTHZ_MATRIX.md](AUTHZ_MATRIX.md).
 
 ## Dashboard statistics and queues
@@ -98,7 +102,7 @@ truncate a total.
 
 **Statistics.** The Users panel shows all accounts split into users and admins
 (admin and super admin together). The activity panel has a period selector:
-All time (the default), This week or This month, with the leaderboard's Eastern
+This week (the default), This month or All time, with the leaderboard's Eastern
 calendar boundaries (weeks start Monday 12:00 AM ET). The period applies to:
 
 - **Closed markets:** markets whose `close_at` fell in the period and have
@@ -113,7 +117,7 @@ calendar boundaries (weeks start Monday 12:00 AM ET). The period applies to:
 - **Tartan Coins traded:** the sum of those placements' stakes. Payouts,
   refunds and grants add nothing.
 
-**Queues.** Three queue links show current counts, independent of the
+**Queues.** Four queue links show current counts, independent of the
 period. The queues endpoint applies expired transitions first, so a market is
 counted where it has effectively arrived. The page polls every minute and also
 refetches at the next deadline that can move a market between queues.
@@ -126,11 +130,9 @@ refresh displays the last successful timestamp beside a retry control.
 | Review proposals | `pending_review` markets whose `close_at` has not passed | Oldest submission (`created_at`) | 72 hours |
 | Monitor disputes | `disputed` markets whose dispute vote is still running | Time until the earliest `disputes.voting_deadline` | Never (countdown) |
 | Resolve markets | Every `admin_review` market | Longest wait since the vote ended: `disputes.voting_deadline`, or `resolution_window_end` for a community vote | 24 hours |
-| Awaiting creator (secondary line) | `closed` markets, and `open` markets past `close_at` | Longest wait since `close_at` | 72 hours |
+| Creator follow-up | Binary markets still awaiting a proposal or community vote at least 72 hours after betting closed | Longest wait since `close_at` | 72 hours |
 
 A flagged timer turns red and gains a warning icon, and its accessible name
 ends in "overdue". Thresholds compare exact elapsed time; labels round down
 ("Oldest 2d" until the full 72 hours). Hover or keyboard focus shows the full
-timestamp and threshold. An empty queue shows 0 and no timer. Awaiting creator
-is outside the admin decision totals; a market leaves it once its creator
-proposes an outcome or starts a community vote.
+timestamp and threshold. An empty queue shows 0 and no timer. A market leaves creator follow-up once an admin or creator starts a resolution track.

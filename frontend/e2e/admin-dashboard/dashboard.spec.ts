@@ -20,7 +20,14 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
     "Users",
     "Platform activity",
   ]);
-  await expect(main.getByText("Admins", { exact: true })).toBeVisible();
+  const users = main.getByRole("region", { name: "Users", exact: true });
+  await expect(users.getByText("Admins", { exact: true })).toBeVisible();
+  const legendColors = await users
+    .locator('p [aria-hidden="true"]')
+    .evaluateAll((dots) =>
+      dots.map((dot) => getComputedStyle(dot).backgroundColor),
+    );
+  expect(new Set(legendColors).size).toBe(2);
 
   await expect(
     main.getByRole("link", { name: /^Review proposals/ }),
@@ -29,13 +36,11 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
     main.getByRole("link", { name: /^Resolve markets/ }),
   ).toBeInViewport();
 
-  // All time is the default; the closed-market label names the period.
-  const allTime = main.getByRole("button", { name: "All time" });
-  await expect(allTime).toHaveAttribute("aria-pressed", "true");
-  await expect(main.getByText("Closed all time")).toBeVisible();
-  await expect(main.getByText(/bets? · \d+ bettors?/)).toBeVisible();
-  await main.getByRole("button", { name: "This week" }).click();
+  const weekly = main.getByRole("button", { name: "This week" });
+  await expect(weekly).toHaveAttribute("aria-pressed", "true");
   await expect(main.getByText("Closed this week")).toBeVisible();
+  await main.getByRole("button", { name: "All time" }).click();
+  await expect(main.getByText("Closed all time")).toBeVisible();
   await main.getByRole("button", { name: "This month" }).click();
   await expect(main.getByText("Closed this month")).toBeVisible();
 
@@ -46,7 +51,9 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
   ]) {
     await expect(main.getByRole("link", { name })).toBeVisible();
   }
-  await expect(main.getByText("Awaiting creator")).toBeVisible();
+  await expect(
+    main.getByRole("link", { name: /^Creator follow-up/ }),
+  ).toBeVisible();
   await expect(
     main.getByRole("link", { name: "Manage User Roles" }),
   ).toHaveAttribute("href", "/admin/users");
@@ -149,6 +156,7 @@ test("a deadline refresh flags stale counts and refreshes the selected activity 
         awaiting_approval: empty,
         awaiting_resolution: empty,
         awaiting_creator: empty,
+        creator_follow_up: empty,
         disputes_to_monitor: settled
           ? { count: 0, next_deadline_at: null }
           : { count: 1, next_deadline_at: deadline },
@@ -210,3 +218,37 @@ test("a deadline refresh flags stale counts and refreshes the selected activity 
     "true",
   );
 });
+
+for (const creatorTrack of ["resolve", "community-resolution"] as const) {
+  test(`concurrent admin follow-up and creator ${creatorTrack} start one resolution`, async ({
+    seedMarket,
+    apiAs,
+  }) => {
+    const market = await seedMarket({
+      status: "closed",
+      creatorRole: "user",
+      close_at: "2000-01-01T00:00:00Z",
+    });
+    const [admin, creator] = await Promise.all([
+      apiAs("admin", "POST", `/api/admin/markets/${market.id}/propose`, {
+        outcome: "NO",
+        evidence: "Official score",
+      }),
+      apiAs(
+        "user",
+        "POST",
+        `/api/markets/${market.id}/${creatorTrack}`,
+        creatorTrack === "resolve" ? { outcome: "YES" } : undefined,
+      ),
+    ]);
+    expect([admin.status, creator.status]).toEqual(
+      admin.status === 200 ? [200, 400] : [409, 200],
+    );
+    const state = await apiAs("user", "GET", `/api/markets/${market.id}`);
+    expect(state.body.status).toBe("pending_resolution");
+    expect(state.body.proposed_outcome).toBe(
+      admin.status === 200 ? "NO" : creatorTrack === "resolve" ? "YES" : null,
+    );
+    expect(Boolean(state.body.admin_proposer_id)).toBe(admin.status === 200);
+  });
+}
