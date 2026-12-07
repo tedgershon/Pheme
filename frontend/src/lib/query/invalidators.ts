@@ -22,6 +22,7 @@ export const invalidateAfterBet = (qc: QueryClient, marketId: string) =>
 
 export const invalidateAfterResolution = (qc: QueryClient, marketId: string) =>
   Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.detail(marketId) }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.resolutions }),

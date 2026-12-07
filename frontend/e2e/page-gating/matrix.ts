@@ -86,6 +86,7 @@ const MARKERS: Record<string, string> = {
   "/sign-in": "Welcome to Pheme",
   "/admin": "Admin Dashboard",
   "/admin/review": "Approve New Markets",
+  "/admin/creator-follow-up": "Creator follow-up",
   "/admin/disputes": "Monitor Disputes",
   "/admin/resolve": "Resolve Markets",
   "/admin/stats": "Platform Statistics",

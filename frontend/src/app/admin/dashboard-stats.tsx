@@ -9,7 +9,6 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  closedLabel,
   DASHBOARD_PERIOD_LABELS,
   DASHBOARD_PERIODS,
 } from "@/lib/admin-dashboard";
@@ -105,8 +104,8 @@ function PanelStatus({
 }
 
 function UsersPanel({ isSuperAdmin }: { isSuperAdmin: boolean }) {
-  // User totals ignore the period, so this always reads the all-time result.
-  const activity = useQuery(dashboardActivityQuery("all_time"));
+  // User totals ignore the period, so this shares the default weekly result.
+  const activity = useQuery(dashboardActivityQuery("weekly"));
   const users = activity.data?.users;
 
   return (
@@ -148,7 +147,11 @@ function UsersPanel({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           <SplitBar
             segments={[
               { name: "Users", value: users.users, tone: "bg-primary" },
-              { name: "Admins", value: users.admins, tone: "bg-brand-accent" },
+              {
+                name: "Admins",
+                value: users.admins,
+                tone: "bg-sky-700 dark:bg-sky-400",
+              },
             ]}
           />
         </>
@@ -179,7 +182,7 @@ function Stat({
 }
 
 function ActivityPanel() {
-  const [period, setPeriod] = useState<DashboardPeriod>("all_time");
+  const [period, setPeriod] = useState<DashboardPeriod>("weekly");
   const activity = useQuery(dashboardActivityQuery(period));
   const data = activity.data;
   const inPeriod =
@@ -227,7 +230,7 @@ function ActivityPanel() {
                   tone: "bg-success",
                 },
                 {
-                  name: closedLabel(period),
+                  name: "Closed",
                   value: data.markets.closed_in_period,
                   tone: "bg-muted-foreground",
                 },

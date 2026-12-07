@@ -66,12 +66,24 @@ function CaseCard({ item }: { item: AdminDisputeCase }) {
           <dd className="font-medium">
             {item.creator?.andrew_id ?? item.creator?.display_name ?? "Unknown"}
           </dd>
-          <dt className="text-muted-foreground">Creator proposal</dt>
+          <dt className="text-muted-foreground">
+            {market.admin_proposer_id ? "Admin proposal" : "Creator proposal"}
+          </dt>
           <dd className="font-medium">
             {market.proposed_outcome
               ? `${market.proposed_outcome} (${formatDate(market.proposed_at)})`
               : "None"}
           </dd>
+          {market.admin_proposer_id && (
+            <>
+              <dt className="text-muted-foreground">Proposed by</dt>
+              <dd>{market.admin_proposer_name}</dd>
+              <dt className="text-muted-foreground">Evidence</dt>
+              <dd className="whitespace-pre-wrap break-words">
+                {market.proposal_evidence}
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Case opened</dt>
           <dd className="font-medium">{formatDate(item.opened_at)}</dd>
           <dt className="text-muted-foreground">Voting deadline</dt>
@@ -167,9 +179,9 @@ function DisputeCases() {
             Monitor Disputes
           </h1>
           <p className="text-sm text-muted-foreground">
-            Concerns users filed against a creator&apos;s proposed outcome, and
-            the vote on each, grouped by market. This page is view-only:
-            outcomes are decided in Resolve Markets.
+            Concerns users filed against proposed outcomes, and the vote on
+            each, grouped by market. This page is view-only: outcomes are
+            decided in Resolve Markets.
           </p>
         </div>
         <Button

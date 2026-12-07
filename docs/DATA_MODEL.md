@@ -106,6 +106,7 @@ Streaks award no coins.
 - `reviewed_by` — FK to `profiles`, admin who reviewed the market proposal
 - `review_date` — when the market was reviewed
 - `review_notes` — admin notes/feedback on the proposal
+- `admin_proposer_id`, `admin_proposer_name`, `proposal_evidence` — actor, display name at submission and evidence for a 72-hour admin follow-up proposal. Existing creator proposals leave these fields null.
 - `backrolled_at` — when the market's one admin backroll completed (null until then)
 - `backrolled_by` — FK to `profiles`, admin who ran the backroll
 - `backroll_cutoff_at` — the cutoff that backroll used
@@ -122,7 +123,7 @@ Stores the market question, timing, pool totals, review state, and settlement st
 |--------|-------------|
 | `pending_review` | Market proposed by user, awaiting admin approval |
 | `open` | Approved and accepting bets |
-| `closed` | No longer accepting bets; awaiting creator proposal or community-resolution start |
+| `closed` | Betting has ended. The creator may start either track. Admin proposals become available after 72 hours on eligible binary markets. |
 | `pending_resolution` | Creator proposal with dispute deadline, or community track with no proposed outcome and a voting deadline |
 | `disputed` | A dispute has been filed; voter-based adjudication in progress |
 | `admin_review` | Escalated to admin for final resolution |

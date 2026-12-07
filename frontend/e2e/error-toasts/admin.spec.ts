@@ -364,3 +364,74 @@ test("MARKET_ALREADY_BACKROLLED → 'This market has already been backrolled.'",
   await expectSafeMessage(page, "This market has already been backrolled.");
   await expectBackrollDone(page);
 });
+
+test("CREATOR_FOLLOW_UP_UNAVAILABLE when the creator acts while the form is open", async ({
+  page,
+  seedMarket,
+  signInAs,
+  apiAs,
+}) => {
+  const market = await seedMarket({
+    status: "closed",
+    creatorRole: "user",
+    close_at: "2000-01-01T00:00:00Z",
+  });
+  await signInAs("admin");
+  await page.goto("/admin/creator-follow-up");
+  const row = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: market.title }) });
+  await row.getByRole("button", { name: "Propose outcome" }).click();
+  await row.getByRole("radio", { name: "NO" }).check();
+  await row.getByRole("textbox", { name: "Evidence" }).fill("Official score");
+  const creator = await apiAs(
+    "user",
+    "POST",
+    `/api/markets/${market.id}/resolve`,
+    { outcome: "YES" },
+  );
+  expect(creator.status).toBe(200);
+  const response = await actAndAwaitResponse(
+    page,
+    { method: "POST", path: `/api/admin/markets/${market.id}/propose` },
+    () => row.getByRole("button", { name: "Submit proposal" }).click(),
+  );
+  expect(response.status()).toBe(409);
+  await expectSafeMessage(
+    page,
+    "This market is no longer available for creator follow-up.",
+  );
+});
+
+test("PROPOSER_RESTRICTED when the submitting admin proposed the outcome", async ({
+  page,
+  marketIn,
+  signInAs,
+  accessTokenFor,
+}) => {
+  const market = await marketIn("admin_review", { creator: "user" });
+  const { error } = await serviceClient()
+    .from("markets")
+    .update({
+      admin_proposer_id: ROLE_IDS.admin,
+      admin_proposer_name: "Test admin",
+      proposal_evidence: "Official score",
+    })
+    .eq("id", market.id);
+  expect(error).toBeNull();
+  await signInAs("super_admin");
+  await page.goto("/admin/resolve");
+  const card = await openResolveCard(page, market.id, market.title);
+  await changeRequest(page, ADMIN_RESOLVE, {
+    token: await accessTokenFor("admin"),
+  });
+  await card.getByRole("button", { name: "Resolve YES" }).click();
+  const response = await actAndAwaitResponse(page, ADMIN_RESOLVE, () =>
+    card.getByRole("button", { name: "Confirm" }).click(),
+  );
+  expect(response.status()).toBe(403);
+  await expectSafeMessage(
+    page,
+    "Another participant must review your proposal.",
+  );
+});

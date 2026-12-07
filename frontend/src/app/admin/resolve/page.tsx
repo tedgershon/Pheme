@@ -244,12 +244,24 @@ function QueueItem({
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm md:grid-cols-4">
             <dt className="text-muted-foreground">Creator</dt>
             <dd className="font-medium">{personName(item.creator)}</dd>
-            <dt className="text-muted-foreground">Creator proposal</dt>
+            <dt className="text-muted-foreground">
+              {market.admin_proposer_id ? "Admin proposal" : "Creator proposal"}
+            </dt>
             <dd className="font-medium">
               {market.proposed_outcome
                 ? `${market.proposed_outcome} (${formatDate(market.proposed_at)})`
                 : "None — community track"}
             </dd>
+            {market.admin_proposer_id && (
+              <>
+                <dt className="text-muted-foreground">Proposed by</dt>
+                <dd>{market.admin_proposer_name}</dd>
+                <dt className="text-muted-foreground">Evidence</dt>
+                <dd className="whitespace-pre-wrap break-words">
+                  {market.proposal_evidence}
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">Closed</dt>
             <dd className="font-medium">{formatDate(market.close_at)}</dd>
             {market.proposed_outcome ? (
@@ -320,7 +332,11 @@ function QueueItem({
                 {error}
               </p>
             )}
-            {isOwnMarket ? (
+            {market.admin_proposer_id === currentUserId ? (
+              <p className="text-sm text-muted-foreground">
+                Another admin must resolve your proposal.
+              </p>
+            ) : isOwnMarket ? (
               <p className="text-sm italic text-muted-foreground">
                 You created this market, so another admin must resolve it.
               </p>

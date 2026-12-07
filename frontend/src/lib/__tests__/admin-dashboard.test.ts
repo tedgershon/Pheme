@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  closedLabel,
   disputeCountdown,
   longDuration,
   nextQueueEvent,
@@ -24,6 +23,7 @@ function queues(over: Partial<MarketQueues> = {}): MarketQueues {
     disputes_to_monitor: { count: 0, next_deadline_at: null },
     awaiting_resolution: { count: 0, oldest_at: null },
     awaiting_creator: { count: 0, oldest_at: null },
+    creator_follow_up: { count: 0, oldest_at: null },
     next_change_at: null,
     ...over,
   };
@@ -135,13 +135,5 @@ describe("nextQueueEvent", () => {
       at: now + 62 * hour,
       refetch: false,
     });
-  });
-});
-
-describe("closedLabel", () => {
-  it("names the period", () => {
-    expect(closedLabel("weekly")).toBe("Closed this week");
-    expect(closedLabel("monthly")).toBe("Closed this month");
-    expect(closedLabel("all_time")).toBe("Closed all time");
   });
 });

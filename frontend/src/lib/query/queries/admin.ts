@@ -38,6 +38,14 @@ export const marketQueuesQuery = () =>
     refetchInterval: 60_000,
   });
 
+export const creatorFollowUpQuery = (offset: number, limit: number) =>
+  queryOptions({
+    queryKey: queryKeys.admin.creatorFollowUp(offset, limit),
+    queryFn: () => api.getCreatorFollowUp(offset, limit),
+    staleTime: STALE.ADMIN,
+    refetchInterval: 60_000,
+  });
+
 export const marketsForReviewQuery = () =>
   queryOptions({
     queryKey: queryKeys.markets.review,

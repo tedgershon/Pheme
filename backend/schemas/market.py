@@ -330,6 +330,9 @@ class MarketResponse(BaseModel):
     ambiguity_criteria: str | None = None
     proposed_outcome: Literal["YES", "NO"] | None = None
     proposed_at: datetime | None = None
+    admin_proposer_id: str | None = None
+    admin_proposer_name: str | None = None
+    proposal_evidence: str | None = None
     dispute_deadline: datetime | None = None
     resolved_outcome: Literal["YES", "NO", "AMBIGUOUS"] | None = None
     resolved_at: datetime | None = None

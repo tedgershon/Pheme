@@ -152,7 +152,7 @@ function ResolutionCard({
       </div>
 
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        Creator&apos;s Call:
+        {market.admin_proposer_id ? "Admin proposal" : "Creator's Call:"}
         {market.proposed_outcome ? (
           <Badge
             variant="outline"
@@ -329,8 +329,8 @@ export default function ResolutionsPage() {
           />
           <h2 className="font-bold">Nothing to resolve right now</h2>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Markets show up here when their creator proposes an outcome or a
-            vote opens. Check back after markets close.
+            Markets show up here when an outcome is proposed or a vote opens.
+            Check back after markets close.
           </p>
         </div>
       ) : (

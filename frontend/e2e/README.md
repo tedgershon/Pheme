@@ -23,7 +23,7 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   button and the notification delete button, with a mouse, the keyboard
   (Escape hides the label without activating the control) and a touch tap.
 - `admin-dashboard/`: queue links, the Voting filter, overdue and expired
-  timers, activity updates after a deadline, and retrying failed refreshes.
+  timers, the weekly activity default, activity updates after a deadline, and retrying failed refreshes. The admin control tests also follow a creator challenge to an admin proposal.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page.
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default

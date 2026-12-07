@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from schemas.market import MarketResponse
 
@@ -77,9 +77,28 @@ class MarketQueues(BaseModel):
     awaiting_approval: QueueAge
     disputes_to_monitor: DisputeQueue
     awaiting_resolution: QueueAge
+    creator_follow_up: QueueAge
     awaiting_creator: QueueAge
     # The next deadline that can move a market between queues.
     next_change_at: datetime | None = None
+
+
+class CreatorFollowUpItem(BaseModel):
+    id: str
+    slug: str
+    title: str
+    close_at: datetime
+    resolution_criteria: str
+
+
+class CreatorFollowUpPage(BaseModel):
+    items: list[CreatorFollowUpItem]
+    total: int
+
+
+class AdminProposalRequest(BaseModel):
+    outcome: Literal["YES", "NO"]
+    evidence: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
 class UserSearchResult(BaseModel):

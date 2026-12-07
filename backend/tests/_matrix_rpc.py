@@ -228,14 +228,23 @@ def admin_market_queues(_db, _p):
         "awaiting_approval": empty,
         "disputes_to_monitor": {"count": 0, "next_deadline_at": None},
         "awaiting_resolution": empty,
-        "awaiting_creator": empty,
+        "awaiting_creator": empty, "creator_follow_up": empty,
         "next_change_at": None,
     }
+
+
+def admin_propose_resolution(db, p):
+    m = _market(db, p["p_market_id"])
+    if m["status"] != "closed":
+        raise sql_error("Market is not eligible for creator follow-up")
+    return {"market_id": m["id"], "status": "pending_resolution", "proposed_outcome": p["p_outcome"],
+            "dispute_deadline": FAR_FUTURE}
 
 
 RPC_HANDLERS = {
     "place_bet": place_bet,
     "propose_resolution": propose_resolution,
+    "admin_propose_resolution": admin_propose_resolution,
     "file_dispute": file_dispute,
     "cast_dispute_vote": cast_dispute_vote,
     "cast_community_vote": cast_community_vote,

@@ -9,6 +9,7 @@ import {
   invalidateAfterAdminResolution,
   invalidateAfterAdminReview,
   invalidateAfterBackroll,
+  invalidateAfterResolution,
   invalidateAfterUserRoleUpdate,
 } from "../invalidators";
 
@@ -47,5 +48,19 @@ export function useUpdateUserRole() {
     mutationFn: (vars: { userId: string; role: string }) =>
       api.updateUserRole(vars.userId, vars.role),
     onSettled: () => invalidateAfterUserRoleUpdate(qc),
+  });
+}
+
+export function useProposeOverdueResolution() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: {
+      marketId: string;
+      outcome: "YES" | "NO";
+      evidence: string;
+    }) =>
+      api.proposeOverdueResolution(vars.marketId, vars.outcome, vars.evidence),
+    onSettled: (_data, _error, vars) =>
+      invalidateAfterResolution(qc, vars.marketId),
   });
 }

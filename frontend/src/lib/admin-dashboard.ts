@@ -149,8 +149,3 @@ export const DASHBOARD_PERIOD_LABELS: Record<DashboardPeriod, string> = {
   monthly: "This month",
   all_time: "All time",
 };
-
-/** "Closed this week", "Closed this month" or "Closed all time". */
-export function closedLabel(period: DashboardPeriod): string {
-  return `Closed ${DASHBOARD_PERIOD_LABELS[period].toLowerCase()}`;
-}

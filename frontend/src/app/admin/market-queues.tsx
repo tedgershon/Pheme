@@ -1,7 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Clock3, TriangleAlert } from "lucide-react";
+import {
+  ClipboardList,
+  Clock3,
+  Gavel,
+  type LucideIcon,
+  TriangleAlert,
+  UserRound,
+  Vote,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -83,7 +91,7 @@ function QueueTimer({ indicator }: { indicator: TimerIndicator }) {
       <button
         type="button"
         className={cn(
-          "relative inline-flex cursor-default items-center gap-1 self-start rounded-sm text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          "relative inline-flex cursor-default items-center gap-1 rounded-sm text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           indicator.overdue ? "text-danger" : "text-muted-foreground",
         )}
       >
@@ -101,6 +109,7 @@ function QueueTimer({ indicator }: { indicator: TimerIndicator }) {
 interface Stage {
   title: string;
   href: string;
+  icon: LucideIcon;
   description?: string;
   count?: number;
   timer: TimerIndicator | null;
@@ -114,6 +123,7 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
     {
       title: "Review proposals",
       href: "/admin/review",
+      icon: ClipboardList,
       count: approval?.count,
       timer:
         approval?.count && approval.oldest_at
@@ -121,22 +131,33 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
           : null,
     },
     {
-      title: "Resolve markets",
-      href: "/admin/resolve",
-      count: resolution?.count,
-      timer:
-        resolution?.count && resolution.oldest_at
-          ? waitIndicator("resolution", resolution.oldest_at, now)
-          : null,
+      title: "Creator follow-up",
+      href: "/admin/creator-follow-up",
+      icon: UserRound,
+      count: queues?.creator_follow_up?.count,
+      timer: queues?.creator_follow_up?.oldest_at
+        ? waitIndicator("creator", queues.creator_follow_up.oldest_at, now)
+        : null,
     },
     {
       title: "Monitor disputes",
       href: "/admin/disputes?status=disputed",
+      icon: Vote,
       description: "View only",
       count: disputes?.count,
       timer:
         disputes?.count && disputes.next_deadline_at
           ? disputeCountdown(disputes.next_deadline_at, now)
+          : null,
+    },
+    {
+      title: "Resolve markets",
+      href: "/admin/resolve",
+      icon: Gavel,
+      count: resolution?.count,
+      timer:
+        resolution?.count && resolution.oldest_at
+          ? waitIndicator("resolution", resolution.oldest_at, now)
           : null,
     },
   ];
@@ -145,21 +166,26 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
 function StageCount({ count, pending }: { count?: number; pending: boolean }) {
   if (count !== undefined) {
     return (
-      <span className="font-semibold tabular-nums">
+      <span
+        className={cn(
+          "text-3xl leading-none tracking-tight tabular-nums",
+          count === 0 ? "text-muted-foreground" : "font-semibold",
+        )}
+      >
         {count.toLocaleString("en-US")}
       </span>
     );
   }
   if (pending) {
     return (
-      <span className="flex h-9 items-center">
+      <span className="inline-flex items-center">
         <Spinner className="size-5" />
         <span className="sr-only">Loading count</span>
       </span>
     );
   }
   return (
-    <span className="flex h-9 items-center text-sm text-muted-foreground">
+    <span className="inline-flex items-center text-sm text-muted-foreground">
       Count unavailable
     </span>
   );
@@ -169,7 +195,6 @@ export function MarketQueueLinks() {
   const queues = useQuery(marketQueuesQuery());
   const { data, refetch } = queues;
   const now = useQueueClock(data, queues.dataUpdatedAt, refetch);
-  const creator = data?.awaiting_creator;
 
   return (
     <section
@@ -198,11 +223,11 @@ export function MarketQueueLinks() {
         </div>
       )}
 
-      <ul className="grid gap-2 md:grid-cols-3">
+      <ul className="grid gap-2 min-[360px]:grid-cols-2 lg:grid-cols-4">
         {stages(data, now).map((stage) => (
           <li
             key={stage.href}
-            className="relative flex min-w-0 flex-col gap-1 rounded-xl border border-border px-4 py-3 hover:bg-muted/40"
+            className="relative flex min-w-0 flex-col items-start gap-2 rounded-xl border border-border px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4"
           >
             <Link
               href={stage.href}
@@ -211,22 +236,27 @@ export function MarketQueueLinks() {
                   ? stage.title
                   : `${stage.title}: ${markets(stage.count)}`
               }
-              className="group flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-md after:absolute after:inset-0 after:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              aria-describedby={
+                stage.description ? "monitor-disputes-note" : undefined
+              }
+              className="group grid w-full gap-2 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
             >
-              <span className="font-semibold group-hover:underline">
-                {stage.title}
-              </span>
-              <span className="flex items-baseline gap-1.5">
+              <span className="flex min-h-8 items-center justify-between gap-2">
                 <StageCount count={stage.count} pending={queues.isPending} />
-                {stage.count !== undefined && (
-                  <span className="text-sm text-muted-foreground">
-                    {stage.count === 1 ? "market" : "markets"}
-                  </span>
-                )}
+                <stage.icon
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+              </span>
+              <span className="text-sm font-semibold group-hover:underline">
+                {stage.title}
               </span>
             </Link>
             {stage.description && (
-              <span className="text-xs text-muted-foreground">
+              <span
+                id="monitor-disputes-note"
+                className="text-xs text-muted-foreground"
+              >
                 {stage.description}
               </span>
             )}
@@ -234,23 +264,6 @@ export function MarketQueueLinks() {
           </li>
         ))}
       </ul>
-
-      {/* Creator follow-up sits outside the admin decision totals. */}
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm">
-        <span className="font-medium">Awaiting creator</span>
-        <span className="tabular-nums text-muted-foreground">
-          {creator
-            ? markets(creator.count)
-            : queues.isPending
-              ? "Loading…"
-              : "Count unavailable"}
-        </span>
-        {creator?.count && creator.oldest_at ? (
-          <QueueTimer
-            indicator={waitIndicator("creator", creator.oldest_at, now)}
-          />
-        ) : null}
-      </p>
     </section>
   );
 }

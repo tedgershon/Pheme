@@ -193,7 +193,9 @@ BEGIN
             'oldest_at', private.ranking_period_start('weekly', now()) - interval '1 microsecond'),
         'creator: ' || (q -> 'awaiting_creator')::text);
     PERFORM pg_temp.check_true(
-        (q ->> 'next_change_at')::timestamptz = now() + interval '3 hours',
+        (q ->> 'next_change_at')::timestamptz = least(now() + interval '3 hours',
+            (SELECT min(close_at + interval '72 hours') FROM markets WHERE status IN ('closed', 'open')
+             AND market_type = 'binary' AND proposed_outcome IS NULL AND close_at + interval '72 hours' > now())),
         'next change: ' || (q ->> 'next_change_at'));
 END $$;
 
@@ -264,4 +266,57 @@ SELECT set_config('request.jwt.claims', '{"role": "service_role"}', true);
 SET LOCAL ROLE service_role;
 SELECT admin_market_queues();
 RESET ROLE;
+-- The same threshold powers the dashboard count and the actionable destination.
+DO $$
+DECLARE
+    mid uuid := pg_temp.market('follow-up boundary', 'closed', now() - interval '72 hours');
+    young uuid := pg_temp.market('recent close', 'closed', now() - interval '71 hours');
+    proposal jsonb;
+    did uuid;
+BEGIN
+    PERFORM pg_temp.check_true(EXISTS (SELECT FROM creator_follow_up_markets WHERE id = mid)
+        AND NOT EXISTS (SELECT FROM creator_follow_up_markets WHERE id = young), '72-hour eligibility');
+    PERFORM pg_temp.check_true((admin_market_queues() #>> '{creator_follow_up,count}')::int =
+        (SELECT count(*) FROM creator_follow_up_markets), 'list and count agree');
+    BEGIN
+        PERFORM admin_propose_resolution(young, pg_temp.person(5), 'YES', 'Official score');
+        RAISE EXCEPTION 'accepted early proposal';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Market is not eligible for creator follow-up' THEN RAISE; END IF;
+    END;
+    proposal := admin_propose_resolution(mid, pg_temp.person(5), 'YES', 'Official score');
+    PERFORM pg_temp.check_true((SELECT dispute_deadline = proposed_at + interval '24 hours'
+        AND proposal_evidence = 'Official score' AND admin_proposer_id = pg_temp.person(5)
+        FROM markets WHERE id = mid), 'full dispute window and evidence');
+    BEGIN
+        PERFORM admin_propose_resolution(mid, pg_temp.person(6), 'NO', 'Another score');
+        RAISE EXCEPTION 'accepted second proposal';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Market is not eligible for creator follow-up' THEN RAISE; END IF;
+    END;
+    PERFORM pg_temp.check_true((SELECT count(*) = 1 FROM notifications WHERE user_id = pg_temp.person(1)
+        AND market_id = mid AND title = 'An admin proposed a market outcome'), 'one creator notification');
+    PERFORM pg_temp.check_true(NOT EXISTS (SELECT FROM creator_follow_up_markets WHERE id = mid), 'leaves queue');
+    PERFORM file_dispute(mid, pg_temp.person(1), 'The official result differs.');
+    SELECT id INTO did FROM disputes WHERE market_id = mid;
+    BEGIN
+        PERFORM cast_dispute_vote(did, pg_temp.person(5), 'YES');
+        RAISE EXCEPTION 'proposer voted';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Cannot vote on your own admin proposal' THEN RAISE; END IF;
+    END;
+    UPDATE disputes SET voting_deadline = now() WHERE id = did;
+    PERFORM escalate_to_admin_review(mid);
+    BEGIN
+        PERFORM admin_resolve_market(mid, 'YES', pg_temp.person(5));
+        RAISE EXCEPTION 'proposer settled';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Cannot adjudicate your own admin proposal' THEN RAISE; END IF;
+    END;
+    PERFORM admin_resolve_market(mid, 'NO', pg_temp.person(6));
+    UPDATE markets SET close_at = now() - interval '73 hours' WHERE id = young;
+    PERFORM admin_propose_resolution(young, pg_temp.person(5), 'NO', 'Official result');
+    UPDATE markets SET dispute_deadline = now() WHERE id = young;
+    PERFORM finalize_resolution(young, 'NO');
+END $$;
 ROLLBACK;
