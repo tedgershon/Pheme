@@ -156,6 +156,8 @@ export interface Bet {
   created_at: string;
   /** The market's slug; only portfolio responses carry it. */
   market_slug?: string | null;
+  market_title?: string | null;
+  market_status?: MarketStatus | null;
 }
 
 export type TransactionType =
