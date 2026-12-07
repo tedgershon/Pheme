@@ -77,6 +77,7 @@ const MARKERS: Record<string, string> = {
   "/markets/create": "Create a Market",
   "/portfolio": "Portfolio",
   "/profile": "Profile",
+  "/profile/edit": "Edit profile",
   "/leaderboard": "Leaderboard",
   "/leaderboard/[[...filters]]": "Leaderboard",
   "/privacy-policy": "Privacy policy",

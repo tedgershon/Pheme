@@ -138,7 +138,8 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/markets/[slug]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page at the market's slug (`/markets/will-cmu-win-homecoming`), served by the `[id]` route. Bet/resolve/dispute controls per UI matrix. A `/markets/<uuid>` link from before slugs opens the same market: public markets redirect on the server (`308`); for a private market the viewer can see, the page loads by UUID and then shows the slug path. Neither path reveals a private market, or its slug, to anyone else. Market slugs never equal `create`, `all` or a topic segment. |
 | `/markets/create` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Anonymous/demo cannot create markets; the proxy redirects before rendering. |
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
-| `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own profile only; no `/profile/[id]` route exists. |
+| `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own identity, streaks, recent positions and equipped badges. |
+| `/profile/edit` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Edit own display name and photo. Andrew ID is read-only. |
 | `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking: This week, All topics. |
 | `/leaderboard/[[...filters]]` | `render` | `render` | `render` | `render` | `render` | Filtered ranking: an optional period (`month` or `all`) and then an optional topic slug, such as `/leaderboard/month/greek-life`. `/leaderboard/week` and `/leaderboard/week/<category>` redirect to the path without `week`; other segments are 404. |
 | `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from sign-in. |
@@ -210,6 +211,11 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | Notification bell | `hidden` | `visible` | `visible` | `visible` |
 | "Admin Panel" menu link | `hidden` | `hidden` | `visible` (in the account dropdown) | `visible` |
 | Role-preview toggle | `hidden` | `hidden` | `visible` | `visible` |
+
+The name card in the profile dropdown links to `/profile/edit`. The menu lists
+Profile, Portfolio and Rewards, with Sign Out in the footer. Admin Panel is
+available to the roles above. From their overview, members can edit their own
+profile or equip and remove their own unlocked badges via `PATCH /api/auth/profile`.
 
 The role-preview toggle (§2) is an icon-only "View as user" button in the
 header, immediately left of the notification bell on desktop and mobile. It

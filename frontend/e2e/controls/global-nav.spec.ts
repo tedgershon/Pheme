@@ -65,7 +65,25 @@ describeControl("6b", "Profile dropdown", () => {
       if (!(await profile.isVisible())) await accountMenu(page).click();
       await expect(profile).toBeVisible({ timeout: 1_000 });
     }).toPass();
-    await expectCell("visible", page.getByRole("button", { name: "Sign Out" }));
+    const dropdown = profile.locator("../..");
+    await expect(dropdown.getByRole("link")).toHaveCount(4);
+    await expect(dropdown.getByRole("link").first()).toHaveAccessibleName(
+      "Edit profile",
+    );
+    await expect(dropdown.getByRole("link").first()).toHaveAttribute(
+      "href",
+      "/profile/edit",
+    );
+    await expect(dropdown.getByRole("link").nth(1)).toHaveText("Profile");
+    await expect(dropdown.getByRole("link").nth(2)).toHaveText("Portfolio");
+    await expect(dropdown.getByRole("link").nth(3)).toHaveText("Rewards");
+    for (const path of ["/profile", "/portfolio", "/rewards"]) {
+      await expect(dropdown.locator(`a[href="${path}"]`)).toBeVisible();
+    }
+    await expectCell(
+      "visible",
+      dropdown.getByRole("button", { name: "Sign Out" }),
+    );
   });
 });
 
