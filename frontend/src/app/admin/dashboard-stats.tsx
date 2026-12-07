@@ -9,7 +9,6 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  closedLabel,
   DASHBOARD_PERIOD_LABELS,
   DASHBOARD_PERIODS,
 } from "@/lib/admin-dashboard";
@@ -231,7 +230,7 @@ function ActivityPanel() {
                   tone: "bg-success",
                 },
                 {
-                  name: closedLabel(period),
+                  name: "Closed",
                   value: data.markets.closed_in_period,
                   tone: "bg-muted-foreground",
                 },

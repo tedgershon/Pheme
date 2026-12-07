@@ -38,11 +38,14 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
 
   const weekly = main.getByRole("button", { name: "This week" });
   await expect(weekly).toHaveAttribute("aria-pressed", "true");
-  await expect(main.getByText("Closed this week")).toBeVisible();
-  await main.getByRole("button", { name: "All time" }).click();
-  await expect(main.getByText("Closed all time")).toBeVisible();
-  await main.getByRole("button", { name: "This month" }).click();
-  await expect(main.getByText("Closed this month")).toBeVisible();
+  const activity = main.getByRole("region", { name: "Platform activity" });
+  for (const range of ["This week", "All time", "This month"]) {
+    const toggle = activity.getByRole("button", { name: range });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(activity.getByText("Open now", { exact: true })).toBeVisible();
+    await expect(activity.getByText("Closed", { exact: true })).toBeVisible();
+  }
 
   const queue = main.getByRole("region", { name: "Market queues" });
   const links = queue.getByRole("link");
@@ -211,7 +214,7 @@ test("a deadline refresh flags stale counts and refreshes the selected activity 
     /text-muted-foreground/,
   );
   await main.getByRole("button", { name: "This week" }).click();
-  await expect(main.getByText("Closed this week")).toBeVisible();
+  await expect(main.getByText("Closed", { exact: true })).toBeVisible();
   const pastBets = main.getByText("Past", { exact: true }).locator("..");
   await expect(pastBets).toContainText("0");
   await page.clock.runFor(5100);

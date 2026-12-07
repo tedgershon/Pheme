@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  closedLabel,
   disputeCountdown,
   longDuration,
   nextQueueEvent,
@@ -136,13 +135,5 @@ describe("nextQueueEvent", () => {
       at: now + 62 * hour,
       refetch: false,
     });
-  });
-});
-
-describe("closedLabel", () => {
-  it("names the period", () => {
-    expect(closedLabel("weekly")).toBe("Closed this week");
-    expect(closedLabel("monthly")).toBe("Closed this month");
-    expect(closedLabel("all_time")).toBe("Closed all time");
   });
 });
