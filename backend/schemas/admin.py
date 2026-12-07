@@ -20,6 +20,68 @@ class StatsResponse(BaseModel):
     total_active_bets: int
 
 
+DashboardPeriod = Literal["weekly", "monthly", "all_time"]
+
+
+class DashboardUsers(BaseModel):
+    total: int
+    users: int
+    # Admins and super admins.
+    admins: int
+
+
+class DashboardMarkets(BaseModel):
+    """`total` covers every status and `open_now` is current; only the closed count uses the period."""
+
+    total: int
+    open_now: int
+    closed_in_period: int
+
+
+class DashboardBets(BaseModel):
+    """Bets placed in the period, split by current state: `active` + `past` = `total`."""
+
+    total: int
+    active: int
+    past: int
+    bettors: int
+
+
+class DashboardActivity(BaseModel):
+    period: DashboardPeriod
+    # Eastern start of the week (Monday) or month; null for all time.
+    period_start: datetime | None = None
+    generated_at: datetime
+    users: DashboardUsers
+    markets: DashboardMarkets
+    bets: DashboardBets
+    tartan_coins_traded: float
+
+
+class QueueAge(BaseModel):
+    count: int
+    # When the longest wait started; null for an empty queue.
+    oldest_at: datetime | None = None
+
+
+class DisputeQueue(BaseModel):
+    count: int
+    # The earliest running dispute vote's deadline.
+    next_deadline_at: datetime | None = None
+
+
+class MarketQueues(BaseModel):
+    """Current queue sizes; independent of the activity period."""
+
+    generated_at: datetime
+    awaiting_approval: QueueAge
+    disputes_to_monitor: DisputeQueue
+    awaiting_resolution: QueueAge
+    awaiting_creator: QueueAge
+    # The next deadline that can move a market between queues.
+    next_change_at: datetime | None = None
+
+
 class UserSearchResult(BaseModel):
     id: str
     andrew_id: str

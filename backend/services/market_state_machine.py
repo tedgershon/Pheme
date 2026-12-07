@@ -137,6 +137,18 @@ def _execute_finalize_creator_transition(supabase: Client, market: dict[str, Any
     return market
 
 
+def _vote_counts(supabase: Client, table: str, key: str, value: str) -> tuple[int, int]:
+    # The closed vote is immutable. Exact counts include votes beyond PostgREST's row limit.
+    def count(outcome: str) -> int:
+        result = (
+            supabase.table(table).select("id", count="exact", head=True)
+            .eq(key, value).eq("selected_outcome", outcome).execute()
+        )
+        return result.count
+
+    return count("YES"), count("NO")
+
+
 def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
     dispute = (
         supabase.table("disputes")
@@ -149,14 +161,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
     if not voting_deadline or voting_deadline > now:
         return market
 
-    votes = (
-        supabase.table("resolution_votes")
-        .select("selected_outcome")
-        .eq("dispute_id", dispute.data["id"])
-        .execute()
-    )
-    yes_count = sum(1 for v in (votes.data or []) if v["selected_outcome"] == "YES")
-    no_count = sum(1 for v in (votes.data or []) if v["selected_outcome"] == "NO")
+    yes_count, no_count = _vote_counts(supabase, "resolution_votes", "dispute_id", dispute.data["id"])
     total = yes_count + no_count
 
     if total >= DISPUTE_VOTE_QUORUM and yes_count != no_count:
@@ -181,14 +186,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
 
 
 def _execute_community_tally_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
-    votes = (
-        supabase.table("community_votes")
-        .select("selected_outcome")
-        .eq("market_id", market["id"])
-        .execute()
-    )
-    yes_votes = sum(1 for v in (votes.data or []) if v["selected_outcome"] == "YES")
-    no_votes = sum(1 for v in (votes.data or []) if v["selected_outcome"] == "NO")
+    yes_votes, no_votes = _vote_counts(supabase, "community_votes", "market_id", market["id"])
     total_votes = yes_votes + no_votes
 
     if total_votes >= COMMUNITY_VOTE_QUORUM and yes_votes != no_votes:
@@ -254,6 +252,27 @@ def normalize_market_state(
     return supabase.table("markets").select("*").eq("id", market_id).single().execute().data
 
 
+def _transition_candidates(supabase: Client):
+    # A transition removes its market from this result set. Page by primary
+    # key, so processing one page cannot shift the next one past an offset.
+    after_id = None
+    while True:
+        query = (
+            supabase.table("markets")
+            .select("*")
+            .in_("status", ["pending_review", "open", "pending_resolution", "disputed"])
+            .order("id")
+            .limit(1000)
+        )
+        if after_id is not None:
+            query = query.gt("id", after_id)
+        page = query.execute().data
+        if not page:
+            return
+        yield from page
+        after_id = page[-1]["id"]
+
+
 def normalize_markets(
     supabase: Client,
     market_ids: list[str] | None = None,
@@ -263,13 +282,7 @@ def normalize_markets(
         result = supabase.table("markets").select("*").in_("id", market_ids).execute()
         markets = result.data or []
     else:
-        result = (
-            supabase.table("markets")
-            .select("*")
-            .in_("status", ["pending_review", "open", "pending_resolution", "disputed"])
-            .execute()
-        )
-        markets = result.data or []
+        markets = _transition_candidates(supabase)
 
     effective_now = now or datetime.now(tz=UTC)
     normalized_by_id: dict[str, dict[str, Any]] = {}

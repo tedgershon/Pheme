@@ -22,6 +22,8 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
   button and the notification delete button, with a mouse, the keyboard
   (Escape hides the label without activating the control) and a touch tap.
+- `admin-dashboard/`: queue links, the Voting filter, overdue and expired
+  timers, activity updates after a deadline, and retrying failed refreshes.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page.
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default

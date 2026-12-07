@@ -16,8 +16,7 @@ import { describeControl, expectCell } from "./matrix";
 const dashboardLinks = (page: Page) =>
   page.getByRole("main").locator('a[href^="/admin/"]');
 
-/** One test per admin role; also checks the card count (4 admin, 5 super_admin). */
-function cardCases(title: string, href: string, superAdminOnly = false) {
+function linkCases(title: string, href: string, superAdminOnly = false) {
   for (const role of ["admin", "super_admin"] as const) {
     const cell = superAdminOnly && role === "admin" ? "hidden" : "visible";
     test(`${role} → ${cell}`, async ({ page, signInAs }) => {
@@ -26,7 +25,7 @@ function cardCases(title: string, href: string, superAdminOnly = false) {
       await expect(
         page.getByRole("heading", { level: 1, name: "Admin Dashboard" }),
       ).toBeVisible();
-      await expect(dashboardLinks(page)).toHaveCount(role === "admin" ? 4 : 5);
+      await expect(dashboardLinks(page)).toHaveCount(role === "admin" ? 3 : 4);
       await expectCell(
         cell,
         page.getByRole("main").locator(`a[href="${href}"]`, { hasText: title }),
@@ -35,24 +34,22 @@ function cardCases(title: string, href: string, superAdminOnly = false) {
   }
 }
 
-describeControl("6c", '/admin dashboard card "Approve New Markets"', () => {
-  cardCases("Approve New Markets", "/admin/review");
-});
+describeControl(
+  "6c",
+  '/admin market queue links "Review proposals", "Resolve markets" and "Monitor disputes"',
+  () => {
+    for (const [title, href] of [
+      ["Review proposals", "/admin/review"],
+      ["Resolve markets", "/admin/resolve"],
+      ["Monitor disputes", "/admin/disputes?status=disputed"],
+    ] as const) {
+      test.describe(title, () => linkCases(title, href));
+    }
+  },
+);
 
-describeControl("6c", '/admin dashboard card "Monitor Disputes"', () => {
-  cardCases("Monitor Disputes", "/admin/disputes");
-});
-
-describeControl("6c", '/admin dashboard card "Resolve Markets"', () => {
-  cardCases("Resolve Markets", "/admin/resolve");
-});
-
-describeControl("6c", '/admin dashboard card "Platform Statistics"', () => {
-  cardCases("Platform Statistics", "/admin/stats");
-});
-
-describeControl("6c", '/admin dashboard card "Manage User Roles"', () => {
-  cardCases("Manage User Roles", "/admin/users", true);
+describeControl("6c", '/admin Users panel button "Manage User Roles"', () => {
+  linkCases("Manage User Roles", "/admin/users", true);
 });
 
 /** Opens /admin/review with the market's row expanded (pending rows only). */

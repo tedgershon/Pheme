@@ -54,6 +54,7 @@ AUTHENTICATED = {
 ADMIN = {
     ("POST", "/api/admin/markets/resolution-reminders/run"),
     ("GET", "/api/admin/stats"), ("GET", "/api/admin/markets/review"),
+    ("GET", "/api/admin/dashboard/activity"), ("GET", "/api/admin/dashboard/queues"),
     ("POST", "/api/admin/markets/{market_id}/backroll"),
     ("POST", "/api/admin/markets/{market_id}/review"),
     ("POST", "/api/admin/markets/{market_id}/resolve"),

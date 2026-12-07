@@ -25,6 +25,9 @@ from schemas.admin import (
     AdminDisputeCasePage,
     AdminReviewItem,
     BackrollRequest,
+    DashboardActivity,
+    DashboardPeriod,
+    MarketQueues,
     StatsResponse,
     UpdateRoleRequest,
     UpdateRoleResponse,
@@ -110,6 +113,51 @@ async def get_stats(
         total_tartan_coins_traded=total_tartan_coins_traded,
         total_active_bets=total_active_bets,
     )
+
+
+def _dashboard_rpc(supabase: Client, name: str, params: dict) -> dict:
+    try:
+        return supabase.rpc(name, params).execute().data
+    except APIError as exc:
+        msg = exc.message.lower() if exc.code == "P0001" else ""
+        if "only admins" in msg:
+            raise AppError(403, ErrorCode.ADMIN_REQUIRED, "Admin access required.", original=exc) from exc
+        raise AppError(
+            500, ErrorCode.INTERNAL_ERROR, "Failed to load dashboard statistics.", original=exc,
+        ) from exc
+
+
+@router.get("/dashboard/activity", response_model=DashboardActivity)
+async def get_dashboard_activity(
+    _current_user: Annotated[dict, Depends(require_admin)],
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    token: str | None = Depends(get_user_token),
+    period: DashboardPeriod = "all_time",
+):
+    """Users, markets, bets and Tartan Coins traded, aggregated over every row in SQL.
+
+    The period uses the leaderboard's Eastern calendar boundaries (week from Monday)
+    and applies to closed markets, bets, bettors and coins traded.
+    """
+    with user_auth(supabase, token):
+        return _dashboard_rpc(supabase, "admin_dashboard_activity", {"p_period": period})
+
+
+@router.get("/dashboard/queues", response_model=MarketQueues)
+async def get_market_queues(
+    _current_user: Annotated[dict, Depends(require_admin)],
+    supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
+    token: str | None = Depends(get_user_token),
+):
+    """Current approval, dispute, admin-resolution and creator follow-up queues.
+
+    Applies expired transitions first, so each market is counted in the queue it
+    has effectively reached.
+    """
+    with user_auth(supabase, token):
+        _normalize_for_listing(service)
+        return _dashboard_rpc(supabase, "admin_market_queues", {})
 
 
 @router.get("/users/search", response_model=list[UserSearchResult])

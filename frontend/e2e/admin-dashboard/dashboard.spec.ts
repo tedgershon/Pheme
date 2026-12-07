@@ -1,0 +1,212 @@
+// The /admin landing page (#164): statistics, the queue links and their timers. Counts come from a shared database, so
+// these tests check labels and lower bounds; the SQL suite checks exact counts.
+
+import { expect, test } from "../fixtures";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+test("queue links precede statistics and monitoring opens the Voting filter", async ({
+  page,
+  signInAs,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAs("super_admin");
+  await page.goto("/admin");
+  const main = page.getByRole("main");
+
+  const sections = main.getByRole("heading", { level: 2 });
+  await expect(sections).toHaveText([
+    "Market queues",
+    "Users",
+    "Platform activity",
+  ]);
+  await expect(main.getByText("Admins", { exact: true })).toBeVisible();
+
+  await expect(
+    main.getByRole("link", { name: /^Review proposals/ }),
+  ).toBeInViewport();
+  await expect(
+    main.getByRole("link", { name: /^Resolve markets/ }),
+  ).toBeInViewport();
+
+  // All time is the default; the closed-market label names the period.
+  const allTime = main.getByRole("button", { name: "All time" });
+  await expect(allTime).toHaveAttribute("aria-pressed", "true");
+  await expect(main.getByText("Closed all time")).toBeVisible();
+  await expect(main.getByText(/bets? · \d+ bettors?/)).toBeVisible();
+  await main.getByRole("button", { name: "This week" }).click();
+  await expect(main.getByText("Closed this week")).toBeVisible();
+  await main.getByRole("button", { name: "This month" }).click();
+  await expect(main.getByText("Closed this month")).toBeVisible();
+
+  for (const name of [
+    /^Review proposals: [\d,]+ markets?$/,
+    /^Monitor disputes: [\d,]+ markets?$/,
+    /^Resolve markets: [\d,]+ markets?$/,
+  ]) {
+    await expect(main.getByRole("link", { name })).toBeVisible();
+  }
+  await expect(main.getByText("Awaiting creator")).toBeVisible();
+  await expect(
+    main.getByRole("link", { name: "Manage User Roles" }),
+  ).toHaveAttribute("href", "/admin/users");
+
+  await main.getByRole("link", { name: /^Monitor disputes/ }).click();
+  await expect(page.getByRole("button", { name: "Voting" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goto("/admin/disputes");
+  await expect(
+    page.getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("an overdue proposal shows a red timer with a warning and its threshold on focus", async ({
+  page,
+  signInAs,
+  seedMarket,
+}) => {
+  await seedMarket({
+    status: "pending_review",
+    creatorRole: "user",
+    created_at: new Date(Date.now() - 4 * DAY_MS).toISOString(),
+  });
+  await signInAs("admin");
+  await page.goto("/admin");
+  const main = page.getByRole("main");
+
+  await expect(
+    main.getByRole("link", {
+      name: /^Review proposals: [1-9][\d,]* markets?$/,
+    }),
+  ).toBeVisible();
+  const timer = main.getByRole("button", {
+    name: /^Oldest proposal has waited \d+ days, overdue$/,
+  });
+  await expect(timer).toBeVisible();
+  await expect(timer).toHaveClass(/text-danger/);
+  await timer.focus();
+  await expect(page.getByText(/Flagged after 72 hours\./)).toBeVisible();
+});
+
+test("failed statistics are not shown as zero and the queue links still work", async ({
+  page,
+  signInAs,
+}) => {
+  await page.route("**/api/admin/dashboard/**", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        detail: { code: "INTERNAL_ERROR", message: "Failed." },
+      }),
+    }),
+  );
+  await signInAs("admin");
+  await page.goto("/admin");
+  const main = page.getByRole("main");
+
+  await expect(
+    main.getByRole("alert").filter({ hasText: "are unavailable." }),
+  ).toHaveCount(3);
+  await expect(
+    main
+      .getByRole("alert")
+      .filter({ hasText: "Queue counts are unavailable." }),
+  ).toBeVisible();
+  await expect(main.getByText("Count unavailable")).toHaveCount(4);
+
+  await main.getByRole("link", { name: /Review proposals/ }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Approve New Markets" }),
+  ).toBeVisible();
+});
+
+test("a deadline refresh flags stale counts and refreshes the selected activity period after recovery", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("admin");
+  const start = Date.now();
+  const generated = new Date(start).toISOString();
+  const deadline = new Date(start + 5000).toISOString();
+  let queueReads = 0;
+  let recover = false;
+  let settled = false;
+  const empty = { count: 0, oldest_at: null };
+  await page.clock.install({ time: new Date(start) });
+  await page.route("**/api/admin/dashboard/queues", async (route) => {
+    queueReads++;
+    if (queueReads > 1 && !recover) {
+      await route.fulfill({ status: 503, json: {} });
+      return;
+    }
+    settled = recover;
+    await route.fulfill({
+      json: {
+        generated_at: settled ? deadline : generated,
+        awaiting_approval: empty,
+        awaiting_resolution: empty,
+        awaiting_creator: empty,
+        disputes_to_monitor: settled
+          ? { count: 0, next_deadline_at: null }
+          : { count: 1, next_deadline_at: deadline },
+        next_change_at: settled ? null : deadline,
+      },
+    });
+  });
+  await page.route("**/api/admin/dashboard/activity?*", (route) =>
+    route.fulfill({
+      json: {
+        period: new URL(route.request().url()).searchParams.get("period"),
+        period_start: null,
+        generated_at: settled ? deadline : generated,
+        users: { total: 2, users: 1, admins: 1 },
+        markets: { total: 1, open_now: 0, closed_in_period: 1 },
+        bets: {
+          total: 1,
+          active: settled ? 0 : 1,
+          past: settled ? 1 : 0,
+          bettors: 1,
+        },
+        tartan_coins_traded: 10,
+      },
+    }),
+  );
+  await page.goto("/admin");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("link", { name: "Monitor disputes: 1 market" }),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "This week" }).click();
+  await expect(main.getByText("Closed this week")).toBeVisible();
+  const pastBets = main.getByText("Past", { exact: true }).locator("..");
+  await expect(pastBets).toContainText("0");
+  await page.clock.runFor(5100);
+  await expect.poll(() => queueReads).toBeGreaterThan(1);
+  await page.clock.runFor(2000);
+  const warning = main
+    .getByRole("alert")
+    .filter({ hasText: "refresh queue counts" });
+  await expect(warning).toContainText("Last updated");
+  await expect(warning.locator("time")).toHaveAttribute("datetime", generated);
+  await expect(
+    main.getByRole("link", { name: "Review proposals: 0 markets" }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Deadline passed", { exact: true }),
+  ).toBeVisible();
+
+  recover = true;
+  await main.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    main.getByRole("link", { name: "Monitor disputes: 0 markets" }),
+  ).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await expect(pastBets).toContainText("1");
+  await expect(main.getByRole("button", { name: "This week" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

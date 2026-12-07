@@ -20,6 +20,8 @@ import type {
   CommunityVote,
   CreateMarketRequest,
   CreateProfileRequest,
+  DashboardActivity,
+  DashboardPeriod,
   DisputeEligibility,
   DisputeResponse,
   DisputeSubmissionList,
@@ -28,6 +30,7 @@ import type {
   FileDisputeRequest,
   LeaderboardEntry,
   Market,
+  MarketQueues,
   NotificationResponse,
   PlaceBetRequest,
   PlaceBetResponse,
@@ -686,6 +689,16 @@ export function getWeeklyLeaderboard(
 
 export function getAdminStats(): Promise<AdminStats> {
   return apiFetch("/api/admin/stats");
+}
+
+export function getDashboardActivity(
+  period: DashboardPeriod,
+): Promise<DashboardActivity> {
+  return apiFetch(`/api/admin/dashboard/activity?period=${period}`);
+}
+
+export function getMarketQueues(): Promise<MarketQueues> {
+  return apiFetch("/api/admin/dashboard/queues");
 }
 
 export function searchUsers(query: string): Promise<UserSearchResult[]> {

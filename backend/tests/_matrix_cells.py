@@ -495,6 +495,11 @@ def _role_changed(response, ctx):
 MATRIX_CELLS += [
     *_admin_only("POST", f"{_ADM}/markets/resolution-reminders/run"),
     *_admin_only("GET", f"{_ADM}/stats"),
+    *_admin_only("GET", f"{_ADM}/dashboard/activity", check=json_is({"period": "all_time", "period_start": None})),
+    *each(["admin", "super_admin"], "GET", f"{_ADM}/dashboard/activity", 200, params={"period": "weekly"},
+          check=json_is({"period": "weekly"}), note="weekly period"),
+    *each(["admin"], "GET", f"{_ADM}/dashboard/activity", 422, "VALIDATION_FAILED", params={"period": "daily"}),
+    *_admin_only("GET", f"{_ADM}/dashboard/queues", check=json_is({"next_change_at": None})),
     *each(["anon"], "GET", f"{_ADM}/users/search", 401, "UNAUTHORIZED", params={"q": "test"}),
     *each(["user", "admin"], "GET", f"{_ADM}/users/search", 403, "SUPER_ADMIN_REQUIRED", params={"q": "test"}),
     *each(["super_admin"], "GET", f"{_ADM}/users/search", 200, params={"q": "test"}),

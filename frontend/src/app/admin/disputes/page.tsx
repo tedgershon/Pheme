@@ -2,8 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { AdminDisputeSubmissions } from "@/components/admin-dispute-submissions";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { Badge } from "@/components/ui/badge";
@@ -130,10 +130,12 @@ function CaseCard({ item }: { item: AdminDisputeCase }) {
   );
 }
 
-export default function AdminDisputeCasesPage() {
+function DisputeCases() {
   const router = useRouter();
   const { user } = useMe();
-  const [filter, setFilter] = useState<StatusFilter>("all");
+  const status = useSearchParams().get("status");
+  const filter: StatusFilter =
+    status === "disputed" || status === "admin_review" ? status : "all";
   const [page, setPage] = useState(0);
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const params: AdminDisputeCaseParams = {
@@ -186,8 +188,12 @@ export default function AdminDisputeCasesPage() {
             key={option.value}
             size="sm"
             variant={filter === option.value ? "default" : "outline"}
+            aria-pressed={filter === option.value}
             onClick={() => {
-              setFilter(option.value);
+              const url = new URL(window.location.href);
+              if (option.value === "all") url.searchParams.delete("status");
+              else url.searchParams.set("status", option.value);
+              window.history.replaceState(null, "", url);
               setPage(0);
             }}
           >
@@ -249,5 +255,13 @@ export default function AdminDisputeCasesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminDisputeCasesPage() {
+  return (
+    <Suspense fallback={<Spinner className="size-6" />}>
+      <DisputeCases />
+    </Suspense>
   );
 }

@@ -207,6 +207,32 @@ def _empty_list(_db, _p):
     return []
 
 
+def admin_dashboard_activity(_db, p):
+    if p["p_period"] not in ("weekly", "monthly", "all_time"):
+        raise sql_error("Invalid dashboard period")
+    return {
+        "period": p["p_period"],
+        "period_start": None if p["p_period"] == "all_time" else "2026-01-05T05:00:00+00:00",
+        "generated_at": datetime.now(tz=UTC).isoformat(),
+        "users": {"total": 0, "users": 0, "admins": 0},
+        "markets": {"total": 0, "open_now": 0, "closed_in_period": 0},
+        "bets": {"total": 0, "active": 0, "past": 0, "bettors": 0},
+        "tartan_coins_traded": 0,
+    }
+
+
+def admin_market_queues(_db, _p):
+    empty = {"count": 0, "oldest_at": None}
+    return {
+        "generated_at": datetime.now(tz=UTC).isoformat(),
+        "awaiting_approval": empty,
+        "disputes_to_monitor": {"count": 0, "next_deadline_at": None},
+        "awaiting_resolution": empty,
+        "awaiting_creator": empty,
+        "next_change_at": None,
+    }
+
+
 RPC_HANDLERS = {
     "place_bet": place_bet,
     "propose_resolution": propose_resolution,
@@ -220,6 +246,9 @@ RPC_HANDLERS = {
     "claim_daily_tartan_coins": claim_daily_tartan_coins,
     "get_unread_notification_count": get_unread_notification_count,
     "list_dispute_submissions": list_dispute_submissions,
+    # The SQL suite checks the counts; these check the route's shape and period.
+    "admin_dashboard_activity": admin_dashboard_activity,
+    "admin_market_queues": admin_market_queues,
     # Side-effect-only or aggregate reads the matrix does not assert on.
     "check_and_award_badges": _empty_list,
     "get_user_badge_stats": _empty_list,
