@@ -20,6 +20,8 @@ docs/OBSERVABILITY.md in the same change.
 GENERIC_CODES = {"FORBIDDEN", "INTERNAL_ERROR", "NOT_FOUND", "UNAUTHORIZED", "VALIDATION_FAILED"}
 
 USER_FACING_MESSAGES = {
+    "CREATOR_FOLLOW_UP_UNAVAILABLE": "This market is no longer available for creator follow-up.",
+    "PROPOSER_RESTRICTED": "Another participant must review your proposal.",
     "METHOD_NOT_ALLOWED": "Method not allowed.",
     "ADMIN_CANNOT_CHANGE_OWN_ROLE": "Cannot change your own role.",
     "ADMIN_REQUIRED": "Admin access required.",

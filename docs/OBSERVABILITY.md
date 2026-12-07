@@ -83,6 +83,8 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `ADMIN_CANNOT_CHANGE_OWN_ROLE` | 400 | Cannot change your own role. |
 | `ADMIN_REQUIRED` | 403 | Admin access required. |
 | `ADMIN_RESOLUTION_CREATOR_RESTRICTED` | 403 | You cannot resolve a market you created. |
+| `PROPOSER_RESTRICTED` | 403 | Another participant must review your proposal. |
+| `CREATOR_FOLLOW_UP_UNAVAILABLE` | 409 | This market is no longer available for creator follow-up. |
 | `AUTH_PROFILE_INCOMPLETE` | 400 | User profile not found. Please complete onboarding. |
 | `BET_CREATOR_RESTRICTED` | 403 | You cannot bet on a market you created. |
 | `BET_INSUFFICIENT_BALANCE` | 409 | Insufficient Tartan Coin balance. |

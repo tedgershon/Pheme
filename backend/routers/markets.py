@@ -371,6 +371,7 @@ async def start_community_resolution(
     update_payload: dict[str, str | None] = {
         "status": "pending_resolution",
         "proposed_outcome": None,
+        "admin_proposer_id": None, "admin_proposer_name": None, "proposal_evidence": None,
         "proposed_at": None,
         "dispute_deadline": None,
         "resolution_window_end": (
@@ -388,6 +389,12 @@ async def start_community_resolution(
         .execute()
     )
     if not updated.data:
+        # A proposal or another community start may have won the guarded update.
+        current = normalize_market_state(service, market_id)
+        if current and current.get("status") != "closed":
+            if current["status"] == "pending_resolution" and not current.get("proposed_outcome"):
+                return current
+            raise AppError(400, ErrorCode.MARKET_NOT_CLOSED, "Market must be closed before it can be resolved.")
         raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to start community resolution.")
     return updated.data[0]
 
@@ -426,6 +433,8 @@ async def file_dispute(
                 raise
             msg = str(exc).lower()
             extras = {"market_id": market_id}
+            if "own admin proposal" in msg:
+                raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
             if "creator cannot" in msg:
                 raise AppError(403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot file or vote on disputes for their own market.", original=exc, extras=extras) from exc
             if "signed-in user" in msg:
@@ -527,7 +536,7 @@ async def get_dispute_eligibility(
     user_id = current_user["id"]
     with user_auth(supabase, token):
         market = (
-            supabase.table("markets").select("creator_id").eq("id", market_id).limit(1).execute()
+            supabase.table("markets").select("creator_id,admin_proposer_id").eq("id", market_id).limit(1).execute()
         )
         if not market.data:
             raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
@@ -553,7 +562,7 @@ async def get_dispute_eligibility(
         "is_creator": is_creator,
         "is_bettor": is_bettor,
         "vote": vote,
-        "can_vote": not (is_creator or is_bettor or vote),
+        "can_vote": not (is_creator or market.data[0].get("admin_proposer_id") == user_id or is_bettor or vote),
     }
 
 
@@ -582,6 +591,8 @@ async def cast_vote(
     except APIError as exc:
         msg = exc.message.lower() if exc.code == "P0001" else ""
         extras = {"market_id": market_id, "dispute_id": dispute["id"], "vote": body.vote}
+        if "own admin proposal" in msg:
+            raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
         if "creator" in msg:
             raise AppError(
                 403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot file or vote on disputes for their own market.",

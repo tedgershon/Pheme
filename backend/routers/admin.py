@@ -23,8 +23,10 @@ from notification_service import (
 from observability import AppError, ErrorCode
 from schemas.admin import (
     AdminDisputeCasePage,
+    AdminProposalRequest,
     AdminReviewItem,
     BackrollRequest,
+    CreatorFollowUpPage,
     DashboardActivity,
     DashboardPeriod,
     MarketQueues,
@@ -35,11 +37,13 @@ from schemas.admin import (
 )
 from schemas.errors import error_responses
 from schemas.market import (
+    ProposeResolutionResponse,
     ResolveMarketRequest,
     ResolveMarketResponse,
     ReviewMarketRequest,
 )
 from services.market_state_machine import (
+    normalize_market_state,
     normalize_markets,
 )
 
@@ -132,7 +136,7 @@ async def get_dashboard_activity(
     _current_user: Annotated[dict, Depends(require_admin)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
     token: str | None = Depends(get_user_token),
-    period: DashboardPeriod = "all_time",
+    period: DashboardPeriod = "weekly",
 ):
     """Users, markets, bets and Tartan Coins traded, aggregated over every row in SQL.
 
@@ -158,6 +162,47 @@ async def get_market_queues(
     with user_auth(supabase, token):
         _normalize_for_listing(service)
         return _dashboard_rpc(supabase, "admin_market_queues", {})
+
+
+@router.get("/creator-follow-up", response_model=CreatorFollowUpPage)
+async def list_creator_follow_up(
+    _current_user: Annotated[dict, Depends(require_admin)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    result = (
+        service.table("creator_follow_up_markets")
+        .select("id, slug, title, close_at, resolution_criteria", count="exact")
+        .order("close_at").order("id").range(offset, offset + limit - 1).execute()
+    )
+    return {"items": result.data, "total": result.count}
+
+
+@router.post("/markets/{market_id}/propose", response_model=ProposeResolutionResponse,
+             responses=error_responses(401, 403, 404, 409))
+async def propose_overdue_resolution(
+    market_id: str,
+    body: AdminProposalRequest,
+    current_user: Annotated[dict, Depends(require_admin)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
+):
+    normalize_market_state(service, market_id)
+    try:
+        return service.rpc("admin_propose_resolution", {
+            "p_market_id": market_id, "p_admin_id": current_user["id"],
+            "p_outcome": body.outcome, "p_evidence": body.evidence,
+        }).execute().data
+    except APIError as exc:
+        if exc.code == "P0001":
+            if exc.message == "Market not found":
+                raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.", original=exc) from exc
+            if exc.message == "Admin access required":
+                raise AppError(403, ErrorCode.ADMIN_REQUIRED, "Admin access required.", original=exc) from exc
+            if "not eligible" in exc.message:
+                raise AppError(409, ErrorCode.CREATOR_FOLLOW_UP_UNAVAILABLE,
+                               "This market is no longer available for creator follow-up.", original=exc) from exc
+        raise
 
 
 @router.get("/users/search", response_model=list[UserSearchResult])
@@ -294,6 +339,8 @@ async def admin_resolve_market(
                 raise AppError(400, ErrorCode.MARKET_ALREADY_RESOLVED, "Market is already resolved.", original=exc) from exc
             if "admin_review" in msg:
                 raise AppError(400, ErrorCode.MARKET_NOT_ADMIN_REVIEW, "Market is not in admin review.", original=exc) from exc
+            if "own admin proposal" in msg:
+                raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
             if "creators cannot resolve" in msg:
                 raise AppError(
                     403,
