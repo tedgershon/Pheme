@@ -179,9 +179,9 @@ function DisputeCases() {
             Monitor Disputes
           </h1>
           <p className="text-sm text-muted-foreground">
-            Concerns users filed against proposed outcomes, and
-            the vote on each, grouped by market. This page is view-only:
-            outcomes are decided in Resolve Markets.
+            Concerns users filed against proposed outcomes, and the vote on
+            each, grouped by market. This page is view-only: outcomes are
+            decided in Resolve Markets.
           </p>
         </div>
         <Button
