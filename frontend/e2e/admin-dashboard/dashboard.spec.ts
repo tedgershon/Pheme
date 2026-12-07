@@ -52,8 +52,8 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
   const titles = [
     "Review proposals",
     "Creator follow-up",
-    "Resolve markets",
     "Monitor disputes",
+    "Resolve markets",
   ];
   await expect(links).toHaveCount(titles.length);
   for (const [index, title] of titles.entries()) {
@@ -61,24 +61,31 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
       new RegExp(`^${title}: [\\d,]+ markets?$`),
     );
   }
-  await expect(links.last()).toHaveAccessibleDescription("View only");
-  for (const width of [390, 1280]) {
+  const monitor = queue.getByRole("link", { name: /^Monitor disputes/ });
+  await expect(monitor).toHaveAccessibleDescription("View only");
+  const cards = queue.getByRole("listitem");
+  for (const [width, columns] of [
+    [320, 1],
+    [390, 2],
+    [1280, 4],
+  ]) {
     await page.setViewportSize({ width, height: 844 });
-    const rows = await queue.getByRole("listitem").evaluateAll((items) =>
+    const boxes = await cards.evaluateAll((items) =>
       items.map((item) => {
-        const { top, bottom } = item.getBoundingClientRect();
-        return { top, bottom };
+        const { top, left } = item.getBoundingClientRect();
+        return { top, left };
       }),
     );
-    for (let i = 1; i < rows.length; i++) {
-      expect(rows[i].top).toBeGreaterThanOrEqual(rows[i - 1].bottom);
-    }
+    expect(new Set(boxes.map((box) => box.left)).size).toBe(columns);
+    expect(new Set(boxes.map((box) => box.top)).size).toBe(4 / columns);
   }
   await expect(
     main.getByRole("link", { name: "Manage User Roles" }),
   ).toHaveAttribute("href", "/admin/users");
 
-  await main.getByRole("link", { name: /^Monitor disputes/ }).click();
+  await cards
+    .filter({ has: page.getByRole("link", { name: /^Monitor disputes/ }) })
+    .click({ position: { x: 8, y: 8 } });
   await expect(page.getByRole("button", { name: "Voting" })).toHaveAttribute(
     "aria-pressed",
     "true",
