@@ -44,16 +44,33 @@ test("queue links precede statistics and monitoring opens the Voting filter", as
   await main.getByRole("button", { name: "This month" }).click();
   await expect(main.getByText("Closed this month")).toBeVisible();
 
-  for (const name of [
-    /^Review proposals: [\d,]+ markets?$/,
-    /^Monitor disputes: [\d,]+ markets?$/,
-    /^Resolve markets: [\d,]+ markets?$/,
-  ]) {
-    await expect(main.getByRole("link", { name })).toBeVisible();
+  const queue = main.getByRole("region", { name: "Market queues" });
+  const links = queue.getByRole("link");
+  const titles = [
+    "Review proposals",
+    "Creator follow-up",
+    "Resolve markets",
+    "Monitor disputes",
+  ];
+  await expect(links).toHaveCount(titles.length);
+  for (const [index, title] of titles.entries()) {
+    await expect(links.nth(index)).toHaveAccessibleName(
+      new RegExp(`^${title}: [\\d,]+ markets?$`),
+    );
   }
-  await expect(
-    main.getByRole("link", { name: /^Creator follow-up/ }),
-  ).toBeVisible();
+  await expect(links.last()).toHaveAccessibleDescription("View only");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const rows = await queue.getByRole("listitem").evaluateAll((items) =>
+      items.map((item) => {
+        const { top, bottom } = item.getBoundingClientRect();
+        return { top, bottom };
+      }),
+    );
+    for (let i = 1; i < rows.length; i++) {
+      expect(rows[i].top).toBeGreaterThanOrEqual(rows[i - 1].bottom);
+    }
+  }
   await expect(
     main.getByRole("link", { name: "Manage User Roles" }),
   ).toHaveAttribute("href", "/admin/users");
@@ -187,6 +204,12 @@ test("a deadline refresh flags stale counts and refreshes the selected activity 
   await expect(
     main.getByRole("link", { name: "Monitor disputes: 1 market" }),
   ).toBeVisible();
+  const review = main.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: "Review proposals: 0 markets" }),
+  });
+  await expect(review.getByText("0", { exact: true })).toHaveClass(
+    /text-muted-foreground/,
+  );
   await main.getByRole("button", { name: "This week" }).click();
   await expect(main.getByText("Closed this week")).toBeVisible();
   const pastBets = main.getByText("Past", { exact: true }).locator("..");

@@ -83,7 +83,7 @@ function QueueTimer({ indicator }: { indicator: TimerIndicator }) {
       <button
         type="button"
         className={cn(
-          "relative inline-flex cursor-default items-center gap-1 self-start rounded-sm text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          "relative inline-flex cursor-default items-center gap-1 rounded-sm text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           indicator.overdue ? "text-danger" : "text-muted-foreground",
         )}
       >
@@ -121,6 +121,14 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
           : null,
     },
     {
+      title: "Creator follow-up",
+      href: "/admin/creator-follow-up",
+      count: queues?.creator_follow_up?.count,
+      timer: queues?.creator_follow_up?.oldest_at
+        ? waitIndicator("creator", queues.creator_follow_up.oldest_at, now)
+        : null,
+    },
+    {
       title: "Resolve markets",
       href: "/admin/resolve",
       count: resolution?.count,
@@ -128,14 +136,6 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
         resolution?.count && resolution.oldest_at
           ? waitIndicator("resolution", resolution.oldest_at, now)
           : null,
-    },
-    {
-      title: "Creator follow-up",
-      href: "/admin/creator-follow-up",
-      count: queues?.creator_follow_up?.count,
-      timer: queues?.creator_follow_up?.oldest_at
-        ? waitIndicator("creator", queues.creator_follow_up.oldest_at, now)
-        : null,
     },
     {
       title: "Monitor disputes",
@@ -153,21 +153,26 @@ function stages(queues: MarketQueues | undefined, now: number): Stage[] {
 function StageCount({ count, pending }: { count?: number; pending: boolean }) {
   if (count !== undefined) {
     return (
-      <span className="font-semibold tabular-nums">
+      <span
+        className={cn(
+          "tabular-nums",
+          count === 0 ? "text-muted-foreground" : "font-semibold",
+        )}
+      >
         {count.toLocaleString("en-US")}
       </span>
     );
   }
   if (pending) {
     return (
-      <span className="flex h-9 items-center">
+      <span className="inline-flex items-center">
         <Spinner className="size-5" />
         <span className="sr-only">Loading count</span>
       </span>
     );
   }
   return (
-    <span className="flex h-9 items-center text-sm text-muted-foreground">
+    <span className="inline-flex items-center text-sm text-muted-foreground">
       Count unavailable
     </span>
   );
@@ -205,39 +210,40 @@ export function MarketQueueLinks() {
         </div>
       )}
 
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="divide-y divide-border">
         {stages(data, now).map((stage) => (
           <li
             key={stage.href}
-            className="relative flex min-w-0 flex-col gap-1 rounded-xl border border-border px-4 py-3 hover:bg-muted/40"
+            className="relative flex min-h-11 items-center justify-between gap-3 py-2 hover:bg-muted/40"
           >
-            <Link
-              href={stage.href}
-              aria-label={
-                stage.count === undefined
-                  ? stage.title
-                  : `${stage.title}: ${markets(stage.count)}`
-              }
-              className="group flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-md after:absolute after:inset-0 after:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <span className="font-semibold group-hover:underline">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <Link
+                href={stage.href}
+                aria-label={
+                  stage.count === undefined
+                    ? stage.title
+                    : `${stage.title}: ${markets(stage.count)}`
+                }
+                aria-describedby={
+                  stage.description ? "monitor-disputes-note" : undefined
+                }
+                className="font-medium after:absolute after:inset-0 after:rounded-sm hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
+              >
                 {stage.title}
-              </span>
-              <span className="flex items-baseline gap-1.5">
-                <StageCount count={stage.count} pending={queues.isPending} />
-                {stage.count !== undefined && (
-                  <span className="text-sm text-muted-foreground">
-                    {stage.count === 1 ? "market" : "markets"}
-                  </span>
-                )}
-              </span>
-            </Link>
-            {stage.description && (
-              <span className="text-xs text-muted-foreground">
-                {stage.description}
-              </span>
-            )}
-            {stage.timer && <QueueTimer indicator={stage.timer} />}
+              </Link>
+              {stage.description && (
+                <span
+                  id="monitor-disputes-note"
+                  className="text-xs text-muted-foreground"
+                >
+                  {stage.description}
+                </span>
+              )}
+              {stage.timer && <QueueTimer indicator={stage.timer} />}
+            </div>
+            <span className="shrink-0 text-right">
+              <StageCount count={stage.count} pending={queues.isPending} />
+            </span>
           </li>
         ))}
       </ul>
