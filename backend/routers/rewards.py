@@ -34,7 +34,7 @@ TRACK_META = {
     },
     "whale": {
         "display_name": "Whale",
-        "description": "Make waves by placing massive single bets on the markets",
+        "description": "Make waves by placing massive single bets on markets",
     },
 }
 
