@@ -162,11 +162,14 @@ test("badge choices persist, recover from a failed swap and affect only their tr
     await expect(
       dialog.getByRole("button", { name: "Mill Apprentice" }),
     ).toHaveCount(0);
-    const retryGate = Promise.withResolvers<void>();
+    let releaseRetry!: () => void;
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
     await page.route(
       "**/api/auth/profile",
       async (route) => {
-        await retryGate.promise;
+        await retryGate;
         await route.continue();
       },
       { times: 1 },
@@ -177,7 +180,7 @@ test("badge choices persist, recover from a failed swap and affect only their tr
       await expect(saving).toHaveText("Saving...");
       await expect(saving.locator("+ button")).toHaveText("Unequip");
     } finally {
-      retryGate.resolve();
+      releaseRetry();
     }
     await expect(
       dialog.getByRole("button", { name: "Mill Apprentice" }),
