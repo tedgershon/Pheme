@@ -74,20 +74,15 @@ test("Rewards lists each track's CMU tiers under its heading", async ({
   page,
   signInAs,
 }) => {
-  // The shared API can still send its previous description after a catalog rename.
-  await page.route("**/api/rewards", async (route) => {
-    const response = await route.fetch();
-    const rewards = await response.json();
-    const steel = rewards.tracks.find(
-      (track: { track: string }) => track.track === "steel_baron",
-    );
-    steel.track_description =
-      "Grow your Tartan Coin balance and rise from Mill Apprentice to Steel Baron.";
-    await route.fulfill({ response, json: rewards });
-  });
   await signInAs("user");
   await page.goto("/rewards");
 
+  await expect(
+    page.getByText(
+      "Level up your badges and choose which ones appear on the leaderboard",
+      { exact: true },
+    ),
+  ).toBeVisible();
   // Each title is the track's emoji and then its heading.
   await expect(page.locator('[data-slot="card-title"]')).toHaveText(
     TRACKS.map(([heading]) => new RegExp(`${heading}$`)),
@@ -106,8 +101,10 @@ test("Rewards lists each track's CMU tiers under its heading", async ({
       );
     }
   }
-  await expect(trackCard(page, "Steel Baron")).toContainText(
-    "Grow your Tartan Coin balance and rise from Mill Apprentice to Andrew Carnegie.",
+  await expect(
+    trackCard(page, "Steel Baron").locator('[data-slot="card-description"]'),
+  ).toHaveText(
+    "Grow your Tartan Coin balance and climb the ranks of the steel empire",
   );
 });
 

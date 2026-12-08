@@ -68,11 +68,11 @@ def test_an_earned_badge_shows_its_tier_name(as_role, catalog):
     assert [b["badge_definitions"]["name"] for b in body["badges"]] == ["Booth Builder"]
 
 
-def test_track_descriptions_name_current_tiers(as_role, catalog):
+def test_track_descriptions_use_current_copy(as_role, catalog):
     tracks = as_role("user").get("/api/rewards").json()["tracks"]
 
     steel = next(t for t in tracks if t["track"] == "steel_baron")
-    assert "from Mill Apprentice to Andrew Carnegie" in steel["track_description"]
+    assert steel["track_description"] == "Grow your Tartan Coin balance and climb the ranks of the steel empire"
     for track in tracks:
         tier_five = CMU_TIERS[track["track"]][4]
         retired = {"Steel Baron", "Oracle", "Architect", "Whale", "Shark", "Question Crafter"}

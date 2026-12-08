@@ -144,13 +144,6 @@ function TrackCard({
     (tier) => tier.tier === effectiveTier,
   );
   const nextTierDef = track.tiers.find((tier) => tier.tier > effectiveTier);
-  const firstTier = track.tiers[0];
-  const lastTier = track.tiers.at(-1);
-  const description =
-    track.track === "steel_baron" && firstTier && lastTier
-      ? `Grow your Tartan Coin balance and rise from ${firstTier.name} to ${lastTier.name}.`
-      : track.track_description;
-
   const nextThreshold = nextTierDef?.threshold ?? null;
   const absoluteProgress = Math.max(0, track.current_value);
   const progressPercent =
@@ -172,7 +165,7 @@ function TrackCard({
           <span>{icon}</span>
           {track.track_display_name}
         </CardTitle>
-        <CardDescription>{description}</CardDescription>
+        <CardDescription>{track.track_description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {nextTierDef ? (
@@ -347,7 +340,7 @@ export default function RewardsPage() {
           Rewards
         </h1>
         <p className="text-sm text-muted-foreground">
-          Level up your badges and show off your Pheme prowess
+          Level up your badges and choose which ones appear on the leaderboard
         </p>
       </section>
 
