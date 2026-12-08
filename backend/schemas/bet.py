@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
+from schemas.market import MarketStatus
+
 
 class PlaceBetRequest(BaseModel):
     side: Literal["YES", "NO"]
@@ -41,6 +43,8 @@ class BetResponse(BaseModel):
 class PortfolioBetResponse(BetResponse):
     # The bet's market page is /markets/<market_slug>.
     market_slug: str | None = None
+    market_title: str | None = None
+    market_status: MarketStatus | None = None
 
 
 class PlaceBetResponse(BaseModel):

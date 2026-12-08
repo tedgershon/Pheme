@@ -13,7 +13,13 @@ const select = vi.fn(() => ({ eq }));
 const from = vi.fn(() => ({ select }));
 const client = { auth: { getUser }, from };
 const origin = "https://pheme.example";
-const memberPages = ["/markets/create", "/portfolio", "/profile", "/rewards"];
+const memberPages = [
+  "/markets/create",
+  "/portfolio",
+  "/profile",
+  "/profile/edit",
+  "/rewards",
+];
 const adminPages = [
   "/admin",
   "/admin/review",

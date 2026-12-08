@@ -35,7 +35,13 @@ function skipOnDevServer(html: string) {
   );
 }
 
-const SIGNED_IN_PAGES = ["/", "/portfolio", "/profile", "/markets/create"];
+const SIGNED_IN_PAGES = [
+  "/",
+  "/portfolio",
+  "/profile",
+  "/profile/edit",
+  "/markets/create",
+];
 
 test.describe("no session token in the rendered page", () => {
   for (const path of SIGNED_IN_PAGES) {
@@ -96,6 +102,7 @@ test.describe("another account's Andrew ID", () => {
       "/",
       "/portfolio",
       "/profile",
+      "/profile/edit",
       "/resolutions",
       "/rewards",
       `/markets/${open.slug}`,

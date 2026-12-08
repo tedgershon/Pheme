@@ -1,0 +1,107 @@
+import path from "node:path";
+import { expect, test } from "../fixtures";
+import { REPO_ROOT } from "../support/local-stack";
+
+test("the name card reveals its pencil on hover and opens the editor with the keyboard", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("user");
+  await page.goto("/portfolio");
+  const trigger = page.getByRole("button", { name: "Account menu" });
+  await trigger.click();
+  const card = page.getByRole("link", { name: "Edit profile" });
+  const pencil = card.locator("svg").locator("..");
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await card.getByText("test-user", { exact: true }).hover();
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await pencil.hover();
+  await expect(pencil).toHaveCSS("opacity", "1");
+  await page.mouse.move(2, 400);
+  await trigger.focus();
+  await page.keyboard.press("Tab");
+  await expect(card).toBeFocused();
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/profile\/edit$/);
+  await expect(
+    page.getByRole("heading", { name: "Edit profile" }),
+  ).toBeVisible();
+});
+
+test.describe("touch account menu", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("the name card opens on touch with the hover pencil hidden", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("user");
+    await page.goto("/portfolio");
+    await page.getByRole("button", { name: "Account menu" }).tap();
+    const card = page.getByRole("link", { name: "Edit profile" });
+    await expect(card.locator("svg").locator("..")).toHaveCSS("opacity", "0");
+    await card.getByText("test-user", { exact: true }).tap();
+    await expect(page).toHaveURL(/\/profile\/edit$/);
+    await page.getByLabel("Display Name").tap();
+    await expect(page.getByLabel("Display Name")).toBeFocused();
+  });
+});
+
+test("profile changes are validated and the name, upload and removal require Save Changes", async ({
+  page,
+  signInAs,
+  apiAs,
+}) => {
+  const original = (await apiAs("user", "GET", "/api/auth/me")).body;
+  await signInAs("user");
+  try {
+    await page.goto("/profile");
+    await expect(
+      page.getByRole("region", { name: "Your streaks" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Edit profile" }).click();
+    const name = page.getByRole("textbox", { name: "Display Name" });
+    const save = page.getByRole("button", { name: "Save Changes" });
+    await expect(
+      page.getByText(original.andrew_id, { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("textbox")).toHaveCount(1);
+    await name.fill("   ");
+    await save.press("Enter");
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+      "Display name must not be empty.",
+    );
+    await name.fill("  Updated   User ");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Upload profile photo" }).click();
+    await (await chooser).setFiles(
+      path.join(REPO_ROOT, "frontend/public/assets/miami-badge.png"),
+    );
+    const before = (await apiAs("user", "GET", "/api/auth/me")).body;
+    expect(before.display_name).toBe(original.display_name);
+    expect(before.avatar_url).toBe(original.avatar_url);
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    await page.goto("/profile");
+    const identity = page.getByRole("region", { name: "Account details" });
+    await expect(identity.getByRole("heading")).toHaveText("Updated User");
+    await expect(identity.locator("img")).toHaveAttribute(
+      "src",
+      /\/avatars\/.+\/avatar\.png/,
+    );
+    await identity.getByRole("link", { name: "Edit profile" }).click();
+    await page.getByRole("button", { name: "Remove photo" }).click();
+    expect(
+      (await apiAs("user", "GET", "/api/auth/me")).body.avatar_url,
+    ).toBeTruthy();
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    await page.goto("/profile");
+    await expect(identity.getByText("UU", { exact: true })).toBeVisible();
+  } finally {
+    await apiAs("user", "PATCH", "/api/auth/profile", {
+      display_name: original.display_name,
+      avatar_url: original.avatar_url,
+    });
+  }
+});

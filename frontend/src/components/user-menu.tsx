@@ -1,17 +1,10 @@
 "use client";
 
-import {
-  BarChart3,
-  List,
-  LogOut,
-  Settings,
-  Trophy,
-  User,
-  Wallet,
-} from "lucide-react";
+import { LogOut, Pencil, Settings, Trophy, User, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { PersonAvatar } from "@/components/person-avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { IconTooltip } from "@/components/ui/tooltip";
 import { useMe } from "@/lib/query/queries/auth";
@@ -22,9 +15,8 @@ import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
 
 const MENU_ITEMS = [
+  { href: "/profile", label: "Profile", icon: User },
   { href: "/portfolio", label: "Portfolio", icon: Wallet },
-  { href: "/portfolio#positions", label: "Positions", icon: BarChart3 },
-  { href: "/portfolio#transactions", label: "Transaction History", icon: List },
   { href: "/rewards", label: "Rewards", icon: Trophy },
 ];
 
@@ -54,13 +46,6 @@ export function UserMenu() {
     );
   }
 
-  const initials = user.display_name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-
   return (
     <div ref={menuRef} className="relative">
       <IconTooltip label="Account menu" disabled={open}>
@@ -69,35 +54,36 @@ export function UserMenu() {
           onClick={() => setOpen(!open)}
           className="relative flex items-center"
           aria-label="Account menu"
+          aria-expanded={open}
         >
-          <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-card text-xs font-medium text-black transition-opacity hover:opacity-90">
-            {user.avatar_url ? (
-              <img
-                src={user.avatar_url}
-                alt=""
-                className="size-full object-cover"
-              />
-            ) : (
-              initials
-            )}
-          </div>
+          <PersonAvatar
+            name={user.display_name}
+            avatarUrl={user.avatar_url}
+            unoptimized
+            className="border-0 bg-card text-black hover:opacity-90"
+          />
         </button>
       </IconTooltip>
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-card text-card-foreground shadow-lg">
-          <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-            <div className="flex size-10 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-medium text-muted-foreground">
-              {user.avatar_url ? (
-                <img
-                  src={user.avatar_url}
-                  alt=""
-                  className="size-full object-cover"
-                />
-              ) : (
-                initials
-              )}
-            </div>
+          <Link
+            href="/profile/edit"
+            aria-label="Edit profile"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 rounded-t-xl border-b border-border px-4 py-3 hover:bg-accent focus-visible:bg-accent"
+          >
+            <span className="group relative">
+              <PersonAvatar
+                name={user.display_name}
+                avatarUrl={user.avatar_url}
+                size={40}
+                unoptimized
+              />
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100">
+                <Pencil size={16} aria-hidden="true" />
+              </span>
+            </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-semibold">
@@ -113,18 +99,9 @@ export function UserMenu() {
                 {user.andrew_id}
               </p>
             </div>
-          </div>
+          </Link>
 
           <div className="py-1">
-            <Link
-              href="/profile"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-accent"
-            >
-              <User size={16} className="text-muted-foreground" />
-              <span>Profile</span>
-            </Link>
-            <div className="border-t border-border" />
             {MENU_ITEMS.map((item) => (
               <Link
                 key={item.href}

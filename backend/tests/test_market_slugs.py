@@ -98,10 +98,28 @@ def test_notifications_carry_the_market_slug(as_role, fixture_database, seed_mar
             rows.remove(row)
 
 
-def test_portfolio_bets_carry_the_market_slug(as_role, seed_market, seed_bet):
+def test_portfolio_bets_carry_the_market_summary(as_role, seed_market, seed_bet):
     market = seed_market(creator_role="admin", slug="will-buggy-raxes-run")
     bet = seed_bet(market, "user", "YES")
+    # The HTTP fixture does not perform PostgREST joins.
+    bet["markets"] = {key: market[key] for key in ("slug", "title", "status")}
     response = as_role("user").get("/api/portfolio")
     assert response.status_code == 200
     mine = next(row for row in response.json() if row["id"] == bet["id"])
     assert (mine["market_id"], mine["market_slug"]) == (market["id"], "will-buggy-raxes-run")
+    assert (mine["market_title"], mine["market_status"]) == (market["title"], market["status"])
+
+
+def test_portfolio_includes_older_positions_beyond_one_database_page(
+    as_role, monkeypatch, seed_market, seed_bet,
+):
+    monkeypatch.setattr("routers.portfolio.PORTFOLIO_PAGE_SIZE", 2)
+    market = seed_market(creator_role="admin")
+    mine = {seed_bet(market, "user", "YES")["id"] for _ in range(4)}
+    other = seed_bet(market, "super_admin", "NO")
+    response = as_role("user").get("/api/portfolio")
+    assert response.status_code == 200
+    ids = [row["id"] for row in response.json()]
+    assert mine.issubset(ids)
+    assert len(ids) == len(set(ids))
+    assert other["id"] not in ids

@@ -1,8 +1,9 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { PositionStakes } from "@/components/position-stakes";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,17 +13,17 @@ import { parseApiError } from "@/lib/api";
 import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
+import { summarizePositions } from "@/lib/portfolio-positions";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
-import { marketsQuery } from "@/lib/query/queries/markets";
+import { marketQuery, marketsQuery } from "@/lib/query/queries/markets";
 import {
   portfolioQuery,
   proposedMarketsQuery,
   transactionsQuery,
 } from "@/lib/query/queries/portfolio";
 import type { Market, TransactionType } from "@/lib/types";
-import { getMarketProbability } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const TX_LABELS: Record<TransactionType, string> = {
@@ -80,7 +81,23 @@ export default function PortfolioPage() {
     return markets.find((m) => m.id === id);
   }
 
-  const userBets = bets?.filter((b) => b.user_id === user.id);
+  const positions = bets && summarizePositions(bets, user.id);
+  // The market list is paginated. Look up older markets with option stakes by ID.
+  const optionMarkets =
+    positions?.filter(
+      (position) =>
+        [...position.stakes.values()].some((stake) => stake.optionId) &&
+        !getMarketById(position.marketId)?.options,
+    ) ?? [];
+  const optionMarketDetails = useQueries({
+    queries: optionMarkets.map((position) => marketQuery(position.marketId)),
+  });
+  const optionMarketsById = new Map(
+    optionMarkets.map((position, index) => [
+      position.marketId,
+      optionMarketDetails[index].data,
+    ]),
+  );
   const userTxs = transactions
     ?.filter((t) => t.user_id === user.id)
     .sort(
@@ -88,7 +105,9 @@ export default function PortfolioPage() {
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
 
-  const activeBets = userBets?.reduce((sum, b) => sum + b.amount, 0);
+  const activeBets = positions
+    ?.flatMap((position) => [...position.stakes.values()])
+    .reduce((sum, stake) => sum + stake.amount, 0);
   const visibleProposedMarkets = showAllProposed
     ? proposedMarkets
     : proposedMarkets?.slice(0, 3);
@@ -145,8 +164,8 @@ export default function PortfolioPage() {
               (betsPending ? "…" : "Unavailable")}
           </p>
           <p className="text-xs text-muted-foreground">
-            {userBets
-              ? `Across ${userBets.length} ${userBets.length === 1 ? "position" : "positions"}`
+            {positions
+              ? `Across ${positions.length} ${positions.length === 1 ? "position" : "positions"}`
               : betsPending
                 ? "Loading positions..."
                 : "Positions are unavailable."}
@@ -158,9 +177,9 @@ export default function PortfolioPage() {
       <section id="positions" className="space-y-3 scroll-mt-20">
         <h2 className="flex items-center gap-2 text-xl leading-7 font-bold tracking-[-0.025em]">
           Positions
-          {userBets && (
+          {positions && (
             <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold tracking-normal text-muted-foreground tabular-nums">
-              {userBets.length}
+              {positions.length}
             </span>
           )}
         </h2>
@@ -170,50 +189,33 @@ export default function PortfolioPage() {
               ? "Loading positions..."
               : "Positions are unavailable."}
           </output>
-        ) : userBets?.length === 0 ? (
+        ) : positions?.length === 0 ? (
           <p className="text-sm text-muted-foreground">No positions yet.</p>
         ) : (
           <div className="max-h-[420px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
-            {userBets?.map((bet) => {
-              const market = getMarketById(bet.market_id);
-              const prob = market ? getMarketProbability(market) : null;
-              const sideProb =
-                prob === null ? null : bet.side === "YES" ? prob : 100 - prob;
+            {positions?.map((position) => {
+              const market =
+                optionMarketsById.get(position.marketId) ??
+                getMarketById(position.marketId);
               return (
                 <Link
-                  key={bet.id}
+                  key={position.marketId}
                   href={marketPath({
-                    id: bet.market_id,
-                    slug: market?.slug ?? bet.market_slug,
+                    id: position.marketId,
+                    slug: market?.slug ?? position.slug,
                   })}
-                  className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-muted/50"
+                  className="block space-y-1 px-4 py-3 transition-colors hover:bg-muted/50"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm leading-snug font-medium">
-                      {market?.title ?? "Market details unavailable"}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant="outline"
-                        className={
-                          bet.side === "YES"
-                            ? "border-success/40 text-success"
-                            : "border-danger/40 text-danger"
-                        }
-                      >
-                        {bet.side}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        {sideProb === null
-                          ? "Probability unavailable"
-                          : `${sideProb}% chance`}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="flex shrink-0 items-center gap-1 text-base font-semibold tabular-nums">
-                    <TartanCoin size={16} />
-                    {bet.amount.toLocaleString()}
-                  </span>
+                  <p className="text-sm leading-snug font-medium">
+                    {market?.title ??
+                      position.title ??
+                      "Market details unavailable"}
+                  </p>
+                  <PositionStakes
+                    position={position}
+                    market={market}
+                    showProbability
+                  />
                 </Link>
               );
             })}

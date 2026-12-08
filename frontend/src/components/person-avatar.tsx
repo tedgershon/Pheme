@@ -17,9 +17,11 @@ export function PersonAvatar({
   avatarUrl,
   size = 32,
   className,
+  unoptimized,
 }: {
   name: string;
   avatarUrl?: string | null;
+  unoptimized?: boolean;
   size?: number;
   /** Ring and text styles, e.g. "border-[2.5px] border-gold text-lg font-bold". */
   className?: string;
@@ -35,6 +37,7 @@ export function PersonAvatar({
       {avatarUrl ? (
         <Image
           src={avatarUrl}
+          unoptimized={unoptimized}
           alt=""
           width={size}
           height={size}

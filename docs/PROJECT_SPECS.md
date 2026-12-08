@@ -166,6 +166,14 @@ supplied images in `frontend/public/assets/`.
   Streaks are private to the user and award no coins. If a check-in fails, the
   profile still loads and the streaks are reported as unknown.
 
+- The account overview at `/profile` shows identity, streaks, balance, open-position
+  count and the three most recently bet-on markets. Each market with an
+  outstanding stake counts as one open position until it settles. A badge slot
+  for each Rewards track shows the explicitly equipped tier. Members can change
+  equipment there or on Rewards. The account menu name card and the overview both link to
+  `/profile/edit` to save a display name or photo change.
+- Portfolio and the profile preview group stakes into one position per market
+  with totals by side or option. Transaction History still lists each bet.
 - The Portfolio page shows the signed-in user's positions, transactions and
   proposed markets. Each endpoint scopes its query to the caller.
 - The Leaderboard opens on **This week** across all topics. Its main ranking

@@ -15,9 +15,10 @@ from schemas.errors import error_responses
 from schemas.market import MarketResponse
 from schemas.transaction import TransactionResponse
 from schemas.user import WinStreakResponse
-from services.market_slugs import market_slugs
 
 router = APIRouter(prefix="/api", tags=["portfolio"], responses=error_responses(400, 401))
+
+PORTFOLIO_PAGE_SIZE = 1000
 
 
 @router.get("/portfolio/proposed-markets", response_model=list[MarketResponse])
@@ -55,18 +56,33 @@ async def get_portfolio(
     token: str | None = Depends(get_user_token),
 ):
     """Get the authenticated user's positions across all markets."""
+    positions = []
+    total = None
     with user_auth(supabase, token):
-        result = (
-            supabase.table("bets")
-            .select("*")
-            .eq("user_id", current_user["id"])
-            .order("created_at", desc=True)
-            .execute()
-        )
-        bets = result.data or []
-        slugs = market_slugs(supabase, (bet["market_id"] for bet in bets))
-
-    return [{**bet, "market_slug": slugs.get(bet["market_id"])} for bet in bets]
+        while True:
+            start = len(positions)
+            result = (
+                supabase.table("bets")
+                .select("*, markets(slug,title,status)", count="exact" if total is None else None)
+                .eq("user_id", current_user["id"])
+                .order("created_at", desc=True)
+                .order("id", desc=True)
+                .range(start, start + PORTFOLIO_PAGE_SIZE - 1)
+                .execute()
+            )
+            bets = result.data or []
+            if total is None:
+                total = result.count
+            for bet in bets:
+                market = bet.get("markets") or {}
+                positions.append({
+                    **bet,
+                    "market_slug": market.get("slug"),
+                    "market_title": market.get("title"),
+                    "market_status": market.get("status"),
+                })
+            if not bets or len(positions) >= total:
+                return positions
 
 
 @router.get("/transactions", response_model=list[TransactionResponse])
