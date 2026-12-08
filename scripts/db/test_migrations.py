@@ -105,6 +105,7 @@ def verify():
     psql(read_sql("supabase/tests/market_slugs.sql"))
     psql(read_sql("supabase/tests/review_notifications.sql"))
     psql(read_sql("supabase/tests/admin_dashboard.sql"))
+    psql(read_sql("supabase/tests/private_andrew_ids.sql"))
     # Check every literal app RPC exists in the database, including service calls.
     rpc_names = set()
     for path in (ROOT / "backend").rglob("*.py"):
@@ -567,6 +568,41 @@ def verify_concise_market_slug_upgrade():
     print("  concise slugs for existing markets passed", flush=True)
 
 
+def verify_private_andrew_id_upgrade():
+    """Legacy names that expose the Andrew ID become neutral; chosen names stay."""
+    upgrade = next(path for path in MIGRATIONS if path.name.endswith("_private_andrew_ids.sql"))
+    reset(MIGRATIONS[: MIGRATIONS.index(upgrade)])
+    # (email, metadata, display name before the upgrade or None for the trigger's
+    # default, display name after the upgrade)
+    cases = [
+        ("legacyprefix@andrew.cmu.edu", "{}", None, "Pheme member"),
+        ("legacyupper@andrew.cmu.edu", "{}", " LegacyUpper ", "Pheme member"),
+        ("legacycustomid@andrew.cmu.edu", '{"andrew_id": "customid"}', "customid", "Pheme member"),
+        ("legacyemail@andrew.cmu.edu", '{"andrew_id": "otherid"}', "legacyemail", "Pheme member"),
+        ("legacygoogle@andrew.cmu.edu", '{"full_name": "Google Name"}', None, "Google Name"),
+        ("legacychosen@andrew.cmu.edu", "{}", "Tartan Fan", "Tartan Fan"),
+    ]
+    ids = [f"d5000000-0000-0000-0000-{index:012d}" for index in range(1, len(cases) + 1)]
+    for user, (email, metadata, chosen, _) in zip(ids, cases):
+        psql(f"""INSERT INTO auth.users (id, email, raw_user_meta_data)
+            VALUES ('{user}', '{email}', '{metadata}');""")
+        if chosen is not None:
+            psql(f"UPDATE profiles SET display_name = '{chosen}' WHERE id = '{user}';")
+    names = (
+        "SELECT string_agg(display_name, '|' ORDER BY id) FROM profiles"
+        " WHERE id::text LIKE 'd5000000-%'"
+    )
+    assert psql(names) == "legacyprefix| LegacyUpper |customid|legacyemail|Google Name|Tartan Fan"
+    for migration in MIGRATIONS[MIGRATIONS.index(upgrade):]:
+        shutil.copyfile(migration, WORK / "supabase/migrations" / migration.name)
+    cli("migration", "up", "--local")
+
+    assert psql(names) == "|".join(after for *_, after in cases), psql(names)
+    psql(f"""DELETE FROM transactions WHERE user_id::text LIKE 'd5000000-%';
+        DELETE FROM auth.users WHERE id IN ({", ".join(f"'{user}'" for user in ids)});""")
+    print("  neutral names for legacy accounts named after their Andrew ID passed", flush=True)
+
+
 def verify_operator_bootstrap():
     target = "80000000-0000-0000-0000-000000000001"
     other = "80000000-0000-0000-0000-000000000002"
@@ -654,6 +690,7 @@ def main():
     verify_badge_rename_upgrade()
     verify_market_slug_upgrade()
     verify_concise_market_slug_upgrade()
+    verify_private_andrew_id_upgrade()
     print("Fresh bootstrap passed.", flush=True)
 
 

@@ -30,10 +30,15 @@ async function provision(role: Role) {
       await auth.createUser({ id, ...attributes });
   if (error) throw new Error(`Could not provision ${role}: ${error.message}`);
 
-  // Roles and balances are setup state, written directly.
+  // Roles, balances and display names are setup state, written directly. New
+  // accounts start as "Pheme member" (#160); the fixtures use distinct names.
   const { error: profileError } = await serviceClient()
     .from("profiles")
-    .update({ role, tartan_coin_balance: FIXTURE_BALANCE })
+    .update({
+      role,
+      tartan_coin_balance: FIXTURE_BALANCE,
+      display_name: `Test ${role}`,
+    })
     .eq("id", id);
   if (profileError) {
     throw new Error(
