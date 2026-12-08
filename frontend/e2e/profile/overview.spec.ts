@@ -136,6 +136,12 @@ test("badge choices persist, recover from a failed swap and affect only their tr
       dialog.getByRole("button", { name: "Mill Apprentice" }),
     ).toHaveCount(0);
     await dialog.getByRole("button", { name: "Retry" }).click();
+    await expect(
+      dialog.getByRole("button", { name: "Mill Apprentice" }),
+    ).toBeEnabled();
+    await expect(upgrade).toHaveCount(0);
+    await expect(dialog.getByRole("heading")).toBeFocused();
+    await page.keyboard.press("Escape");
     await expect(steel).toBeFocused();
     await page.reload();
     await expect(steel).toHaveAccessibleName(
@@ -169,7 +175,7 @@ test("badge choices persist, recover from a failed swap and affect only their tr
   }
 });
 
-test("a track with no unlocked choices links to Rewards", async ({
+test("the Equipped badges header links to Rewards", async ({
   page,
   signInAs,
 }) => {
@@ -186,6 +192,13 @@ test("a track with no unlocked choices links to Rewards", async ({
   await page.getByRole("button", { name: /^Oracle,/ }).click();
   const dialog = page.getByRole("dialog", { name: "Choose an Oracle badge" });
   await expect(dialog.getByText(/No other unlocked badges/)).toBeVisible();
-  await dialog.getByRole("link", { name: "View Rewards" }).click();
+  await expect(dialog.getByRole("link", { name: "View Rewards" })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole("button", { name: "Close badge picker" }).click();
+  await page
+    .getByRole("region", { name: "Equipped badges" })
+    .getByRole("link", { name: "View Rewards" })
+    .click();
   await expect(page).toHaveURL(/\/rewards$/);
 });

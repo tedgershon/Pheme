@@ -19,7 +19,7 @@ test("the name card reveals its pencil on hover and opens the editor with the ke
   await trigger.focus();
   await page.keyboard.press("Tab");
   await expect(card).toBeFocused();
-  await expect(pencil).toHaveCSS("opacity", "1");
+  await expect(pencil).toHaveCSS("opacity", "0");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/profile\/edit$/);
   await expect(
@@ -29,7 +29,7 @@ test("the name card reveals its pencil on hover and opens the editor with the ke
 
 test.describe("touch account menu", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("the pencil is visible before tapping the name card", async ({
+  test("the name card opens on touch with the hover pencil hidden", async ({
     page,
     signInAs,
   }) => {
@@ -37,7 +37,7 @@ test.describe("touch account menu", () => {
     await page.goto("/portfolio");
     await page.getByRole("button", { name: "Account menu" }).tap();
     const card = page.getByRole("link", { name: "Edit profile" });
-    await expect(card.locator("svg").locator("..")).toHaveCSS("opacity", "1");
+    await expect(card.locator("svg").locator("..")).toHaveCSS("opacity", "0");
     await card.getByText("test-user", { exact: true }).tap();
     await expect(page).toHaveURL(/\/profile\/edit$/);
     await page.getByLabel("Display Name").tap();

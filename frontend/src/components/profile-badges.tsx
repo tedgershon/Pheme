@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BadgeIcon } from "@/components/badge-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
@@ -16,6 +16,7 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
   const { user } = useMe();
   const update = useUpdateProfile();
   const [open, setOpen] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const equipment = user.equipped_badges;
   const equipped = track.tiers.find(
     (tier) => tier.id === equipment?.[track.track],
@@ -29,9 +30,16 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
     const next = { ...equipment };
     if (badgeId) next[track.track] = badgeId;
     else delete next[track.track];
+    const isSwap = Boolean(equipped && badgeId);
+    // The selected option leaves the list on a swap, so move focus first.
+    if (isSwap) titleRef.current?.focus();
     update.mutate(
       { equipped_badges: next },
-      { onSuccess: () => setOpen(false) },
+      {
+        onSuccess: () => {
+          if (!isSwap) setOpen(false);
+        },
+      },
     );
   }
 
@@ -67,7 +75,11 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
         <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/45" />
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-[61] max-h-[85dvh] w-[min(24rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-lg">
           <div className="flex items-center justify-between gap-2">
-            <Dialog.Title className="text-lg font-semibold">
+            <Dialog.Title
+              ref={titleRef}
+              tabIndex={-1}
+              className="text-lg font-semibold"
+            >
               Choose {/^[aeiou]/i.test(name) ? "an" : "a"} {name} badge
             </Dialog.Title>
             <Dialog.Close
@@ -101,13 +113,7 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              No other unlocked badges for this track.{" "}
-              <Link
-                href="/rewards"
-                className="font-medium text-primary underline"
-              >
-                View Rewards
-              </Link>
+              No other unlocked badges for this track.
             </p>
           )}
           {equipped && (
@@ -151,9 +157,17 @@ export function ProfileBadges() {
       aria-labelledby="badges-heading"
       className="space-y-4 rounded-xl border border-border bg-card p-4"
     >
-      <h2 id="badges-heading" className="text-sm font-semibold">
-        Equipped badges
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="badges-heading" className="text-sm font-semibold">
+          Equipped badges
+        </h2>
+        <Link
+          href="/rewards"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          View Rewards
+        </Link>
+      </div>
       {rewards.data ? (
         <div className="flex flex-wrap justify-center gap-3">
           {rewards.data.tracks.map((track) => (

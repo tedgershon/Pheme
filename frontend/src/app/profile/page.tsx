@@ -31,7 +31,7 @@ function ProfilePortfolio() {
         </h2>
         <Link
           href="/portfolio"
-          className="text-sm font-medium text-primary hover:underline"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           View portfolio
         </Link>

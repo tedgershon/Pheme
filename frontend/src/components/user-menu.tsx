@@ -80,7 +80,7 @@ export function UserMenu() {
                 size={40}
                 unoptimized
               />
-              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100">
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100">
                 <Pencil size={16} aria-hidden="true" />
               </span>
             </span>
