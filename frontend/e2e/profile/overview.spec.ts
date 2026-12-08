@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import { serviceClient } from "../support/supabase";
 
-test("the portfolio preview counts outstanding bets and shows the three newest stakes", async ({
+test("Portfolio and Profile group repeated bets by market and side", async ({
   page,
   signInAs,
   seedMarket,
@@ -27,6 +27,10 @@ test("the portfolio preview counts outstanding bets and shows the three newest s
       await expect(rows.first()).toContainText(market.title);
     }
   }
+  const repeated = markets[0];
+  await seedBet(repeated, { role: "user", side: "YES", amount: 7 });
+  await seedBet(repeated, { role: "user", side: "NO", amount: 6 });
+  const recentMarkets = [repeated, markets[3], markets[2]];
   await serviceClient()
     .from("markets")
     .update({ status: "admin_review" })
@@ -42,13 +46,14 @@ test("the portfolio preview counts outstanding bets and shows the three newest s
   await page.reload();
   await expect(count).toHaveText("3");
   await expect(rows).toHaveCount(3);
-  for (const [i, market] of markets.slice(1).reverse().entries()) {
+  for (const [i, market] of recentMarkets.entries()) {
     await expect(rows.nth(i)).toContainText(market.title);
-    await expect(rows.nth(i)).toContainText(String(40 - 10 * i));
-    await expect(
-      rows.nth(i).getByRole("img", { name: "Tartan Coin" }),
-    ).toBeVisible();
   }
+  await expect(rows.first()).toContainText(/YES\s*17.*NO\s*6/);
+  await expect(
+    rows.first().getByRole("img", { name: "Tartan Coin" }),
+  ).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText(/YES\s*40/);
   // A frontend preview can still be connected to the older portfolio API.
   await page.route("**/api/portfolio", async (route) => {
     const response = await route.fetch();
@@ -62,13 +67,19 @@ test("the portfolio preview counts outstanding bets and shows the three newest s
   await page.reload();
   await expect(count).toHaveText("3");
   await expect(rows).toHaveCount(3);
-  for (const [i, market] of markets.slice(1).reverse().entries()) {
+  for (const [i, market] of recentMarkets.entries()) {
     await expect(rows.nth(i)).toContainText(market.title);
   }
   await portfolio.getByRole("link", { name: "View portfolio" }).click();
   await expect(page).toHaveURL(/\/portfolio$/);
-  await expect(page.locator("#positions")).toBeVisible();
-  await expect(page.locator("#transactions")).toBeVisible();
+  const positionRows = page.locator("#positions").getByRole("link");
+  await expect(positionRows).toHaveCount(4);
+  const groupedRow = positionRows.filter({ hasText: repeated.title });
+  await expect(groupedRow).toHaveCount(1);
+  await expect(groupedRow).toContainText(/YES\s*17.*NO\s*6/);
+  await expect(
+    page.locator("#transactions").getByText("Bet Placed", { exact: true }),
+  ).toHaveCount(6);
 });
 
 test("badge choices persist, recover from a failed swap and affect only their track", async ({

@@ -4,10 +4,12 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
+import { PositionStakes } from "@/components/position-stakes";
 import { ProfileBadges } from "@/components/profile-badges";
 import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
+import { summarizePositions } from "@/lib/portfolio-positions";
 import { useMe } from "@/lib/query/queries/auth";
 import { marketQuery } from "@/lib/query/queries/markets";
 import { portfolioQuery } from "@/lib/query/queries/portfolio";
@@ -15,20 +17,21 @@ import { portfolioQuery } from "@/lib/query/queries/portfolio";
 function ProfilePortfolio() {
   const { user } = useMe();
   const portfolio = useQuery(portfolioQuery());
-  // The owner-only portfolio endpoint orders positions by placement time.
-  const positions = portfolio.data?.filter((bet) => bet.user_id === user.id);
-  // Older portfolio responses carry the market ID without its title or status.
-  const missingMarketIds = [
-    ...new Set(
-      positions
-        ?.filter(
-          (bet, index) =>
-            bet.market_status == null ||
-            (index < 3 && bet.market_title == null),
-        )
-        .map((bet) => bet.market_id),
-    ),
-  ];
+  const positions =
+    portfolio.data && summarizePositions(portfolio.data, user.id);
+  const recent = positions?.slice(0, 3);
+  const recentMarketIds = new Set(recent?.map((position) => position.marketId));
+  // Fetch details for older responses and for the labels of recent multiple-choice stakes.
+  const missingMarketIds =
+    positions
+      ?.filter(
+        (position) =>
+          position.status == null ||
+          (recentMarketIds.has(position.marketId) &&
+            (position.title == null ||
+              [...position.stakes.values()].some((stake) => stake.optionId))),
+      )
+      .map((position) => position.marketId) ?? [];
   const marketDetails = useQueries({
     queries: missingMarketIds.map(marketQuery),
   });
@@ -36,7 +39,8 @@ function ProfilePortfolio() {
     missingMarketIds.map((id, index) => [id, marketDetails[index]]),
   );
   const marketStatuses = positions?.map(
-    (bet) => bet.market_status ?? marketsById.get(bet.market_id)?.data?.status,
+    (position) =>
+      position.status ?? marketsById.get(position.marketId)?.data?.status,
   );
   const openCount = marketStatuses?.every((status) => status != null)
     ? marketStatuses.filter((status) => status !== "resolved").length
@@ -81,24 +85,24 @@ function ProfilePortfolio() {
         </div>
       </dl>
       <h3 className="text-sm font-semibold">Recent positions</h3>
-      {positions?.length ? (
+      {recent?.length ? (
         <ul className="divide-y divide-border">
-          {positions.slice(0, 3).map((bet) => (
+          {recent.map((position) => (
             <li
-              key={bet.id}
-              className="flex items-center justify-between gap-3 py-2 text-sm"
+              key={position.marketId}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm"
             >
               <span className="min-w-0 break-words">
-                {bet.market_title ??
-                  marketsById.get(bet.market_id)?.data?.title ??
-                  (marketsById.get(bet.market_id)?.isPending
+                {position.title ??
+                  marketsById.get(position.marketId)?.data?.title ??
+                  (marketsById.get(position.marketId)?.isPending
                     ? "Loading market…"
                     : "Market unavailable")}
               </span>
-              <span className="inline-flex shrink-0 items-center gap-1 font-medium tabular-nums">
-                <TartanCoin />
-                {bet.amount.toLocaleString()}
-              </span>
+              <PositionStakes
+                position={position}
+                market={marketsById.get(position.marketId)?.data}
+              />
             </li>
           ))}
         </ul>
