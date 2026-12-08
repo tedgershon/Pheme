@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProfileBadges } from "@/components/profile-badges";
@@ -9,6 +9,7 @@ import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
 import { useMe } from "@/lib/query/queries/auth";
+import { marketQuery } from "@/lib/query/queries/markets";
 import { portfolioQuery } from "@/lib/query/queries/portfolio";
 
 function ProfilePortfolio() {
@@ -16,9 +17,32 @@ function ProfilePortfolio() {
   const portfolio = useQuery(portfolioQuery());
   // The owner-only portfolio endpoint orders positions by placement time.
   const positions = portfolio.data?.filter((bet) => bet.user_id === user.id);
-  const openCount = positions?.every((bet) => bet.market_status != null)
-    ? positions.filter((bet) => bet.market_status !== "resolved").length
+  // Older portfolio responses carry the market ID without its title or status.
+  const missingMarketIds = [
+    ...new Set(
+      positions
+        ?.filter(
+          (bet, index) =>
+            bet.market_status == null ||
+            (index < 3 && bet.market_title == null),
+        )
+        .map((bet) => bet.market_id),
+    ),
+  ];
+  const marketDetails = useQueries({
+    queries: missingMarketIds.map(marketQuery),
+  });
+  const marketsById = new Map(
+    missingMarketIds.map((id, index) => [id, marketDetails[index]]),
+  );
+  const marketStatuses = positions?.map(
+    (bet) => bet.market_status ?? marketsById.get(bet.market_id)?.data?.status,
+  );
+  const openCount = marketStatuses?.every((status) => status != null)
+    ? marketStatuses.filter((status) => status !== "resolved").length
     : undefined;
+  const positionsLoading =
+    portfolio.isPending || marketDetails.some((market) => market.isPending);
 
   return (
     <section
@@ -31,8 +55,9 @@ function ProfilePortfolio() {
         </h2>
         <Link
           href="/portfolio"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({ variant: "outline", size: "xs" })}
         >
+          <Wallet aria-hidden="true" />
           View portfolio
         </Link>
       </div>
@@ -51,7 +76,7 @@ function ProfilePortfolio() {
             Open positions
           </dt>
           <dd className="mt-1 text-2xl font-bold tabular-nums">
-            {openCount ?? (portfolio.isPending ? "…" : "Unavailable")}
+            {openCount ?? (positionsLoading ? "…" : "Unavailable")}
           </dd>
         </div>
       </dl>
@@ -64,7 +89,11 @@ function ProfilePortfolio() {
               className="flex items-center justify-between gap-3 py-2 text-sm"
             >
               <span className="min-w-0 break-words">
-                {bet.market_title ?? "Market unavailable"}
+                {bet.market_title ??
+                  marketsById.get(bet.market_id)?.data?.title ??
+                  (marketsById.get(bet.market_id)?.isPending
+                    ? "Loading market…"
+                    : "Market unavailable")}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium tabular-nums">
                 <TartanCoin />
@@ -112,9 +141,9 @@ export default function ProfilePage() {
         </div>
         <Link
           href="/profile/edit"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({ variant: "outline", size: "xs" })}
         >
-          <Pencil size={14} />
+          <Pencil aria-hidden="true" />
           Edit profile
         </Link>
       </section>

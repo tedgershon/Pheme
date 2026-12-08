@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
+import { Plus, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { BadgeIcon } from "@/components/badge-icon";
@@ -116,6 +116,9 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
               No other unlocked badges for this track.
             </p>
           )}
+          {update.isPending && (
+            <output className="block text-sm">Saving...</output>
+          )}
           {equipped && (
             <button
               type="button"
@@ -126,7 +129,6 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
               Unequip
             </button>
           )}
-          {update.isPending && <output className="text-sm">Saving…</output>}
           {update.isError && (
             <div
               role="alert"
@@ -163,8 +165,9 @@ export function ProfileBadges() {
         </h2>
         <Link
           href="/rewards"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({ variant: "outline", size: "xs" })}
         >
+          <Trophy aria-hidden="true" />
           View Rewards
         </Link>
       </div>

@@ -71,9 +71,9 @@ export function UserMenu() {
             href="/profile/edit"
             aria-label="Edit profile"
             onClick={() => setOpen(false)}
-            className="group flex items-center gap-3 rounded-t-xl border-b border-border px-4 py-3 hover:bg-accent focus-visible:bg-accent"
+            className="flex items-center gap-3 rounded-t-xl border-b border-border px-4 py-3 hover:bg-accent focus-visible:bg-accent"
           >
-            <span className="relative">
+            <span className="group relative">
               <PersonAvatar
                 name={user.display_name}
                 avatarUrl={user.avatar_url}

@@ -49,6 +49,22 @@ test("the portfolio preview counts outstanding bets and shows the three newest s
       rows.nth(i).getByRole("img", { name: "Tartan Coin" }),
     ).toBeVisible();
   }
+  // A frontend preview can still be connected to the older portfolio API.
+  await page.route("**/api/portfolio", async (route) => {
+    const response = await route.fetch();
+    const positions = await response.json();
+    for (const position of positions) {
+      delete position.market_title;
+      delete position.market_status;
+    }
+    await route.fulfill({ response, json: positions });
+  });
+  await page.reload();
+  await expect(count).toHaveText("3");
+  await expect(rows).toHaveCount(3);
+  for (const [i, market] of markets.slice(1).reverse().entries()) {
+    await expect(rows.nth(i)).toContainText(market.title);
+  }
   await portfolio.getByRole("link", { name: "View portfolio" }).click();
   await expect(page).toHaveURL(/\/portfolio$/);
   await expect(page.locator("#positions")).toBeVisible();
@@ -135,7 +151,23 @@ test("badge choices persist, recover from a failed swap and affect only their tr
     await expect(
       dialog.getByRole("button", { name: "Mill Apprentice" }),
     ).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Retry" }).click();
+    const retryGate = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/auth/profile",
+      async (route) => {
+        await retryGate.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await dialog.getByRole("button", { name: "Retry" }).click();
+      const saving = dialog.getByRole("status");
+      await expect(saving).toHaveText("Saving...");
+      await expect(saving.locator("+ button")).toHaveText("Unequip");
+    } finally {
+      retryGate.resolve();
+    }
     await expect(
       dialog.getByRole("button", { name: "Mill Apprentice" }),
     ).toBeEnabled();

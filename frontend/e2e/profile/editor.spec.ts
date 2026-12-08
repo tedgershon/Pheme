@@ -13,7 +13,9 @@ test("the name card reveals its pencil on hover and opens the editor with the ke
   const card = page.getByRole("link", { name: "Edit profile" });
   const pencil = card.locator("svg").locator("..");
   await expect(pencil).toHaveCSS("opacity", "0");
-  await card.hover();
+  await card.getByText("test-user", { exact: true }).hover();
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await pencil.hover();
   await expect(pencil).toHaveCSS("opacity", "1");
   await page.mouse.move(2, 400);
   await trigger.focus();
