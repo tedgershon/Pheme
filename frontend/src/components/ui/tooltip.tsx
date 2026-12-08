@@ -31,18 +31,25 @@ export function IconTooltip({
   children,
   disabled = false,
   side = "bottom",
+  anchor,
 }: {
   label: string;
   children: React.ReactElement<Record<string, unknown>>;
   /** Hide the label, for example while the control's own menu is open. */
   disabled?: boolean;
   side?: "top" | "bottom" | "left" | "right";
+  anchor?: Tooltip.Positioner.Props["anchor"];
 }) {
   return (
     <Tooltip.Root disabled={disabled}>
       <Tooltip.Trigger render={children} />
       <Tooltip.Portal>
-        <Tooltip.Positioner side={side} sideOffset={8} className="z-[80]">
+        <Tooltip.Positioner
+          anchor={anchor}
+          side={side}
+          sideOffset={8}
+          className="z-[80]"
+        >
           {/* The label is portaled out of the DOM but not out of the React
               tree. A press on it must not reach the menu's click-outside
               listener, nor bubble to a link around the control. */}
