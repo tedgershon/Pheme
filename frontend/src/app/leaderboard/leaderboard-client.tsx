@@ -321,11 +321,21 @@ function PointsBoard({
 
   const goTo = (next: number) => {
     setRequested(next);
-    // Bring the top of the new page into view when the reader has scrolled
-    // past it, as they have after reaching the controls below the list.
     requestAnimationFrame(() => {
       const section = ranking.current;
-      if (section && section.getBoundingClientRect().top < 0) {
+      if (!section) return;
+      // Previous and Next only render where they lead somewhere, so the
+      // button just pressed can disappear; keep focus on the one left.
+      if (!section.contains(document.activeElement)) {
+        section
+          .querySelector<HTMLButtonElement>(
+            "nav[aria-label='Ranking pages'] button",
+          )
+          ?.focus();
+      }
+      // Bring the top of the new page into view when the reader has scrolled
+      // past it, as they have after reaching the controls below the list.
+      if (section.getBoundingClientRect().top < 0) {
         section.scrollIntoView({ block: "start" });
       }
     });
@@ -440,28 +450,26 @@ function PointsBoard({
           </p>
           {pageCount > 1 && (
             <nav aria-label="Ranking pages" className="ml-auto flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                focusableWhenDisabled
-                disabled={page === 0}
-                onClick={() => goTo(page - 1)}
-                className="data-disabled:opacity-50"
-              >
-                <ChevronLeft aria-hidden="true" data-icon="inline-start" />
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                focusableWhenDisabled
-                disabled={page === pageCount - 1}
-                onClick={() => goTo(page + 1)}
-                className="data-disabled:opacity-50"
-              >
-                Next
-                <ChevronRight aria-hidden="true" data-icon="inline-end" />
-              </Button>
+              {page > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => goTo(page - 1)}
+                >
+                  <ChevronLeft aria-hidden="true" data-icon="inline-start" />
+                  Previous
+                </Button>
+              )}
+              {page < pageCount - 1 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => goTo(page + 1)}
+                >
+                  Next
+                  <ChevronRight aria-hidden="true" data-icon="inline-end" />
+                </Button>
+              )}
             </nav>
           )}
         </div>

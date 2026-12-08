@@ -171,8 +171,8 @@ supplied images in `frontend/public/assets/`.
   uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
   (`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
   The page requests the top 100 for the chosen period and topic and shows 15
-  a page: the podium and ranks 4 to 15 first, then 15 list rows per page with
-  Previous and Next. Paging reuses the fetched results, and changing the period
+  a page: the podium and ranks 4 to 15 first, then 15 list rows per page.
+  Previous appears from the second page and Next until the last. Paging reuses the fetched results, and changing the period
   or topic returns to the first page. The signed-in user's row is highlighted
   on its own page and pinned above or below the rows on the others.
 - Points measure net profit from bets using the `bet_placement`, `payout` and `refund`

@@ -75,23 +75,30 @@ test("pages through cached points and resets when the period changes", async ({
   await expect(
     ranking.getByRole("listitem").filter({ hasText: "Player 15" }),
   ).toContainText("T-15");
+  await expect(previous).toHaveCount(0);
   const fetched = requests.length;
 
-  await next.click();
+  // The button pressed can disappear; focus moves to the one left.
+  await next.focus();
+  await page.keyboard.press("Enter");
   await expect(tie).toBeVisible();
   await expect(pinned).toHaveCount(0);
   await expect(ranking.getByRole("listitem")).toContainText("You");
-  await expect(next).toBeDisabled();
+  await expect(next).toHaveCount(0);
+  await expect(previous).toBeFocused();
 
-  await previous.click();
+  await page.keyboard.press("Enter");
   await expect(pinned).toBeVisible();
+  await expect(previous).toHaveCount(0);
+  await expect(next).toBeFocused();
   await next.click();
-  await expect(next).toBeDisabled();
+  await expect(next).toHaveCount(0);
   expect(requests).toHaveLength(fetched);
 
   await page.getByRole("button", { name: "This month" }).click();
   await expect(ranking.getByText("Showing 1–15 of 20")).toBeVisible();
-  await expect(previous).toBeDisabled();
+  await expect(previous).toHaveCount(0);
+  await expect(next).toBeVisible();
 });
 
 test("shows the range and your podium place when all students fit on the podium", async ({
