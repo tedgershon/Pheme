@@ -60,6 +60,8 @@ const TRACKS: [string, [string, string][]][] = [
   ],
 ];
 
+const tooltip = (page: Page) => page.locator('[data-slot="tooltip"]');
+
 function trackCard(page: Page, heading: string): Locator {
   return page.locator('[data-slot="card"]').filter({
     has: page.locator('[data-slot="card-title"]', { hasText: heading }),
@@ -133,7 +135,13 @@ test("Rewards fits the tier names, artwork and earned controls at each width", a
   await expect(locked.getByText("Locked")).toHaveCSS("position", "absolute");
   await expect(oracle.getByRole("button")).toHaveCount(0);
   const carnegie = steel.getByRole("button", { name: "Andrew Carnegie" });
+  const equipIcon = carnegie.locator("svg.lucide-bookmark");
   await expect(carnegie).toHaveAccessibleDescription(/^Earned/);
+  await expect(carnegie).not.toContainText("Equip");
+  await expect(tooltip(page)).toHaveCount(0);
+  await equipIcon.hover();
+  await expect(tooltip(page)).toBeVisible();
+  await expect(tooltip(page)).toHaveText("Equip");
 
   for (const [width, columns] of [
     [1280, 3],
@@ -142,7 +150,7 @@ test("Rewards fits the tier names, artwork and earned controls at each width", a
   ]) {
     await test.step(`${columns} columns at ${width}px`, async () => {
       await page.setViewportSize({ width, height: 900 });
-      await expect(carnegie.getByText("Equip", { exact: true })).toBeVisible();
+      await expect(equipIcon).toBeVisible();
       const bounds = await cards.evaluateAll((elements) =>
         elements.map((card) => {
           const { x, y, width } = card.getBoundingClientRect();
@@ -231,8 +239,13 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   } finally {
     save.resolve();
   }
-  await expect(booth).toContainText("Equipped");
+  const equippedIcon = booth.locator("svg.lucide-bookmark-check");
+  await expect(equippedIcon).toBeVisible();
+  await expect(booth).not.toContainText("Equipped");
   await expect(booth).toHaveAttribute("aria-pressed", "true");
+  await equippedIcon.hover();
+  await expect(tooltip(page)).toBeVisible();
+  await expect(tooltip(page)).toHaveText("Equipped");
 
   // At ten approved markets the user's earned Architect row advances to tier 4.
   for (let i = 0; i < 5; i++) await seedMarket({ creatorRole: "user" });
@@ -295,7 +308,7 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
 
   await page.goto("/rewards");
   await booth.press("Space");
-  await expect(booth.getByText("Equip", { exact: true })).toBeVisible();
+  await expect(booth.locator("svg.lucide-bookmark")).toBeVisible();
   await expect(booth).toHaveAttribute("aria-pressed", "false");
   await expect(trendSetter).toContainText("Showing on leaderboard");
   await page

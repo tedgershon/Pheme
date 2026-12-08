@@ -1,7 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Lock, Medal, Trophy } from "lucide-react";
+import {
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  Circle,
+  Lock,
+  Medal,
+  Trophy,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeIcon, badgeEmoji } from "@/components/badge-icon";
 import {
@@ -12,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
@@ -203,90 +212,104 @@ function TrackCard({
             const nameId = `reward-tier-${tier.id}`;
             const detailsId = `${nameId}-details`;
 
+            const row = (
+              <Row
+                type={isEarned ? "button" : undefined}
+                aria-labelledby={isEarned ? nameId : undefined}
+                aria-describedby={isEarned ? detailsId : undefined}
+                aria-pressed={isEarned ? isEquipped : undefined}
+                aria-disabled={isEarned && isSaving ? true : undefined}
+                onClick={
+                  isEarned && !isSaving
+                    ? () => onEquip(track.track, isEquipped ? null : tier.id)
+                    : undefined
+                }
+                className={`flex min-h-14 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+                  isEquipped
+                    ? "border-green-500 bg-green-500/10"
+                    : "border-border"
+                } ${
+                  isEarned && !isSaving
+                    ? "cursor-pointer hover:border-green-300 hover:bg-green-50/40"
+                    : ""
+                }`}
+              >
+                <StatusIcon
+                  aria-hidden="true"
+                  size={18}
+                  className={`shrink-0 ${
+                    isEarned
+                      ? isEquipped
+                        ? "text-green-600"
+                        : "text-green-500"
+                      : isNext
+                        ? "text-muted-foreground"
+                        : "text-muted-foreground/50"
+                  }`}
+                />
+                <BadgeIcon
+                  track={track.track}
+                  tier={tier.tier}
+                  color={tier.color}
+                  earned={isEarned}
+                  size={32}
+                />
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  <span
+                    id={nameId}
+                    className={`block text-sm font-medium ${!isEarned && !isNext ? "text-muted-foreground" : ""}`}
+                  >
+                    {tier.name}
+                  </span>
+                  <span id={detailsId} className="block">
+                    <span className="sr-only">
+                      {isEarned ? "Earned" : isNext ? "Next tier" : "Locked"}
+                    </span>
+                    {tier.description && (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {tier.description}
+                      </span>
+                    )}
+                    {(isEquipped ||
+                      (showHighestEarned && tier.tier === effectiveTier)) && (
+                      <span className="mt-0.5 block text-xs font-medium text-green-700">
+                        Showing on leaderboard
+                      </span>
+                    )}
+                  </span>
+                </span>
+                {isEarned && (
+                  <span
+                    className={`inline-flex shrink-0 items-center justify-center rounded-md p-1.5 text-xs font-medium ${
+                      isEquipped
+                        ? "bg-green-600 text-white"
+                        : "border border-border"
+                    }`}
+                  >
+                    {isSaving ? (
+                      "Saving..."
+                    ) : isEquipped ? (
+                      <BookmarkCheck aria-hidden="true" size={16} />
+                    ) : (
+                      <Bookmark aria-hidden="true" size={16} />
+                    )}
+                  </span>
+                )}
+              </Row>
+            );
+
             return (
               <li key={tier.id}>
-                <Row
-                  type={isEarned ? "button" : undefined}
-                  aria-labelledby={isEarned ? nameId : undefined}
-                  aria-describedby={isEarned ? detailsId : undefined}
-                  aria-pressed={isEarned ? isEquipped : undefined}
-                  aria-disabled={isEarned && isSaving ? true : undefined}
-                  onClick={
-                    isEarned && !isSaving
-                      ? () => onEquip(track.track, isEquipped ? null : tier.id)
-                      : undefined
-                  }
-                  className={`flex min-h-14 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
-                    isEquipped
-                      ? "border-green-500 bg-green-500/10"
-                      : "border-border"
-                  } ${
-                    isEarned && !isSaving
-                      ? "cursor-pointer hover:border-green-300 hover:bg-green-50/40"
-                      : ""
-                  }`}
-                >
-                  <StatusIcon
-                    aria-hidden="true"
-                    size={18}
-                    className={`shrink-0 ${
-                      isEarned
-                        ? isEquipped
-                          ? "text-green-600"
-                          : "text-green-500"
-                        : isNext
-                          ? "text-muted-foreground"
-                          : "text-muted-foreground/50"
-                    }`}
-                  />
-                  <BadgeIcon
-                    track={track.track}
-                    tier={tier.tier}
-                    color={tier.color}
-                    earned={isEarned}
-                    size={32}
-                  />
-                  <span className="min-w-0 flex-1 wrap-anywhere">
-                    <span
-                      id={nameId}
-                      className={`block text-sm font-medium ${!isEarned && !isNext ? "text-muted-foreground" : ""}`}
-                    >
-                      {tier.name}
-                    </span>
-                    <span id={detailsId} className="block">
-                      <span className="sr-only">
-                        {isEarned ? "Earned" : isNext ? "Next tier" : "Locked"}
-                      </span>
-                      {tier.description && (
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {tier.description}
-                        </span>
-                      )}
-                      {(isEquipped ||
-                        (showHighestEarned && tier.tier === effectiveTier)) && (
-                        <span className="mt-0.5 block text-xs font-medium text-green-700">
-                          Showing on leaderboard
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  {isEarned && (
-                    <span
-                      className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                        isEquipped
-                          ? "bg-green-600 text-white"
-                          : "border border-border"
-                      }`}
-                    >
-                      {isEquipped && <Check aria-hidden="true" size={14} />}
-                      {isSaving
-                        ? "Saving..."
-                        : isEquipped
-                          ? "Equipped"
-                          : "Equip"}
-                    </span>
-                  )}
-                </Row>
+                {isEarned ? (
+                  <IconTooltip
+                    label={isEquipped ? "Equipped" : "Equip"}
+                    disabled={isSaving}
+                  >
+                    {row}
+                  </IconTooltip>
+                ) : (
+                  row
+                )}
               </li>
             );
           })}
