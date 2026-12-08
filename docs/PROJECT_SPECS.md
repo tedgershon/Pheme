@@ -125,6 +125,11 @@ Rewards shows just those selections, including lower tiers. Clearing the last
 selection restores the default. The track name heads its Rewards card at every
 tier. The tier names below are the CMU campus names.
 
+Rewards shows three track cards per row on desktop, two on tablet and one on
+mobile. The card header shows progress toward the next badge or confirms that
+all tiers are complete. Each tier shows its status, artwork, name and
+description. Earned tiers can be selected or cleared from their rows.
+
 | Track | Progress measure | Thresholds, tier 1 to 5 |
 | --- | --- | --- |
 | Steel Baron | Tartan Coin balance | 5,000, 7,500, 10,000, 20,000, 50,000 |

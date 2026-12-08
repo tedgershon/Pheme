@@ -1,6 +1,7 @@
-// The CMU tier names and artwork on Rewards and across the leaderboard (#134).
+// Tier layout and badge selection on Rewards and across the leaderboard.
 
 import type { Locator, Page } from "@playwright/test";
+import type { RewardsResponse } from "@/lib/types";
 import { expect, test } from "../fixtures";
 import { ROLE_IDS } from "../support/local-stack";
 import { serviceClient } from "../support/supabase";
@@ -70,10 +71,25 @@ test.afterEach(async ({ apiAs }) => {
   await apiAs("user", "PATCH", "/api/auth/profile", { equipped_badges: {} });
 });
 
-test("Rewards lists each track's CMU tiers under its heading", async ({
+test("Rewards fits the tier names, artwork and earned controls at each width", async ({
   page,
   signInAs,
 }) => {
+  // Use the real catalog and copy with fixed progress for each layout.
+  await page.route("**/api/rewards", async (route) => {
+    const response = await route.fetch();
+    const rewards: RewardsResponse = await response.json();
+    for (const track of rewards.tracks) {
+      track.current_tier = 0;
+      track.current_value = track.track === "oracle" ? 2 : 0;
+      if (track.track === "steel_baron") {
+        track.current_tier = track.max_tier;
+        track.current_value = track.tiers.at(-1)?.threshold ?? 0;
+      }
+    }
+    await route.fulfill({ response, json: rewards });
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await signInAs("user");
   await page.goto("/rewards");
 
@@ -84,28 +100,93 @@ test("Rewards lists each track's CMU tiers under its heading", async ({
     ),
   ).toBeVisible();
   // Each title is the track's emoji and then its heading.
-  await expect(page.locator('[data-slot="card-title"]')).toHaveText(
+  const cards = page.locator('[data-slot="card"]');
+  await expect(cards.locator('[data-slot="card-title"]')).toHaveText(
     TRACKS.map(([heading]) => new RegExp(`${heading}$`)),
   );
   for (const [heading, tiers] of TRACKS) {
-    const rows = trackCard(page, heading).getByRole("button");
+    const rows = trackCard(page, heading).getByRole("listitem");
     await expect(rows).toHaveCount(5);
     for (const [index, [name, art]] of tiers.entries()) {
       const row = rows.nth(index);
-      await expect(row.locator("p").first()).toHaveText(
-        new RegExp(`^${name.replace(".", "\\.")} \\(`),
-      );
+      await expect(row.getByText(name, { exact: true })).toBeVisible();
       await expect(row.locator("svg[data-badge-art]")).toHaveAttribute(
         "data-badge-art",
         art,
       );
     }
   }
-  await expect(
-    trackCard(page, "Steel Baron").locator('[data-slot="card-description"]'),
-  ).toHaveText(
+  const steel = trackCard(page, "Steel Baron");
+  const oracle = trackCard(page, "Oracle");
+  await expect(steel.locator('[data-slot="card-description"]')).toHaveText(
     "Grow your Tartan Coin balance and climb the ranks of the steel empire",
   );
+  await expect(steel).toContainText("All tiers completed!");
+  await expect(steel.getByText("Reach 5,000 coin balance")).toBeVisible();
+  await expect(oracle).toContainText("2 / 3 to Lucky Guess");
+  await expect(page.getByText("Closest next badge")).toBeVisible();
+  await expect(page.getByText("1 correct predictions to go")).toBeVisible();
+  const next = oracle.getByRole("listitem").first();
+  const locked = oracle.getByRole("listitem").last();
+  await expect(next.getByText("Next tier")).toHaveCSS("position", "absolute");
+  await expect(next).not.toContainText("to go");
+  await expect(locked.getByText("Locked")).toHaveCSS("position", "absolute");
+  await expect(oracle.getByRole("button")).toHaveCount(0);
+  const carnegie = steel.getByRole("button", { name: "Andrew Carnegie" });
+  await expect(carnegie).toHaveAccessibleDescription(/^Earned/);
+
+  for (const [width, columns] of [
+    [1280, 3],
+    [820, 2],
+    [375, 1],
+  ]) {
+    await test.step(`${columns} columns at ${width}px`, async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(carnegie.getByText("Equip", { exact: true })).toBeVisible();
+      const bounds = await cards.evaluateAll((elements) =>
+        elements.map((card) => {
+          const { x, y, width } = card.getBoundingClientRect();
+          return { x, y, width };
+        }),
+      );
+      for (const [index, card] of bounds.entries()) {
+        const column = index % columns;
+        expect(card.x).toBeCloseTo(bounds[column].x, 0);
+        expect(card.y).toBeCloseTo(bounds[index - column].y, 0);
+        expect(card.width).toBeCloseTo(bounds[0].width, 0);
+        if (column > 0) {
+          const previous = bounds[index - 1];
+          expect(card.x).toBeGreaterThan(previous.x + previous.width);
+        } else if (index > 0) {
+          expect(card.y).toBeGreaterThan(bounds[index - columns].y);
+        }
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+      const rowsFit = await cards
+        .locator("li > :first-child")
+        .evaluateAll((rows) =>
+          rows.every((row) => {
+            const children = Array.from(row.children);
+            return (
+              row.scrollWidth <= row.clientWidth &&
+              children.every((child, index) => {
+                const bounds = child.getBoundingClientRect();
+                return (
+                  child.scrollWidth <= child.clientWidth &&
+                  (index === 0 ||
+                    children[index - 1].getBoundingClientRect().right <=
+                      bounds.left) &&
+                  bounds.right <= row.getBoundingClientRect().right
+                );
+              })
+            );
+          }),
+        );
+      expect(rowsFit).toBe(true);
+    });
+  }
 });
 
 test("an equipped Booth Builder stays on the leaderboard after earning Trend Setter", async ({
@@ -121,14 +202,14 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   await signInAs("user");
   await page.goto("/rewards");
 
-  const rows = trackCard(page, "Architect").getByRole("button");
-  const booth = rows.nth(2);
-  const trendSetter = rows.nth(3);
-  const locked = rows.nth(4);
+  const architect = trackCard(page, "Architect");
+  const booth = architect.getByRole("button", { name: "Booth Builder" });
+  const trendSetter = architect.getByRole("button", { name: "Trend Setter" });
+  const locked = architect.getByRole("listitem").last();
   await expect(booth).toContainText("Booth Builder");
   await expect(booth).toBeEnabled();
   await expect(locked).toContainText("Market Maven");
-  await expect(locked).toBeDisabled();
+  await expect(locked.getByRole("button")).toHaveCount(0);
   // Earned art sits on the tier color; locked art on the muted surface.
   await expect(
     booth.locator("svg[data-badge-art] > :first-child"),
@@ -137,8 +218,21 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
     locked.locator("svg[data-badge-art] path").first(),
   ).toHaveAttribute("fill", "var(--color-muted)");
 
-  await booth.click();
+  const save = Promise.withResolvers<void>();
+  await page.route("**/api/auth/profile", async (route) => {
+    if (route.request().method() === "PATCH") await save.promise;
+    await route.continue();
+  });
+  try {
+    await booth.press("Enter");
+    await expect(booth.getByText("Saving...")).toBeVisible();
+    await expect(booth).toBeDisabled();
+    await expect(booth).toBeFocused();
+  } finally {
+    save.resolve();
+  }
   await expect(booth).toContainText("Equipped");
+  await expect(booth).toHaveAttribute("aria-pressed", "true");
 
   // At ten approved markets the user's earned Architect row advances to tier 4.
   for (let i = 0; i < 5; i++) await seedMarket({ creatorRole: "user" });
@@ -200,7 +294,9 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   );
 
   await page.goto("/rewards");
-  await booth.click();
+  await booth.press("Space");
+  await expect(booth.getByText("Equip", { exact: true })).toBeVisible();
+  await expect(booth).toHaveAttribute("aria-pressed", "false");
   await expect(trendSetter).toContainText("Showing on leaderboard");
   await page
     .getByRole("banner")
