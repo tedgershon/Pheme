@@ -36,6 +36,7 @@ import {
   pointsTone,
   rankedCount,
 } from "@/lib/points";
+import { publicName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   badgeDefinitionsQuery,
@@ -208,7 +209,7 @@ function PodiumPlace({
         <Crown aria-hidden="true" className="size-[22px] fill-gold text-gold" />
       )}
       <PersonAvatar
-        name={entry.display_name}
+        name={publicName(entry.display_name)}
         avatarUrl={entry.avatar_url}
         size={style.avatar}
         className={cn(
@@ -225,7 +226,7 @@ function PodiumPlace({
       >
         <span className="flex max-w-full min-w-0 items-center gap-1.5">
           <span className="min-w-0 truncate text-sm leading-5 font-bold">
-            {entry.display_name}
+            {publicName(entry.display_name)}
           </span>
           {isYou && <YouLabel />}
         </span>
@@ -274,19 +275,16 @@ function PointsRow({
         {tied ? `T-${entry.rank}` : entry.rank}
       </span>
       <PersonAvatar
-        name={entry.display_name}
+        name={publicName(entry.display_name)}
         avatarUrl={entry.avatar_url}
         size={36}
         className="font-semibold"
       />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
-          <span className="truncate">{entry.display_name}</span>
+          <span className="truncate">{publicName(entry.display_name)}</span>
           {isYou && <YouLabel />}
           <NameBadges badges={badges} />
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {entry.andrew_id}
         </p>
       </div>
       <Points value={entry.points} />
@@ -647,14 +645,14 @@ function TopClimbers({
           {shown?.map((c) => (
             <li key={c.id} className="flex items-center gap-2.5 py-2.5">
               <PersonAvatar
-                name={c.display_name}
+                name={publicName(c.display_name)}
                 avatarUrl={c.avatar_url}
                 size={28}
                 className="text-[11px] font-semibold"
               />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
-                  <span className="truncate">{c.display_name}</span>
+                  <span className="truncate">{publicName(c.display_name)}</span>
                   <NameBadges badges={badgesFor(c)} />
                 </p>
                 <p className="text-xs font-medium text-muted-foreground tabular-nums">
@@ -720,14 +718,14 @@ function HotStreaks() {
                 {s.rank}
               </span>
               <PersonAvatar
-                name={s.display_name}
+                name={publicName(s.display_name)}
                 avatarUrl={s.avatar_url}
                 size={28}
                 className="text-[11px] font-semibold"
               />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-semibold">
-                  <span className="truncate">{s.display_name}</span>
+                  <span className="truncate">{publicName(s.display_name)}</span>
                   <NameBadges badges={badgesFor(s)} />
                 </p>
                 <p className="text-xs font-medium text-muted-foreground">

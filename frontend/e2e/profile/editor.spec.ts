@@ -62,10 +62,13 @@ test("profile changes are validated and the name, upload and removal require Sav
     await page.getByRole("link", { name: "Edit profile" }).click();
     const name = page.getByRole("textbox", { name: "Display Name" });
     const save = page.getByRole("button", { name: "Save Changes" });
-    await expect(
-      page.getByText(original.andrew_id, { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("textbox")).toHaveCount(1);
+    // The Andrew ID is shown read-only; the name is the only editable text.
+    await expect(page.getByRole("textbox", { name: "Andrew ID" })).toHaveValue(
+      original.andrew_id,
+    );
+    await expect(page.locator("input[type=text]:not([readonly])")).toHaveCount(
+      1,
+    );
     await name.fill("   ");
     await save.press("Enter");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(

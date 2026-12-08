@@ -81,8 +81,8 @@ test.describe("no session token in the rendered page", () => {
 });
 
 test.describe("another account's Andrew ID", () => {
-  // The fixture accounts' Andrew IDs are test-admin and test-super-admin. The
-  // leaderboard is left out on purpose: it shows public profile identifiers.
+  // The fixture accounts' Andrew IDs are test-admin and test-super-admin.
+  // Rankings, public JSON and direct reads are covered in andrew-ids.spec.ts.
   const OTHERS = [/test-admin/i, /test-super-admin/i];
 
   test("does not appear on the user's pages", async ({
@@ -105,6 +105,7 @@ test.describe("another account's Andrew ID", () => {
       "/profile/edit",
       "/resolutions",
       "/rewards",
+      "/leaderboard",
       `/markets/${open.slug}`,
     ]) {
       await page.goto(path);

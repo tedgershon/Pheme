@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PhemeMark } from "@/components/pheme-logo";
@@ -95,10 +96,22 @@ export default function SignInPage() {
           size="lg"
           onClick={handleGoogleSignIn}
           disabled={loading}
+          aria-describedby="public-name-note"
           className="w-full"
         >
           {loading ? <Spinner /> : "Continue with Google"}
         </Button>
+
+        <p
+          id="public-name-note"
+          className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground"
+        >
+          <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+          <span>
+            Other members see a display name. Your Andrew ID is private. You can
+            choose your display name in Profile.
+          </span>
+        </p>
 
         <p className="text-center text-xs text-muted-foreground">
           Pheme uses your @andrew.cmu.edu email to create your account. Read the{" "}

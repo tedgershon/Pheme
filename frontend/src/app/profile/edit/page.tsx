@@ -3,6 +3,7 @@
 import { Camera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
+import { PrivateAndrewId } from "@/components/private-andrew-id";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
@@ -220,12 +221,7 @@ export default function EditProfilePage() {
             </p>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Andrew ID</p>
-            <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-              {user.andrew_id}
-            </p>
-          </div>
+          <PrivateAndrewId andrewId={user.andrew_id} variant="field" />
 
           {message && (
             <p

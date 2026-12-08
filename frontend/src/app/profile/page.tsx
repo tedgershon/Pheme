@@ -5,6 +5,7 @@ import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
 import { PositionStakes } from "@/components/position-stakes";
+import { PrivateAndrewId } from "@/components/private-andrew-id";
 import { ProfileBadges } from "@/components/profile-badges";
 import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
@@ -139,9 +140,7 @@ export default function ProfilePage() {
         />
         <div className="min-w-0 flex-1">
           <h2 className="break-words font-semibold">{user.display_name}</h2>
-          <p className="text-sm text-muted-foreground">
-            Andrew ID · {user.andrew_id}
-          </p>
+          <PrivateAndrewId andrewId={user.andrew_id} className="mt-0.5" />
         </div>
         <Link
           href="/profile/edit"

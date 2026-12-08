@@ -177,9 +177,12 @@ export interface Transaction {
   created_at: string;
 }
 
+/**
+ * A person on a public ranking. Rows carry no Andrew ID: other members see the
+ * display name only (#160). Use `id` to tell people with the same name apart.
+ */
 export interface LeaderboardProfile {
   id: string;
-  andrew_id: string;
   display_name: string;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
@@ -220,7 +223,6 @@ export interface WinStreakEntry extends RankedProfile {
 
 export interface WeeklyLeaderboardEntry {
   id: string;
-  andrew_id: string;
   display_name: string;
   tartan_coin_balance: number;
   gains: number;

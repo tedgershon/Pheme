@@ -13,6 +13,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { findMyStanding, formatPoints, rankedCount } from "@/lib/points";
+import { publicName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   climbersLeaderboardQuery,
@@ -106,7 +107,7 @@ function HighlightCard({
       {person ? (
         <div className="flex min-w-0 items-center gap-2.5">
           <PersonAvatar
-            name={person.display_name}
+            name={publicName(person.display_name)}
             avatarUrl={person.avatar_url}
             size={56}
             className={cn(
@@ -120,7 +121,7 @@ function HighlightCard({
           />
           <div className="min-w-0">
             <p className="truncate text-xl leading-[26px] font-bold">
-              {name ?? person.display_name}
+              {name ?? publicName(person.display_name)}
             </p>
             {detail && (
               <p className="truncate text-xs leading-4 font-medium text-muted-foreground">
