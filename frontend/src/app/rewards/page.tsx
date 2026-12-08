@@ -1,7 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Lock, Medal, Trophy } from "lucide-react";
+import {
+  Check,
+  Circle,
+  CircleCheck,
+  CirclePlus,
+  Lock,
+  Medal,
+  Trophy,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeIcon, badgeEmoji } from "@/components/badge-icon";
 import {
@@ -12,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
@@ -113,8 +122,8 @@ function RewardsSummary({
           </span>
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">{cell.label}</p>
-            <p className="truncate text-sm font-bold">{cell.value}</p>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="wrap-anywhere text-sm font-bold">{cell.value}</p>
+            <p className="wrap-anywhere text-xs text-muted-foreground">
               {cell.detail}
             </p>
           </div>
@@ -144,13 +153,6 @@ function TrackCard({
     (tier) => tier.tier === effectiveTier,
   );
   const nextTierDef = track.tiers.find((tier) => tier.tier > effectiveTier);
-  const firstTier = track.tiers[0];
-  const lastTier = track.tiers.at(-1);
-  const description =
-    track.track === "steel_baron" && firstTier && lastTier
-      ? `Grow your Tartan Coin balance and rise from ${firstTier.name} to ${lastTier.name}.`
-      : track.track_description;
-
   const nextThreshold = nextTierDef?.threshold ?? null;
   const absoluteProgress = Math.max(0, track.current_value);
   const progressPercent =
@@ -172,16 +174,16 @@ function TrackCard({
           <span>{icon}</span>
           {track.track_display_name}
         </CardTitle>
-        <CardDescription>{description}</CardDescription>
+        <CardDescription>{track.track_description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {nextTierDef ? (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">
+            <div className="flex items-start justify-between gap-2 text-sm">
+              <span className="min-w-0 wrap-anywhere text-muted-foreground">
                 {progressValueLabel} to {nextTierDef.name}
               </span>
-              <span className="font-medium">{progressPercent}%</span>
+              <span className="shrink-0 font-medium">{progressPercent}%</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-muted">
               <div
@@ -200,105 +202,124 @@ function TrackCard({
           </div>
         )}
 
-        <div className="space-y-1.5">
+        <ul className="space-y-1.5">
           {track.tiers.map((tier) => {
             const isEarned = tier.tier <= effectiveTier;
-            const isNext = tier.tier === effectiveTier + 1;
-            const remaining = tier.threshold - track.current_value;
+            const isNext = tier.tier === nextTierDef?.tier;
             const isEquipped = equippedBadgeId === tier.id;
-            const canCardEquip = isEarned && !isSaving;
+            const Row = isEarned ? "button" : "div";
+            const StatusIcon = isEarned ? Check : isNext ? Circle : Lock;
+            const EquipIcon = isEquipped ? CircleCheck : CirclePlus;
+            const nameId = `reward-tier-${tier.id}`;
+            const detailsId = `${nameId}-details`;
+            const equipIconId = `${nameId}-equip-icon`;
 
-            const activateCardEquip = () => {
-              if (!canCardEquip) return;
-              onEquip(track.track, isEquipped ? null : tier.id);
-            };
-
-            return (
-              <button
-                type="button"
-                key={tier.id}
-                disabled={!canCardEquip}
-                onClick={activateCardEquip}
-                className={`grid w-full min-h-14 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-3 py-2 text-left ${
+            const row = (
+              <Row
+                type={isEarned ? "button" : undefined}
+                aria-labelledby={isEarned ? nameId : undefined}
+                aria-describedby={isEarned ? detailsId : undefined}
+                aria-pressed={isEarned ? isEquipped : undefined}
+                aria-disabled={isEarned && isSaving ? true : undefined}
+                onClick={
+                  isEarned && !isSaving
+                    ? () => onEquip(track.track, isEquipped ? null : tier.id)
+                    : undefined
+                }
+                className={`flex min-h-14 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
                   isEquipped
                     ? "border-green-500 bg-green-500/10"
-                    : canCardEquip
-                      ? "border-border cursor-pointer hover:border-green-300 hover:bg-green-50/40"
-                      : "border-border"
+                    : "border-border"
+                } ${
+                  isEarned && !isSaving
+                    ? "cursor-pointer hover:border-green-300 hover:bg-green-50/40"
+                    : ""
                 }`}
               >
-                <div className="shrink-0">
-                  {isEarned ? (
-                    <Check
-                      size={18}
-                      className={
-                        isEquipped ? "text-green-600" : "text-green-500"
-                      }
-                    />
-                  ) : isNext ? (
-                    <Circle size={18} className="text-muted-foreground" />
-                  ) : (
-                    <Lock size={18} className="text-muted-foreground/50" />
-                  )}
-                </div>
-                <div className="shrink-0">
-                  <BadgeIcon
-                    track={track.track}
-                    tier={tier.tier}
-                    color={tier.color}
-                    earned={isEarned}
-                    size={32}
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p
-                    className={`text-sm font-medium ${!isEarned && !isNext ? "text-muted-foreground" : ""}`}
+                <StatusIcon
+                  aria-hidden="true"
+                  size={18}
+                  className={`shrink-0 ${
+                    isEarned
+                      ? isEquipped
+                        ? "text-green-600"
+                        : "text-green-500"
+                      : isNext
+                        ? "text-muted-foreground"
+                        : "text-muted-foreground/50"
+                  }`}
+                />
+                <BadgeIcon
+                  track={track.track}
+                  tier={tier.tier}
+                  color={tier.color}
+                  earned={isEarned}
+                  size={32}
+                />
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  <span
+                    id={nameId}
+                    className={`block text-sm font-medium ${!isEarned && !isNext ? "text-muted-foreground" : ""}`}
                   >
-                    {tier.name}{" "}
-                    <span className="text-xs text-muted-foreground">
-                      ({tier.threshold.toLocaleString()})
+                    {tier.name}
+                  </span>
+                  <span id={detailsId} className="block">
+                    <span className="sr-only">
+                      {isEarned ? "Earned" : isNext ? "Next tier" : "Locked"}
                     </span>
-                  </p>
-                  {tier.description && (
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {tier.description}
-                    </p>
-                  )}
-                  {(isEquipped ||
-                    (showHighestEarned && tier.tier === effectiveTier)) && (
-                    <p className="mt-0.5 text-xs font-medium text-green-700">
-                      Showing on leaderboard
-                    </p>
-                  )}
-                </div>
-                <div className="flex justify-end">
-                  {isEarned ? (
-                    <span
-                      className={
-                        isEquipped
-                          ? "inline-flex w-20 items-center justify-center gap-1.5 rounded-md bg-green-600 px-2.5 py-1 text-xs font-medium text-white"
-                          : "inline-flex w-20 items-center justify-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium"
-                      }
-                    >
-                      {isEquipped && <Check size={14} />}
-                      {isSaving
-                        ? "Saving..."
-                        : isEquipped
-                          ? "Equipped"
-                          : "Equip"}
-                    </span>
-                  ) : (
-                    <span className="text-right text-xs text-muted-foreground">
-                      {isNext
-                        ? `${Math.max(1, Math.ceil(remaining)).toLocaleString()} to go`
-                        : "Locked"}
-                    </span>
-                  )}
-                </div>
-              </button>
+                    {tier.description && (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {tier.description}
+                      </span>
+                    )}
+                    {(isEquipped ||
+                      (showHighestEarned && tier.tier === effectiveTier)) && (
+                      <span className="mt-0.5 block text-xs font-medium text-green-700">
+                        Showing on leaderboard
+                      </span>
+                    )}
+                  </span>
+                </span>
+                {isEarned && (
+                  <span
+                    className={`inline-flex shrink-0 items-center justify-center rounded-md p-1.5 text-xs font-medium ${
+                      isEquipped
+                        ? "bg-green-600 text-white"
+                        : "border border-border"
+                    }`}
+                  >
+                    {isSaving ? (
+                      "Saving..."
+                    ) : (
+                      <EquipIcon
+                        id={equipIconId}
+                        aria-hidden="true"
+                        size={16}
+                      />
+                    )}
+                  </span>
+                )}
+              </Row>
+            );
+
+            return (
+              <li key={tier.id}>
+                {isEarned ? (
+                  <IconTooltip
+                    label={isEquipped ? "Equipped" : "Equip"}
+                    disabled={isSaving}
+                    anchor={() => document.getElementById(equipIconId)}
+                    alignOffset={-6}
+                  >
+                    {row}
+                  </IconTooltip>
+                ) : (
+                  row
+                )}
+              </li>
             );
           })}
-        </div>
+        </ul>
       </CardContent>
     </Card>
   );
@@ -347,7 +368,7 @@ export default function RewardsPage() {
           Rewards
         </h1>
         <p className="text-sm text-muted-foreground">
-          Level up your badges and show off your Pheme prowess
+          Level up your badges and choose which ones appear on the leaderboard
         </p>
       </section>
 
@@ -361,7 +382,7 @@ export default function RewardsPage() {
             tracks={data.tracks}
             equipped={Object.keys(equippedByTrack).length}
           />
-          <div className="grid items-start gap-3 md:grid-cols-2">
+          <div className="grid items-start gap-3 md:grid-cols-2 lg:grid-cols-3">
             {data.tracks.map((track) => (
               <TrackCard
                 key={track.track}

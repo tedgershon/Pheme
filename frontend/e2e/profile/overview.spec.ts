@@ -200,7 +200,7 @@ test("badge choices persist, recover from a failed swap and affect only their tr
     await page.goto("/rewards");
     await expect(
       page.getByRole("button", { name: /Steelworker/ }),
-    ).toContainText("Equipped");
+    ).toHaveAttribute("aria-pressed", "true");
     await page.goto("/profile");
     await steel.click();
     await expect(
