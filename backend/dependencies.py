@@ -51,8 +51,12 @@ def get_supabase_service_client() -> Client:
 _REJECTED_CREDENTIALS = {"bad_jwt", "session_expired", "session_not_found", "user_banned", "user_not_found"}
 
 
-def _resolve_user(token: str, supabase: Client) -> dict:
-    """Validate a Supabase JWT and return the matching profile row."""
+def _resolve_user(token: str, supabase: Client, service: Client) -> dict:
+    """Validate a Supabase JWT and return the matching profile row.
+
+    API roles cannot read ``andrew_id``, so the owner's own row is read with the
+    service credential once Auth has confirmed who the caller is.
+    """
     try:
         user = supabase.auth.get_user(token).user
     except AuthApiError as exc:
@@ -84,7 +88,7 @@ def _resolve_user(token: str, supabase: Client) -> dict:
 
     try:
         profile_response = (
-            supabase.table("profiles").select("*").eq("id", user.id).single().execute()
+            service.table("profiles").select("*").eq("id", user.id).single().execute()
         )
     except APIError as exc:
         # The primary-key lookup can return at most one row. PostgREST's
@@ -109,6 +113,7 @@ def _resolve_user(token: str, supabase: Client) -> dict:
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
 ) -> dict:
     """Required auth -- returns the authenticated user's profile or 401."""
     if credentials is None:
@@ -117,7 +122,7 @@ async def get_current_user(
             ErrorCode.UNAUTHORIZED,
             "Not authenticated.",
         )
-    profile = _resolve_user(credentials.credentials, supabase)
+    profile = _resolve_user(credentials.credentials, supabase, service)
     set_user_context(profile["id"])
     return profile
 
@@ -174,12 +179,13 @@ async def get_current_user_optional(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     supabase: Annotated[Client, Depends(get_supabase_client)],
+    service: Annotated[Client, Depends(get_supabase_service_client)],
 ) -> dict | None:
     """Allow guests without a bearer. A rejected bearer triggers session recovery."""
     if credentials is None:
         if "authorization" in request.headers:
             raise AppError(401, ErrorCode.UNAUTHORIZED, "Invalid or expired token.")
         return None
-    profile = _resolve_user(credentials.credentials, supabase)
+    profile = _resolve_user(credentials.credentials, supabase, service)
     set_user_context(profile["id"])
     return profile

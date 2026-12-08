@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -36,6 +37,9 @@ class UpdateProfileRequest(BaseModel):
     avatar_url: str | None = None
 
 
+# Public rankings identify people by display name only: an Andrew ID is private
+# to its owner (#160). Response models drop any field not listed here.
+
 DISPLAY_BADGES = (
     "Badge definition IDs shown beside the name, in track order: the equipped "
     "selection, or with none, the highest tier earned on each track."
@@ -47,7 +51,6 @@ class PointsLeaderboardEntry(BaseModel):
 
     rank: int
     id: str
-    andrew_id: str
     display_name: str
     points: float
     equipped_badges: dict[str, str] = Field(default_factory=dict)
@@ -59,7 +62,6 @@ class ClimberEntry(BaseModel):
     """Places gained on the cumulative points ranking since the period began."""
 
     id: str
-    andrew_id: str
     display_name: str
     starting_rank: int
     current_rank: int
@@ -81,7 +83,6 @@ class WinStreakEntry(WinStreakResponse):
 
     rank: int
     id: str
-    andrew_id: str
     display_name: str
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     display_badges: list[str] = Field(default_factory=list, description=DISPLAY_BADGES)
@@ -90,9 +91,22 @@ class WinStreakEntry(WinStreakResponse):
 
 class LeaderboardEntry(BaseModel):
     id: str
-    andrew_id: str
     display_name: str
     tartan_coin_balance: float
     gain: float
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
+
+
+class WeeklyLeaderboardEntry(BaseModel):
+    id: str
+    display_name: str
+    tartan_coin_balance: float
+    gains: float
+
+
+class WeeklyLeaderboardResponse(BaseModel):
+    """Payout gains over the last 7 days, or 30 days or all time when fewer than five users qualify."""
+
+    period: Literal["7d", "30d", "all_time"]
+    entries: list[WeeklyLeaderboardEntry]
