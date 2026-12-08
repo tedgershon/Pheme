@@ -2,9 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
-  BookmarkCheck,
   Check,
   Circle,
+  CircleCheck,
   CirclePlus,
   Lock,
   Medal,
@@ -209,7 +209,7 @@ function TrackCard({
             const isEquipped = equippedBadgeId === tier.id;
             const Row = isEarned ? "button" : "div";
             const StatusIcon = isEarned ? Check : isNext ? Circle : Lock;
-            const EquipIcon = isEquipped ? BookmarkCheck : CirclePlus;
+            const EquipIcon = isEquipped ? CircleCheck : CirclePlus;
             const nameId = `reward-tier-${tier.id}`;
             const detailsId = `${nameId}-details`;
             const equipIconId = `${nameId}-equip-icon`;
@@ -309,6 +309,7 @@ function TrackCard({
                     label={isEquipped ? "Equipped" : "Equip"}
                     disabled={isSaving}
                     anchor={() => document.getElementById(equipIconId)}
+                    alignOffset={-6}
                   >
                     {row}
                   </IconTooltip>

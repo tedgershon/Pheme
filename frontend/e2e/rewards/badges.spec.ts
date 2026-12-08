@@ -72,7 +72,9 @@ async function expectTooltipUnderIcon(label: Locator, icon: Locator) {
 
     const iconCenter = iconBox.x + iconBox.width / 2;
     const labelCenter = labelBox.x + labelBox.width / 2;
-    expect(Math.abs(labelCenter - iconCenter)).toBeLessThanOrEqual(1);
+    const horizontalOffset = labelCenter - iconCenter;
+    expect(horizontalOffset).toBeGreaterThanOrEqual(-7);
+    expect(horizontalOffset).toBeLessThanOrEqual(-5);
     expect(labelBox.y - iconBox.y - iconBox.height).toBeCloseTo(8, 0);
   }).toPass({ timeout: 5_000 });
 }
@@ -242,9 +244,12 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
     locked.locator("svg[data-badge-art] path").first(),
   ).toHaveAttribute("fill", "var(--color-muted)");
 
-  const save = Promise.withResolvers<void>();
+  let releaseSave!: () => void;
+  const saveGate = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
   await page.route("**/api/auth/profile", async (route) => {
-    if (route.request().method() === "PATCH") await save.promise;
+    if (route.request().method() === "PATCH") await saveGate;
     await route.continue();
   });
   try {
@@ -253,9 +258,9 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
     await expect(booth).toBeDisabled();
     await expect(booth).toBeFocused();
   } finally {
-    save.resolve();
+    releaseSave();
   }
-  const equippedIcon = booth.locator("svg.lucide-bookmark-check");
+  const equippedIcon = booth.locator("svg.lucide-circle-check");
   await expect(equippedIcon).toBeVisible();
   await expect(booth).not.toContainText("Equipped");
   await expect(booth).toHaveAttribute("aria-pressed", "true");

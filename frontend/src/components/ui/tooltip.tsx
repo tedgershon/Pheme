@@ -32,6 +32,7 @@ export function IconTooltip({
   disabled = false,
   side = "bottom",
   anchor,
+  alignOffset,
 }: {
   label: string;
   children: React.ReactElement<Record<string, unknown>>;
@@ -39,6 +40,7 @@ export function IconTooltip({
   disabled?: boolean;
   side?: "top" | "bottom" | "left" | "right";
   anchor?: Tooltip.Positioner.Props["anchor"];
+  alignOffset?: number;
 }) {
   return (
     <Tooltip.Root disabled={disabled}>
@@ -46,6 +48,7 @@ export function IconTooltip({
       <Tooltip.Portal>
         <Tooltip.Positioner
           anchor={anchor}
+          alignOffset={alignOffset}
           side={side}
           sideOffset={8}
           className="z-[80]"
