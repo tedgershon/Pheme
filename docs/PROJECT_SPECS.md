@@ -59,6 +59,16 @@ submitted markets. The transactional engine allows positive bets from
 non-creators with sufficient balance while a market is open and before its
 closing time. It updates the wallet and pool in the same transaction.
 
+Admins review proposals against the public market approval guidelines at
+`/market-guidelines`: what an approvable market includes, a profanity rule and
+ten categories that are not approved. Step one of `/markets/create` links to
+the page above the first input, and the create form's local draft survives
+reading it. On `/admin/review`, a reviewer can add a rule's published wording
+to the creator note; human review and the deny flow are unchanged.
+`frontend/src/lib/market-guidelines.ts` is the one definition of the category
+keys, labels and descriptions; market reports (#168) reuse those keys and labels
+as report reasons.
+
 The first release accepts only binary market proposals and YES/NO bets. Existing
 multichoice records remain readable under the usual visibility rules.
 
