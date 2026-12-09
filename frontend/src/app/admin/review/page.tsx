@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CategoryPicker } from "@/components/category-picker";
 import { CharacterCounter } from "@/components/character-counter";
+import { GuidelinesReference } from "@/components/guidelines-reference";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -88,6 +89,17 @@ function ReviewPanel({ market, error, onAction, onError }: ReviewPanelProps) {
   const [notesError, setNotesError] = useState<string | null>(null);
 
   const prefix = `review-${market.id}`;
+
+  function addGuideline(line: string) {
+    setNotes((prev) => {
+      const kept = prev.trimEnd();
+      return (kept ? `${kept}\n${line}` : line).slice(
+        0,
+        MAX_MARKET_REVIEW_NOTES_LENGTH,
+      );
+    });
+    setNotesError(null);
+  }
   const inputClass =
     "w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20";
 
@@ -269,6 +281,10 @@ function ReviewPanel({ market, error, onAction, onError }: ReviewPanelProps) {
       </div>
 
       <div className="space-y-3">
+        <GuidelinesReference
+          remaining={MAX_MARKET_REVIEW_NOTES_LENGTH - notes.trimEnd().length}
+          onAdd={addGuideline}
+        />
         <div className="space-y-1">
           <label
             htmlFor={`${prefix}-notes`}

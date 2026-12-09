@@ -46,6 +46,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default
   after clearing a lower-tier selection, and badges on regular and pinned
   points rows, the podium, Top Climbers and Hot Streaks.
+- `market-guidelines/`: the public approval guidelines (#190) for a signed-out
+  visitor and on a phone, the step-one note on Create Market, keyboard access
+  to its link with the draft kept after reading, and the reviewer reference on
+  `/admin/review`.
 
 ## Page gating
 

@@ -82,6 +82,7 @@ const MARKERS: Record<string, string> = {
   "/leaderboard/[[...filters]]": "Leaderboard",
   "/privacy-policy": "Privacy policy",
   "/terms-of-service": "Terms of service",
+  "/market-guidelines": "Market approval guidelines",
   "/resolutions": "Resolutions",
   "/rewards": "Rewards",
   "/sign-in": "Welcome to Pheme",
