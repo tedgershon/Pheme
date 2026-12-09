@@ -79,12 +79,12 @@ Other users see a user by username and, when one is set, display name ([#160](ht
 | `anon`, `demo` | None. |
 | `user` | Their own, from `GET /api/auth/me` (shown on Profile, Edit profile and Portfolio, not the account menu; marked Private on Profile, and a disabled field with a lock on Edit profile, so it takes no focus or cursor). |
 | `admin` | Their own; creators, reviewers and dispute submitters in the review, resolution and dispute queues (§7e). |
-| `super_admin` | As `admin`, plus the user search in Manage User Roles (`GET /api/admin/users/search`). |
+| `super_admin` | As `admin`, plus every account's Andrew ID in the Manage User Roles directory (`GET /api/admin/users`). |
 
 - **Presentation.** With a display name, it is the main label and the username is the second line, in the place ranking rows used for the Andrew ID. Without one, the username is the main label, shown once. Compact rankings, the podium, home highlights and the account menu use the main label; the account menu shows the username under it. The UUID stays the internal identity and row key.
 - **First sign-in.** A new account gets a suggested `user<number>` username from a database counter unrelated to the email or Andrew ID, and no display name; Google's name is not used. Until the user confirms a username (`POST /api/auth/profile`), every page except `/sign-in` shows the username step in its place, so leaving and returning resumes it and saving reveals the requested page, deep links included. Accounts that existed before the `20261208000000_private_andrew_ids` migration received distinct neutral usernames and skip the step; display names that equalled the Andrew ID or email prefix were cleared.
 - **Public profile fields.** `id`, `username`, `display_name`, `avatar_url`, `equipped_badges`, `tartan_coin_balance`, `role` and `created_at`.
-- **Database boundary.** The `anon` and `authenticated` roles hold column-level `SELECT` on `profiles` without `andrew_id` or the setup timestamp, so a direct read, filter or embed that names `andrew_id`, and `select=*`, is refused (`42501`). No public RPC returns the column; `admin_dispute_submissions` does, after its own admin check. The five ranking functions return `username` and `display_name`. The API reads Andrew IDs with the service credential, only for the caller's own profile and after `require_admin` / `require_super_admin`. The [disposable-database suite](../supabase/tests/private_andrew_ids.sql) checks the grants, constraints and RPC results; the migration harness checks concurrent signups and username claims; and [`frontend/e2e/hygiene/andrew-ids.spec.ts`](../frontend/e2e/hygiene/andrew-ids.spec.ts) checks rendered rankings, public JSON and direct reads as a guest and as a peer, the editor's locked field and the first sign-in step.
+- **Database boundary.** The `anon` and `authenticated` roles hold column-level `SELECT` on `profiles` without `andrew_id` or the setup timestamp, so a direct read, filter or embed that names `andrew_id`, and `select=*`, is refused (`42501`). No public RPC returns the column; `admin_dispute_submissions` does, after its own admin check, and `admin_list_users` (the user directory) is executable only by the service role. The five ranking functions return `username` and `display_name`. The API reads Andrew IDs with the service credential, only for the caller's own profile and after `require_admin` / `require_super_admin`. The [disposable-database suite](../supabase/tests/private_andrew_ids.sql) checks the grants, constraints and RPC results; the migration harness checks concurrent signups and username claims; and [`frontend/e2e/hygiene/andrew-ids.spec.ts`](../frontend/e2e/hygiene/andrew-ids.spec.ts) checks rendered rankings, public JSON and direct reads as a guest and as a peer, the editor's locked field and the first sign-in step.
 
 ---
 
@@ -367,7 +367,7 @@ or account changes, including private market details and admin review results.
 | GET | `/creator-follow-up?offset=&limit=` | `401` / `403` | `200` | `200` |
 | POST | `/markets/{id}/propose` | `401` / `403` | `200` on an eligible binary market with YES/NO and evidence, `409` if ineligible | same |
 | GET | `/dashboard/queues` | `401` / `403` | `200` | `200` |
-| GET | `/users/search` | `401` / `403` | `403` | `200` |
+| GET | `/users?q=&after=&limit=` | `401` / `403` | `403` | `200` with or without `q`; `422` for a `limit` outside 1 to 500 |
 | PUT | `/users/{id}/role` | `401` / `403` | `403` | `200`; `400` if target=self |
 | POST | `/markets/{id}/backroll` | `401` / `403` | `200` if `M.status != 'resolved'` else `400`; `409` once the market has been backrolled | same |
 | GET | `/markets/review` | `401` / `403` | `200` | `200` |
@@ -381,6 +381,16 @@ market or user rows. They call `admin_dashboard_activity` and
 `admin_market_queues` with the caller's JWT; the functions refuse anyone who is
 not an admin, a super admin or the service credential. `GET /dashboard/queues`
 first applies expired transitions, like the queue listings below.
+
+**User directory (#161):** `GET /users` lists every account, users, admins
+and super admins alike, ordered by Andrew ID from A to Z ignoring case, then by
+the stored spelling. `q` keeps Andrew IDs that contain it, ignoring case. Each
+response holds up to `limit` accounts (default 200, at most 500) and a
+`next_cursor`, the last Andrew ID listed, to pass as `after`; it is `null` on the
+last page. Manage User Roles reads every page when it opens or filters, so the
+whole directory is listed without a "load more" step. The route calls
+`admin_list_users` with the service credential after `require_super_admin`;
+admins and API roles cannot list accounts.
 
 **Admin resolution queue:** `GET /markets/admin-review` first applies expired
 dispute/community transitions, then lists `admin_review` markets oldest close

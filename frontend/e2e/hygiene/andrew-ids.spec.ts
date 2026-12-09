@@ -425,10 +425,10 @@ test("admins keep their existing Andrew ID lookups", async ({
   const search = await apiAs(
     "super_admin",
     "GET",
-    "/api/admin/users/search?q=test-user",
+    "/api/admin/users?q=test-user",
   );
   expect(search.status).toBe(200);
-  expect(search.body).toEqual(
+  expect((search.body as { users: unknown[] }).users).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: ROLE_IDS.user, andrew_id: "test-user" }),
     ]),

@@ -315,7 +315,10 @@ async function searchUsers(page: Page, query: string) {
     await input.fill("");
     await input.fill(query);
     await page.getByRole("button", { name: "Search" }).click();
-    await expect(page.getByRole("table")).toBeVisible({ timeout: 2_000 });
+    // The full directory is already shown; wait for the filtered one.
+    await expect(page.getByText(`matching “${query}”`)).toBeVisible({
+      timeout: 2_000,
+    });
   }).toPass();
 }
 
@@ -347,13 +350,11 @@ describeControl("6c", "Search Users input (/admin/users)", () => {
       }),
     ).toBeVisible();
     await expectCell("hidden", page.getByPlaceholder("Search by Andrew ID..."));
-    // §6d: the search API is super-admin only.
-    const result = await apiAs(
-      "admin",
-      "GET",
-      "/api/admin/users/search?q=test",
-    );
-    expect(result.status).toBe(403);
+    // §7e: the directory API is super-admin only, with or without a query.
+    for (const path of ["/api/admin/users", "/api/admin/users?q=test"]) {
+      const result = await apiAs("admin", "GET", path);
+      expect(result.status).toBe(403);
+    }
   });
 });
 

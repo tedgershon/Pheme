@@ -205,8 +205,9 @@ scrubber replaces `andrew_id`, `email`, `display_name`, `access_token`,
 request data, breadcrumb and span data). It also replaces `http.query`, the
 query string of outgoing Supabase requests, whose PostgREST filters can carry
 search text. `before_send` filters the `authorization`, `cookie` and
-`x-api-key` headers, and in the inbound query string the `q` parameter (the
-super-admin user search) and identifier-named parameters. The browser config
+`x-api-key` headers, and in the inbound query string the `q` and `after`
+parameters (the super-admin user directory's filter and Andrew ID cursor) and
+identifier-named parameters. The browser config
 removes `andrew_id` from `event.user`. These are key-based filters; free text
 in an exception message is not scrubbed. Use UUIDs and minimal relevant
 context.

@@ -26,6 +26,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
   button and the notification delete button, with a mouse, the keyboard
   (Escape hides the label without activating the control) and a touch tap.
+- `admin-users/`: Manage User Roles (#161): every account by Andrew ID A to Z
+  on open, more than 20 accounts seeded out of order through the last row,
+  filtering, Clear, promotion and demotion under a filter, and the list API's
+  refusals for guests, users and admins.
 - `admin-dashboard/`: queue links, the Voting filter, overdue and expired
   timers, the weekly activity default, activity updates after a deadline, and retrying failed refreshes. The admin control tests also follow a creator challenge to an admin proposal.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
