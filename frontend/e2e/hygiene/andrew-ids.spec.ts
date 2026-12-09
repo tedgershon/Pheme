@@ -514,6 +514,16 @@ test.describe("first sign-in", () => {
         "That username is taken. Choose another.",
       );
       await expect(username).toHaveValue(fixtureUsername("admin"));
+      // So is a name with profanity or a slur in it (#191); setup stays open.
+      await username.fill("caseyb0llocks");
+      await cont.click();
+      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+        "Choose a different username. Usernames can't contain profanity or slurs.",
+      );
+      await expect(username).toHaveValue("caseyb0llocks");
+      await page.reload();
+      await expect(heading).toBeVisible();
+      await expect(username).toHaveValue(suggestion);
 
       // Accepting the suggestion counts as choosing; the name stays blank.
       await username.fill(suggestion);

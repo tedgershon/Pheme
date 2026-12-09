@@ -21,6 +21,7 @@ from schemas.user import (
     UpdateProfileRequest,
     UserProfileResponse,
 )
+from services.username_policy import PROHIBITED_TERMS
 
 router = APIRouter(prefix="/api/auth", tags=["auth"], responses=error_responses(400, 401))
 logger = logging.getLogger(__name__)
@@ -51,8 +52,13 @@ def _sanitize_display_name(raw_name: str | None) -> str | None:
     return normalized
 
 
-def _validate_username(raw_username: str) -> str:
-    """A public username as stored: 3 to 20 ASCII letters or digits, lowercased."""
+def _validate_username(raw_username: str, current_username: str | None) -> str:
+    """A public username as stored: 3 to 20 ASCII letters or digits, lowercased.
+
+    A new username must not contain a prohibited term (#191). The caller's
+    current username is not checked again, so saving it with other fields
+    still works after the term list changes.
+    """
     username = raw_username.strip().lower()
     if len(username) < 3:
         raise AppError(
@@ -65,6 +71,12 @@ def _validate_username(raw_username: str) -> str:
             status.HTTP_400_BAD_REQUEST,
             ErrorCode.VALIDATION_FAILED,
             'Username must be 3 to 20 characters, using only letters and numbers.',
+        )
+    if username != current_username and PROHIBITED_TERMS.contains_prohibited_term(username):
+        raise AppError(
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.VALIDATION_FAILED,
+            "Choose a different username. Usernames can't contain profanity or slurs.",
         )
     return username
 
@@ -159,7 +171,7 @@ async def create_or_update_profile(
     same fields. The Andrew ID cannot be set here or anywhere else.
     """
     return _save_profile(supabase, current_user["id"], {
-        "username": _validate_username(body.username),
+        "username": _validate_username(body.username, current_user.get("username")),
         "display_name": _sanitize_display_name(body.display_name),
         "username_confirmed_at": datetime.now(UTC).isoformat(),
     })
@@ -179,7 +191,7 @@ async def update_profile(
     fields_set = body.model_fields_set or set()
 
     if body.username is not None:
-        updates["username"] = _validate_username(body.username)
+        updates["username"] = _validate_username(body.username, current_user.get("username"))
     if "display_name" in fields_set:
         updates["display_name"] = _sanitize_display_name(body.display_name)
 

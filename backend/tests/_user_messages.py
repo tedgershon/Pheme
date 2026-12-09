@@ -84,6 +84,7 @@ VARIANT_MESSAGES = {
 
 DYNAMIC_CODES = {
     "VALIDATION_FAILED": {
+        "Choose a different username. Usernames can't contain profanity or slurs.",
         "Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.",
         "Explanation must be 1 to 1000 characters.",
         "No fields to update",

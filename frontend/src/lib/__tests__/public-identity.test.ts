@@ -6,6 +6,7 @@ import {
   isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
+  USERNAME_NOT_ALLOWED,
   USERNAME_RULE,
   USERNAME_TOO_SHORT,
   usernameError,
@@ -60,9 +61,13 @@ describe("username rule", () => {
     expect(usernameError(value)).toBe(USERNAME_RULE);
   });
 
-  it("puts either API username message on the field", () => {
+  it("puts every API username message on the field", () => {
     expect(isUsernameRuleMessage(USERNAME_TOO_SHORT)).toBe(true);
     expect(isUsernameRuleMessage(USERNAME_RULE)).toBe(true);
+    expect(isUsernameRuleMessage(USERNAME_NOT_ALLOWED)).toBe(true);
+    expect(USERNAME_NOT_ALLOWED).toBe(
+      "Choose a different username. Usernames can't contain profanity or slurs.",
+    );
     expect(isUsernameRuleMessage("Failed to update profile.")).toBe(false);
   });
 
