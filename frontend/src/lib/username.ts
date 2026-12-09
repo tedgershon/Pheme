@@ -13,9 +13,20 @@ export const USERNAME_TOO_SHORT = "Your username must be at least 3 characters";
 export const USERNAME_RULE =
   "Username must be 3 to 20 characters, using only letters and numbers.";
 
+/**
+ * The API's wording for a username with profanity or a slur in it (#191). The
+ * API checks names at save time; the term list never reaches the browser.
+ */
+export const USERNAME_NOT_ALLOWED =
+  "Choose a different username. Usernames can't contain profanity or slurs.";
+
 /** Whether an API message is about the username, so it belongs on its field. */
 export function isUsernameRuleMessage(message: string): boolean {
-  return message === USERNAME_TOO_SHORT || message === USERNAME_RULE;
+  return (
+    message === USERNAME_TOO_SHORT ||
+    message === USERNAME_RULE ||
+    message === USERNAME_NOT_ALLOWED
+  );
 }
 
 /** The username as the API stores it: trimmed and lowercased. */
