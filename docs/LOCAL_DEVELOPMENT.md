@@ -47,6 +47,10 @@ users, markets, balances or privileged accounts. New signups receive the normal
 Ports 45320–45329 avoid the default range reserved on the development Windows
 machine. Studio is `http://127.0.0.1:45323`, the API is
 `http://127.0.0.1:45321`, and the test inbox is `http://127.0.0.1:45324`.
+The test inbox also accepts SMTP on port 45325. `scripts/configure_local_env.py`
+points the backend's contact form (`/contact`) at it, so a submitted request
+appears there, addressed to `contact-inbox@example.test`, instead of reaching a
+real mailbox ([HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery)).
 Optional Studio log analytics is disabled; application Sentry can remain unset.
 
 ## Environment files and application servers

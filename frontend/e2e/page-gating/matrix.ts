@@ -83,6 +83,7 @@ const MARKERS: Record<string, string> = {
   "/privacy-policy": "Privacy policy",
   "/terms-of-service": "Terms of service",
   "/market-guidelines": "Market approval guidelines",
+  "/contact": "Contact Pheme",
   "/resolutions": "Resolutions",
   "/rewards": "Rewards",
   "/sign-in": "Welcome to Pheme",

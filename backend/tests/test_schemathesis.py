@@ -8,6 +8,7 @@ import pytest
 import schemathesis
 from _matrix_cells import MATRIX_CELLS, UNKNOWN_ID
 from _matrix_rpc import RPC_HANDLERS
+from conftest import RecordingMailer, UnlimitedContactLimiter
 from conftest import TestDatabase as FixtureDatabase
 from hypothesis import assume, settings
 from schemathesis.checks import (
@@ -21,6 +22,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from dependencies import get_supabase_client, get_supabase_service_client
+from services.contact_delivery import get_contact_limiter, get_contact_mailer
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("SCHEMATHESIS") != "1", reason="schemathesis is opt-in via SCHEMATHESIS=1"
@@ -48,6 +50,7 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/markets/{market_id}/dispute/votes"),
     ("GET", "/api/rewards/badges"),
     ("GET", "/api/rewards/badges/{user_id}"),
+    ("POST", "/api/contact"),
 }
 
 
@@ -66,6 +69,10 @@ def isolated_app(monkeypatch, test_profiles, sentry_events):
     monkeypatch.setattr("dependencies.create_client", unexpected_client)
     monkeypatch.setitem(main.app.dependency_overrides, get_supabase_client, fresh_database)
     monkeypatch.setitem(main.app.dependency_overrides, get_supabase_service_client, fresh_database)
+    # Generated contact requests are recorded, never sent, and never rate limited.
+    mailer = RecordingMailer()
+    monkeypatch.setitem(main.app.dependency_overrides, get_contact_mailer, lambda: mailer)
+    monkeypatch.setitem(main.app.dependency_overrides, get_contact_limiter, UnlimitedContactLimiter)
 
     # Serve the actual app's schema on a test-only route even when production
     # settings have disabled /openapi.json on main.app.

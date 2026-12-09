@@ -250,6 +250,16 @@ supplied images in `frontend/public/assets/`.
 - Home (`/`) features an open market, up to three markets pending resolution,
   leaderboard highlights and up to six other popular open markets ordered by
   pool size. **Browse all markets** opens the full listing at `/markets`.
+- The privacy policy (`/privacy-policy`) and terms of service
+  (`/terms-of-service`) link to a public contact form at `/contact` for
+  support, privacy and account-deletion requests. It needs no sign-in. The
+  backend emails each request to a monitored inbox set in private server
+  configuration (`POST /api/contact`, [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery));
+  the requester's address becomes the Reply-To, and the browser never sees the
+  inbox's address. An account-deletion request needs no message; before
+  deleting anything, the operator sends a confirmation request to the
+  account's `@andrew.cmu.edu` address, which the requester approves. Requests are not stored in
+  the database.
 
 See [DATA_MODEL.md](DATA_MODEL.md) for persistence details and
 [MIGRATIONS.md](MIGRATIONS.md) before provisioning a database.

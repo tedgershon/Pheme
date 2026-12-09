@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
 from dependencies import get_supabase_client, get_supabase_service_client
+from services.contact_delivery import get_contact_limiter, get_contact_mailer
 
 # Shared with the browser fixtures in frontend/e2e/ so both suites use the same
 # stable identities.
@@ -240,13 +241,37 @@ def fixture_database(test_profiles):
     return TestDatabase(test_profiles)
 
 
+class RecordingMailer:
+    """Stands in for SMTP delivery: keeps each submission instead of sending it."""
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, submission):
+        self.sent.append(submission)
+
+
+class UnlimitedContactLimiter:
+    def allow(self, _client):
+        return True
+
+
 @pytest.fixture(scope="session")
-def app_client(fixture_database):
+def contact_outbox():
+    return RecordingMailer()
+
+
+@pytest.fixture(scope="session")
+def app_client(fixture_database, contact_outbox):
     import main
 
     previous = main.app.dependency_overrides.copy()
     main.app.dependency_overrides[get_supabase_client] = lambda: fixture_database
     main.app.dependency_overrides[get_supabase_service_client] = lambda: fixture_database
+    # The contact form never sends email from the API tests (test_contact.py
+    # covers SMTP delivery and the limiter directly).
+    main.app.dependency_overrides[get_contact_mailer] = lambda: contact_outbox
+    main.app.dependency_overrides[get_contact_limiter] = UnlimitedContactLimiter
     try:
         with TestClient(main.app) as client:
             yield client

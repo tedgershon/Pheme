@@ -32,6 +32,8 @@ PUBLIC = {
         "/api/leaderboard/win-streaks",
     )
 }
+# Public routes that never read the caller's identity.
+UNAUTHENTICATED = {("POST", "/api/contact")}
 AUTHENTICATED = {
     ("GET", "/api/auth/me"), ("POST", "/api/auth/profile"),
     ("PATCH", "/api/auth/profile"), ("POST", "/api/auth/claim-daily"),
@@ -70,6 +72,7 @@ def test_all_mounted_routes_have_reviewed_auth_dependencies():
 
     expected = {
         **dict.fromkeys(PUBLIC, get_current_user_optional),
+        **dict.fromkeys(UNAUTHENTICATED, None),
         **dict.fromkeys(AUTHENTICATED, get_current_user),
         **dict.fromkeys(ADMIN, require_admin),
         **dict.fromkeys(SUPER_ADMIN, require_super_admin),

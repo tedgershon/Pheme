@@ -32,6 +32,7 @@ USER_FACING_MESSAGES = {
     "BET_INVALID_AMOUNT": "Bet amount must be positive.",
     "CLAIM_ALREADY_TODAY": "Already claimed today.",
     "CLAIM_AT_BALANCE_CAP": "Balance is at or above the 5,000 coin daily claim cap.",
+    "CONTACT_DELIVERY_FAILED": "We couldn't send your request. Try again in a few minutes.",
     "COMMUNITY_VOTE_CREATOR_RESTRICTED": "Market creators cannot cast community votes on their own market.",
     "COMMUNITY_VOTE_DUPLICATE": "You have already voted on this market's resolution.",
     "DISPUTE_ALREADY_FILED": "You have already submitted a concern for this market.",
@@ -52,6 +53,7 @@ USER_FACING_MESSAGES = {
     "MARKET_NOT_PENDING_RESOLUTION": "Market is not in its resolution period.",
     "MARKET_NOT_PENDING_REVIEW": "Market is not pending review.",
     "NOTIFICATION_NOT_FOUND": "Notification not found.",
+    "RATE_LIMITED": "Too many requests. Try again later.",
     "RESOLUTION_NOT_CREATOR": "Only the market creator can do this.",
     "RESOLUTION_WINDOW_EXPIRED": "The resolution window has expired.",
     "SUPER_ADMIN_REQUIRED": "Super admin access required.",
@@ -97,4 +99,4 @@ DYNAMIC_CODES = {
     },
 }
 
-UNUSED_CODES = {"MARKET_NOT_DISPUTED", "RATE_LIMITED"}
+UNUSED_CODES = {"MARKET_NOT_DISPUTED"}

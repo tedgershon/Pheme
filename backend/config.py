@@ -1,5 +1,6 @@
 import re
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
@@ -21,6 +22,24 @@ class Settings(BaseSettings):
     sentry_environment: str = "development"
     sentry_release: str | None = None
     sentry_traces_sample_rate: float = 0.1
+
+    # Contact form delivery (#167). Private server configuration only: never
+    # put these in a NEXT_PUBLIC_ variable, the repository or a response.
+    # The recipient is the monitored inbox; the sender is an address the SMTP
+    # provider lets these credentials send from.
+    contact_recipient: str = ""
+    contact_sender: str = ""
+    contact_smtp_host: str = ""
+    contact_smtp_port: int = 587
+    contact_smtp_username: str = ""
+    contact_smtp_password: str = ""
+    # "none" (no TLS) is accepted only for a loopback host, such as the local
+    # Supabase stack's test mailbox.
+    contact_smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    # Accepted submissions per hour on one server instance: from one client,
+    # and in total.
+    contact_client_limit_per_hour: int = 5
+    contact_overall_limit_per_hour: int = 30
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

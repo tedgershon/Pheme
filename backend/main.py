@@ -19,6 +19,7 @@ from routers import (
     admin,
     auth,
     bets,
+    contact,
     leaderboard,
     markets,
     notifications,
@@ -112,6 +113,7 @@ app.include_router(notifications.router)
 app.include_router(portfolio.router)
 app.include_router(leaderboard.router)
 app.include_router(rewards.router)
+app.include_router(contact.router)
 
 
 @app.get("/")

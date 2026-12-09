@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { CONTACT_PATH } from "@/lib/contact";
 
 export const metadata: Metadata = { title: "Privacy policy | Pheme" };
+
+const linkClass = "underline underline-offset-2";
 
 export default function PrivacyPolicyPage() {
   return (
@@ -9,48 +13,43 @@ export default function PrivacyPolicyPage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">What we collect and why</h2>
         <p>
-          When you sign in, Google shares your account ID, email and basic
-          profile, including your name and any Google profile picture. Pheme
-          uses these details to check eligibility, create your profile and
-          recognize you when you return. Cookies keep you signed in. We store
-          your last active date and your current and longest login streaks to
-          show you how many consecutive days you have visited.
-        </p>
-        <p>
-          We store your market proposals, predictions, votes, disputes and coin
-          history to run markets, resolve disputes and calculate balances. Our
-          service providers store your account details, activity and uploaded
-          photos for us. Our error-reporting provider may receive your Pheme
-          account ID when something goes wrong.
+          When you sign in, Google shares your name, email address and profile
+          picture. Pheme uses these details to check eligibility, create your
+          profile and recognize you when you return. We also store your last
+          active date, your current and longest login streaks, and track what
+          you do on Pheme, such as your market proposals, predictions, and coin
+          balance.
         </p>
       </section>
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">What others can see</h2>
         <p>
-          Other users see your username, and your display name if you set one.
-          Public leaderboard entries include your username, display name, coin
-          totals, win streaks, badges and uploaded photo. Your Andrew ID (taken
-          from your email address) is hidden from other users: only you and the
-          admins who review markets and manage accounts can see it. Approved
-          markets and dispute explanations are also public.
+          Other users can see your username, display name, profile photo, Tartan
+          Coins, badges and rankings, along with the markets you create and your
+          predictions. Your Andrew ID and email address are hidden from other
+          users.
         </p>
       </section>
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">Your choices</h2>
         <p>
-          You can change your username or display name, or remove your photo, in
-          your profile. Disconnecting Pheme in your{" "}
+          You can change your username, display name or photo in your profile.
+          Disconnecting Pheme in your{" "}
           <a
-            className="underline"
+            className={linkClass}
             href="https://myaccount.google.com/connections"
           >
             Google Account settings
           </a>{" "}
-          stops future access to Google. Your existing Pheme records are kept.
+          stops Pheme from using your Google sign-in but does not delete your
+          account.
         </p>
         <p>
-          For support, questions about your data or an account deletion request,
-          email tedgershon [at] gmail [dot] com.
+          For support, questions about your data or an account deletion request,{" "}
+          <Link className={linkClass} href={CONTACT_PATH}>
+            fill out the form here
+          </Link>
+          .
         </p>
       </section>
     </article>

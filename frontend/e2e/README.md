@@ -46,6 +46,12 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default
   after clearing a lower-tier selection, and badges on regular and pinned
   points rows, the podium, Top Climbers and Hot Streaks.
+- `contact/`: the public contact form (#167). A signed-out request of each type
+  reaches the local stack's test mailbox (`support/mailbox.ts`) with its type
+  in the subject and the requester as Reply-To; the recipient address appears
+  in no page, request or response. Also the deletion note, checks before
+  sending, a retry after a failed delivery, the honeypot and a phone layout.
+  `page-gating/policies.spec.ts` checks the policy copy and its links.
 - `market-guidelines/`: the public approval guidelines (#190) for a signed-out
   visitor and on a phone, the step-one note on Create Market, keyboard access
   to its link with the draft kept after reading, and the reviewer reference on
