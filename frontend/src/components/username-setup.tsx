@@ -13,9 +13,9 @@ import { useCompleteProfileSetup } from "@/lib/query/mutations/auth";
 import { useSession } from "@/lib/SessionProvider";
 import type { UserProfile } from "@/lib/types";
 import {
+  isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
-  USERNAME_RULE,
   usernameError,
 } from "@/lib/username";
 
@@ -50,7 +50,7 @@ export function UsernameSetup({ user }: { user: UserProfile }) {
         "Could not save your username. Try again.",
       );
       // The form keeps what the user typed so they can adjust it.
-      if (code === "USERNAME_TAKEN" || message === USERNAME_RULE) {
+      if (code === "USERNAME_TAKEN" || isUsernameRuleMessage(message)) {
         setFieldError(message);
       } else {
         setFormError(message);
@@ -85,6 +85,7 @@ export function UsernameSetup({ user }: { user: UserProfile }) {
         <DisplayNameField
           value={displayName}
           onChange={setDisplayName}
+          username={username}
           disabled={setup.isPending}
         />
         {formError && (

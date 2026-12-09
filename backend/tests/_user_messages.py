@@ -91,6 +91,7 @@ DYNAMIC_CODES = {
         "One or more equipped badge ids are invalid",
         "Role must be 'user' or 'admin'.",
         "Username must be 3 to 20 characters, using only letters and numbers.",
+        "Your username must be at least 3 characters",
     },
 }
 

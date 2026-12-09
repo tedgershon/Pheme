@@ -177,14 +177,23 @@ def test_setup_accepts_a_custom_username_and_display_name(as_role, own_profile):
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
-@pytest.mark.parametrize("username", ["ab", "AB", "tar tan", "tar.tan", "tar_tan", "tartañ", "", "a" * 21])
-def test_usernames_outside_the_rule_are_refused(as_role, own_profile, method, username):
+@pytest.mark.parametrize(
+    ("username", "message"),
+    [
+        *((short, "Your username must be at least 3 characters") for short in ["ab", "AB", " a ", ""]),
+        *(
+            (invalid, "Username must be 3 to 20 characters, using only letters and numbers.")
+            for invalid in ["tar tan", "tar.tan", "tar_tan", "tartañ", "a" * 21]
+        ),
+    ],
+)
+def test_usernames_outside_the_rule_are_refused(as_role, own_profile, method, username, message):
     response = as_role("user").request(method, PROFILE, json={"username": username})
 
     assert response.status_code == 400
     detail = response.json()["detail"]
     assert detail["code"] == "VALIDATION_FAILED"
-    assert detail["message"] == "Username must be 3 to 20 characters, using only letters and numbers."
+    assert detail["message"] == message
     assert own_profile["username"] == "testuser"
 
 

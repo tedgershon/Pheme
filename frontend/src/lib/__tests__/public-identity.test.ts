@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { primaryName, secondaryName } from "../public-name";
 import {
+  filterDisplayNameInput,
+  filterUsernameInput,
+  isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
   USERNAME_RULE,
+  USERNAME_TOO_SHORT,
   usernameError,
 } from "../username";
 
@@ -38,17 +42,48 @@ describe("username rule", () => {
     },
   );
 
+  it.each(["", "a", "ab", " ab ", "AB"])("refuses %j as too short", (value) => {
+    expect(usernameError(value)).toBe(USERNAME_TOO_SHORT);
+    expect(USERNAME_TOO_SHORT).toBe(
+      "Your username must be at least 3 characters",
+    );
+  });
+
   it.each([
-    "ab",
     "tar tan",
     "tar.tan",
     "tar_tan",
     "tar-tan",
     "tartañ",
-    "",
     "a".repeat(21),
   ])("refuses %j", (value) => {
     expect(usernameError(value)).toBe(USERNAME_RULE);
+  });
+
+  it("puts either API username message on the field", () => {
+    expect(isUsernameRuleMessage(USERNAME_TOO_SHORT)).toBe(true);
+    expect(isUsernameRuleMessage(USERNAME_RULE)).toBe(true);
+    expect(isUsernameRuleMessage("Failed to update profile.")).toBe(false);
+  });
+
+  it.each([
+    ["Tar Tan_42!", "tartan42"],
+    ["casey.g", "caseyg"],
+    ["tartañ@cmu", "tartacmu"],
+    ["émoji😀ok", "mojiok"],
+    ["a1".repeat(15), "a1".repeat(10)],
+  ])("keeps only lowercase letters and digits of %j", (typed, kept) => {
+    expect(filterUsernameInput(typed)).toBe(kept);
+  });
+
+  it.each([
+    ["Scotty Dog", "Scotty Dog"],
+    ["Mary-Kate O'Brien", "Mary-Kate OBrien"],
+    ["dr._who <script>", "dr._who script"],
+    ["Zoë 😀!", "Zo "],
+    ["a!".repeat(40), "a".repeat(32)],
+  ])("keeps only display name characters of %j", (typed, kept) => {
+    expect(filterDisplayNameInput(typed)).toBe(kept);
   });
 
   it("stores usernames in lowercase", () => {

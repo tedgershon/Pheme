@@ -54,6 +54,12 @@ def _sanitize_display_name(raw_name: str | None) -> str | None:
 def _validate_username(raw_username: str) -> str:
     """A public username as stored: 3 to 20 ASCII letters or digits, lowercased."""
     username = raw_username.strip().lower()
+    if len(username) < 3:
+        raise AppError(
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.VALIDATION_FAILED,
+            'Your username must be at least 3 characters',
+        )
     if not USERNAME_RE.fullmatch(username):
         raise AppError(
             status.HTTP_400_BAD_REQUEST,

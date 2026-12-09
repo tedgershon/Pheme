@@ -70,18 +70,18 @@ Other users see a user by username and, when one is set, display name ([#160](ht
 
 | Field | Who sees it | Rules |
 |---|---|---|
-| Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types; the database checks the stored form. The owner can change it. |
-| Display Name | Everyone | Optional and not unique; trimmed, `NULL` when unset. The owner can set or clear it. |
+| Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types, and the editor does not accept any other character; the database checks the stored form. A name under 3 characters is refused with `Your username must be at least 3 characters`, anything else outside the rule with the 3-to-20 rule. The owner can change it. |
+| Display Name | Everyone | Optional and not unique; up to 32 ASCII letters, digits, spaces, periods, underscores or hyphens, trimmed, `NULL` when unset. The editor does not accept other characters and the API refuses them. The owner can set or clear it. |
 | Andrew ID | Owner; admin workflows below | Taken from the sign-in email at signup and never changed: no API accepts it, the API's service credential has no `UPDATE` on it, and a trigger refuses any change. |
 
 | Who | Andrew IDs they can retrieve |
 |---|---|
 | `anon`, `demo` | None. |
-| `user` | Their own, from `GET /api/auth/me` (shown on Profile, Portfolio and the account menu; locked and marked Private on Profile and Edit profile). |
+| `user` | Their own, from `GET /api/auth/me` (shown on Profile, Edit profile and Portfolio, not the account menu; marked Private on Profile, and a disabled field with a lock on Edit profile, so it takes no focus or cursor). |
 | `admin` | Their own; creators, reviewers and dispute submitters in the review, resolution and dispute queues (§7e). |
 | `super_admin` | As `admin`, plus the user search in Manage User Roles (`GET /api/admin/users/search`). |
 
-- **Presentation.** With a display name, it is the main label and the username is the second line, in the place ranking rows used for the Andrew ID. Without one, the username is the main label, shown once. Compact rankings, the podium, home highlights and the account menu use the main label. The UUID stays the internal identity and row key.
+- **Presentation.** With a display name, it is the main label and the username is the second line, in the place ranking rows used for the Andrew ID. Without one, the username is the main label, shown once. Compact rankings, the podium, home highlights and the account menu use the main label; the account menu shows the username under it. The UUID stays the internal identity and row key.
 - **First sign-in.** A new account gets a suggested `user<number>` username from a database counter unrelated to the email or Andrew ID, and no display name; Google's name is not used. Until the user confirms a username (`POST /api/auth/profile`), every page except `/sign-in` shows the username step in its place, so leaving and returning resumes it and saving reveals the requested page, deep links included. Accounts that existed before the `20261208000000_private_andrew_ids` migration received distinct neutral usernames and skip the step; display names that equalled the Andrew ID or email prefix were cleared.
 - **Public profile fields.** `id`, `username`, `display_name`, `avatar_url`, `equipped_badges`, `tartan_coin_balance`, `role` and `created_at`.
 - **Database boundary.** The `anon` and `authenticated` roles hold column-level `SELECT` on `profiles` without `andrew_id` or the setup timestamp, so a direct read, filter or embed that names `andrew_id`, and `select=*`, is refused (`42501`). No public RPC returns the column; `admin_dispute_submissions` does, after its own admin check. The five ranking functions return `username` and `display_name`. The API reads Andrew IDs with the service credential, only for the caller's own profile and after `require_admin` / `require_super_admin`. The [disposable-database suite](../supabase/tests/private_andrew_ids.sql) checks the grants, constraints and RPC results; the migration harness checks concurrent signups and username claims; and [`frontend/e2e/hygiene/andrew-ids.spec.ts`](../frontend/e2e/hygiene/andrew-ids.spec.ts) checks rendered rankings, public JSON and direct reads as a guest and as a peer, the editor's locked field and the first sign-in step.

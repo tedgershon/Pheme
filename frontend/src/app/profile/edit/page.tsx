@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera } from "lucide-react";
+import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { AndrewIdField } from "@/components/profile-identity";
@@ -23,9 +23,9 @@ import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import {
+  isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
-  USERNAME_RULE,
   usernameError,
 } from "@/lib/username";
 import { cn } from "@/lib/utils";
@@ -158,7 +158,7 @@ export default function EditProfilePage() {
       console.error("Profile save error:", err);
       const { code, message } = parseApiError(err, "Failed to update profile.");
       // A taken or invalid username is shown on its field; the input stays.
-      if (code === "USERNAME_TAKEN" || message === USERNAME_RULE) {
+      if (code === "USERNAME_TAKEN" || isUsernameRuleMessage(message)) {
         setUsernameFieldError(message);
         setMessage(null);
       } else {
@@ -219,8 +219,14 @@ export default function EditProfilePage() {
                 type="button"
                 onClick={handleRemovePhoto}
                 disabled={saving}
-                className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
+                data-slot="button"
+                // One step below the profile page's xs outline buttons.
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "xs" }),
+                  "h-5 px-1.5 text-[11px]",
+                )}
               >
+                <Trash2 aria-hidden="true" className="size-2.5" />
                 Remove photo
               </button>
             )}
@@ -244,6 +250,7 @@ export default function EditProfilePage() {
           <DisplayNameField
             value={displayName}
             onChange={setDisplayName}
+            username={username}
             disabled={saving}
           />
 

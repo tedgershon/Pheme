@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "../fixtures";
-import { REPO_ROOT } from "../support/local-stack";
+import { fixtureUsername, REPO_ROOT } from "../support/local-stack";
 
 test("the name card reveals its pencil on hover and opens the editor with the keyboard", async ({
   page,
@@ -11,9 +11,11 @@ test("the name card reveals its pencil on hover and opens the editor with the ke
   const trigger = page.getByRole("button", { name: "Account menu" });
   await trigger.click();
   const card = page.getByRole("link", { name: "Edit profile" });
+  // The card names the account by its public username, never its Andrew ID.
+  await expect(card).not.toContainText("test-user");
   const pencil = card.locator("svg").locator("..");
   await expect(pencil).toHaveCSS("opacity", "0");
-  await card.getByText("test-user", { exact: true }).hover();
+  await card.getByText(fixtureUsername("user"), { exact: true }).hover();
   await expect(pencil).toHaveCSS("opacity", "0");
   await pencil.hover();
   await expect(pencil).toHaveCSS("opacity", "1");
@@ -40,7 +42,7 @@ test.describe("touch account menu", () => {
     await page.getByRole("button", { name: "Account menu" }).tap();
     const card = page.getByRole("link", { name: "Edit profile" });
     await expect(card.locator("svg").locator("..")).toHaveCSS("opacity", "0");
-    await card.getByText("test-user", { exact: true }).tap();
+    await card.getByText(fixtureUsername("user"), { exact: true }).tap();
     await expect(page).toHaveURL(/\/profile\/edit$/);
     await page.getByLabel("Display Name").tap();
     await expect(page.getByLabel("Display Name")).toBeFocused();
@@ -71,10 +73,39 @@ test("profile changes are validated and the name, upload and removal require Sav
     );
     const username = page.getByRole("textbox", { name: "Username" });
     await expect(username).toHaveValue(original.username);
+    // Each name field counts down the characters left, inside the field.
+    await expect(username).toHaveAccessibleDescription(
+      `Your username is visible to other users ${20 - original.username.length}/20 characters left`,
+    );
+    await username.fill("abcde");
+    await expect(username).toHaveAccessibleDescription(
+      /15\/20 characters left$/,
+    );
+    // A blank display name shows the username, so it is the placeholder.
+    await name.fill("");
+    await expect(name).toHaveAttribute("placeholder", "abcde");
+    await expect(name).toHaveAccessibleDescription("32/32 characters left");
+    await name.fill("Ada");
+    await expect(name).toHaveAccessibleDescription("29/32 characters left");
+    // Characters a name may not contain are never entered, typed or pasted,
+    // and the caret stays where the user was typing.
+    await username.fill("");
+    await username.pressSequentially("Ab_c.D! 9");
+    await expect(username).toHaveValue("abcd9");
+    await username.press("Home");
+    await username.pressSequentially("@x");
+    await expect(username).toHaveValue("xabcd9");
+    await username.fill("tar.tan@cmu.edu");
+    await expect(username).toHaveValue("tartancmuedu");
+    await name.fill("");
+    await name.pressSequentially("Ada @Love<lace>!");
+    await expect(name).toHaveValue("Ada Lovelace");
+    await name.fill("Dr. Who-Smith_2 & Co; ¿Zoë?");
+    await expect(name).toHaveValue("Dr. Who-Smith_2  Co Zo");
     await username.fill("ab");
     await save.press("Enter");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Username must be 3 to 20 characters, using only letters and numbers.",
+      "Your username must be at least 3 characters",
     );
     await expect(username).toHaveValue("ab");
     await username.fill(original.username);
