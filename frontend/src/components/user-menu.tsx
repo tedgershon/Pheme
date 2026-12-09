@@ -97,7 +97,7 @@ export function UserMenu() {
                 )}
               </div>
               <p className="truncate text-xs text-muted-foreground">
-                {user.andrew_id}
+                {user.username}
               </p>
             </div>
           </Link>

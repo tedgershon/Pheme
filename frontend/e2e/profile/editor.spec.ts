@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "../fixtures";
-import { REPO_ROOT } from "../support/local-stack";
+import { fixtureUsername, REPO_ROOT } from "../support/local-stack";
 
 test("the name card reveals its pencil on hover and opens the editor with the keyboard", async ({
   page,
@@ -11,9 +11,11 @@ test("the name card reveals its pencil on hover and opens the editor with the ke
   const trigger = page.getByRole("button", { name: "Account menu" });
   await trigger.click();
   const card = page.getByRole("link", { name: "Edit profile" });
+  // The card names the account by its public username, never its Andrew ID.
+  await expect(card).not.toContainText("test-user");
   const pencil = card.locator("svg").locator("..");
   await expect(pencil).toHaveCSS("opacity", "0");
-  await card.getByText("test-user", { exact: true }).hover();
+  await card.getByText(fixtureUsername("user"), { exact: true }).hover();
   await expect(pencil).toHaveCSS("opacity", "0");
   await pencil.hover();
   await expect(pencil).toHaveCSS("opacity", "1");
@@ -40,7 +42,7 @@ test.describe("touch account menu", () => {
     await page.getByRole("button", { name: "Account menu" }).tap();
     const card = page.getByRole("link", { name: "Edit profile" });
     await expect(card.locator("svg").locator("..")).toHaveCSS("opacity", "0");
-    await card.getByText("test-user", { exact: true }).tap();
+    await card.getByText(fixtureUsername("user"), { exact: true }).tap();
     await expect(page).toHaveURL(/\/profile\/edit$/);
     await page.getByLabel("Display Name").tap();
     await expect(page.getByLabel("Display Name")).toBeFocused();
