@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera } from "lucide-react";
+import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { AndrewIdField } from "@/components/profile-identity";
@@ -219,8 +219,14 @@ export default function EditProfilePage() {
                 type="button"
                 onClick={handleRemovePhoto}
                 disabled={saving}
-                className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
+                data-slot="button"
+                // One step below the profile page's xs outline buttons.
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "xs" }),
+                  "h-5 px-1.5 text-[11px]",
+                )}
               >
+                <Trash2 aria-hidden="true" className="size-2.5" />
                 Remove photo
               </button>
             )}
