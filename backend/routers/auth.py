@@ -21,7 +21,7 @@ from schemas.user import (
     UpdateProfileRequest,
     UserProfileResponse,
 )
-from services.username_policy import PROHIBITED_TERMS
+from services.username_policy import PROHIBITED_DISPLAY_NAME_TERMS, PROHIBITED_TERMS
 
 router = APIRouter(prefix="/api/auth", tags=["auth"], responses=error_responses(400, 401))
 logger = logging.getLogger(__name__)
@@ -50,6 +50,25 @@ def _sanitize_display_name(raw_name: str | None) -> str | None:
             'Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.',
         )
     return normalized
+
+
+def _validate_display_name(raw_name: str | None, current_name: str | None) -> str | None:
+    """The display name as stored, or None to clear it.
+
+    A new or changed name must not contain a prohibited term (#194). An
+    unchanged name, after whitespace normalization, is not checked again, so
+    saving it with other fields still works after the term list changes.
+    """
+    name = _sanitize_display_name(raw_name)
+    if name is None or name == " ".join((current_name or "").split()):
+        return name
+    if PROHIBITED_DISPLAY_NAME_TERMS.contains_prohibited_term(name):
+        raise AppError(
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.VALIDATION_FAILED,
+            "Choose a different display name. Display names can't contain profanity or slurs.",
+        )
+    return name
 
 
 def _validate_username(raw_username: str, current_username: str | None) -> str:
@@ -168,11 +187,14 @@ async def create_or_update_profile(
     """Finish first sign-in: confirm the suggested username or choose another.
 
     The display name is optional. Calling this again after setup changes the
-    same fields. The Andrew ID cannot be set here or anywhere else.
+    same fields. The Andrew ID cannot be set here or anywhere else. Every field
+    is validated before anything is written, the username first.
     """
+    username = _validate_username(body.username, current_user.get("username"))
+    display_name = _validate_display_name(body.display_name, current_user.get("display_name"))
     return _save_profile(supabase, current_user["id"], {
-        "username": _validate_username(body.username, current_user.get("username")),
-        "display_name": _sanitize_display_name(body.display_name),
+        "username": username,
+        "display_name": display_name,
         "username_confirmed_at": datetime.now(UTC).isoformat(),
     })
 
@@ -186,6 +208,7 @@ async def update_profile(
     """Update mutable profile fields: username, display name, equipped badges and photo.
 
     A blank or null display name clears it. The Andrew ID is not a field here.
+    Every field is validated before anything is written, the username first.
     """
     updates: dict = {}
     fields_set = body.model_fields_set or set()
@@ -193,7 +216,9 @@ async def update_profile(
     if body.username is not None:
         updates["username"] = _validate_username(body.username, current_user.get("username"))
     if "display_name" in fields_set:
-        updates["display_name"] = _sanitize_display_name(body.display_name)
+        updates["display_name"] = _validate_display_name(
+            body.display_name, current_user.get("display_name")
+        )
 
     equipped_badges: dict[str, str] | None = None
     if body.equipped_badges is not None:

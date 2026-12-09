@@ -61,3 +61,53 @@ test("a prohibited username → 'Choose a different username…'", async ({
     });
   }
 });
+
+// A display name with profanity or a slur in it (#194) is refused on save, on
+// the Display Name field; nothing is saved, both typed values stay, and a
+// valid retry saves them.
+test("a prohibited display name → 'Choose a different display name…'", async ({
+  page,
+  signInAs,
+  apiAs,
+}) => {
+  await signInAs("user");
+  try {
+    await page.goto("/profile/edit");
+    const username = page.getByRole("textbox", { name: "Username" });
+    const displayName = page.getByRole("textbox", { name: "Display Name" });
+    const save = page.getByRole("button", { name: "Save Changes" });
+    const renamed = `tartan${Date.now() % 100000}`;
+    await username.fill(renamed);
+    await displayName.fill("Casey B.0llocks");
+    await save.click();
+    const alert = page.getByRole("main").getByRole("alert");
+    await expect(alert).toHaveText(
+      "Choose a different display name. Display names can't contain profanity or slurs.",
+    );
+    await expect(displayName).toHaveAttribute("aria-invalid", "true");
+    await expect(displayName).toHaveAccessibleDescription(
+      /Choose a different display name/,
+    );
+    await expect(username).not.toHaveAttribute("aria-invalid");
+    await expect(username).toHaveValue(renamed);
+    await expect(displayName).toHaveValue("Casey B.0llocks");
+    const me = (await apiAs("user", "GET", "/api/auth/me")).body;
+    expect([me.username, me.display_name]).toEqual([
+      fixtureUsername("user"),
+      "Test user",
+    ]);
+
+    await displayName.fill("Casey  B.");
+    await expect(displayName).not.toHaveAttribute("aria-invalid");
+    await expect(alert).toHaveCount(0);
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    const saved = (await apiAs("user", "GET", "/api/auth/me")).body;
+    expect([saved.username, saved.display_name]).toEqual([renamed, "Casey B."]);
+  } finally {
+    await apiAs("user", "PATCH", "/api/auth/profile", {
+      username: fixtureUsername("user"),
+      display_name: "Test user",
+    });
+  }
+});

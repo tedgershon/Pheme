@@ -20,6 +20,29 @@ export const USERNAME_RULE =
 export const USERNAME_NOT_ALLOWED =
   "Choose a different username. Usernames can't contain profanity or slurs.";
 
+/**
+ * The API's wording for a display name with profanity or a slur in it (#194).
+ * As with usernames, the API checks a new or changed name at save time.
+ */
+export const DISPLAY_NAME_NOT_ALLOWED =
+  "Choose a different display name. Display names can't contain profanity or slurs.";
+
+/** The API's wording for a display name over the length limit. */
+export const DISPLAY_NAME_TOO_LONG = `Display name is too long. Please keep it to ${DISPLAY_NAME_MAX_LENGTH} characters or fewer.`;
+
+/** The API's wording for a display name with a character it does not accept. */
+export const DISPLAY_NAME_CHARACTERS =
+  "Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.";
+
+/** Whether an API message is about the display name, so it belongs on its field. */
+export function isDisplayNameRuleMessage(message: string): boolean {
+  return (
+    message === DISPLAY_NAME_NOT_ALLOWED ||
+    message === DISPLAY_NAME_TOO_LONG ||
+    message === DISPLAY_NAME_CHARACTERS
+  );
+}
+
 /** Whether an API message is about the username, so it belongs on its field. */
 export function isUsernameRuleMessage(message: string): boolean {
   return (

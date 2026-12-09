@@ -23,6 +23,8 @@ import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import {
+  DISPLAY_NAME_TOO_LONG,
+  isDisplayNameRuleMessage,
   isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
@@ -40,6 +42,9 @@ export default function EditProfilePage() {
     null,
   );
   const [displayName, setDisplayName] = useState(user.display_name ?? "");
+  const [displayNameFieldError, setDisplayNameFieldError] = useState<
+    string | null
+  >(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     user.avatar_url,
   );
@@ -100,6 +105,7 @@ export default function EditProfilePage() {
   async function handleSave() {
     const invalidUsername = usernameError(username);
     setUsernameFieldError(invalidUsername);
+    setDisplayNameFieldError(null);
     if (invalidUsername) {
       setMessage(null);
       return;
@@ -110,10 +116,8 @@ export default function EditProfilePage() {
       normalizedDisplayName &&
       normalizedDisplayName.length > MAX_DISPLAY_NAME_LENGTH
     ) {
-      setMessage({
-        type: "error",
-        text: `Display name is too long. Please keep it to ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
-      });
+      setDisplayNameFieldError(DISPLAY_NAME_TOO_LONG);
+      setMessage(null);
       return;
     }
 
@@ -157,9 +161,14 @@ export default function EditProfilePage() {
     } catch (err) {
       console.error("Profile save error:", err);
       const { code, message } = parseApiError(err, "Failed to update profile.");
-      // A taken or invalid username is shown on its field; the input stays.
+      // A taken or invalid username or display name is shown on its field;
+      // both inputs stay. The API reports one field at a time, the username
+      // first.
       if (code === "USERNAME_TAKEN" || isUsernameRuleMessage(message)) {
         setUsernameFieldError(message);
+        setMessage(null);
+      } else if (isDisplayNameRuleMessage(message)) {
+        setDisplayNameFieldError(message);
         setMessage(null);
       } else {
         setMessage({ type: "error", text: message });
@@ -249,8 +258,12 @@ export default function EditProfilePage() {
 
           <DisplayNameField
             value={displayName}
-            onChange={setDisplayName}
+            onChange={(value) => {
+              setDisplayName(value);
+              setDisplayNameFieldError(null);
+            }}
             username={username}
+            error={displayNameFieldError}
             disabled={saving}
           />
 
