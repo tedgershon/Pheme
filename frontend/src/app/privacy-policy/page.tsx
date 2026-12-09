@@ -13,8 +13,8 @@ export default function PrivacyPolicyPage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">What we collect and why</h2>
         <p>
-          When you sign in with Google, we receive your name, email address and
-          profile picture. Pheme uses these details to check eligibility, create
+          When you sign in, Google shares your name, email address and profile
+          picture. Pheme uses these details to check eligibility, create
           your profile and recognize you when you return. We also store your
           last active date, your current and longest login streaks, and track
           what you do on Pheme, such as your market proposals, predictions, and
