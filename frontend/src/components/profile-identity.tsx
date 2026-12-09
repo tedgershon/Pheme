@@ -12,18 +12,17 @@ export function IdentityList({
   andrewId,
   className,
 }: {
-  username: string;
+  /** Missing when an older API returns no username; the row is left out. */
+  username?: string;
   andrewId: string;
   className?: string;
 }) {
+  const rows: [string, string, "public" | "private"][] = [];
+  if (username) rows.push(["Username", username, "public"]);
+  rows.push(["Andrew ID", andrewId, "private"]);
   return (
     <dl className={cn("space-y-1 text-sm text-muted-foreground", className)}>
-      {(
-        [
-          ["Username", username, "public"],
-          ["Andrew ID", andrewId, "private"],
-        ] as const
-      ).map(([label, value, visibility]) => (
+      {rows.map(([label, value, visibility]) => (
         <div
           key={label}
           className="flex flex-wrap items-center gap-x-1.5 gap-y-1"

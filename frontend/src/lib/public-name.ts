@@ -10,10 +10,13 @@ export interface PublicIdentity {
 
 /** The main label: the display name, or the username when none is set. */
 export function primaryName(person: PublicIdentity): string {
-  return person.display_name?.trim() || person.username;
+  // An older API may return no username; never render an empty label.
+  return person.display_name?.trim() || person.username || "";
 }
 
 /** The second line: the username, shown only beneath a display name. */
 export function secondaryName(person: PublicIdentity): string | null {
-  return person.display_name?.trim() ? person.username : null;
+  return person.display_name?.trim() && person.username
+    ? person.username
+    : null;
 }
