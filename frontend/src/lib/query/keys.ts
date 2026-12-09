@@ -75,6 +75,7 @@ export const queryKeys = {
     disputeCases: ["admin", "dispute-cases"] as const,
     disputeCasePage: (p: AdminDisputeCaseParams) =>
       ["admin", "dispute-cases", p] as const,
+    usersAll: ["admin", "users"] as const,
     users: (query: string) => ["admin", "users", query] as const,
   },
   disputes: {

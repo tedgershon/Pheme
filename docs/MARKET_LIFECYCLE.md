@@ -53,7 +53,8 @@ includes both voting and escalated cases. **Creator follow-up** links to the eli
 User and platform activity statistics appear below the queues.
 
 Super admins reach **Manage User Roles** (`/admin/users`) from the Users
-panel. **Platform Statistics** (`/admin/stats`) is no longer linked from the
+panel. It opens on every account, by Andrew ID from A to Z, and a partial
+Andrew ID narrows the list. **Platform Statistics** (`/admin/stats`) is no longer linked from the
 dashboard but stays available at its URL.
 
 | Status | Admin panel location | Admin action available |

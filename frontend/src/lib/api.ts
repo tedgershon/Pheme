@@ -23,6 +23,7 @@ import type {
   CreatorFollowUpPage,
   DashboardActivity,
   DashboardPeriod,
+  DirectoryUser,
   DisputeEligibility,
   DisputeResponse,
   DisputeSubmissionList,
@@ -43,8 +44,8 @@ import type {
   RewardsResponse,
   Transaction,
   UserBadge,
+  UserDirectoryPage,
   UserProfile,
-  UserSearchResult,
   VoteResponse,
   WeeklyLeaderboardResponse,
   WinStreakEntry,
@@ -724,14 +725,22 @@ export function getMarketQueues(): Promise<MarketQueues> {
   return apiFetch("/api/admin/dashboard/queues");
 }
 
-export function searchUsers(query: string): Promise<UserSearchResult[]> {
-  return apiFetch(`/api/admin/users/search?q=${encodeURIComponent(query)}`);
+export function listUsers(
+  params: { q?: string; after?: string | null; limit?: number },
+  signal?: AbortSignal,
+): Promise<UserDirectoryPage> {
+  const search = new URLSearchParams();
+  if (params.q) search.set("q", params.q);
+  if (params.after) search.set("after", params.after);
+  if (params.limit) search.set("limit", String(params.limit));
+  const qs = search.toString();
+  return apiFetch(`/api/admin/users${qs ? `?${qs}` : ""}`, { signal });
 }
 
 export function updateUserRole(
   userId: string,
   role: string,
-): Promise<UserSearchResult> {
+): Promise<DirectoryUser> {
   return apiFetch(`/api/admin/users/${userId}/role`, {
     method: "PUT",
     body: JSON.stringify({ role }),

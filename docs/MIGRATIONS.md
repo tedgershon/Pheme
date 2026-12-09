@@ -20,6 +20,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261205000000` | Shortens slugs for long market titles (#162): titles whose words fit in 45 characters keep their slug, and longer ones drop question framing and filler while keeping years, thresholds, comparisons, negations and opponents. Reassigns the slug of every existing market, whatever its status: the 20 titles reviewed in #162 get their approved slugs (matched on the title's words, oldest market first), and the rest follow the new rule oldest first, numbered when taken. Market IDs, bets, notifications and visibility are unchanged; links that use an old slug stop working. Needs no backend or frontend deploy. |
 | `20261206000000` | Adds the admin dashboard queue and activity aggregates used by #175. |
 | `20261206000100` | Adds the overdue creator follow-up queue, admin proposal attribution and the proposal function. Deploy this migration before the backend and dashboard for #176. |
+| `20261209000000` | Adds the service-only `admin_list_users` function and an index on the lowercased Andrew ID for the Manage User Roles directory (#161). Changes no data. Deploy it before the backend, whose `GET /api/admin/users` calls it. |
 
 Deploy the backend with `GET /api/rewards/badges` before the leaderboard frontend that uses it. The catalog endpoint works with either set of tier names, so the badge rename migration can run independently.
 

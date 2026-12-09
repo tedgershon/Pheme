@@ -85,13 +85,20 @@ export interface MarketQueues {
   next_change_at: string | null;
 }
 
-export interface UserSearchResult {
+export interface DirectoryUser {
   id: string;
   andrew_id: string;
   username: string | null;
   display_name: string | null;
   role: string;
   created_at: string;
+}
+
+/** One batch of GET /api/admin/users, ordered by Andrew ID ignoring case. */
+export interface UserDirectoryPage {
+  users: DirectoryUser[];
+  /** The last Andrew ID of this batch, to pass as `after`; null at the end. */
+  next_cursor: string | null;
 }
 
 export interface MarketOption {

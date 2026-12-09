@@ -101,13 +101,19 @@ class AdminProposalRequest(BaseModel):
     evidence: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
-class UserSearchResult(BaseModel):
+class DirectoryUser(BaseModel):
     id: str
     andrew_id: str
     username: str | None = None
     display_name: str | None = None
     role: str
     created_at: str
+
+
+class UserDirectoryPage(BaseModel):
+    users: list[DirectoryUser]
+    # The last Andrew ID on this page, to pass as ``after``; null on the last page.
+    next_cursor: str | None = None
 
 
 class UpdateRoleRequest(BaseModel):

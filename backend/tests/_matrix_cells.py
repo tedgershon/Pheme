@@ -498,6 +498,17 @@ def _role_changed(response, ctx):
     assert response.json()["role"] == "admin"
 
 
+def _lists_every_role(response, _ctx):
+    body = response.json()
+    fixtures = [(u["andrew_id"], u["role"]) for u in body["users"] if u["andrew_id"].startswith("test-")]
+    assert fixtures == [("test-admin", "admin"), ("test-super-admin", "super_admin"), ("test-user", "user")], body
+    assert body["next_cursor"] is None, body
+
+
+def _filtered_to_user(response, _ctx):
+    assert [u["andrew_id"] for u in response.json()["users"]] == ["test-user"], response.json()
+
+
 MATRIX_CELLS += [
     *_admin_only("POST", f"{_ADM}/markets/resolution-reminders/run"),
     *_admin_only("GET", f"{_ADM}/stats"),
@@ -515,10 +526,16 @@ MATRIX_CELLS += [
     *each(["admin"], "POST", f"{_ADM}/markets/{{market_id}}/propose", 409, "CREATOR_FOLLOW_UP_UNAVAILABLE",
           body={"outcome": "YES", "evidence": "Result"}, setup=proposed()),
     *_admin_only("GET", f"{_ADM}/dashboard/queues", check=json_is({"next_change_at": None})),
-    *each(["anon"], "GET", f"{_ADM}/users/search", 401, "UNAUTHORIZED", params={"q": "test"}),
-    *each(["user", "admin"], "GET", f"{_ADM}/users/search", 403, "SUPER_ADMIN_REQUIRED", params={"q": "test"}),
-    *each(["super_admin"], "GET", f"{_ADM}/users/search", 200, params={"q": "test"}),
-    *each(["super_admin"], "GET", f"{_ADM}/users/search", 422, "VALIDATION_FAILED"),
+    *each(["anon"], "GET", f"{_ADM}/users", 401, "UNAUTHORIZED"),
+    *each(["user", "admin"], "GET", f"{_ADM}/users", 403, "SUPER_ADMIN_REQUIRED"),
+    *each(["super_admin"], "GET", f"{_ADM}/users", 200, check=_lists_every_role),
+    *each(["anon"], "GET", f"{_ADM}/users", 401, "UNAUTHORIZED", params={"q": "test"}, note="filtered"),
+    *each(["user", "admin"], "GET", f"{_ADM}/users", 403, "SUPER_ADMIN_REQUIRED", params={"q": "test"},
+          note="filtered"),
+    *each(["super_admin"], "GET", f"{_ADM}/users", 200, params={"q": "TEST-U"}, check=_filtered_to_user,
+          note="filtered"),
+    *each(["super_admin"], "GET", f"{_ADM}/users", 422, "VALIDATION_FAILED", params={"limit": 501},
+          note="limit above 500"),
     *each(["anon"], "PUT", f"{_ADM}/users/{{user_id}}/role", 401, "UNAUTHORIZED", body={"role": "admin"}),
     *each(["user", "admin"], "PUT", f"{_ADM}/users/{{user_id}}/role", 403, "SUPER_ADMIN_REQUIRED",
           body={"role": "admin"}, setup=_extra_target),
