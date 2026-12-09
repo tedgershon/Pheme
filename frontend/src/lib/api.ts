@@ -337,7 +337,9 @@ export function createProfile(
 }
 
 export function updateProfile(body: {
-  display_name?: string;
+  username?: string;
+  /** Null clears it. */
+  display_name?: string | null;
   equipped_badges?: EquippedBadgesMap;
   avatar_url?: string | null;
 }): Promise<UserProfile> {

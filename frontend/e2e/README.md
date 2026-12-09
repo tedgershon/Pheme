@@ -30,8 +30,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   timers, the weekly activity default, activity updates after a deadline, and retrying failed refreshes. The admin control tests also follow a creator challenge to an admin proposal.
 - `hygiene/`: no session token, other account's Andrew ID or raw error text in
   the rendered page. `andrew-ids.spec.ts` (#160) also checks rankings, public
-  JSON and direct Supabase reads as a guest and a peer, the owner's Private
-  pill, admin lookups, a new member's neutral name and the sign-in note.
+  JSON and direct Supabase reads as a guest and a peer, username and display
+  name presentation, concurrent username claims, the owner's locked Andrew ID,
+  admin lookups, the first sign-in username step and the sign-in note.
 - `profile/`: pointer, keyboard and touch access to the editor, explicit name
   and photo saves, recent positions, and badge selection, retry and removal.
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default

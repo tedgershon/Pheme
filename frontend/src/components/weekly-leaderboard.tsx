@@ -5,7 +5,7 @@ import { Trophy } from "lucide-react";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { publicName } from "@/lib/public-name";
+import { primaryName, secondaryName } from "@/lib/public-name";
 import { weeklyLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 
 const PERIOD_LABELS: Record<string, string> = {
@@ -81,8 +81,13 @@ export function WeeklyLeaderboard() {
                     <div className="flex items-baseline justify-between">
                       <div>
                         <span className="text-sm font-semibold">
-                          {publicName(entry.display_name)}
+                          {primaryName(entry)}
                         </span>
+                        {secondaryName(entry) && (
+                          <span className="ml-1.5 text-xs text-muted-foreground">
+                            {secondaryName(entry)}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 text-sm font-semibold text-success">
                         +

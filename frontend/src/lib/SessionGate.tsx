@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { UsernameSetup } from "@/components/username-setup";
 import { meQuery, ProfileContext } from "./query/queries/auth";
 import { GUEST_USER, useSession } from "./SessionProvider";
 import { isSignInPath } from "./sign-in-redirect";
@@ -22,9 +23,21 @@ export function SessionGate({
   const pending = isLoading || (!!userId && me.isFetching && !profile);
   const signIn = isSignInPath(pathname);
 
+  // A new user confirms a username before anything else (#160). The requested
+  // page renders once that is saved, so deep links survive the detour.
+  const needsSetup =
+    !isDemo && profile?.username_confirmed === false && !signIn;
+
   return (
     <>
-      {profile && (
+      {profile && needsSetup && (
+        <ProfileContext.Provider value={profile}>
+          <main className="mx-auto mb-4 max-w-7xl px-4 pt-4">
+            <UsernameSetup user={profile} />
+          </main>
+        </ProfileContext.Provider>
+      )}
+      {profile && !needsSetup && (
         <ProfileContext.Provider value={profile}>
           {shell}
           <main className="mx-auto mb-4 max-w-7xl px-4 pt-4">{children}</main>

@@ -25,7 +25,7 @@ function bettor(id: string, name: string, extra: Record<string, unknown>) {
   return {
     id,
     display_name: name,
-    andrew_id: id,
+    username: id,
     avatar_url: null,
     equipped_badges: {},
     ...extra,

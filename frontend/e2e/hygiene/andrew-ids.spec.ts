@@ -1,16 +1,25 @@
-// Andrew IDs are private (#160). Guests and other members see display names on
-// rankings, in the public API and in direct Supabase reads; the owner sees
-// their own ID marked Private; admin workflows keep their lookups.
+// Public usernames, optional display names and private Andrew IDs (#160).
+// Guests and other users see a username, under a display name when one is set,
+// on rankings, in the public API and in direct Supabase reads. The owner sees
+// their own Andrew ID, locked and marked Private. Admin lookups still work. A
+// new user confirms a username on first sign-in before reaching their page.
 
 import type { Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, type SeededMarket, test } from "../fixtures";
-import { FIXTURE_PASSWORD, localStack, ROLE_IDS } from "../support/local-stack";
-import { serviceClient } from "../support/supabase";
+import {
+  FIXTURE_PASSWORD,
+  fixtureUsername,
+  localStack,
+  ROLE_IDS,
+} from "../support/local-stack";
+import { serviceClient, signInEmailSession } from "../support/supabase";
 
 /** Every fixture account's Andrew ID: test-user, test-admin, test-super-admin. */
 const ANY_FIXTURE_ID = /test-(user|admin|super-admin)/i;
 const OTHER_IDS = /test-(admin|super-admin)/i;
+const USERNAME_RULE =
+  "Username must be 3 to 32 characters, using only lowercase letters and numbers.";
 
 const PUBLIC_JSON = [
   "/api/leaderboard",
@@ -74,6 +83,32 @@ async function renderedRankings(page: Page, path: string) {
   return page.content();
 }
 
+/** A fresh account that has not finished first sign-in, removed afterwards. */
+async function withNewUser(
+  run: (user: { id: string; email: string }) => Promise<void>,
+) {
+  const service = serviceClient();
+  const email = `e2e-new-${Date.now()}@andrew.cmu.edu`;
+  const created = await service.auth.admin.createUser({
+    email,
+    password: FIXTURE_PASSWORD,
+    email_confirm: true,
+    // Google sends the person's name; it is not adopted as a public name.
+    user_metadata: { full_name: "Casey Google" },
+  });
+  if (created.error || !created.data.user) {
+    throw new Error(`Could not create the user: ${created.error?.message}`);
+  }
+  const id = created.data.user.id;
+  try {
+    await run({ id, email });
+  } finally {
+    await service.from("transactions").delete().eq("user_id", id);
+    await service.from("profiles").delete().eq("id", id);
+    await service.auth.admin.deleteUser(id);
+  }
+}
+
 test.describe("another account's Andrew ID", () => {
   test("is not on ranking pages for a guest or a peer", async ({
     page,
@@ -84,7 +119,7 @@ test.describe("another account's Andrew ID", () => {
   }) => {
     await rankUserAndAdmin(seedMarket, seedBet, apiAs);
 
-    // A guest: the rankings load, by display name only.
+    // A guest: the rankings load, by display name and username.
     await page.goto("/leaderboard");
     await expect(page.getByText("Test admin").first()).toBeVisible();
     await expect(page.getByText("Test user").first()).toBeVisible();
@@ -93,9 +128,10 @@ test.describe("another account's Andrew ID", () => {
       expect(html, `${path} as a guest`).not.toMatch(ANY_FIXTURE_ID);
     }
 
-    // A peer on the board sees the same public names, their own row included.
-    // Their own session data is in the page for their client, so the markup
-    // is checked for the other accounts and the visible text for all three.
+    // A peer on the board sees the same public identity, their own row
+    // included. Their own session data is in the page for their client, so
+    // the markup is checked for the other accounts and the visible text for
+    // all three.
     await signInAs("user");
     for (const path of RANKING_PAGES) {
       const html = await renderedRankings(page, path);
@@ -104,11 +140,9 @@ test.describe("another account's Andrew ID", () => {
         ANY_FIXTURE_ID,
       );
     }
-    await page.goto("/leaderboard");
-    await expect(page.getByText("Test user").first()).toBeVisible();
   });
 
-  test("is not in public ranking JSON", async ({
+  test("is not in public ranking JSON, which carries the username", async ({
     seedMarket,
     seedBet,
     apiAs,
@@ -122,7 +156,6 @@ test.describe("another account's Andrew ID", () => {
         expect(text, `${caller} ${path}`).not.toContain("andrew_id");
         expect(text, `${caller} ${path}`).not.toMatch(ANY_FIXTURE_ID);
       }
-      // The ranking data still loads.
       const { body } = await apiAs(
         caller,
         "GET",
@@ -132,6 +165,7 @@ test.describe("another account's Andrew ID", () => {
         expect.arrayContaining([
           expect.objectContaining({
             id: ROLE_IDS.admin,
+            username: fixtureUsername("admin"),
             display_name: "Test admin",
           }),
         ]),
@@ -170,11 +204,14 @@ test.describe("another account's Andrew ID", () => {
 
       const publicRow = await client
         .from("profiles")
-        .select("id, display_name, avatar_url, equipped_badges")
+        .select("id, username, display_name, avatar_url, equipped_badges")
         .eq("id", ROLE_IDS.admin)
         .single();
       expect(publicRow.error).toBeNull();
-      expect(publicRow.data?.display_name).toBe("Test admin");
+      expect(publicRow.data).toMatchObject({
+        username: fixtureUsername("admin"),
+        display_name: "Test admin",
+      });
 
       const ranking = await client.rpc("get_points_leaderboard", {
         p_period: "all_time",
@@ -185,23 +222,188 @@ test.describe("another account's Andrew ID", () => {
   });
 });
 
-test("the owner sees their own Andrew ID marked Private", async ({
+test.describe("public identity on the leaderboard", () => {
+  const person = (
+    position: number,
+    username: string,
+    display_name: string | null,
+  ) => ({
+    rank: position,
+    id: `rank-${position}`,
+    username,
+    display_name,
+    points: 100 - position,
+    avatar_url: null,
+    equipped_badges: {},
+    display_badges: [],
+  });
+  // Two pairs share a display name; two users have none.
+  const ranking = [
+    person(1, "alpha1", "Same Name"),
+    person(2, "bravo2", "Same Name"),
+    person(3, "charlie3", null),
+    person(4, "delta4", "Same Name"),
+    person(5, "echo5", "Same Name"),
+    person(6, "foxtrot6", null),
+  ];
+
+  test("shows the display name over the username, or the username once", async ({
+    page,
+  }) => {
+    await page.route("**/api/leaderboard/points?*", (route) =>
+      route.fulfill({ json: ranking }),
+    );
+    await page.route("**/api/leaderboard/win-streaks?*", (route) =>
+      route.fulfill({
+        json: ranking.slice(2, 4).map((entry) => ({
+          ...entry,
+          current_streak: 3,
+          longest_streak: 3,
+        })),
+      }),
+    );
+    // The server prefetches the URL it renders; switching the period makes
+    // the browser fetch the mocked ranking.
+    await page.goto("/leaderboard/all");
+    await page.getByRole("button", { name: "This week" }).click();
+    await expect(page).toHaveURL(/\/leaderboard$/);
+
+    // Ranking rows: the username sits where the Andrew ID used to be.
+    const row = (username: string) =>
+      page.getByRole("listitem").filter({ hasText: username });
+    await expect(row("delta4")).toContainText("Same Name");
+    await expect(row("echo5")).toContainText("Same Name");
+    await expect(row("foxtrot6").getByText("foxtrot6")).toHaveCount(1);
+    await expect(row("foxtrot6")).not.toContainText("Same Name");
+
+    // Podium: the main label only, with the username when no name is set.
+    await expect(
+      page.getByText("charlie3", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(page.getByText("Same Name").first()).toBeVisible();
+
+    // A compact rail uses the same main label.
+    const streaks = page.getByRole("region", { name: /Hot streaks/i });
+    await expect(streaks.getByText("charlie3", { exact: true })).toBeVisible();
+    await expect(streaks.getByText("Same Name", { exact: true })).toBeVisible();
+  });
+
+  test("two users can share a display name and clearing it shows the username", async ({
+    apiAs,
+    seedMarket,
+    seedBet,
+  }) => {
+    await rankUserAndAdmin(seedMarket, seedBet, apiAs);
+    const original = {
+      user: (await apiAs("user", "GET", "/api/auth/me")).body.display_name,
+      admin: (await apiAs("admin", "GET", "/api/auth/me")).body.display_name,
+    };
+    try {
+      for (const role of ["user", "admin"] as const) {
+        const saved = await apiAs(role, "PATCH", "/api/auth/profile", {
+          display_name: "Same Name",
+        });
+        expect(saved.status).toBe(200);
+      }
+      const shared = (
+        await apiAs("anon", "GET", "/api/leaderboard/points?period=all_time")
+      ).body.filter(
+        (entry: { id: string }) =>
+          entry.id === ROLE_IDS.user || entry.id === ROLE_IDS.admin,
+      );
+      expect(
+        shared.map((entry: { display_name: string }) => entry.display_name),
+      ).toEqual(["Same Name", "Same Name"]);
+      expect(
+        new Set(shared.map((entry: { username: string }) => entry.username))
+          .size,
+      ).toBe(2);
+
+      const cleared = await apiAs("user", "PATCH", "/api/auth/profile", {
+        display_name: null,
+      });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.display_name).toBeNull();
+    } finally {
+      await apiAs("user", "PATCH", "/api/auth/profile", {
+        display_name: original.user,
+      });
+      await apiAs("admin", "PATCH", "/api/auth/profile", {
+        display_name: original.admin,
+      });
+    }
+  });
+});
+
+test.describe("usernames", () => {
+  test("concurrent claims to one name: exactly one succeeds", async ({
+    apiAs,
+  }) => {
+    const name = `race${Date.now() % 100000}`;
+    try {
+      const results = await Promise.all(
+        (["user", "admin"] as const).map((role) =>
+          apiAs(role, "PATCH", "/api/auth/profile", { username: name }),
+        ),
+      );
+      expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+      const loser = results.find((result) => result.status === 409);
+      expect(loser?.body.detail.code).toBe("USERNAME_TAKEN");
+    } finally {
+      for (const role of ["user", "admin"] as const) {
+        await apiAs(role, "PATCH", "/api/auth/profile", {
+          username: fixtureUsername(role),
+        });
+      }
+    }
+  });
+
+  test("the owner can change their username", async ({ apiAs }) => {
+    try {
+      const changed = await apiAs("user", "PATCH", "/api/auth/profile", {
+        username: "renameduser",
+      });
+      expect(changed.status).toBe(200);
+      expect(changed.body.username).toBe("renameduser");
+      const publicRow = await apiRoleClient()
+        .from("profiles")
+        .select("username")
+        .eq("id", ROLE_IDS.user)
+        .single();
+      expect(publicRow.data?.username).toBe("renameduser");
+    } finally {
+      await apiAs("user", "PATCH", "/api/auth/profile", {
+        username: fixtureUsername("user"),
+      });
+    }
+  });
+});
+
+test("the owner sees their own Andrew ID locked and marked Private", async ({
   page,
   signInAs,
 }) => {
   await signInAs("user");
   await page.goto("/profile");
   const identity = page.getByRole("region", { name: "Account details" });
-  await expect(identity.getByRole("term")).toHaveText(/Andrew ID/);
-  const value = identity.getByRole("definition");
-  await expect(value).toContainText("test-user");
-  await expect(value).toContainText("Private");
+  const definitions = identity.getByRole("definition");
+  await expect(identity.getByRole("term")).toHaveText([
+    /Username/,
+    /Andrew ID/,
+  ]);
+  await expect(definitions.nth(0)).toContainText(fixtureUsername("user"));
+  await expect(definitions.nth(1)).toContainText("test-user");
+  await expect(definitions.nth(1)).toContainText("Private");
 
   await page.goto("/profile/edit");
   const field = page.getByRole("textbox", { name: "Andrew ID" });
   await expect(field).toHaveValue("test-user");
-  await expect(field).toHaveAttribute("readonly", "");
+  await expect(field).not.toBeEditable();
+  await expect(field).toHaveAttribute("aria-readonly", "true");
   await expect(field).toHaveAccessibleDescription(/^Private/);
+  await field.press("End");
+  await field.pressSequentially("x");
+  await expect(field).toHaveValue("test-user");
   await expect(page.getByRole("switch")).toHaveCount(0);
 });
 
@@ -237,59 +439,135 @@ test("admins keep their existing Andrew ID lookups", async ({
   );
 });
 
-test("a new member is 'Pheme member' until they choose a name", async () => {
-  const service = serviceClient();
-  const andrewId = `e2e-new-${Date.now()}`;
-  const email = `${andrewId}@andrew.cmu.edu`;
-  const created = await service.auth.admin.createUser({
-    email,
-    password: FIXTURE_PASSWORD,
-    email_confirm: true,
-    // Google sends the person's name; it is not adopted as the public name.
-    user_metadata: { full_name: "Casey Google" },
-  });
-  if (created.error || !created.data.user) {
-    throw new Error(`Could not create the user: ${created.error?.message}`);
-  }
-  const userId = created.data.user.id;
-  const api = `${process.env.E2E_API_URL}/api/auth`;
-  const publicName = async () =>
-    (
-      await apiRoleClient()
+test.describe("first sign-in", () => {
+  test("a new user confirms the suggested username, then reaches their deep link", async ({
+    page,
+    context,
+    baseURL,
+    seedMarket,
+  }) => {
+    const market = await seedMarket({ status: "open", creatorRole: "admin" });
+    await withNewUser(async ({ id, email }) => {
+      const before = await apiRoleClient()
         .from("profiles")
-        .select("display_name")
-        .eq("id", userId)
-        .single()
-    ).data?.display_name;
-  try {
-    expect(await publicName()).toBe("Pheme member");
+        .select("username, display_name")
+        .eq("id", id)
+        .single();
+      const suggestion = before.data?.username as string;
+      expect(suggestion).toMatch(/^user[0-9]+$/);
+      expect(before.data?.display_name).toBeNull();
 
-    const signedIn = await apiRoleClient().auth.signInWithPassword({
-      email,
-      password: FIXTURE_PASSWORD,
-    });
-    const token = signedIn.data.session?.access_token;
-    expect(token).toBeTruthy();
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    };
-    const me = await (await fetch(`${api}/me`, { headers })).json();
-    expect(me.andrew_id).toBe(andrewId);
-    expect(me.display_name).toBe("Pheme member");
+      const { cookies } = await signInEmailSession(email);
+      await context.addCookies(
+        cookies.map((cookie) => ({
+          ...cookie,
+          url: baseURL as string,
+          sameSite: "Lax" as const,
+        })),
+      );
+      await page.goto(`/markets/${market.slug}`);
+      const heading = page.getByRole("heading", {
+        name: "Choose your username",
+      });
+      await expect(heading).toBeVisible();
+      const username = page.getByRole("textbox", { name: "Username" });
+      await expect(username).toHaveValue(suggestion);
+      await expect(
+        page.getByRole("textbox", { name: "Display Name" }),
+      ).toHaveValue("");
+      await expect(
+        page.getByRole("heading", { name: market.title }),
+      ).toHaveCount(0);
 
-    const saved = await fetch(`${api}/profile`, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ display_name: "Casey Chosen" }),
+      // Leaving before confirming resumes the step.
+      await page.reload();
+      await expect(heading).toBeVisible();
+
+      const cont = page.getByRole("button", { name: "Continue" });
+      for (const invalid of ["ab", "Casey", "casey g", "casey.g"]) {
+        await username.fill(invalid);
+        await cont.click();
+        await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+          USERNAME_RULE,
+        );
+        await expect(username).toHaveValue(invalid);
+      }
+      // A name someone else holds is refused at save time; the form stays.
+      await username.fill(fixtureUsername("admin"));
+      await cont.click();
+      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+        "That username is taken. Choose another.",
+      );
+      await expect(username).toHaveValue(fixtureUsername("admin"));
+
+      // Accepting the suggestion counts as choosing; the name stays blank.
+      await username.fill(suggestion);
+      await cont.click();
+      await expect(
+        page.getByRole("heading", { name: market.title }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/markets/${market.slug}$`));
+      const after = await apiRoleClient()
+        .from("profiles")
+        .select("username, display_name")
+        .eq("id", id)
+        .single();
+      expect(after.data).toEqual({ username: suggestion, display_name: null });
+
+      // Returning later goes straight to the page.
+      await page.reload();
+      await expect(
+        page.getByRole("heading", { name: market.title }),
+      ).toBeVisible();
+      await expect(heading).toHaveCount(0);
     });
-    expect(saved.status).toBe(200);
-    expect(await publicName()).toBe("Casey Chosen");
-  } finally {
-    await service.from("transactions").delete().eq("user_id", userId);
-    await service.from("profiles").delete().eq("id", userId);
-    await service.auth.admin.deleteUser(userId);
-  }
+  });
+
+  test("a new user can choose their own username", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await withNewUser(async ({ id, email }) => {
+      const { cookies } = await signInEmailSession(email);
+      await context.addCookies(
+        cookies.map((cookie) => ({
+          ...cookie,
+          url: baseURL as string,
+          sameSite: "Lax" as const,
+        })),
+      );
+      await page.goto("/portfolio");
+      const custom = `casey${Date.now() % 100000}`;
+      await page.getByRole("textbox", { name: "Username" }).fill(custom);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Portfolio" }),
+      ).toBeVisible();
+      const row = await apiRoleClient()
+        .from("profiles")
+        .select("username, display_name")
+        .eq("id", id)
+        .single();
+      expect(row.data).toEqual({ username: custom, display_name: null });
+    });
+  });
+
+  test("users who finished setup follow a deep link directly", async ({
+    page,
+    signInAs,
+    seedMarket,
+  }) => {
+    const market = await seedMarket({ status: "open", creatorRole: "admin" });
+    await signInAs("user");
+    await page.goto(`/markets/${market.slug}`);
+    await expect(
+      page.getByRole("heading", { name: market.title }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Choose your username" }),
+    ).toHaveCount(0);
+  });
 });
 
 test.describe("the sign-in page", () => {
@@ -297,7 +575,7 @@ test.describe("the sign-in page", () => {
     ["mobile", { width: 390, height: 844 }],
     ["desktop", { width: 1280, height: 800 }],
   ] as const) {
-    test(`explains the public display name before sign-in on ${label}`, async ({
+    test(`says the Andrew ID is hidden before sign-in on ${label}`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
@@ -305,10 +583,13 @@ test.describe("the sign-in page", () => {
       const button = page.getByRole("button", { name: "Continue with Google" });
       await expect(button).toBeVisible();
       await expect(button).toHaveAccessibleDescription(
-        "Other members see a display name. Your Andrew ID is private. You can choose your display name in Profile.",
+        "Your Andrew ID is hidden from other users.",
       );
-      const note = page.getByText("Your Andrew ID is private.");
-      await expect(note).toBeInViewport();
+      await expect(
+        page.getByText("Your Andrew ID is hidden from other users.", {
+          exact: true,
+        }),
+      ).toBeInViewport();
     });
   }
 });

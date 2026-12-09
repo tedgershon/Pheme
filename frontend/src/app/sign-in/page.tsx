@@ -107,10 +107,7 @@ export default function SignInPage() {
           className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground"
         >
           <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-          <span>
-            Other members see a display name. Your Andrew ID is private. You can
-            choose your display name in Profile.
-          </span>
+          <span>Your Andrew ID is hidden from other users.</span>
         </p>
 
         <p className="text-center text-xs text-muted-foreground">

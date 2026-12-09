@@ -27,19 +27,19 @@ export default function PrivacyPolicyPage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">What others can see</h2>
         <p>
-          Other members see you by your display name. Until you choose one, it
-          is “Pheme member”. Public leaderboard entries include your display
-          name, coin totals, win streaks, badges and uploaded photo. Your Andrew
-          ID (taken from your email address) is private: only you and the admins
-          who review markets and manage accounts can see it. Approved markets
-          and dispute explanations are also public.
+          Other users see your username, and your display name if you set one.
+          Public leaderboard entries include your username, display name, coin
+          totals, win streaks, badges and uploaded photo. Your Andrew ID (taken
+          from your email address) is hidden from other users: only you and the
+          admins who review markets and manage accounts can see it. Approved
+          markets and dispute explanations are also public.
         </p>
       </section>
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">Your choices</h2>
         <p>
-          You can change your display name or remove your photo in your profile.
-          Disconnecting Pheme in your{" "}
+          You can change your username or display name, or remove your photo, in
+          your profile. Disconnecting Pheme in your{" "}
           <a
             className="underline"
             href="https://myaccount.google.com/connections"

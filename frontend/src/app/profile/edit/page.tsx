@@ -3,7 +3,12 @@
 import { Camera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
-import { PrivateAndrewId } from "@/components/private-andrew-id";
+import { AndrewIdField } from "@/components/profile-identity";
+import {
+  DisplayNameField,
+  MAX_DISPLAY_NAME_LENGTH,
+  UsernameField,
+} from "@/components/profile-name-fields";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
@@ -13,19 +18,28 @@ import {
   removeAvatar,
   uploadAvatar,
 } from "@/lib/api";
+import { primaryName } from "@/lib/public-name";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
+import {
+  normalizeDisplayName,
+  normalizeUsername,
+  USERNAME_RULE,
+  usernameError,
+} from "@/lib/username";
 import { cn } from "@/lib/utils";
-
-const MAX_DISPLAY_NAME_LENGTH = 32;
 
 export default function EditProfilePage() {
   const { isDemo } = useSession();
   const { user } = useMe();
   const updateProfile = useUpdateProfile();
 
-  const [displayName, setDisplayName] = useState(user.display_name);
+  const [username, setUsername] = useState(user.username);
+  const [usernameFieldError, setUsernameFieldError] = useState<string | null>(
+    null,
+  );
+  const [displayName, setDisplayName] = useState(user.display_name ?? "");
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     user.avatar_url,
   );
@@ -84,12 +98,18 @@ export default function EditProfilePage() {
   }
 
   async function handleSave() {
-    const normalizedDisplayName = displayName.trim().replace(/\s+/g, " ");
-    if (!normalizedDisplayName) {
-      setMessage({ type: "error", text: "Display name must not be empty." });
+    const invalidUsername = usernameError(username);
+    setUsernameFieldError(invalidUsername);
+    if (invalidUsername) {
+      setMessage(null);
       return;
     }
-    if (normalizedDisplayName.length > MAX_DISPLAY_NAME_LENGTH) {
+    const normalizedUsername = normalizeUsername(username);
+    const normalizedDisplayName = normalizeDisplayName(displayName);
+    if (
+      normalizedDisplayName &&
+      normalizedDisplayName.length > MAX_DISPLAY_NAME_LENGTH
+    ) {
       setMessage({
         type: "error",
         text: `Display name is too long. Please keep it to ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
@@ -115,6 +135,9 @@ export default function EditProfilePage() {
       }
 
       const updates: Record<string, string | null> = {};
+      if (normalizedUsername !== user.username) {
+        updates.username = normalizedUsername;
+      }
       if (normalizedDisplayName !== user.display_name) {
         updates.display_name = normalizedDisplayName;
       }
@@ -128,14 +151,19 @@ export default function EditProfilePage() {
 
       setAvatarFile(null);
       setRemovingAvatar(false);
-      setDisplayName(normalizedDisplayName);
+      setUsername(normalizedUsername);
+      setDisplayName(normalizedDisplayName ?? "");
       setMessage({ type: "success", text: "Profile updated!" });
     } catch (err) {
       console.error("Profile save error:", err);
-      setMessage({
-        type: "error",
-        text: parseApiError(err, "Failed to update profile.").message,
-      });
+      const { code, message } = parseApiError(err, "Failed to update profile.");
+      // A taken or invalid username is shown on its field; the input stays.
+      if (code === "USERNAME_TAKEN" || message === USERNAME_RULE) {
+        setUsernameFieldError(message);
+        setMessage(null);
+      } else {
+        setMessage({ type: "error", text: message });
+      }
     } finally {
       setSaving(false);
     }
@@ -148,7 +176,7 @@ export default function EditProfilePage() {
           Edit profile
         </h1>
         <p className="text-sm text-muted-foreground">
-          Update your display name and profile photo
+          Update your username, display name and profile photo
         </p>
       </section>
 
@@ -166,7 +194,7 @@ export default function EditProfilePage() {
               className="group relative"
             >
               <PersonAvatar
-                name={user.display_name}
+                name={primaryName(user)}
                 avatarUrl={avatarPreview}
                 size={96}
                 unoptimized
@@ -203,25 +231,23 @@ export default function EditProfilePage() {
             )}
           </div>
 
-          <div className="space-y-2">
-            <label htmlFor="display-name" className="text-sm font-medium">
-              Display Name
-            </label>
-            <input
-              id="display-name"
-              disabled={saving}
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={MAX_DISPLAY_NAME_LENGTH}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30"
-            />
-            <p className="text-xs text-muted-foreground">
-              Up to {MAX_DISPLAY_NAME_LENGTH} characters.
-            </p>
-          </div>
+          <UsernameField
+            value={username}
+            onChange={(value) => {
+              setUsername(value);
+              setUsernameFieldError(null);
+            }}
+            error={usernameFieldError}
+            disabled={saving}
+          />
 
-          <PrivateAndrewId andrewId={user.andrew_id} variant="field" />
+          <DisplayNameField
+            value={displayName}
+            onChange={setDisplayName}
+            disabled={saving}
+          />
+
+          <AndrewIdField andrewId={user.andrew_id} />
 
           {message && (
             <p
@@ -239,7 +265,8 @@ export default function EditProfilePage() {
               saving ||
               (!avatarFile &&
                 !removingAvatar &&
-                displayName.trim() === user.display_name)
+                normalizeUsername(username) === user.username &&
+                normalizeDisplayName(displayName) === user.display_name)
             }
             data-slot="button"
             className={cn(buttonVariants({ size: "lg" }), "w-full")}

@@ -110,6 +110,7 @@ export default function AdminUsersPage() {
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground">
                   <th className="px-4 py-2 font-medium">Andrew ID</th>
+                  <th className="px-4 py-2 font-medium">Username</th>
                   <th className="px-4 py-2 font-medium">Display Name</th>
                   <th className="px-4 py-2 font-medium">Role</th>
                   <th className="px-4 py-2 font-medium">Actions</th>
@@ -125,7 +126,8 @@ export default function AdminUsersPage() {
                       <td className="px-4 py-2 font-mono text-xs">
                         {u.andrew_id}
                       </td>
-                      <td className="px-4 py-2">{u.display_name}</td>
+                      <td className="px-4 py-2">{u.username ?? "—"}</td>
+                      <td className="px-4 py-2">{u.display_name ?? "—"}</td>
                       <td className="px-4 py-2 capitalize">
                         {u.role.replace("_", " ")}
                       </td>

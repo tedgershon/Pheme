@@ -13,7 +13,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { findMyStanding, formatPoints, rankedCount } from "@/lib/points";
-import { publicName } from "@/lib/public-name";
+import { type PublicIdentity, primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   climbersLeaderboardQuery,
@@ -80,7 +80,7 @@ function HighlightCard({
   icon: LucideIcon;
   kicker: string;
   tone: "amber" | "teal";
-  person: Pick<LeaderboardProfile, "display_name" | "avatar_url"> | null;
+  person: (PublicIdentity & Pick<LeaderboardProfile, "avatar_url">) | null;
   name?: string;
   detail?: string;
   stat: string;
@@ -107,7 +107,7 @@ function HighlightCard({
       {person ? (
         <div className="flex min-w-0 items-center gap-2.5">
           <PersonAvatar
-            name={publicName(person.display_name)}
+            name={primaryName(person)}
             avatarUrl={person.avatar_url}
             size={56}
             className={cn(
@@ -121,7 +121,7 @@ function HighlightCard({
           />
           <div className="min-w-0">
             <p className="truncate text-xl leading-[26px] font-bold">
-              {name ?? publicName(person.display_name)}
+              {name ?? primaryName(person)}
             </p>
             {detail && (
               <p className="truncate text-xs leading-4 font-medium text-muted-foreground">
@@ -256,6 +256,7 @@ export function LeaderboardHighlights() {
             kicker="YOUR WEEK"
             tone="amber"
             person={{
+              username: user.username,
               display_name: user.display_name,
               avatar_url: user.avatar_url,
             }}

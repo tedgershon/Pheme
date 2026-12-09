@@ -34,6 +34,14 @@ export interface FixtureSession {
  * getUser() check and the browser client both accept them.
  */
 export async function signInSession(role: Role): Promise<FixtureSession> {
+  return signInEmailSession(roleEmail(role), role);
+}
+
+/** The same password sign-in for any local account, such as a new user. */
+export async function signInEmailSession(
+  email: string,
+  label: string = email,
+): Promise<FixtureSession> {
   const { supabaseUrl, anonKey } = localStack();
   const jar = new Map<string, string>();
   const client = createServerClient(supabaseUrl, anonKey, {
@@ -48,12 +56,12 @@ export async function signInSession(role: Role): Promise<FixtureSession> {
     },
   });
   const { data, error } = await client.auth.signInWithPassword({
-    email: roleEmail(role),
+    email,
     password: FIXTURE_PASSWORD,
   });
   if (error || !data.session) {
     throw new Error(
-      `Fixture sign-in failed for ${role}: ${error?.message ?? "no session"}`,
+      `Fixture sign-in failed for ${label}: ${error?.message ?? "no session"}`,
     );
   }
   if (jar.size === 0) throw new Error("Sign-in did not write session cookies");

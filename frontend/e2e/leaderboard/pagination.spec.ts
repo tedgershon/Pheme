@@ -17,7 +17,7 @@ function entries({ count, you, rankAt = (position) => position }: Options) {
       rank: rankAt(position),
       id: position === you ? ROLE_IDS.user : `rank-${position}`,
       display_name: `Player ${position}`,
-      andrew_id: `player-${position}`,
+      username: `player${position}`,
       points: 1000 - index,
       avatar_url: null,
       equipped_badges: {},

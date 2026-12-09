@@ -1,11 +1,19 @@
-/** What other members see for someone who has not chosen a display name. */
-export const PUBLIC_NAME_FALLBACK = "Pheme member";
-
 /**
- * The name other members see. An Andrew ID is private to its owner (#160), so
- * public views never fall back to it.
+ * How other users see someone (#160): the display name when one is set, with
+ * the username beneath it, or the username alone. The Andrew ID is private to
+ * its owner and never part of a public identity.
  */
-export function publicName(displayName: string | null | undefined): string {
-  const name = displayName?.trim();
-  return name ? name : PUBLIC_NAME_FALLBACK;
+export interface PublicIdentity {
+  username: string;
+  display_name: string | null;
+}
+
+/** The main label: the display name, or the username when none is set. */
+export function primaryName(person: PublicIdentity): string {
+  return person.display_name?.trim() || person.username;
+}
+
+/** The second line: the username, shown only beneath a display name. */
+export function secondaryName(person: PublicIdentity): string | null {
+  return person.display_name?.trim() ? person.username : null;
 }

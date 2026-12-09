@@ -5,12 +5,13 @@ import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
 import { PositionStakes } from "@/components/position-stakes";
-import { PrivateAndrewId } from "@/components/private-andrew-id";
 import { ProfileBadges } from "@/components/profile-badges";
+import { IdentityList } from "@/components/profile-identity";
 import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
 import { summarizePositions } from "@/lib/portfolio-positions";
+import { primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import { marketQuery } from "@/lib/query/queries/markets";
 import { portfolioQuery } from "@/lib/query/queries/portfolio";
@@ -132,15 +133,19 @@ export default function ProfilePage() {
         className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4"
       >
         <PersonAvatar
-          name={user.display_name}
+          name={primaryName(user)}
           avatarUrl={user.avatar_url}
           size={48}
           unoptimized
           className="text-base font-semibold"
         />
         <div className="min-w-0 flex-1">
-          <h2 className="break-words font-semibold">{user.display_name}</h2>
-          <PrivateAndrewId andrewId={user.andrew_id} className="mt-0.5" />
+          <h2 className="break-words font-semibold">{primaryName(user)}</h2>
+          <IdentityList
+            username={user.username}
+            andrewId={user.andrew_id}
+            className="mt-1"
+          />
         </div>
         <Link
           href="/profile/edit"

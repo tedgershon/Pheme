@@ -20,8 +20,14 @@ export type EquippedBadgesMap = Record<string, string>;
 
 export interface UserProfile {
   id: string;
+  /** Private: only the owner receives it (#160). */
   andrew_id: string;
-  display_name: string;
+  /** Public and unique: lowercase letters and digits. */
+  username: string;
+  /** Optional public name; null when unset. */
+  display_name: string | null;
+  /** False until a new user confirms their username after first sign-in. */
+  username_confirmed: boolean;
   tartan_coin_balance: number;
   created_at: string;
   claimed_today: boolean;
@@ -82,7 +88,8 @@ export interface MarketQueues {
 export interface UserSearchResult {
   id: string;
   andrew_id: string;
-  display_name: string;
+  username: string | null;
+  display_name: string | null;
   role: string;
   created_at: string;
 }
@@ -178,12 +185,13 @@ export interface Transaction {
 }
 
 /**
- * A person on a public ranking. Rows carry no Andrew ID: other members see the
- * display name only (#160). Use `id` to tell people with the same name apart.
+ * A person on a public ranking. Rows carry no Andrew ID (#160): other users see
+ * the username and the optional display name. Use `id` as the row key.
  */
 export interface LeaderboardProfile {
   id: string;
-  display_name: string;
+  username: string;
+  display_name: string | null;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
 }
@@ -223,7 +231,8 @@ export interface WinStreakEntry extends RankedProfile {
 
 export interface WeeklyLeaderboardEntry {
   id: string;
-  display_name: string;
+  username: string;
+  display_name: string | null;
   tartan_coin_balance: number;
   gains: number;
 }
@@ -361,9 +370,10 @@ export interface BackrollResponse {
   status: MarketStatus;
 }
 
+/** First sign-in setup: confirm or change the suggested username. */
 export interface CreateProfileRequest {
-  andrew_id: string;
-  display_name: string;
+  username: string;
+  display_name?: string | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
 import { summarizePositions } from "@/lib/portfolio-positions";
+import { primaryName } from "@/lib/public-name";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
@@ -119,7 +120,7 @@ export default function PortfolioPage() {
           Portfolio
         </h1>
         <p className="text-sm text-muted-foreground">
-          {user.display_name} ({user.andrew_id})
+          {primaryName(user)} ({user.andrew_id})
         </p>
       </section>
 
