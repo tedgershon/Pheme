@@ -87,10 +87,25 @@ test("profile changes are validated and the name, upload and removal require Sav
     await expect(name).toHaveAccessibleDescription("32/32 characters left");
     await name.fill("Ada");
     await expect(name).toHaveAccessibleDescription("29/32 characters left");
+    // Characters a name may not contain are never entered, typed or pasted,
+    // and the caret stays where the user was typing.
+    await username.fill("");
+    await username.pressSequentially("Ab_c.D! 9");
+    await expect(username).toHaveValue("abcd9");
+    await username.press("Home");
+    await username.pressSequentially("@x");
+    await expect(username).toHaveValue("xabcd9");
+    await username.fill("tar.tan@cmu.edu");
+    await expect(username).toHaveValue("tartancmuedu");
+    await name.fill("");
+    await name.pressSequentially("Ada @Love<lace>!");
+    await expect(name).toHaveValue("Ada Lovelace");
+    await name.fill("Dr. Who-Smith_2 & Co; ¿Zoë?");
+    await expect(name).toHaveValue("Dr. Who-Smith_2  Co Zo");
     await username.fill("ab");
     await save.press("Enter");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Username must be 3 to 20 characters, using only letters and numbers.",
+      "Your username must be at least 3 characters",
     );
     await expect(username).toHaveValue("ab");
     await username.fill(original.username);

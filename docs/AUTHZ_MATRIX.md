@@ -70,8 +70,8 @@ Other users see a user by username and, when one is set, display name ([#160](ht
 
 | Field | Who sees it | Rules |
 |---|---|---|
-| Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types; the database checks the stored form. The owner can change it. |
-| Display Name | Everyone | Optional and not unique; trimmed, `NULL` when unset. The owner can set or clear it. |
+| Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types, and the editor does not accept any other character; the database checks the stored form. A name under 3 characters is refused with `Your username must be at least 3 characters`, anything else outside the rule with the 3-to-20 rule. The owner can change it. |
+| Display Name | Everyone | Optional and not unique; up to 32 ASCII letters, digits, spaces, periods, underscores or hyphens, trimmed, `NULL` when unset. The editor does not accept other characters and the API refuses them. The owner can set or clear it. |
 | Andrew ID | Owner; admin workflows below | Taken from the sign-in email at signup and never changed: no API accepts it, the API's service credential has no `UPDATE` on it, and a trigger refuses any change. |
 
 | Who | Andrew IDs they can retrieve |

@@ -1,8 +1,40 @@
-import { useId } from "react";
-import { normalizeUsername, USERNAME_MAX_LENGTH } from "@/lib/username";
+import { type ChangeEvent, useId } from "react";
+import {
+  DISPLAY_NAME_MAX_LENGTH,
+  filterDisplayNameInput,
+  filterUsernameInput,
+  normalizeUsername,
+  USERNAME_MAX_LENGTH,
+} from "@/lib/username";
 import { cn } from "@/lib/utils";
 
-export const MAX_DISPLAY_NAME_LENGTH = 32;
+export const MAX_DISPLAY_NAME_LENGTH = DISPLAY_NAME_MAX_LENGTH;
+
+/**
+ * Keeps only what `filter` allows of the field's new text, which also caps its
+ * length: no `maxLength`, so a long paste is filtered before it is cut to the
+ * limit rather than after. When characters are dropped, the filtered text and
+ * caret are written to the field here, so the caret stays where the user was
+ * typing: React then finds the field already matching its value and leaves it,
+ * whether or not the value changed.
+ */
+function filteredChange(
+  filter: (value: string) => string,
+  onChange: (value: string) => void,
+) {
+  return (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const raw = input.value;
+    const next = filter(raw);
+    if (next !== raw) {
+      const before = raw.slice(0, input.selectionStart ?? raw.length);
+      const caret = Math.min(filter(before).length, next.length);
+      input.value = next;
+      input.setSelectionRange(caret, caret);
+    }
+    onChange(next);
+  };
+}
 
 // Right padding leaves room for the character counter inside the field.
 const inputClass =
@@ -45,6 +77,7 @@ export function UsernameField({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const counterId = `${id}-counter`;
+  const filtered = filteredChange(filterUsernameInput, onChange);
   const describedBy = [error && errorId, hintId, counterId]
     .filter(Boolean)
     .join(" ");
@@ -62,11 +95,11 @@ export function UsernameField({
           autoCorrect="off"
           spellCheck={false}
           autoComplete="username"
-          maxLength={USERNAME_MAX_LENGTH}
           disabled={disabled}
           value={value}
-          // Usernames are stored in lowercase; show that as the user types.
-          onChange={(e) => onChange(e.target.value.toLowerCase())}
+          // Usernames are stored in lowercase letters and digits: capitals are
+          // lowered as the user types and anything else is not entered.
+          onChange={filtered}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={inputClass}
@@ -108,6 +141,7 @@ export function DisplayNameField({
 }) {
   const id = useId();
   const counterId = `${id}-counter`;
+  const filtered = filteredChange(filterDisplayNameInput, onChange);
   return (
     <div className={cn("space-y-2", className)}>
       <label htmlFor={id} className="text-sm font-medium">
@@ -120,9 +154,9 @@ export function DisplayNameField({
           type="text"
           disabled={disabled}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          // Characters the API would refuse are not entered.
+          onChange={filtered}
           placeholder={normalizeUsername(username)}
-          maxLength={MAX_DISPLAY_NAME_LENGTH}
           aria-describedby={counterId}
           className={inputClass}
         />

@@ -18,9 +18,6 @@ import { serviceClient, signInEmailSession } from "../support/supabase";
 /** Every fixture account's Andrew ID: test-user, test-admin, test-super-admin. */
 const ANY_FIXTURE_ID = /test-(user|admin|super-admin)/i;
 const OTHER_IDS = /test-(admin|super-admin)/i;
-const USERNAME_RULE =
-  "Username must be 3 to 20 characters, using only letters and numbers.";
-
 const PUBLIC_JSON = [
   "/api/leaderboard",
   "/api/leaderboard/weekly",
@@ -501,14 +498,15 @@ test.describe("first sign-in", () => {
       // Typing in capitals gives the lowercase name that is saved.
       await username.fill("CaseyG");
       await expect(username).toHaveValue("caseyg");
-      for (const invalid of ["ab", "casey g", "casey.g"]) {
-        await username.fill(invalid);
-        await cont.click();
-        await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-          USERNAME_RULE,
-        );
-        await expect(username).toHaveValue(invalid);
-      }
+      // Spaces and punctuation are never entered.
+      await username.fill("casey g.");
+      await expect(username).toHaveValue("caseyg");
+      await username.fill("ab");
+      await cont.click();
+      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+        "Your username must be at least 3 characters",
+      );
+      await expect(username).toHaveValue("ab");
       // A name someone else holds is refused at save time; the form stays.
       await username.fill(fixtureUsername("admin"));
       await cont.click();

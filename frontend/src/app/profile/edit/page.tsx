@@ -23,9 +23,9 @@ import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import {
+  isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
-  USERNAME_RULE,
   usernameError,
 } from "@/lib/username";
 import { cn } from "@/lib/utils";
@@ -158,7 +158,7 @@ export default function EditProfilePage() {
       console.error("Profile save error:", err);
       const { code, message } = parseApiError(err, "Failed to update profile.");
       // A taken or invalid username is shown on its field; the input stays.
-      if (code === "USERNAME_TAKEN" || message === USERNAME_RULE) {
+      if (code === "USERNAME_TAKEN" || isUsernameRuleMessage(message)) {
         setUsernameFieldError(message);
         setMessage(null);
       } else {
