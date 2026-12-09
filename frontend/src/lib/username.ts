@@ -8,8 +8,8 @@ export const USERNAME_RULE =
   "Username must be 3 to 20 characters, using only letters and numbers.";
 
 /** The username as the API stores it: trimmed and lowercased. */
-export function normalizeUsername(value: string | null | undefined): string {
-  return (value ?? "").trim().toLowerCase();
+export function normalizeUsername(value: string): string {
+  return value.trim().toLowerCase();
 }
 
 /** The error to show beside the Username field, or null when it is valid. */

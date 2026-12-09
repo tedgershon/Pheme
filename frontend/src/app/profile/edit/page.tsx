@@ -35,10 +35,7 @@ export default function EditProfilePage() {
   const { user } = useMe();
   const updateProfile = useUpdateProfile();
 
-  // A preview can be connected to an API that does not return usernames yet;
-  // the Username field is left out there rather than breaking the page.
-  const supportsUsername = typeof user.username === "string";
-  const [username, setUsername] = useState(user.username ?? "");
+  const [username, setUsername] = useState(user.username);
   const [usernameFieldError, setUsernameFieldError] = useState<string | null>(
     null,
   );
@@ -101,7 +98,7 @@ export default function EditProfilePage() {
   }
 
   async function handleSave() {
-    const invalidUsername = supportsUsername ? usernameError(username) : null;
+    const invalidUsername = usernameError(username);
     setUsernameFieldError(invalidUsername);
     if (invalidUsername) {
       setMessage(null);
@@ -138,7 +135,7 @@ export default function EditProfilePage() {
       }
 
       const updates: Record<string, string | null> = {};
-      if (supportsUsername && normalizedUsername !== user.username) {
+      if (normalizedUsername !== user.username) {
         updates.username = normalizedUsername;
       }
       if (normalizedDisplayName !== user.display_name) {
@@ -234,17 +231,15 @@ export default function EditProfilePage() {
             )}
           </div>
 
-          {supportsUsername && (
-            <UsernameField
-              value={username}
-              onChange={(value) => {
-                setUsername(value);
-                setUsernameFieldError(null);
-              }}
-              error={usernameFieldError}
-              disabled={saving}
-            />
-          )}
+          <UsernameField
+            value={username}
+            onChange={(value) => {
+              setUsername(value);
+              setUsernameFieldError(null);
+            }}
+            error={usernameFieldError}
+            disabled={saving}
+          />
 
           <DisplayNameField
             value={displayName}
@@ -270,8 +265,7 @@ export default function EditProfilePage() {
               saving ||
               (!avatarFile &&
                 !removingAvatar &&
-                (!supportsUsername ||
-                  normalizeUsername(username) === user.username) &&
+                normalizeUsername(username) === user.username &&
                 normalizeDisplayName(displayName) === user.display_name)
             }
             data-slot="button"
