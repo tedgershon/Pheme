@@ -26,6 +26,7 @@ import {
   normalizeMarketLink,
   validateMarketForm,
 } from "@/lib/market-form";
+import { MARKET_GUIDELINES_PATH } from "@/lib/market-guidelines";
 import { useCreateMarket } from "@/lib/query/mutations/markets";
 import { cn } from "@/lib/utils";
 
@@ -507,6 +508,21 @@ export default function CreateMarketPage() {
           </h2>
           {step === 0 && (
             <>
+              <div className="flex items-start gap-2 rounded-md bg-brand-tint px-3 py-2 text-xs text-brand-tint-foreground">
+                <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                <p>
+                  Markets must adhere to{" "}
+                  <Link
+                    href={MARKET_GUIDELINES_PATH}
+                    className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                  >
+                    our guidelines
+                  </Link>
+                  : avoid profanity, calls to violence, and information that
+                  identifies a student.
+                </p>
+              </div>
+
               <div className="space-y-1.5">
                 <label
                   htmlFor="title"
