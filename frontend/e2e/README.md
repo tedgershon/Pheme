@@ -22,6 +22,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `market-paths/`: market pages at `/markets/<slug>` (#138): duplicate,
   reserved and letterless titles, direct navigation, and redirects from
   `/markets/<uuid>` links under the market visibility rules.
+- `trending/`: the Trending Markets carousel on `/markets` (#180): its
+  fallback to older open markets by pool (four at most), then to the newest
+  public markets with their actual status, the empty message only when no
+  market is publicly listed, and a failed request kept apart from that message.
 - `tooltips/`: hover and keyboard-focus labels on icon-only controls (#149):
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
   button and the notification delete button, with a mouse, the keyboard
