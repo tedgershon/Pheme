@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CategoryFilter } from "@/components/category-filter";
 import { buildPriceHistory } from "@/components/hottest-market";
-import { MarketCard } from "@/components/market-card";
+import { MarketCard, MarketStatusBadge } from "@/components/market-card";
 import {
   getMarketPool,
   getOutcomes,
@@ -16,6 +16,7 @@ import {
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { CATEGORIES } from "@/lib/constants";
@@ -32,6 +33,27 @@ import { cn } from "@/lib/utils";
 
 const SOFT_CARD =
   "rounded-xl border border-black/[0.06] bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:border-white/10";
+
+/**
+ * The live dot for an open market. The carousel falls back to closed and
+ * resolved markets when none is open, so name every other state.
+ */
+function TrendingStatus({ market }: { market: Market }) {
+  if (isMarketOpen(market)) {
+    return (
+      <span className="glimmer-dot size-2.5 shrink-0 rounded-full bg-success" />
+    );
+  }
+  switch (market.status) {
+    case "open":
+    case "closed":
+      return <Badge variant="secondary">Closed</Badge>;
+    case "resolved":
+      return <Badge variant="secondary">Resolved</Badge>;
+    default:
+      return <MarketStatusBadge market={market} />;
+  }
+}
 
 function TrendingMarkets() {
   const { data, isPending } = useQuery(trendingMarketsQuery(4));
@@ -95,12 +117,15 @@ function TrendingMarkets() {
           <Spinner className="size-6" />
         </div>
       ) : !data ? (
+        // A failed refetch keeps showing the last list; only a failure with
+        // nothing loaded lands here.
         <p role="alert" className="py-4 text-sm text-muted-foreground">
           Trending markets are unavailable.
         </p>
       ) : !activeMarket ? (
+        // The list is empty only when no market is publicly listed.
         <p className="rounded-lg bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
-          No trending markets yet.
+          No markets yet.
         </p>
       ) : (
         <Link
@@ -109,7 +134,7 @@ function TrendingMarkets() {
         >
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center gap-2">
-              <span className="glimmer-dot size-2.5 shrink-0 rounded-full bg-success" />
+              <TrendingStatus market={activeMarket} />
               <MarketTopicBadges categories={activeMarket.categories} max={2} />
             </div>
             <h3 className="text-xl leading-7 font-bold tracking-[-0.025em] group-hover:underline">
