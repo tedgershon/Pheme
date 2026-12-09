@@ -37,7 +37,11 @@ from schemas.market import (
     normalize_category,
 )
 from services.market_slugs import is_market_id
-from services.market_state_machine import normalize_market_state, normalize_markets
+from services.market_state_machine import (
+    normalize_market_state,
+    normalize_markets,
+    parse_timestamp,
+)
 
 router = APIRouter(prefix="/api/markets", tags=["markets"])
 logger = logging.getLogger(__name__)
@@ -149,6 +153,13 @@ TRENDING_MIN_VOLUME = 100
 TRENDING_RECENCY_DAYS = 7
 
 
+def _pool_volume(market: dict) -> float:
+    """Coins staked: option pools on legacy multichoice markets, else Yes plus No."""
+    if market.get("market_type") == "multichoice":
+        return sum(option["pool_total"] for option in market.get("options") or [])
+    return market["yes_pool_total"] + market["no_pool_total"]
+
+
 @router.get("/hot", response_model=list[MarketResponse])
 async def get_hot_markets(
     limit: int = Query(5, ge=1, le=10),
@@ -178,28 +189,51 @@ async def get_trending_markets(
     service: Annotated[Client, Depends(get_supabase_service_client)],
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """Trending markets: recently created + minimum activity threshold."""
-    cutoff = (datetime.now(tz=UTC) - timedelta(days=TRENDING_RECENCY_DAYS)).isoformat()
+    """Trending markets, falling back so the list is empty only without public markets.
 
-    result = (
-        supabase.table("markets")
-        .select("*")
-        .eq("status", "open")
-        .gte("created_at", cutoff)
-        .execute()
-    )
-    markets = result.data or []
+    1. Open markets from the last seven days: those with at least
+       ``TRENDING_MIN_VOLUME`` coins in the Yes/No pool first (newest, then
+       volume), then the other recent ones, newest first.
+    2. When there are none, older open markets by pool size, then newest, then ID.
+    3. When no market is open, the newest publicly listed markets in their
+       current lifecycle state, then ID.
+    """
+    now = datetime.now(tz=UTC)
+    # An open market past close_at is closed in effect; it moves on when normalized.
+    open_markets = [
+        market for market in (supabase.table("markets").select("*").eq("status", "open").execute().data or [])
+        if (close_at := parse_timestamp(market.get("close_at"))) is None or close_at > now
+    ]
 
-    qualified = [m for m in markets if (m["yes_pool_total"] + m["no_pool_total"]) >= TRENDING_MIN_VOLUME]
-    qualified.sort(key=lambda m: (m["created_at"], m["yes_pool_total"] + m["no_pool_total"]), reverse=True)
-
-    if len(qualified) < limit:
-        remaining = [m for m in markets if m not in qualified]
+    cutoff = now - timedelta(days=TRENDING_RECENCY_DAYS)
+    recent = [market for market in open_markets if parse_timestamp(market["created_at"]) >= cutoff]
+    if recent:
+        qualified = [m for m in recent if (m["yes_pool_total"] + m["no_pool_total"]) >= TRENDING_MIN_VOLUME]
+        qualified.sort(key=lambda m: (m["created_at"], m["yes_pool_total"] + m["no_pool_total"]), reverse=True)
+        remaining = [m for m in recent if m not in qualified]
         remaining.sort(key=lambda m: m["created_at"], reverse=True)
-        qualified.extend(remaining[:limit - len(qualified)])
+        picks = (qualified + remaining)[:limit]
+    elif open_markets:
+        _attach_options(open_markets, supabase)
+        picks = sorted(open_markets, key=lambda m: m["id"])
+        picks.sort(key=lambda m: parse_timestamp(m["created_at"]), reverse=True)
+        picks.sort(key=_pool_volume, reverse=True)
+        picks = picks[:limit]
+    else:
+        picks = (
+            supabase.table("markets")
+            .select("*")
+            .not_.in_("status", sorted(PRIVATE_STATUSES))
+            .order("created_at", desc=True)
+            .order("id")
+            .limit(limit)
+            .execute()
+            .data
+            or []
+        )
 
-    transitioned = _normalize_for_response(qualified[:limit], service)
-    return _attach_options(transitioned, supabase)
+    markets = [m for m in _normalize_for_response(picks, service) if m.get("status") not in PRIVATE_STATUSES]
+    return _attach_options(markets, supabase)
 
 
 @router.get("/top", response_model=list[MarketResponse])

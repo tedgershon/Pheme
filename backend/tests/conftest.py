@@ -59,7 +59,7 @@ class TestQuery:
         self.window = None
         self.negate = False
         self.want_count = False
-        self.order_by_id = False
+        self.ordering = []
 
     @property
     def not_(self):
@@ -107,8 +107,9 @@ class TestQuery:
         needle = pattern.strip("%").lower()
         return self._where(lambda row: needle in str(row.get(key, "")).lower())
 
-    def order(self, key, **kwargs):
-        self.order_by_id = key == "id" and not kwargs.get("desc", False)
+    def order(self, key, *, desc=False, **_kwargs):
+        if "." not in key:
+            self.ordering.append((key, desc))
         return self
 
     def range(self, start, end):
@@ -178,8 +179,13 @@ class TestQuery:
                 rows.remove(row)
             return SimpleNamespace(data=matching, count=None)
         total = len(matching)
-        if self.order_by_id:
-            matching.sort(key=lambda row: row["id"])
+        # Later keys break ties, so sort by them first; Python's sort is stable.
+        for key, desc in reversed(self.ordering):
+            present = [row for row in matching if row.get(key) is not None]
+            absent = [row for row in matching if row.get(key) is None]
+            present.sort(key=lambda row: row[key], reverse=desc)
+            # PostgreSQL puts nulls last ascending and first descending.
+            matching = absent + present if desc else present + absent
         if self.window:
             matching = matching[self.window[0]:self.window[1]]
         found = [dict(row) for row in matching]
