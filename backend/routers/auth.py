@@ -1,5 +1,6 @@
 import logging
 import re
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -15,6 +16,7 @@ from schemas.dispute import ClaimResponse
 from schemas.errors import error_responses
 from schemas.user import (
     BADGE_TRACKS,
+    USERNAME_PATTERN,
     CreateProfileRequest,
     UpdateProfileRequest,
     UserProfileResponse,
@@ -25,17 +27,15 @@ logger = logging.getLogger(__name__)
 
 MAX_DISPLAY_NAME_LENGTH = 32
 DISPLAY_NAME_ALLOWED_RE = re.compile(r"^[A-Za-z0-9 ._-]+$")
+USERNAME_RE = re.compile(USERNAME_PATTERN)
 
 
-def _sanitize_display_name(raw_name: str) -> str:
+def _sanitize_display_name(raw_name: str | None) -> str | None:
+    """The optional display name, normalized; blank or None means unset."""
     # Collapse repeated whitespace so names render consistently across UI surfaces.
-    normalized = " ".join(raw_name.split())
+    normalized = " ".join((raw_name or "").split())
     if not normalized:
-        raise AppError(
-            status.HTTP_400_BAD_REQUEST,
-            ErrorCode.VALIDATION_FAILED,
-            'Display name must not be empty.',
-        )
+        return None
     if len(normalized) > MAX_DISPLAY_NAME_LENGTH:
         raise AppError(
             status.HTTP_400_BAD_REQUEST,
@@ -49,6 +49,56 @@ def _sanitize_display_name(raw_name: str) -> str:
             'Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.',
         )
     return normalized
+
+
+def _validate_username(raw_username: str) -> str:
+    """A public username: 3 to 32 lowercase ASCII letters or digits, as stored."""
+    username = raw_username.strip()
+    if not USERNAME_RE.fullmatch(username):
+        raise AppError(
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.VALIDATION_FAILED,
+            'Username must be 3 to 32 characters, using only lowercase letters and numbers.',
+        )
+    return username
+
+
+def _username_taken(exc: Exception | None = None) -> AppError:
+    return AppError(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.USERNAME_TAKEN,
+        'That username is taken. Choose another.',
+        original=exc,
+    )
+
+
+def _save_profile(supabase: Client, user_id: str, updates: dict) -> dict:
+    """Write the caller's own profile; a username held by anyone else is a conflict."""
+    username = updates.get("username")
+    if username is not None:
+        holder = (
+            supabase.table("profiles")
+            .select("id")
+            .eq("username", username)
+            .neq("id", user_id)
+            .execute()
+        )
+        if holder.data:
+            raise _username_taken()
+    try:
+        result = supabase.table("profiles").update(updates).eq("id", user_id).execute()
+    except APIError as exc:
+        # The unique constraint settles concurrent claims to the same name.
+        if exc.code == "23505" and "profiles_username_key" in (exc.message or ""):
+            raise _username_taken(exc) from exc
+        raise
+    if not result.data:
+        raise AppError(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            ErrorCode.INTERNAL_ERROR,
+            'Failed to update profile',
+        )
+    return result.data[0]
 
 
 def _record_login_check_in(supabase: Client, user_id: str) -> dict:
@@ -90,53 +140,41 @@ async def get_me(
     "/profile",
     response_model=UserProfileResponse,
     status_code=status.HTTP_201_CREATED,
+    responses=error_responses(409),
 )
 async def create_or_update_profile(
     body: CreateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
-    """Set profile details on the signup-trigger row verified by get_current_user."""
-    if not body.andrew_id.strip():
-        raise AppError(
-            status.HTTP_400_BAD_REQUEST,
-            ErrorCode.VALIDATION_FAILED,
-            'Andrew ID must not be empty.',
-        )
+    """Finish first sign-in: confirm the suggested username or choose another.
 
-    result = (
-        supabase.table("profiles")
-        .update(
-            {
-                "andrew_id": body.andrew_id.strip(),
-                "display_name": _sanitize_display_name(body.display_name),
-            },
-        )
-        .eq("id", current_user["id"])
-        .execute()
-    )
-
-    if not result.data:
-        raise AppError(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            ErrorCode.INTERNAL_ERROR,
-            'Failed to update profile',
-        )
-
-    return result.data[0]
+    The display name is optional. Calling this again after setup changes the
+    same fields. The Andrew ID cannot be set here or anywhere else.
+    """
+    return _save_profile(supabase, current_user["id"], {
+        "username": _validate_username(body.username),
+        "display_name": _sanitize_display_name(body.display_name),
+        "username_confirmed_at": datetime.now(UTC).isoformat(),
+    })
 
 
-@router.patch("/profile", response_model=UserProfileResponse)
+@router.patch("/profile", response_model=UserProfileResponse, responses=error_responses(409))
 async def update_profile(
     body: UpdateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
-    """Update mutable profile fields (display_name, equipped badges, avatar_url)."""
+    """Update mutable profile fields: username, display name, equipped badges and photo.
+
+    A blank or null display name clears it. The Andrew ID is not a field here.
+    """
     updates: dict = {}
     fields_set = body.model_fields_set or set()
 
-    if body.display_name is not None:
+    if body.username is not None:
+        updates["username"] = _validate_username(body.username)
+    if "display_name" in fields_set:
         updates["display_name"] = _sanitize_display_name(body.display_name)
 
     equipped_badges: dict[str, str] | None = None
@@ -218,21 +256,7 @@ async def update_profile(
     if not updates:
         raise AppError(status.HTTP_400_BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "No fields to update")
 
-    result = (
-        supabase.table("profiles")
-        .update(updates)
-        .eq("id", current_user["id"])
-        .execute()
-    )
-
-    if not result.data:
-        raise AppError(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            ErrorCode.INTERNAL_ERROR,
-            'Failed to update profile',
-        )
-
-    return result.data[0]
+    return _save_profile(supabase, current_user["id"], updates)
 
 
 @router.post("/claim-daily", response_model=ClaimResponse, responses=error_responses(409))

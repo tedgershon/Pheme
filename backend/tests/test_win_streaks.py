@@ -10,6 +10,7 @@ OWN = "/api/portfolio/win-streak"
 ENTRY = {
     "rank": 1,
     "id": "91000000-0000-0000-0000-000000000001",
+    "username": "player",
     "display_name": "Player",
     "current_streak": 3,
     "longest_streak": 5,

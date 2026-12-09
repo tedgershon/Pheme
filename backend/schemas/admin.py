@@ -104,7 +104,8 @@ class AdminProposalRequest(BaseModel):
 class UserSearchResult(BaseModel):
     id: str
     andrew_id: str
-    display_name: str
+    username: str | None = None
+    display_name: str | None = None
     role: str
     created_at: str
 
@@ -116,12 +117,14 @@ class UpdateRoleRequest(BaseModel):
 class UpdateRoleResponse(BaseModel):
     id: str
     andrew_id: str
-    display_name: str
+    username: str | None = None
+    display_name: str | None = None
     role: str
 
 
 class AdminReviewPerson(BaseModel):
     andrew_id: str | None = None
+    username: str | None = None
     display_name: str | None = None
 
 

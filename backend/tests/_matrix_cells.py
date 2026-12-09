@@ -204,10 +204,15 @@ def _own_profile_updated(response, ctx):
 MATRIX_CELLS: list[MatrixCell] = [
     *each(["anon"], "GET", f"{_A}/me", 401, "UNAUTHORIZED"),
     *each(MEMBERS, "GET", f"{_A}/me", 200),
-    *each(["anon"], "POST", f"{_A}/profile", 401, "UNAUTHORIZED", body={"andrew_id": "x", "display_name": "Name"}),
-    *each(MEMBERS, "POST", f"{_A}/profile", 201, body={"andrew_id": "fixture", "display_name": "Fixture Name"},
+    *each(["anon"], "POST", f"{_A}/profile", 401, "UNAUTHORIZED", body={"username": "fixture"}),
+    *each(MEMBERS, "POST", f"{_A}/profile", 201, body={"username": "fixture", "display_name": "Fixture Name"},
           check=_own_profile_updated),
     *each(["user"], "POST", f"{_A}/profile", 422, "VALIDATION_FAILED", body={}, note="request-schema validation"),
+    *each(["user"], "POST", f"{_A}/profile", 422, "VALIDATION_FAILED",
+          body={"username": "fixture", "andrew_id": "someoneelse"}, note="the Andrew ID cannot be set"),
+    *each(["user"], "POST", f"{_A}/profile", 400, "VALIDATION_FAILED", body={"username": "ab"}),
+    *each(["user"], "PATCH", f"{_A}/profile", 422, "VALIDATION_FAILED", body={"andrew_id": "someoneelse"},
+          note="the Andrew ID cannot be changed"),
     *each(["anon"], "PATCH", f"{_A}/profile", 401, "UNAUTHORIZED", body={"display_name": "Name"}),
     *each(MEMBERS, "PATCH", f"{_A}/profile", 200, body={"display_name": "Fixture Name"}, check=_own_profile_updated),
     *each(["user"], "PATCH", f"{_A}/profile", 400, "VALIDATION_FAILED", body={}, note="no fields to update"),
@@ -478,7 +483,8 @@ def _admin_only(method, path, check=None):
 
 
 def _extra_target(w: World) -> dict:
-    row = w.row("profiles", email="target@andrew.cmu.edu", andrew_id="target", display_name="Target",
+    row = w.row("profiles", email="target@andrew.cmu.edu", andrew_id="target", username="target",
+                display_name="Target",
                 tartan_coin_balance=1000, created_at="2026-01-01T00:00:00+00:00", role="user")
     return {"user_id": row["id"]}
 

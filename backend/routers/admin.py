@@ -218,7 +218,7 @@ async def search_users(
     """
     result = (
         supabase.table("profiles")
-        .select("id, andrew_id, display_name, role, created_at")
+        .select("id, andrew_id, username, display_name, role, created_at")
         .ilike("andrew_id", f"%{q}%")
         .limit(20)
         .execute()
@@ -414,7 +414,7 @@ async def list_dispute_cases(
             service.table("disputes")
             .select(
                 "id, market_id, voting_deadline, created_at, "
-                "markets!inner(*, creator:profiles!creator_id(andrew_id, display_name))",
+                "markets!inner(*, creator:profiles!creator_id(andrew_id, username, display_name))",
                 count="exact",
             )
             .in_("markets.status", statuses)
@@ -487,7 +487,7 @@ async def list_admin_review_queue(
         # Creator Andrew IDs are readable only with the service credential.
         markets = (
             service.table("markets")
-            .select("*, creator:profiles!creator_id(andrew_id, display_name)")
+            .select("*, creator:profiles!creator_id(andrew_id, username, display_name)")
             .eq("status", "admin_review")
             .order("close_at", desc=False)
             .execute()
@@ -586,7 +586,10 @@ async def list_markets_for_review(
 
         # Andrew IDs are readable only with the service credential; admins see
         # every market, so it returns the same rows as the caller's session.
-        review_select = "*, profiles!creator_id(andrew_id, display_name), reviewer:profiles!reviewed_by(andrew_id, display_name)"
+        review_select = (
+            "*, profiles!creator_id(andrew_id, username, display_name),"
+            " reviewer:profiles!reviewed_by(andrew_id, username, display_name)"
+        )
 
         pending = (
             service.table("markets")

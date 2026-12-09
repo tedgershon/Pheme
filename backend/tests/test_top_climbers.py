@@ -7,6 +7,7 @@ import pytest
 URL = "/api/leaderboard/climbers"
 ENTRY = {
     "id": "91000000-0000-0000-0000-000000000001",
+    "username": "player",
     "display_name": "Player",
     "starting_rank": 5,
     "current_rank": 2,

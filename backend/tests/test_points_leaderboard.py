@@ -8,6 +8,7 @@ URL = "/api/leaderboard/points"
 ENTRY = {
     "rank": 1,
     "id": "91000000-0000-0000-0000-000000000001",
+    "username": "player",
     "display_name": "Player",
     "points": -12.5,
     "equipped_badges": {},

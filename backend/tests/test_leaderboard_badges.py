@@ -71,6 +71,7 @@ def test_an_unearned_entry_is_dropped_from_an_otherwise_valid_selection():
 def profile(user_id, equipped=None):
     return {
         "id": user_id,
+        "username": f"player{user_id[-1]}",
         "display_name": f"Player {user_id[-1]}",
         "equipped_badges": equipped or {},
         "avatar_url": None,
