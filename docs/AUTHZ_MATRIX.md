@@ -71,7 +71,7 @@ Other users see a user by username and, when one is set, display name ([#160](ht
 | Field | Who sees it | Rules |
 |---|---|---|
 | Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types, and the editor does not accept any other character; the database checks the stored form. A name under 3 characters is refused with `Your username must be at least 3 characters`, anything else outside the rule with the 3-to-20 rule. A new name that contains profanity or a slur is refused at save time ([DATA_MODEL.md](DATA_MODEL.md#userprofile)). The owner can change it. |
-| Display Name | Everyone | Optional and not unique; up to 32 ASCII letters, digits, spaces, periods, underscores or hyphens, trimmed, `NULL` when unset. The editor does not accept other characters and the API refuses them. The owner can set or clear it. |
+| Display Name | Everyone | Optional and not unique; up to 32 ASCII letters, digits, spaces, periods, underscores or hyphens, with whitespace collapsed and trimmed, `NULL` when unset. The editor does not accept other characters and the API refuses them. A new or changed name that contains profanity or a slur, including across spaces or punctuation, is refused at save time on the Display Name field ([DATA_MODEL.md](DATA_MODEL.md#userprofile)); an unchanged name is not rechecked. The owner can set or clear it, only through the profile API: API roles hold no `UPDATE` on `profiles`. |
 | Andrew ID | Owner; admin workflows below | Taken from the sign-in email at signup and never changed: no API accepts it, the API's service credential has no `UPDATE` on it, and a trigger refuses any change. |
 
 | Who | Andrew IDs they can retrieve |
@@ -294,8 +294,8 @@ Listed by router. Path prefix shown above each table. `M` = path-param market.
 | Method | Path | `anon` | `user` (incl. `profile-owner`) | `admin` | `super_admin` |
 |---|---|---|---|---|---|
 | GET | `/me` | `401` | `200` (own profile) | `200` | `200` |
-| POST | `/profile` | `401` | `201` (confirms own username; `409` if taken; `400` if it contains profanity or a slur) | `201` | `201` |
-| PATCH | `/profile` | `401` | `200` (updates own; `409` if the username is taken; `400` if it contains profanity or a slur) | `200` | `200` |
+| POST | `/profile` | `401` | `201` (confirms own username; `409` if taken; `400` if the new username or display name contains profanity or a slur) | `201` | `201` |
+| PATCH | `/profile` | `401` | `200` (updates own; `409` if the username is taken; `400` if the new username or display name contains profanity or a slur) | `200` | `200` |
 | POST | `/claim-daily` | `401` | `200` / `409` if already claimed today | `200` / `409` | `200` / `409` |
 
 `GET /me` also records the *caller's* daily visit and returns only their own login
