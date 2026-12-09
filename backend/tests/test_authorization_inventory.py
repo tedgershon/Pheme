@@ -63,7 +63,7 @@ ADMIN = {
     ("GET", "/api/admin/markets/disputes"),
 }
 SUPER_ADMIN = {
-    ("GET", "/api/admin/users/search"), ("PUT", "/api/admin/users/{user_id}/role"),
+    ("GET", "/api/admin/users"), ("PUT", "/api/admin/users/{user_id}/role"),
 }
 def test_all_mounted_routes_have_reviewed_auth_dependencies():
     import main

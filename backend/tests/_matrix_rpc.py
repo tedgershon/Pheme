@@ -241,6 +241,20 @@ def admin_propose_resolution(db, p):
             "dispute_deadline": FAR_FUTURE}
 
 
+def admin_list_users(db, p):
+    """Andrew ID order ignoring case, then the stored bytes; a keyset cursor."""
+    def key(andrew_id):
+        return andrew_id.lower(), andrew_id
+
+    query = (p["p_query"] or "").strip().lower()
+    rows = sorted((row for row in db.rows["profiles"] if query in row["andrew_id"].lower()),
+                  key=lambda row: key(row["andrew_id"]))
+    if p["p_after"] is not None:
+        rows = [row for row in rows if key(row["andrew_id"]) > key(p["p_after"])]
+    columns = ("id", "andrew_id", "username", "display_name", "role", "created_at")
+    return [{column: row.get(column) for column in columns} for row in rows[:p["p_limit"]]]
+
+
 RPC_HANDLERS = {
     "place_bet": place_bet,
     "propose_resolution": propose_resolution,
@@ -258,6 +272,7 @@ RPC_HANDLERS = {
     # The SQL suite checks the counts; these check the route's shape and period.
     "admin_dashboard_activity": admin_dashboard_activity,
     "admin_market_queues": admin_market_queues,
+    "admin_list_users": admin_list_users,
     # Side-effect-only or aggregate reads the matrix does not assert on.
     "check_and_award_badges": _empty_list,
     "get_user_badge_stats": _empty_list,

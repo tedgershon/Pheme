@@ -39,9 +39,10 @@ _SCRUB_HEADERS = {"authorization", "cookie", "x-api-key"}
 _SCRUB_KEYS = [
     "andrew_id", "email", "display_name", "access_token", "refresh_token", "http.query",
 ]
-# Inbound query parameters that can carry account identifiers; ``q`` is the
-# super-admin user search, which matches on andrew_id.
-_SCRUB_QUERY_PARAMS = {"q", *_SCRUB_KEYS}
+# Inbound query parameters that can carry account identifiers: in the
+# super-admin user directory, ``q`` matches on andrew_id and ``after`` is the
+# andrew_id that ends the previous page.
+_SCRUB_QUERY_PARAMS = {"q", "after", *_SCRUB_KEYS}
 _FILTERED = "[Filtered]"
 # Accept a caller's request ID only when it is short and log-safe.
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}")

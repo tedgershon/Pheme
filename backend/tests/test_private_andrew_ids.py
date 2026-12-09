@@ -9,6 +9,7 @@ database suite; here the in-memory fixture stands in.
 """
 
 import pytest
+from _matrix_rpc import admin_list_users
 from conftest import ROLE_IDS
 from postgrest.exceptions import APIError
 
@@ -131,11 +132,13 @@ def test_the_owner_still_receives_their_own_andrew_id(as_role, test_profiles):
     assert "username_confirmed_at" not in body
 
 
-def test_a_super_admin_can_still_look_up_users_by_andrew_id(as_role, test_profiles):
-    response = as_role("super_admin").get("/api/admin/users/search", params={"q": "test-user"})
+def test_a_super_admin_can_still_look_up_users_by_andrew_id(as_role, test_profiles, fixture_database,
+                                                            monkeypatch):
+    monkeypatch.setitem(fixture_database.rpc_handlers, "admin_list_users", admin_list_users)
+    response = as_role("super_admin").get("/api/admin/users", params={"q": "test-user"})
 
     assert response.status_code == 200
-    assert [row["andrew_id"] for row in response.json() if row["id"] == ROLE_IDS["user"]] == [
+    assert [row["andrew_id"] for row in response.json()["users"] if row["id"] == ROLE_IDS["user"]] == [
         test_profiles["user"]["andrew_id"]
     ]
 

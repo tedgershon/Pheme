@@ -186,7 +186,7 @@ def test_admin_error_envelopes_cover_super_admin_and_self_role_checks():
     app.dependency_overrides[get_supabase_service_client] = lambda: Mock()
 
     with TestClient(app) as client:
-        response = client.get("/api/admin/users/search", params={"q": "user"})
+        response = client.get("/api/admin/users")
         assert response.status_code == 403
         assert response.json() == {
             "detail": {"code": "SUPER_ADMIN_REQUIRED", "message": "Super admin access required."},

@@ -33,7 +33,7 @@ from schemas.admin import (
     StatsResponse,
     UpdateRoleRequest,
     UpdateRoleResponse,
-    UserSearchResult,
+    UserDirectoryPage,
 )
 from schemas.errors import error_responses
 from schemas.market import (
@@ -205,25 +205,25 @@ async def propose_overdue_resolution(
         raise
 
 
-@router.get("/users/search", response_model=list[UserSearchResult])
-async def search_users(
-    q: str = Query(..., min_length=1),
-    *,
+@router.get("/users", response_model=UserDirectoryPage)
+async def list_users(
     _current_user: Annotated[dict, Depends(require_super_admin)],
     supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    q: Annotated[str | None, Query(max_length=64)] = None,
+    after: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ):
-    """Search users by andrew_id (super admin only).
+    """List accounts by Andrew ID, A to Z ignoring case (super admin only).
 
+    ``q`` keeps Andrew IDs that contain it, ignoring case. A page holds at most
+    ``limit`` accounts; pass its ``next_cursor`` as ``after`` for the next one.
     API roles cannot read Andrew IDs, so the lookup uses the service credential.
     """
-    result = (
-        supabase.table("profiles")
-        .select("id, andrew_id, username, display_name, role, created_at")
-        .ilike("andrew_id", f"%{q}%")
-        .limit(20)
-        .execute()
-    )
-    return result.data or []
+    rows = supabase.rpc("admin_list_users", {
+        "p_query": (q or "").strip() or None, "p_after": after, "p_limit": limit + 1,
+    }).execute().data or []
+    users = rows[:limit]
+    return {"users": users, "next_cursor": users[-1]["andrew_id"] if len(rows) > limit else None}
 
 
 @router.put("/users/{user_id}/role", response_model=UpdateRoleResponse, responses=error_responses(404))

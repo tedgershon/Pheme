@@ -31,7 +31,7 @@ from observability import AppError, ErrorCode
 
 # Generated so that no secret appears literally in source context lines.
 SECRETS = {name: f"{name}-{uuid.uuid4().hex}" for name in (
-    "andrew_id", "email", "display_name", "token", "cookie", "query", "nested", "outgoing",
+    "andrew_id", "email", "display_name", "token", "cookie", "query", "cursor", "nested", "outgoing",
 )}
 
 
@@ -162,7 +162,7 @@ def test_events_exclude_locals_and_scrub_account_identifiers(api, sentry_events)
     with TestClient(api) as client:
         response = client.post(
             "/__test/privacy",
-            params={"q": SECRETS["query"], "limit": "5"},
+            params={"q": SECRETS["query"], "after": SECRETS["cursor"], "limit": "5"},
             json={"andrew_id": SECRETS["andrew_id"], "display_name": SECRETS["display_name"]},
             headers={"Authorization": f"Bearer {SECRETS['token']}", "Cookie": f"sb={SECRETS['cookie']}"},
         )
