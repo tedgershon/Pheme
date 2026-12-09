@@ -6,7 +6,7 @@ import { expect, test } from "../fixtures";
 
 const PATH = "/market-guidelines";
 const NOTE =
-  "Markets must adhere to our guidelines: avoid profanity, calls to violence, and information that identifies a student.";
+  "Markets must adhere to our guidelines: no profanity, calls to violence, or information that identifies a student.";
 
 // Written out here, not imported, so the page is checked against the issue.
 const CATEGORIES = [

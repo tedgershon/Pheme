@@ -514,11 +514,11 @@ export default function CreateMarketPage() {
                   Markets must adhere to{" "}
                   <Link
                     href={MARKET_GUIDELINES_PATH}
-                    className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                    className="rounded-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
                   >
                     our guidelines
                   </Link>
-                  : avoid profanity, calls to violence, and information that
+                  : no profanity, calls to violence, or information that
                   identifies a student.
                 </p>
               </div>
