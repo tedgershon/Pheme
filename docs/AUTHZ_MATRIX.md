@@ -167,6 +167,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from sign-in. |
 | `/terms-of-service` | `render` | `render` | `render` | `render` | `render` | Public terms of service, linked from sign-in. |
 | `/market-guidelines` | `render` | `render` | `render` | `render` | `render` | Public market approval guidelines, linked from step one of `/markets/create` and quoted by the reviewer reference on `/admin/review`. |
+| `/contact` | `render` | `render` | `render` | `render` | `render` | Public contact form for support, privacy and account-deletion requests, linked from the privacy policy and terms of service. Needs no sign-in, so people who lost access to their account can use it. |
 | `/resolutions` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Voting controls require auth. |
 | `/rewards` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Per-user badge progress. |
 | `/sign-in` | `render` | `render` | `redirect→/` | `redirect→/` | `redirect→/` | Sign-in page; redirect already-signed-in users (to a safe `next` path when given). With `reason=session_expired` it renders for everyone (§2 rejected sessions). |

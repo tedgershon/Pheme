@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { isRejectedSession } from "./auth-errors";
+import type { ContactRequest } from "./contact";
 import { SESSION_EXPIRED, signInPath } from "./sign-in-redirect";
 import { supabase } from "./supabase";
 import type {
@@ -267,7 +268,11 @@ function send(
   });
 }
 
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+async function apiFetch<T>(
+  path: string,
+  options?: RequestInit,
+  { anonymous = false }: { anonymous?: boolean } = {},
+): Promise<T> {
   const apiBase = process.env.NEXT_PUBLIC_API_URL;
   if (!apiBase) {
     throw new ApiError(
@@ -280,7 +285,8 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
       }),
     );
   }
-  const token = await accessToken();
+  // Anonymous requests skip the session, so they work while Auth is down.
+  const token = anonymous ? null : await accessToken();
   let res = await send(apiBase, path, options, token);
 
   // Without a token a 401 is ordinary (anonymous browsing): no refresh, no
@@ -318,6 +324,20 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
  */
 export interface FetchOpts {
   signal?: AbortSignal;
+}
+
+// ---------------------------------------------------------------------------
+// Contact form  –  POST /api/contact (public; no session needed)
+// ---------------------------------------------------------------------------
+
+export function submitContactRequest(
+  body: ContactRequest,
+): Promise<{ status: "received" }> {
+  return apiFetch(
+    "/api/contact",
+    { method: "POST", body: JSON.stringify(body) },
+    { anonymous: true },
+  );
 }
 
 // ---------------------------------------------------------------------------

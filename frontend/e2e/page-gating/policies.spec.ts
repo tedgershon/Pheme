@@ -4,6 +4,7 @@ import { describePage } from "./matrix";
 describePage("/privacy-policy");
 describePage("/terms-of-service");
 describePage("/market-guidelines");
+describePage("/contact");
 
 test("guests can read each policy before Google sign-in", async ({
   page,

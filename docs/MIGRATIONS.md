@@ -85,7 +85,8 @@ npx --no-install supabase stop --workdir .migration-test --no-backup
 ```
 
 The harness uses fixed disposable project `pheme-issue36`, a generated config
-under `.migration-test/`, and separate ports (API 55321, database 55322). It
+under `.migration-test/`, and separate ports (API 55321, database 55322, test
+inbox 55324 and its SMTP port 55325). It
 never reads application environment files or accepts a remote database URL.
 It resets **only that project**, leaving the normal development project alone.
 A failed run leaves the project available for inspection.

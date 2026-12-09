@@ -2,6 +2,11 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { localStack, REPO_ROOT } from "./e2e/support/local-stack";
+import {
+  CONTACT_TEST_INBOX,
+  CONTACT_TEST_SENDER,
+  mailboxSmtpPort,
+} from "./e2e/support/mailbox";
 
 // Separate ports from the usual dev servers (3000/8000), which may point at the
 // hosted project. Override both URLs to test servers you started yourself.
@@ -100,6 +105,16 @@ export default defineConfig({
             CORS_ORIGIN_REGEX: "",
             SENTRY_DSN: "",
             SENTRY_ENVIRONMENT: "e2e",
+            // Contact requests go to the stack's test mailbox (Mailpit).
+            CONTACT_RECIPIENT: CONTACT_TEST_INBOX,
+            CONTACT_SENDER: CONTACT_TEST_SENDER,
+            CONTACT_SMTP_HOST: "127.0.0.1",
+            CONTACT_SMTP_PORT: String(mailboxSmtpPort()),
+            CONTACT_SMTP_SECURITY: "none",
+            CONTACT_SMTP_USERNAME: "",
+            CONTACT_SMTP_PASSWORD: "",
+            CONTACT_CLIENT_LIMIT_PER_HOUR: "1000",
+            CONTACT_OVERALL_LIMIT_PER_HOUR: "1000",
           },
         },
       ]

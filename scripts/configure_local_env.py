@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Test mailbox for local contact-form delivery; the browser tests use the same.
+CONTACT_TEST_INBOX = "contact-inbox@example.test"
 
 
 def write_env(path, template, updates):
@@ -48,6 +50,18 @@ def main():
             "supabase_key": status["ANON_KEY"],
             "supabase_service_role_key": status["SERVICE_ROLE_KEY"],
             "supabase_jwt_secret": status["JWT_SECRET"],
+            # The contact form delivers to the stack's test mailbox (Mailpit),
+            # readable at http://127.0.0.1:45324. Plain SMTP is accepted only
+            # for a loopback host.
+            "contact_recipient": CONTACT_TEST_INBOX,
+            "contact_sender": "Pheme contact form <contact-form@example.test>",
+            "contact_smtp_host": "127.0.0.1",
+            "contact_smtp_port": "45325",
+            "contact_smtp_security": "none",
+            "contact_smtp_username": "",
+            "contact_smtp_password": "",
+            "contact_client_limit_per_hour": "1000",
+            "contact_overall_limit_per_hour": "1000",
         },
     )
     write_env(

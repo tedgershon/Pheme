@@ -723,7 +723,7 @@ def main():
         config,
     )
     config = re.sub(
-        r"(?m)^(port|shadow_port|inspector_port) = (\d+)$",
+        r"(?m)^(port|shadow_port|inspector_port|smtp_port) = (\d+)$",
         lambda m: f"{m[1]} = {int(m[2]) + 10000}",
         config,
     )
