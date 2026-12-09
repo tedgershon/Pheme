@@ -48,6 +48,19 @@ describe("contact form", () => {
     });
   });
 
+  it("lets an account deletion request leave the message empty", () => {
+    expect(
+      validateContact({
+        ...valid,
+        request_type: "account_deletion",
+        message: "",
+      }),
+    ).toEqual({});
+    expect(
+      validateContact({ ...valid, request_type: "privacy", message: "" }),
+    ).toEqual({ message: "Enter a message." });
+  });
+
   it("places server field errors on their inputs", () => {
     expect(
       mapContactFieldErrors([

@@ -529,7 +529,8 @@ precedence over the default of their highest earned tier per track.
 The contact form route reads no credentials: every caller is treated the same,
 and a bearer token is ignored. It returns `{"status": "received"}` once the
 mail server accepts the notification, `422 VALIDATION_FAILED` for a malformed
-reply address, request type or message, `429 RATE_LIMITED` after 5 accepted
+reply address, request type or message (the message may be empty only for an
+account-deletion request), `429 RATE_LIMITED` after 5 accepted
 requests from one client (or 30 overall) per hour on a server instance by
 default, and
 `503 CONTACT_DELIVERY_FAILED` when delivery is unconfigured or fails. A request

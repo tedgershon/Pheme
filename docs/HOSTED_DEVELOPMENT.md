@@ -197,9 +197,9 @@ the form. While the recipient is a personal inbox, use it for intake only:
 an ordinary reply would come from that personal address. Before replying to
 anyone, set up and verify a public-safe sender or alias whose From and
 Reply-To addresses, and any quoted text, keep the private address hidden. For
-an account-deletion request, confirm that the requester owns the account (for
-example, ask them to write from its `@andrew.cmu.edu` address) before changing
-anything.
+an account-deletion request, send a confirmation request to the account's
+`@andrew.cmu.edu` address and delete nothing until it is approved, as the form
+tells the requester. A deletion request may arrive without a message.
 
 To verify a deployment, sign out and submit one request of each type at
 `/contact` with a test reply address. Each shows the confirmation and arrives

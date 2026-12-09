@@ -52,13 +52,12 @@ export default function TermsOfServicePage() {
         <h2 className="text-xl font-semibold">Outcomes and challenges</h2>
         <p>
           After a market closes, its creator proposes the outcome or opens a
-          24-hour community vote, in which the creator cannot vote. If the
-          creator does neither within 72 hours, an admin can propose the outcome
-          with evidence. Anyone except the person who proposed an outcome can
-          challenge it within 24 hours. A challenge starts a 48-hour vote in
-          which the creator and anyone who bet on the market cannot vote. If a
-          vote gets fewer than three votes or ends in a tie, an admin who did
-          not create the market or propose its outcome decides it.
+          24-hour community vote, in which the creator cannot vote. Anyone
+          except the creator can challenge it within 24 hours. A challenge
+          starts a 48-hour vote in which the creator and anyone who bet on the
+          market cannot vote. If a vote gets fewer than three votes or ends in a
+          tie, an admin who did not create the market or propose its outcome
+          decides it.
         </p>
       </section>
       <section className="space-y-2">
@@ -74,7 +73,7 @@ export default function TermsOfServicePage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">Questions</h2>
         <p>
-          For questions about these terms, use our{" "}
+          For questions about these terms, please fill out our{" "}
           <Link className={linkClass} href={CONTACT_PATH}>
             contact form
           </Link>

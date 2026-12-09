@@ -132,6 +132,8 @@ export function ContactForm() {
     );
   }
 
+  const messageRequired = requestType !== "account_deletion";
+
   const describedBy = (...parts: (string | false | undefined)[]) =>
     parts.filter(Boolean).join(" ") || undefined;
 
@@ -186,7 +188,10 @@ export function ContactForm() {
                 name="request_type"
                 value={type.value}
                 checked={requestType === type.value}
-                onChange={() => setRequestType(type.value)}
+                onChange={() => {
+                  setRequestType(type.value);
+                  setFieldErrors(({ message: _, ...rest }) => rest);
+                }}
                 aria-describedby={
                   type.value === "account_deletion" &&
                   requestType === "account_deletion"
@@ -209,9 +214,9 @@ export function ContactForm() {
             id={ids.deletionNote}
             className="rounded-lg bg-muted px-3 py-2 text-sm"
           >
-            Before we delete anything, we’ll confirm that you own the account,
-            usually by asking you to write from its @andrew.cmu.edu address.
-            Include your Pheme username if you know it.
+            Before we delete anything, we’ll confirm you own the account by
+            sending a confirmation request to your @andrew.cmu.edu address.
+            Approve this request to proceed.
           </p>
         )}
       </fieldset>
@@ -219,19 +224,25 @@ export function ContactForm() {
       <div className="space-y-1.5">
         <label htmlFor={ids.message} className="text-sm font-medium">
           Message
+          {!messageRequired && (
+            <span className="font-normal text-muted-foreground">
+              {" "}
+              (optional)
+            </span>
+          )}
         </label>
         <textarea
           ref={messageRef}
           id={ids.message}
           name="message"
-          rows={6}
+          rows={3}
           maxLength={CONTACT_MESSAGE_MAX}
           value={message}
           onChange={(e) => {
             setMessage(e.target.value);
             setFieldErrors(({ message: _, ...rest }) => rest);
           }}
-          aria-required="true"
+          aria-required={messageRequired}
           aria-invalid={fieldErrors.message ? true : undefined}
           aria-describedby={describedBy(
             fieldErrors.message && ids.messageError,

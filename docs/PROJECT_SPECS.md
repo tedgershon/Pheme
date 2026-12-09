@@ -256,8 +256,9 @@ supplied images in `frontend/public/assets/`.
   backend emails each request to a monitored inbox set in private server
   configuration (`POST /api/contact`, [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery));
   the requester's address becomes the Reply-To, and the browser never sees the
-  inbox's address. An account-deletion request starts a review in which the
-  operator confirms the requester owns the account. Requests are not stored in
+  inbox's address. An account-deletion request needs no message; before
+  deleting anything, the operator sends a confirmation request to the
+  account's `@andrew.cmu.edu` address, which the requester approves. Requests are not stored in
   the database.
 
 See [DATA_MODEL.md](DATA_MODEL.md) for persistence details and

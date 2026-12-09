@@ -33,6 +33,11 @@ function recordTraffic(page: Page) {
   return seen;
 }
 
+// Its label gains "(optional)" for an account-deletion request.
+function messageBox(page: Page) {
+  return page.getByRole("textbox", { name: /^Message/ });
+}
+
 function form(page: Page) {
   return page.getByRole("form", { name: "Contact form" });
 }
@@ -43,7 +48,7 @@ async function fillRequest(
 ) {
   await page.getByLabel("Your email address").fill(REQUESTER);
   await page.getByRole("radio", { name: new RegExp(`^${type}`) }).check();
-  await page.getByLabel("Message", { exact: true }).fill(message);
+  await messageBox(page).fill(message);
 }
 
 async function send(page: Page) {
@@ -108,18 +113,46 @@ for (const [type, subject, typeLine] of CASES) {
   });
 }
 
+const DELETION_NOTE =
+  "Before we delete anything, we’ll confirm you own the account by sending a confirmation request to your @andrew.cmu.edu address. Approve this request to proceed.";
+
 test("account deletion explains the ownership check", async ({ page }) => {
   await page.goto("/contact");
-  const note = page.getByText("we’ll confirm that you own the account");
+  const note = page.getByText("Before we delete anything");
   await expect(note).toHaveCount(0);
+  await expect(messageBox(page)).toHaveAccessibleName("Message");
   const deletion = page.getByRole("radio", { name: /^Account deletion/ });
   await deletion.check();
-  await expect(note).toBeVisible();
-  await expect(deletion).toHaveAccessibleDescription(
-    /we’ll confirm that you own the account/,
-  );
+  await expect(note).toHaveText(DELETION_NOTE);
+  await expect(deletion).toHaveAccessibleDescription(DELETION_NOTE);
+  await expect(messageBox(page)).toHaveAccessibleName("Message (optional)");
+  await expect(messageBox(page)).toHaveAttribute("aria-required", "false");
   await page.getByRole("radio", { name: /^Support/ }).check();
   await expect(note).toHaveCount(0);
+  await expect(messageBox(page)).toHaveAccessibleName("Message");
+});
+
+test("an account deletion request can be sent without a message", async ({
+  page,
+}) => {
+  const requester = `e2e-deletion-${randomUUID().slice(0, 8)}@example.test`;
+  await page.goto("/contact");
+  await page.getByLabel("Your email address").fill(requester);
+  await page.getByRole("radio", { name: /^Account deletion/ }).check();
+  expect((await send(page)).status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Request sent" }),
+  ).toBeVisible();
+
+  const message = await receivedMessage(requester);
+  try {
+    expect(message.Subject).toBe("Pheme account deletion request");
+    expect(message.ReplyTo.map((to) => to.Address)).toEqual([requester]);
+    const text = message.Text.trimEnd().split(/\r?\n/);
+    expect(text.slice(-2)).toEqual(["Message:", "(none)"]);
+  } finally {
+    await deleteMessages([message.ID]);
+  }
 });
 
 test("missing or malformed fields are flagged before sending", async ({
@@ -131,7 +164,7 @@ test("missing or malformed fields are flagged before sending", async ({
   });
   await page.goto("/contact");
   const email = page.getByLabel("Your email address");
-  const message = page.getByLabel("Message", { exact: true });
+  const message = messageBox(page);
 
   await expect(async () => {
     await page.getByRole("button", { name: "Send request" }).click();
@@ -188,9 +221,7 @@ test("a failed delivery keeps the request so it can be sent again", async ({
     "We couldn't send your request. Try again in a few minutes.",
   );
   await expect(page.getByLabel("Your email address")).toHaveValue(REQUESTER);
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
-    `Retry ${token}`,
-  );
+  await expect(messageBox(page)).toHaveValue(`Retry ${token}`);
   await expect(page.getByRole("radio", { name: /^Privacy/ })).toBeChecked();
 
   expect((await send(page)).status()).toBe(200);

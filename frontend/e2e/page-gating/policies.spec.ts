@@ -56,6 +56,11 @@ test("the privacy policy links its contact sentence to the form", async ({
   );
   await expect(article.locator('a[href="/market-guidelines"]')).toHaveCount(0);
   expect(await article.textContent()).not.toMatch(/guidelines/i);
+  await expect(article.getByRole("heading", { level: 2 })).toHaveText([
+    "What we collect and why",
+    "What others can see",
+    "Your choices",
+  ]);
 
   const link = article.getByRole("link", {
     name: "fill out the form here",
@@ -84,6 +89,13 @@ test("the terms state who can join and reference the guidelines once", async ({
     "Tartan Coins cannot be bought, sold or cashed out, or exchanged for money or anything else of value.",
   );
   expect(text).toContain("You cannot bet on a market you created");
+  expect(text).toContain(
+    "Anyone except the creator can challenge it within 24 hours.",
+  );
+  expect(text).not.toContain("72 hours");
+  expect(text).toContain(
+    "For questions about these terms, please fill out our contact form.",
+  );
 
   expect(text.match(/guidelines/gi)).toHaveLength(1);
   expect(text).toContain("Markets must follow our market creation guidelines.");

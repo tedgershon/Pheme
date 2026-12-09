@@ -60,7 +60,8 @@ export function validateContact(values: ContactRequest): ContactFieldErrors {
   } else if (!isValidReplyAddress(values.reply_to)) {
     errors.reply_to = "Enter a valid email address.";
   }
-  if (!values.message.trim()) {
+  // A deletion request may leave the message empty.
+  if (!values.message.trim() && values.request_type !== "account_deletion") {
     errors.message = "Enter a message.";
   } else if (values.message.trim().length > CONTACT_MESSAGE_MAX) {
     errors.message = `Keep your message under ${CONTACT_MESSAGE_MAX.toLocaleString("en-US")} characters.`;

@@ -143,7 +143,7 @@ def test_subject_names_the_request_type(request_type, subject):
     submission = ContactSubmission(reply_to=REQUESTER, request_type=request_type, message="Hello")
     message = build_notification(submission, sender=SENDER, recipient=RECIPIENT)
     assert message["Subject"] == subject
-    deletion_note = "confirm that the requester owns the account" in message.get_content()
+    deletion_note = "send a confirmation request" in message.get_content()
     assert deletion_note == (request_type == "account_deletion")
 
 
@@ -172,6 +172,26 @@ def test_invalid_requests_are_refused_before_delivery(contact_api, fake_smtp, fi
     detail = response.json()["detail"]
     assert detail["code"] == "VALIDATION_FAILED"
     assert [error["field"] for error in detail["errors"]] == [field]
+    assert fake_smtp.sessions == []
+
+
+@pytest.mark.parametrize("message", ["", "   "])
+def test_account_deletion_needs_no_message(contact_api, fake_smtp, message):
+    response = contact_api().post("/api/contact", json=body(request_type="account_deletion", message=message))
+    assert response.status_code == 200
+    [session] = fake_smtp.sessions
+    [sent] = session.messages
+    assert sent["Subject"] == "Pheme account deletion request"
+    text = sent.get_content()
+    assert "send a confirmation request" in text
+    assert text.rstrip().endswith("Message:\n(none)")
+
+
+def test_message_is_required_for_other_requests(contact_api, fake_smtp):
+    response = contact_api().post("/api/contact", json=body(request_type="privacy", message=""))
+    assert response.status_code == 422
+    [error] = response.json()["detail"]["errors"]
+    assert (error["field"], error["message"]) == ("body.message", "Value error, Enter a message.")
     assert fake_smtp.sessions == []
 
 

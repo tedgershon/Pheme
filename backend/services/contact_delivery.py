@@ -68,16 +68,15 @@ def build_notification(submission: ContactSubmission, *, sender: str, recipient:
     if submission.request_type == "account_deletion":
         lines += [
             "",
-            "Account deletion: confirm that the requester owns the account before",
-            "changing anything, for example by asking them to write from the",
-            "account's @andrew.cmu.edu address.",
+            "Account deletion: before deleting anything, send a confirmation request",
+            "to the account's @andrew.cmu.edu address and wait for it to be approved.",
         ]
     lines += [
         "",
         "Reply only from a sender that keeps this inbox's address private.",
         "",
         "Message:",
-        submission.message,
+        submission.message or "(none)",
     ]
 
     email = EmailMessage()

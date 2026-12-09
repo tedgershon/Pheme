@@ -1,7 +1,14 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 CONTACT_MESSAGE_MAX = 2000
 
@@ -28,9 +35,18 @@ ContactRequestType = Literal["support", "privacy", "account_deletion"]
 class ContactRequest(BaseModel):
     reply_to: Annotated[str, Field(max_length=320), AfterValidator(validate_reply_address)]
     request_type: ContactRequestType
-    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=CONTACT_MESSAGE_MAX)]
+    # May be empty only for an account-deletion request.
+    message: Annotated[str, StringConstraints(strip_whitespace=True, max_length=CONTACT_MESSAGE_MAX)]
     # Hidden from people; a value means an automated submission (honeypot).
     website: Annotated[str, Field(max_length=500)] = ""
+
+    @field_validator("message")
+    @classmethod
+    def require_message_unless_deletion(cls, value: str, info: ValidationInfo) -> str:
+        # request_type is declared first, so it is validated by now (absent if invalid).
+        if not value and info.data.get("request_type") != "account_deletion":
+            raise ValueError("Enter a message.")
+        return value
 
 
 class ContactResponse(BaseModel):

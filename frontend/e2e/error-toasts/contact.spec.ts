@@ -17,7 +17,9 @@ async function submit(page: Page) {
   await page
     .getByLabel("Your email address")
     .fill("e2e-requester@example.test");
-  await page.getByLabel("Message", { exact: true }).fill("Error message test");
+  await page
+    .getByRole("textbox", { name: /^Message/ })
+    .fill("Error message test");
   return actAndAwaitResponse(page, CONTACT, async () => {
     await page.getByRole("button", { name: "Send request" }).click();
   });
