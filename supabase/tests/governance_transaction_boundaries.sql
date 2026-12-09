@@ -45,7 +45,8 @@ SELECT pg_temp.check_true(
     AND NOT has_any_column_privilege('authenticated', 'public.markets', 'UPDATE')
     AND NOT has_any_column_privilege('authenticated', 'public.markets', 'INSERT')
     AND has_table_privilege('service_role', 'public.markets', 'INSERT')
-    AND has_column_privilege('service_role', 'public.profiles', 'andrew_id', 'UPDATE')
+    AND NOT has_column_privilege('service_role', 'public.profiles', 'andrew_id', 'UPDATE')
+    AND has_column_privilege('service_role', 'public.profiles', 'username', 'UPDATE')
     AND NOT has_table_privilege('service_role', 'public.transactions', 'INSERT')
     AND has_column_privilege('authenticated', 'public.notifications', 'is_read', 'UPDATE'),
     'sensitive data stays behind RPCs while the owner can mark notifications read'

@@ -32,7 +32,7 @@ RETURNS text LANGUAGE sql AS $$
         right(r.id::text, 1) || '=' || trim_scale(r.points) || '@' || r.rank, ' '
         ORDER BY r.n), '')
     FROM get_points_leaderboard(period, category, size)
-        WITH ORDINALITY AS r(rank, id, display_name, points, equipped_badges, avatar_url, n)
+        WITH ORDINALITY AS r(rank, id, username, display_name, points, equipped_badges, avatar_url, n)
 $$;
 
 INSERT INTO markets (id, title, description, creator_id, close_at, resolution_criteria,

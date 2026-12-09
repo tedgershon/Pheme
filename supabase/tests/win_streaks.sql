@@ -62,7 +62,7 @@ CREATE FUNCTION pg_temp.ranking(size int DEFAULT 100) RETURNS text LANGUAGE sql 
         right(r.id::text, 2)::int || '=' || r.current_streak || '/' || r.longest_streak
             || '@' || r.rank, ' ' ORDER BY r.n), '')
     FROM get_win_streak_leaderboard(size)
-        WITH ORDINALITY AS r(rank, id, display_name, current_streak,
+        WITH ORDINALITY AS r(rank, id, username, display_name, current_streak,
                              longest_streak, equipped_badges, avatar_url, n)
 $$;
 

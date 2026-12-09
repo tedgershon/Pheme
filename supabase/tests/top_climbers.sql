@@ -39,7 +39,7 @@ RETURNS text LANGUAGE sql AS $$
         right(c.id::text, 2)::int || ':' || c.starting_rank || '>' || c.current_rank
             || '=' || c.places_gained, ' ' ORDER BY c.n), '')
     FROM get_top_climbers(period, category, size)
-        WITH ORDINALITY AS c(id, display_name, starting_rank, current_rank,
+        WITH ORDINALITY AS c(id, username, display_name, starting_rank, current_rank,
                              places_gained, equipped_badges, avatar_url, n)
 $$;
 
