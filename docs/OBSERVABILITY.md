@@ -71,7 +71,7 @@ failing field, resource or action, such as `Failed to place bet.` or
 `Username must be 3 to 20 characters, using only letters and numbers.`. `VALIDATION_FAILED` is 400 for domain checks
 and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 503 when the database client is not configured and 500 otherwise.
-`MARKET_NOT_DISPUTED` and `RATE_LIMITED` are reserved and not raised.
+`MARKET_NOT_DISPUTED` is reserved and not raised.
 
 Every error response uses this envelope. Framework routing errors return
 `NOT_FOUND` (404, `Not found.`) for an unknown path and `METHOD_NOT_ALLOWED`
@@ -91,6 +91,7 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `BET_INVALID_AMOUNT` | 400 | Bet amount must be positive. |
 | `CLAIM_ALREADY_TODAY` | 409 | Already claimed today. |
 | `CLAIM_AT_BALANCE_CAP` | 409 | Balance is at or above the 5,000 coin daily claim cap. |
+| `CONTACT_DELIVERY_FAILED` | 503 | We couldn't send your request. Try again in a few minutes. |
 | `COMMUNITY_VOTE_CREATOR_RESTRICTED` | 403 | Market creators cannot cast community votes on their own market. |
 | `COMMUNITY_VOTE_DUPLICATE` | 409 | You have already voted on this market's resolution. |
 | `DISPUTE_ALREADY_FILED` | 409 | You have already submitted a concern for this market. |
@@ -111,6 +112,7 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `METHOD_NOT_ALLOWED` | 405 | Method not allowed. |
 | `MULTICHOICE_DISABLED` | 400 | Only binary YES/NO markets are supported. |
 | `NOTIFICATION_NOT_FOUND` | 404 | Notification not found. |
+| `RATE_LIMITED` | 429 | Too many requests. Try again later. |
 | `RESOLUTION_NOT_CREATOR` | 403 | Only the market creator can do this. |
 | `RESOLUTION_WINDOW_EXPIRED` | 409 | The resolution window has expired. |
 | `SUPER_ADMIN_REQUIRED` | 403 | Super admin access required. |
@@ -134,6 +136,19 @@ Public community-vote and badge reads resolve optional authentication, and
 their local failure handlers capture the signed-in user with the event.
 Anonymous reads remain public. A rejected bearer returns 401 so the browser can refresh its session. An Auth service failure is a
 reported `503 INTERNAL_ERROR` on public and protected routes alike.
+
+### Contact form delivery
+
+`POST /api/contact` sends the operator a notification through SMTP
+(`backend/services/contact_delivery.py`). The recipient address comes from
+private server configuration and must not reach Sentry or the logs. SMTP
+errors can quote the recipient, so a failure is reported as a
+`ContactDeliveryError` whose message names only the failure class (for
+example `SMTP delivery failed: SMTPRecipientsRefused`), raised without its
+original exception, and tagged `CONTACT_DELIVERY_FAILED`. The requester's
+address and message are request data, which the SDK does not send
+(`send_default_pii` is off). `backend/tests/test_contact.py` checks the
+captured events for both addresses.
 
 ## Frontend
 

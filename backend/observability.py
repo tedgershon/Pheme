@@ -57,7 +57,7 @@ class ErrorCode(str, Enum):
     NOT_FOUND = "NOT_FOUND"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     VALIDATION_FAILED = "VALIDATION_FAILED"
-    RATE_LIMITED = "RATE_LIMITED"        # reserved for feature 11
+    RATE_LIMITED = "RATE_LIMITED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
     # Auth
@@ -110,6 +110,9 @@ class ErrorCode(str, Enum):
 
     # Notifications
     NOTIFICATION_NOT_FOUND = "NOTIFICATION_NOT_FOUND"
+
+    # Contact form
+    CONTACT_DELIVERY_FAILED = "CONTACT_DELIVERY_FAILED"
 
 
 class AppError(HTTPException):
@@ -316,6 +319,12 @@ def begin_request(request_id: str | None = None) -> str:
     rid = request_id or uuid.uuid4().hex
     _request_id.set(rid)
     return rid
+
+
+def current_request_id() -> str | None:
+    """This request's ID, as returned in the ``x-request-id`` header."""
+
+    return _request_id.get()
 
 
 def set_user_context(user_id: str | None) -> None:

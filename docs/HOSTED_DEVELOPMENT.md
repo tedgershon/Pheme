@@ -125,7 +125,7 @@ production, Preview must point at a non-production project instead.
 
 | Project | Root Directory | Environment variables (Production and Preview) |
 | --- | --- | --- |
-| Backend | `backend` | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` |
+| Backend | `backend` | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `CORS_ORIGINS`, `CORS_ORIGIN_REGEX`, and the `CONTACT_*` delivery settings ([below](#contact-form-delivery)) |
 | Frontend | `frontend` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_AUTH_TOKEN` (optionally `SENTRY_ORG`, `SENTRY_PROJECT`) |
 
 - [backend/vercel.json](../backend/vercel.json) routes every path to `main.py`.
@@ -167,6 +167,47 @@ Check `GET /` on the backend returns `{"status": "ok", ...}`. On the deployed
 frontend, confirm Google sign-in returns to the Vercel site and survives a
 reload, markets load without CORS errors in the browser console, and avatar
 upload and removal work. Repeat sign-in once on a preview deployment.
+
+### Contact form delivery
+
+The public form at `/contact` posts to the backend, which emails each request
+to a monitored inbox through SMTP. Set these on the **backend** project only,
+as sensitive variables. They never belong in the repository, a
+`NEXT_PUBLIC_` variable or the frontend project.
+
+| Variable | Value |
+| --- | --- |
+| `CONTACT_RECIPIENT` | The monitored inbox that receives requests. |
+| `CONTACT_SENDER` | The From address, which the SMTP account must be allowed to send from, for example `Pheme contact form <account@example.com>`. |
+| `CONTACT_SMTP_HOST`, `CONTACT_SMTP_PORT` | The provider's SMTP server, usually port `587` (or `465`). |
+| `CONTACT_SMTP_SECURITY` | `starttls` for port 587 or `ssl` for port 465. |
+| `CONTACT_SMTP_USERNAME`, `CONTACT_SMTP_PASSWORD` | The SMTP login, such as an app password; never an account's main password. |
+| `CONTACT_CLIENT_LIMIT_PER_HOUR`, `CONTACT_OVERALL_LIMIT_PER_HOUR` | Optional. Accepted requests per hour on one server instance from one client (default `5`) and in total (default `30`). |
+
+The recipient may be the operator's personal inbox. Changing it later means
+changing `CONTACT_RECIPIENT` (and, for a new provider, the SMTP settings) and
+redeploying the backend; no code changes. With any value missing, every
+submission returns `503 CONTACT_DELIVERY_FAILED` and the form asks the visitor
+to try again later.
+
+Each notification has the request type in its subject (`Pheme support
+request`, `Pheme privacy request` or `Pheme account deletion request`) and the
+requester's typed address as Reply-To. The requester receives no email from
+the form. While the recipient is a personal inbox, use it for intake only:
+an ordinary reply would come from that personal address. Before replying to
+anyone, set up and verify a public-safe sender or alias whose From and
+Reply-To addresses, and any quoted text, keep the private address hidden. For
+an account-deletion request, confirm that the requester owns the account (for
+example, ask them to write from its `@andrew.cmu.edu` address) before changing
+anything.
+
+To verify a deployment, sign out and submit one request of each type at
+`/contact` with a test reply address. Each shows the confirmation and arrives
+in the inbox with the expected subject and Reply-To. To check the failure
+path, temporarily set `CONTACT_SMTP_PASSWORD` to a wrong value on a preview
+deployment: the form shows "We couldn't send your request. Try again in a few
+minutes." and neither the page nor the network response names the inbox.
+Keep personal addresses out of screenshots, issue comments and test evidence.
 
 ### Verify Sentry
 

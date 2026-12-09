@@ -730,3 +730,15 @@ MATRIX_CELLS += [
     *each(MEMBERS, "GET", "/api/portfolio/win-streak", 200,
           check=json_is({"current_streak": 0, "longest_streak": 0})),
 ]
+
+# ── 7j contact.py ────────────────────────────────────────────
+
+
+def _contact_body(_ctx=None) -> dict:
+    return {"reply_to": "requester@example.test", "request_type": "support", "message": "Matrix cell request."}
+
+
+MATRIX_CELLS += [
+    *each(ALL_ROLES, "POST", "/api/contact", 200, body=_contact_body, check=json_is({"status": "received"}),
+          note="no sign-in needed; the response never names the recipient"),
+]

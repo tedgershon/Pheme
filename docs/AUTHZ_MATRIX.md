@@ -142,7 +142,7 @@ Different surfaces have different "allowed answers." Use these vocabularies, not
 | `403` | Authenticated but role insufficient, or context overlay forbids (e.g., `creator(M)` trying to bet on `M`). |
 | `404` | Resource doesn't exist *or* exists but the role shouldn't know it does. Prefer `404` over `403` for resource-existence privacy. |
 | `409` | Conflict (e.g., already voted, market closed). |
-| `429` | Reserved for rate limiting. The API defines `RATE_LIMITED` for this status. |
+| `429` | Rate limited (`RATE_LIMITED`). Only the public contact form (§7j) limits requests today. |
 | `5xx-ok` | Genuine server error allowed (e.g., DB unreachable). Not "an exception leaked." |
 | `5xx-bug` | Should never occur for this role; if observed, that's a bug to fix. |
 
@@ -518,6 +518,23 @@ lengths, and `display_badges` in Rewards track order. Each of the five routes
 returns `username` and `display_name` and never `andrew_id`, for any caller
 (§2, public identity). A user's selection takes
 precedence over the default of their highest earned tier per track.
+
+### 7j. `contact.py` — `/api`
+
+| Method | Path | `anon` | `user` | `admin` | `super_admin` |
+|---|---|---|---|---|---|
+| POST | `/contact` | `200` | `200` | `200` | `200` |
+
+The contact form route reads no credentials: every caller is treated the same,
+and a bearer token is ignored. It returns `{"status": "received"}` once the
+mail server accepts the notification, `422 VALIDATION_FAILED` for a malformed
+reply address, request type or message, `429 RATE_LIMITED` after 5 accepted
+requests from one client (or 30 overall) per hour on a server instance by
+default, and
+`503 CONTACT_DELIVERY_FAILED` when delivery is unconfigured or fails. A request
+whose hidden `website` field is filled is answered as received and not sent.
+The recipient comes from private server configuration and appears in no
+response, error or Sentry event ([OBSERVABILITY.md](OBSERVABILITY.md#contact-form-delivery)).
 
 ---
 
