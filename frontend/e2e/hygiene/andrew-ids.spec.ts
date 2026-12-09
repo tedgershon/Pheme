@@ -588,11 +588,25 @@ test.describe("the sign-in page", () => {
       await expect(button).toHaveAccessibleDescription(
         "Your Andrew ID is hidden from other users.",
       );
-      await expect(
-        page.getByText("Your Andrew ID is hidden from other users.", {
+      const note = page.getByText(
+        "Your Andrew ID is hidden from other users.",
+        {
           exact: true,
-        }),
-      ).toBeInViewport();
+        },
+      );
+      await expect(note).toBeInViewport();
+      // A plain line with its lock icon, not a shaded box.
+      await expect(note.locator("svg")).toHaveAttribute("aria-hidden", "true");
+      await expect(note).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      // It follows the email sentence and comes before the policy links.
+      const lines = await page
+        .getByText("Pheme uses your @andrew.cmu.edu email")
+        .locator("xpath=following-sibling::p")
+        .allInnerTexts();
+      expect(lines).toEqual([
+        "Your Andrew ID is hidden from other users.",
+        "Read the privacy policy and terms of service",
+      ]);
     });
   }
 });
