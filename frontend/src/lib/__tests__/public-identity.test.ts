@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { primaryName, secondaryName } from "../public-name";
 import {
+  DISPLAY_NAME_CHARACTERS,
+  DISPLAY_NAME_NOT_ALLOWED,
+  DISPLAY_NAME_TOO_LONG,
   filterDisplayNameInput,
   filterUsernameInput,
+  isDisplayNameRuleMessage,
   isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
@@ -69,6 +73,25 @@ describe("username rule", () => {
       "Choose a different username. Usernames can't contain profanity or slurs.",
     );
     expect(isUsernameRuleMessage("Failed to update profile.")).toBe(false);
+  });
+
+  it("puts every API display name message on its field, not the username's", () => {
+    expect(DISPLAY_NAME_NOT_ALLOWED).toBe(
+      "Choose a different display name. Display names can't contain profanity or slurs.",
+    );
+    expect(DISPLAY_NAME_TOO_LONG).toBe(
+      "Display name is too long. Please keep it to 32 characters or fewer.",
+    );
+    for (const message of [
+      DISPLAY_NAME_NOT_ALLOWED,
+      DISPLAY_NAME_TOO_LONG,
+      DISPLAY_NAME_CHARACTERS,
+    ]) {
+      expect(isDisplayNameRuleMessage(message)).toBe(true);
+      expect(isUsernameRuleMessage(message)).toBe(false);
+    }
+    expect(isDisplayNameRuleMessage(USERNAME_NOT_ALLOWED)).toBe(false);
+    expect(isDisplayNameRuleMessage("Failed to update profile.")).toBe(false);
   });
 
   it.each([

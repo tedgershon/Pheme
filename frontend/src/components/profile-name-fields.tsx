@@ -123,25 +123,29 @@ export function UsernameField({
 }
 
 /**
- * The optional display name; blank shows the username instead, so the
- * username is the placeholder.
+ * The optional display name, with its counter and any field error; blank
+ * shows the username instead, so the username is the placeholder.
  */
 export function DisplayNameField({
   value,
   onChange,
   username,
+  error = null,
   disabled,
   className,
 }: {
   value: string;
   onChange: (value: string) => void;
   username: string;
+  error?: string | null;
   disabled?: boolean;
   className?: string;
 }) {
   const id = useId();
+  const errorId = `${id}-error`;
   const counterId = `${id}-counter`;
   const filtered = filteredChange(filterDisplayNameInput, onChange);
+  const describedBy = [error && errorId, counterId].filter(Boolean).join(" ");
   return (
     <div className={cn("space-y-2", className)}>
       <label htmlFor={id} className="text-sm font-medium">
@@ -157,7 +161,8 @@ export function DisplayNameField({
           // Characters the API would refuse are not entered.
           onChange={filtered}
           placeholder={normalizeUsername(username)}
-          aria-describedby={counterId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           className={inputClass}
         />
         <CharacterCounter
@@ -166,6 +171,11 @@ export function DisplayNameField({
           max={MAX_DISPLAY_NAME_LENGTH}
         />
       </div>
+      {error && (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

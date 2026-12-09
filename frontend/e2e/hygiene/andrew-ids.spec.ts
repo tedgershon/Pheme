@@ -578,6 +578,71 @@ test.describe("first sign-in", () => {
     });
   });
 
+  // A display name with profanity or a slur in it (#194) is refused on its
+  // field; setup stays open with both typed values until a valid retry.
+  test("a new user's display name is refused on its field until a valid retry", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await withNewUser(async ({ id, email }) => {
+      const { cookies } = await signInEmailSession(email);
+      await context.addCookies(
+        cookies.map((cookie) => ({
+          ...cookie,
+          url: baseURL as string,
+          sameSite: "Lax" as const,
+        })),
+      );
+      await page.goto("/portfolio");
+      const heading = page.getByRole("heading", {
+        name: "Choose your username",
+      });
+      await expect(heading).toBeVisible();
+      const username = page.getByRole("textbox", { name: "Username" });
+      const displayName = page.getByRole("textbox", { name: "Display Name" });
+      const custom = `casey${Date.now() % 100000}`;
+      await username.fill(custom);
+      await displayName.fill("Casey B-0-l-l-o-c-k-s");
+      await page.getByRole("button", { name: "Continue" }).click();
+      const alert = page.getByRole("main").getByRole("alert");
+      await expect(alert).toHaveText(
+        "Choose a different display name. Display names can't contain profanity or slurs.",
+      );
+      await expect(displayName).toHaveAttribute("aria-invalid", "true");
+      await expect(displayName).toHaveAccessibleDescription(
+        /Choose a different display name/,
+      );
+      await expect(username).not.toHaveAttribute("aria-invalid");
+      await expect(username).toHaveValue(custom);
+      await expect(displayName).toHaveValue("Casey B-0-l-l-o-c-k-s");
+      await expect(heading).toBeVisible();
+      const before = await apiRoleClient()
+        .from("profiles")
+        .select("username, display_name")
+        .eq("id", id)
+        .single();
+      expect(before.data?.username).not.toBe(custom);
+      expect(before.data?.display_name).toBeNull();
+
+      await displayName.fill("Casey G.");
+      await expect(alert).toHaveCount(0);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Portfolio" }),
+      ).toBeVisible();
+      const after = await apiRoleClient()
+        .from("profiles")
+        .select("username, display_name")
+        .eq("id", id)
+        .single();
+      expect(after.data).toEqual({
+        username: custom,
+        display_name: "Casey G.",
+      });
+    });
+  });
+
   test("users who finished setup follow a deep link directly", async ({
     page,
     signInAs,

@@ -13,6 +13,7 @@ import { useCompleteProfileSetup } from "@/lib/query/mutations/auth";
 import { useSession } from "@/lib/SessionProvider";
 import type { UserProfile } from "@/lib/types";
 import {
+  isDisplayNameRuleMessage,
   isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
@@ -31,11 +32,13 @@ export function UsernameSetup({ user }: { user: UserProfile }) {
   const [username, setUsername] = useState(user.username);
   const [displayName, setDisplayName] = useState(user.display_name ?? "");
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [displayNameError, setDisplayNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
+    setDisplayNameError(null);
     const invalid = usernameError(username);
     setFieldError(invalid);
     if (invalid) return;
@@ -49,9 +52,12 @@ export function UsernameSetup({ user }: { user: UserProfile }) {
         err,
         "Could not save your username. Try again.",
       );
-      // The form keeps what the user typed so they can adjust it.
+      // The form keeps what the user typed so they can adjust it. The API
+      // reports one field at a time, the username first.
       if (code === "USERNAME_TAKEN" || isUsernameRuleMessage(message)) {
         setFieldError(message);
+      } else if (isDisplayNameRuleMessage(message)) {
+        setDisplayNameError(message);
       } else {
         setFormError(message);
       }
@@ -84,8 +90,12 @@ export function UsernameSetup({ user }: { user: UserProfile }) {
         />
         <DisplayNameField
           value={displayName}
-          onChange={setDisplayName}
+          onChange={(value) => {
+            setDisplayName(value);
+            setDisplayNameError(null);
+          }}
           username={username}
+          error={displayNameError}
           disabled={setup.isPending}
         />
         {formError && (
