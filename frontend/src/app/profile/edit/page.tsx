@@ -244,6 +244,7 @@ export default function EditProfilePage() {
           <DisplayNameField
             value={displayName}
             onChange={setDisplayName}
+            username={username}
             disabled={saving}
           />
 

@@ -73,6 +73,20 @@ test("profile changes are validated and the name, upload and removal require Sav
     );
     const username = page.getByRole("textbox", { name: "Username" });
     await expect(username).toHaveValue(original.username);
+    // Each name field counts down the characters left, inside the field.
+    await expect(username).toHaveAccessibleDescription(
+      `Your username is visible to other users ${20 - original.username.length}/20 characters left`,
+    );
+    await username.fill("abcde");
+    await expect(username).toHaveAccessibleDescription(
+      /15\/20 characters left$/,
+    );
+    // A blank display name shows the username, so it is the placeholder.
+    await name.fill("");
+    await expect(name).toHaveAttribute("placeholder", "abcde");
+    await expect(name).toHaveAccessibleDescription("32/32 characters left");
+    await name.fill("Ada");
+    await expect(name).toHaveAccessibleDescription("29/32 characters left");
     await username.fill("ab");
     await save.press("Enter");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(

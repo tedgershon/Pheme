@@ -85,6 +85,7 @@ export function UsernameSetup({ user }: { user: UserProfile }) {
         <DisplayNameField
           value={displayName}
           onChange={setDisplayName}
+          username={username}
           disabled={setup.isPending}
         />
         {formError && (
