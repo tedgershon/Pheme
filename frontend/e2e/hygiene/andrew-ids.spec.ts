@@ -400,10 +400,24 @@ test("the owner sees their own Andrew ID locked and marked Private", async ({
   await expect(field).toHaveValue("test-user");
   await expect(field).not.toBeEditable();
   await expect(field).toHaveAttribute("aria-readonly", "true");
-  await expect(field).toHaveAccessibleDescription(/^Private/);
-  await field.press("End");
-  await field.pressSequentially("x");
+  await expect(field).toHaveAccessibleDescription(
+    "Private: hidden from other users",
+  );
+  // The field takes no focus or text cursor, by mouse or keyboard, and its
+  // lock replaces a visible "Private" label.
+  await expect(field).toBeDisabled();
+  await field.click({ force: true });
+  await expect(field).not.toBeFocused();
+  await page.getByRole("textbox", { name: "Display Name" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(field).not.toBeFocused();
+  await page.keyboard.type("x");
   await expect(field).toHaveValue("test-user");
+  const box = field.locator("..");
+  await expect(box.locator("svg.lucide-lock")).toBeVisible();
+  // "Private" is left only to screen readers, as the field's description.
+  await expect(box.getByText(/Private/)).toHaveCount(1);
+  await expect(box.getByText(/Private/)).toHaveClass("sr-only");
   await expect(page.getByRole("switch")).toHaveCount(0);
 });
 

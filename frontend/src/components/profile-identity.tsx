@@ -53,8 +53,9 @@ export function IdentityList({
 }
 
 /**
- * The owner's Andrew ID in the profile editor: readable, read-only and marked
- * Private, with the lock inside the field (#160).
+ * The owner's Andrew ID in the profile editor: readable but locked. The field
+ * is disabled so it cannot take focus or a text cursor, and the lock marks it
+ * Private for sighted users while screen readers hear the description (#160).
  */
 export function AndrewIdField({ andrewId }: { andrewId: string }) {
   const id = useId();
@@ -66,25 +67,22 @@ export function AndrewIdField({ andrewId }: { andrewId: string }) {
         Andrew ID
       </label>
       <div className="relative">
-        <Lock
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-        />
         <input
           id={inputId}
           type="text"
+          disabled
           readOnly
           aria-readonly="true"
           value={andrewId}
           aria-describedby={privacyId}
-          className="w-full cursor-default rounded-lg border border-border bg-muted/50 py-2 pr-20 pl-9 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          className="w-full cursor-default rounded-lg border border-border bg-muted/50 py-2 pr-9 pl-3 text-sm text-muted-foreground opacity-100 outline-none select-none [-webkit-text-fill-color:currentColor]"
         />
-        <span
-          id={privacyId}
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs font-semibold text-muted-foreground"
-        >
-          Private
-          <span className="sr-only">: hidden from other users</span>
+        <Lock
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <span id={privacyId} className="sr-only">
+          Private: hidden from other users
         </span>
       </div>
     </div>

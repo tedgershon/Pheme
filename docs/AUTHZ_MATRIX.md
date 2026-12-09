@@ -77,7 +77,7 @@ Other users see a user by username and, when one is set, display name ([#160](ht
 | Who | Andrew IDs they can retrieve |
 |---|---|
 | `anon`, `demo` | None. |
-| `user` | Their own, from `GET /api/auth/me` (shown on Profile, Portfolio and the account menu; locked and marked Private on Profile and Edit profile). |
+| `user` | Their own, from `GET /api/auth/me` (shown on Profile, Edit profile and Portfolio, not the account menu; marked Private on Profile, and a disabled field with a lock on Edit profile, so it takes no focus or cursor). |
 | `admin` | Their own; creators, reviewers and dispute submitters in the review, resolution and dispute queues (§7e). |
 | `super_admin` | As `admin`, plus the user search in Manage User Roles (`GET /api/admin/users/search`). |
 
