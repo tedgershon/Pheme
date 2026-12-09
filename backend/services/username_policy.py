@@ -20,6 +20,16 @@ the same username and list always give the same answer.
 
 An exception is an exact spelling, such as ``scunthorpe``. It clears a match
 that lies wholly inside it, and nothing else in the username.
+
+Display names (#194) use the same terms, disguises and exceptions on a
+comparison string: the name in lowercase without its spaces, periods,
+underscores and hyphens, so a term also matches across them (``V e X``,
+``v.e_x``). The comparison string is only compared, never stored. An
+exception keeps its exact spelling there and may cross a separator only where
+it has a space: ``vandyke`` clears ``VanDyke`` but not ``Van Dyke``, which
+needs its own exception ``van dyke``, and ``mishit`` does not clear
+``Mi Shit``. A username has no separators, so an exception with a space never
+applies to one.
 """
 
 import re
@@ -38,6 +48,9 @@ DIGIT_LETTERS = {
     "8": "b",
     "9": "g",
 }
+
+# Characters a display name may use between words; the comparison ignores them.
+SEPARATORS = frozenset(" ._-")
 
 # What each character of a match stands for: a letter of the term, a digit
 # read as that letter, or a digit inserted between letters.
@@ -103,43 +116,71 @@ def _loose_pattern(term: str) -> str:
     return r"\d*".join(classes)
 
 
-class UsernameTermMatcher:
-    """Finds prohibited terms in a username, outside the approved exceptions."""
+def comparison_string(name: str) -> tuple[str, frozenset[int]]:
+    """``name`` in lowercase without separators, and where its words meet.
+
+    Each boundary is the index in the comparison string of the first character
+    after a run of separators, other than at either end.
+    """
+    compact: list[str] = []
+    boundaries = set()
+    for char in name.lower():
+        if char in SEPARATORS:
+            if compact:
+                boundaries.add(len(compact))
+        else:
+            compact.append(char)
+    boundaries.discard(len(compact))
+    return "".join(compact), frozenset(boundaries)
+
+
+class TermMatcher:
+    """Finds prohibited terms in a username or display name, outside the approved exceptions."""
 
     def __init__(self, terms: Iterable[str], exceptions: Iterable[str] = ()):
         self._terms = tuple(sorted(set(terms)))
-        self._exceptions = tuple(sorted(set(exceptions)))
         for word in self._terms:
             if not re.fullmatch(r"[a-z]+", word):
                 raise ValueError(f"A prohibited term must be lowercase letters: {word!r}")
-        # A quick first pass: most usernames contain nothing close to a term.
+        # Each exception as its letters and the offsets where its words meet.
+        self._exceptions: list[tuple[str, frozenset[int]]] = []
+        for word in sorted(set(exceptions)):
+            if not re.fullmatch(r"[a-z]+( [a-z]+)*", word):
+                raise ValueError(f"An exception must be lowercase words: {word!r}")
+            parts = word.split(" ")
+            offsets = {sum(len(part) for part in parts[:i]) for i in range(1, len(parts))}
+            self._exceptions.append(("".join(parts), frozenset(offsets)))
+        # A quick first pass: most names contain nothing close to a term.
         self._screen = re.compile("|".join(f"(?:{_loose_pattern(t)})" for t in self._terms))
 
-    def _matches(self, username: str) -> set[tuple[int, int]]:
+    def _matches(self, text: str) -> set[tuple[int, int]]:
         """The spans of every readable occurrence of every term."""
         spans = set()
         for term in self._terms:
-            for start in range(len(username)):
-                for end, roles in _readings(term, username, start):
+            for start in range(len(text)):
+                for end, roles in _readings(term, text, start):
                     if _readable(roles):
                         spans.add((start, end))
         return spans
 
-    def _excepted(self, username: str) -> list[tuple[int, int]]:
+    def _excepted(self, text: str, boundaries: frozenset[int]) -> list[tuple[int, int]]:
+        """Spans spelled exactly as an exception, with separators only at its spaces."""
         spans = []
-        for word in self._exceptions:
-            at = username.find(word)
+        for letters, offsets in self._exceptions:
+            at = text.find(letters)
             while at != -1:
-                spans.append((at, at + len(word)))
-                at = username.find(word, at + 1)
+                inside = {b - at for b in boundaries if at < b < at + len(letters)}
+                if inside == offsets:
+                    spans.append((at, at + len(letters)))
+                at = text.find(letters, at + 1)
         return spans
 
-    def contains_prohibited_term(self, username: str) -> bool:
-        """Whether the username contains a term that no exception covers."""
-        username = username.lower()
-        if not self._terms or not self._screen.search(username):
+    def contains_prohibited_term(self, name: str) -> bool:
+        """Whether the name contains a term that no exception covers."""
+        text, boundaries = comparison_string(name)
+        if not self._terms or not self._screen.search(text):
             return False
-        spans = self._matches(username)
+        spans = self._matches(text)
         # Judge each occurrence by its shortest spelling, so that padding past
         # the end of an exception (``convexx``) does not undo the exception.
         shortest = [
@@ -149,12 +190,18 @@ class UsernameTermMatcher:
                 (s, e) != (start, end) and start <= s and e <= end for s, e in spans
             )
         ]
-        excepted = self._excepted(username)
+        excepted = self._excepted(text, boundaries)
         return any(
             not any(a <= start and end <= b for a, b in excepted) for start, end in shortest
         )
 
 
-PROHIBITED_TERMS = UsernameTermMatcher(
-    username_terms.PROFANITY + username_terms.SLURS, username_terms.EXCEPTIONS
+TERMS = username_terms.PROFANITY + username_terms.SLURS
+
+PROHIBITED_TERMS = TermMatcher(TERMS, username_terms.EXCEPTIONS)
+
+# The username exceptions, plus spellings with spaces that only a display name
+# can have.
+PROHIBITED_DISPLAY_NAME_TERMS = TermMatcher(
+    TERMS, username_terms.EXCEPTIONS + username_terms.DISPLAY_NAME_EXCEPTIONS
 )

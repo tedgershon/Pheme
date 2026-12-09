@@ -1,4 +1,4 @@
-"""Terms a public username may not contain (#191), and approved exceptions.
+"""Terms a username or display name may not contain (#191, #194), and exceptions.
 
 ``services.username_policy`` finds these anywhere in a username, including
 through digit substitutions, repeated letters and digits inserted between
@@ -18,15 +18,24 @@ Maintenance:
 * Add an exception only for a demonstrated false positive. An exception is an
   exact spelling: it clears a match that lies wholly inside it and nothing
   else in the username.
-* The rule applies when a username is saved. A change here does not rename
-  anyone; an existing username stays until its owner changes it.
+* Display names (#194) use the terms and ``EXCEPTIONS`` with their spaces,
+  periods, underscores and hyphens ignored, so a term can match across two
+  words. Add an ordinary name that collides that way to
+  ``DISPLAY_NAME_EXCEPTIONS`` (not ``EXCEPTIONS``): one name word, a space where
+  the words meet, and only the letters of the other word that the match
+  reaches, such as ``pooja p`` for Pooja Patel or ``t watson`` for Matt Watson.
+  Add the full name to ``CROSS_WORD_NAMES`` in ``tests/test_username_terms.py``.
+* The rule applies when a username or display name is saved. A change here
+  does not rename anyone; an existing name stays until its owner changes it.
 
 History:
 
 1. 2026-12-09: initial list (#191).
+2. 2026-12-09: ``DISPLAY_NAME_EXCEPTIONS`` for common first and last names
+   whose join spells a term (#194). Terms and ``EXCEPTIONS`` unchanged.
 """
 
-VERSION = 1
+VERSION = 2
 
 PROFANITY = (
     "arsehole",
@@ -150,4 +159,65 @@ EXCEPTIONS = (
     # wank
     "swank",
     "wankel",
+)
+
+# Names in a display name whose join with the next or previous word spells a
+# term (#194). A space marks where the name must have a separator; everywhere
+# else the letters must touch, so ``Pooja Patel`` is allowed and ``PoojaP`` is
+# not. Each entry is one name word and the letters of the other word that the
+# match reaches.
+DISPLAY_NAME_EXCEPTIONS = (
+    # coon: Marco Ong
+    "marco on",
+    "nico on",
+    "rocco on",
+    # dyke: Andy Kelly; Van Dyke is two words here
+    "andy ke",
+    "cindy ke",
+    "van dyke",
+    # gook: Diego Okafor
+    "diego ok",
+    "hugo ok",
+    # jap: Pooja Patel, Raj Apte
+    "anja p",
+    "j apte",
+    "ja apte",
+    "katja p",
+    "maja p",
+    "pooja p",
+    "puja p",
+    "raja p",
+    "sonja p",
+    "tanja p",
+    # kike: Nicki Kelly, Nick Ikeda
+    "k ikeda",
+    "ki ikeda",
+    "nicki ke",
+    "niki ke",
+    "vicki ke",
+    "yuki ke",
+    # paki: Deepak Iyer, Deepak Kim
+    "deepak i",
+    "deepak ki",
+    # retard: Pierre Tardif
+    "re tardif",
+    "rett tardif",
+    # shit: Josh Ito, Chris Hitchcock
+    "s hitchcock",
+    "sh hitchcock",
+    "sh ito",
+    # slut: James Luther
+    "s luther",
+    "s lutz",
+    # spic: Chris Pickett
+    "s pickering",
+    "s pickett",
+    # twat: Matt Watson
+    "t waters",
+    "t watkins",
+    "t watson",
+    "t watts",
+    # wank: Ewan Kim
+    "ewan k",
+    "rowan k",
 )

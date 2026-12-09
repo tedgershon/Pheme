@@ -42,6 +42,7 @@ CROSS JOIN unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','TRIGGER','REFEREN
 
 SELECT pg_temp.check_true(
     NOT has_any_column_privilege('authenticated', 'public.profiles', 'UPDATE')
+    AND NOT has_any_column_privilege('anon', 'public.profiles', 'UPDATE')
     AND NOT has_any_column_privilege('authenticated', 'public.markets', 'UPDATE')
     AND NOT has_any_column_privilege('authenticated', 'public.markets', 'INSERT')
     AND has_table_privilege('service_role', 'public.markets', 'INSERT')

@@ -12,13 +12,13 @@ from services import username_terms
 from services.username_policy import (
     DIGIT_LETTERS,
     PROHIBITED_TERMS,
-    UsernameTermMatcher,
+    TermMatcher,
 )
 
 PROFILE = "/api/auth/profile"
 REFUSED = "Choose a different username. Usernames can't contain profanity or slurs."
 
-SYNTHETIC = UsernameTermMatcher(["vex", "zot"], ["convex"])
+SYNTHETIC = TermMatcher(["vex", "zot"], ["convex"])
 
 
 @pytest.mark.parametrize(
@@ -87,7 +87,7 @@ def test_an_exception_does_not_clear_anything_else(username):
 
 def test_a_term_must_be_lowercase_letters():
     with pytest.raises(ValueError):
-        UsernameTermMatcher(["v3x"])
+        TermMatcher(["v3x"])
 
 
 # The production list.
