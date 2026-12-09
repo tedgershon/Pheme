@@ -5,21 +5,29 @@ import { useState } from "react";
 import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button } from "@/components/ui/button";
+import {
+  DAILY_CLAIM_FULL,
+  type DailyClaimState,
+  dailyClaimState,
+} from "@/lib/daily-claim";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import { useUiStore } from "@/lib/stores/uiStore";
 
-/** True when today's daily coins can still be claimed. */
-export function useCanClaim() {
+/**
+ * Today's daily claim state for the signed-in account. The demo shell and a
+ * session still loading have nothing to claim.
+ */
+export function useDailyClaimState(): DailyClaimState {
   const { isDemo, isLoading } = useSession();
   const { user } = useMe();
-  return (
-    !isLoading &&
-    !isDemo &&
-    !user.claimed_today &&
-    user.claim_eligible &&
-    user.claim_amount > 0
-  );
+  if (isLoading || isDemo) return { kind: "unavailable" };
+  return dailyClaimState(user);
+}
+
+/** True when today's daily coins can still be claimed. */
+export function useCanClaim() {
+  return useDailyClaimState().kind === "available";
 }
 
 /**
@@ -28,14 +36,14 @@ export function useCanClaim() {
  */
 export function DailyClaimBanner() {
   const { user } = useMe();
-  const canClaim = useCanClaim();
+  const claim = useDailyClaimState();
   const openClaim = useUiStore((s) => s.setClaimModalOpen);
   const [dismissed, setDismissed] = useState(false);
 
-  if (!canClaim || dismissed) return null;
+  if (claim.kind !== "available" || dismissed) return null;
 
   const message =
-    user.claim_amount === 1000
+    claim.amount === DAILY_CLAIM_FULL
       ? "Claim 1,000 daily Tartan Coins!"
       : "Claim your daily Tartan Coins!";
 

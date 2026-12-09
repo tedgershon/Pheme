@@ -29,6 +29,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      # The harness's ports (config.toml's plus 10,000) lie in Linux's ephemeral
+      # range (32768-60999), so an outbound connection, such as one of the
+      # parallel image pulls, can hold one just before its container binds it.
+      - name: Reserve the disposable Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - name: Test migrations in disposable Supabase
         run: python scripts/db/test_migrations.py
       - name: Stop disposable Supabase
@@ -178,6 +183,12 @@ jobs:
 
       - name: Install Supabase CLI
         run: npm ci
+
+      # config.toml's ports lie in Linux's ephemeral range (32768-60999), so an
+      # outbound connection, such as one of the parallel image pulls, can hold
+      # one just before its container binds it ("address already in use").
+      - name: Reserve the disposable Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=45320-45329
 
       - name: Start disposable Supabase
         run: npx --no-install supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy

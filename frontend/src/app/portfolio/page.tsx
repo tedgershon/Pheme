@@ -3,6 +3,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { useDailyClaimState } from "@/components/daily-claim-banner";
 import { PositionStakes } from "@/components/position-stakes";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
 import { marketTopics } from "@/lib/constants";
+import {
+  CAP_REACHED_MESSAGE,
+  DAILY_CLAIM_CAP,
+  spendForFullClaimMessage,
+} from "@/lib/daily-claim";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
 import { summarizePositions } from "@/lib/portfolio-positions";
@@ -59,6 +65,7 @@ export default function PortfolioPage() {
   );
 
   const claim = useClaimDaily();
+  const claimState = useDailyClaimState();
   const [claimError, setClaimError] = useState<string | null>(null);
   const [expandedProposedId, setExpandedProposedId] = useState<string | null>(
     null,
@@ -66,6 +73,7 @@ export default function PortfolioPage() {
   const [showAllProposed, setShowAllProposed] = useState(false);
 
   async function handleClaim() {
+    if (claimState.kind !== "available" || claim.isPending) return;
     setClaimError(null);
     try {
       await claim.mutateAsync();
@@ -130,7 +138,7 @@ export default function PortfolioPage() {
             <TartanCoin size={22} />
             {user.tartan_coin_balance.toLocaleString()}
           </p>
-          {!user.above_cap && !user.claimed_today && user.claim_eligible ? (
+          {claimState.kind === "available" ? (
             <div className="mt-auto space-y-1.5 pt-1">
               {claimError && (
                 <p role="alert" className="text-xs text-destructive">
@@ -146,15 +154,19 @@ export default function PortfolioPage() {
                 {claim.isPending ? (
                   <Spinner />
                 ) : (
-                  `Claim ${user.claim_amount.toLocaleString()} Daily Tartan Coins`
+                  `Claim ${claimState.amount.toLocaleString()} Daily Tartan Coins`
                 )}
               </Button>
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              {user.claimed_today && user.tartan_coin_balance <= 5000
-                ? "Spendable now · Claimed! Come back tomorrow."
-                : "Spendable now"}
+              {claimState.kind === "claimed"
+                ? user.tartan_coin_balance < DAILY_CLAIM_CAP
+                  ? "Spendable now · Claimed! Come back tomorrow."
+                  : "Spendable now · Claimed today."
+                : claimState.kind === "cap"
+                  ? `Spendable now · ${CAP_REACHED_MESSAGE} ${spendForFullClaimMessage(claimState.spendForFullClaim)}`
+                  : "Spendable now"}
             </p>
           )}
         </StatCard>

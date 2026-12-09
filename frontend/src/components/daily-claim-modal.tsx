@@ -1,16 +1,23 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { useIsFetching } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useCanClaim } from "@/components/daily-claim-banner";
+import { useEffect, useRef, useState } from "react";
+import { useDailyClaimState } from "@/components/daily-claim-banner";
 import { StreakFlame } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
+import {
+  CAP_REACHED_MESSAGE,
+  type DailyClaimState,
+  spendForFullClaimMessage,
+} from "@/lib/daily-claim";
+import { queryKeys } from "@/lib/query/keys";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useUiStore } from "@/lib/stores/uiStore";
@@ -25,26 +32,37 @@ import { cn } from "@/lib/utils";
  * The header's × (or Escape) is the only way to dismiss it (#146); a dismissal
  * holds for the rest of the Eastern day because the automatic prompt is
  * recorded when shown, and the coins stay claimable from the banner or
- * Portfolio.
+ * Portfolio. If the account stops being able to claim while it is open (the
+ * day's claim was used elsewhere, or the balance reached the 5,000 cap), it
+ * says why and its claim button is disabled (#183).
  */
 export function DailyClaimModal() {
   const { user } = useMe();
-  const canClaim = useCanClaim();
+  const state = useDailyClaimState();
+  const canClaim = state.kind === "available";
   const open = useUiStore((s) => s.claimModalOpen);
   const setOpen = useUiStore((s) => s.setClaimModalOpen);
   const claim = useClaimDaily();
   const [claimed, setClaimed] = useState<{ amount: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState<DailyClaimState | null>(null);
   // Portfolio has its own claim button, so the popup never covers it there.
   const pathname = usePathname();
+  // The automatic prompt (and today's marker) waits for the server's account:
+  // a refetch in flight means the cached claim state may be about to change.
+  const accountSettled = useIsFetching({ queryKey: queryKeys.me }) === 0;
   const firstVisit = useFirstVisitToday(
     "claim-popup",
-    canClaim && pathname !== "/portfolio",
+    canClaim && accountSettled && pathname !== "/portfolio",
   );
 
+  // Opens at most once per page load, and only while a claim is available.
+  const autoOpened = useRef(false);
   useEffect(() => {
-    if (firstVisit) setOpen(true);
-  }, [firstVisit, setOpen]);
+    if (!firstVisit || !canClaim || autoOpened.current) return;
+    autoOpened.current = true;
+    setOpen(true);
+  }, [firstVisit, canClaim, setOpen]);
 
   // Reset the claimed view once the popup has closed.
   function handleOpenChange(next: boolean) {
@@ -58,12 +76,26 @@ export function DailyClaimModal() {
   // Stay mounted while open: claiming flips canClaim before the claimed view shows.
   if (!canClaim && !claimed && !open) return null;
 
-  const amount = claimed?.amount ?? user.claim_amount;
   const streak = user.current_streak;
   const best = user.longest_streak;
+  // A claim in flight keeps the offer it was made from: the cache already
+  // says "claimed" while the account refetches, before the success view.
+  const shown = claiming ?? state;
+  const copy = claimed
+    ? {
+        eyebrow: "CLAIMED",
+        title: `+${claimed.amount.toLocaleString()} Tartan Coins`,
+        description: `Balance ${user.tartan_coin_balance.toLocaleString()}. Go put them to work.`,
+      }
+    : promptCopy(shown);
 
   async function handleClaim() {
+    // The button is disabled in these cases too; never send a claim that
+    // cannot succeed, or a second one while the first is in flight.
+    if (state.kind !== "available" || claim.isPending) return;
+    const { amount } = state;
     setError(null);
+    setClaiming(state);
     try {
       await claim.mutateAsync();
       setClaimed({ amount });
@@ -72,6 +104,8 @@ export function DailyClaimModal() {
         parseApiError(err, "Could not claim right now. Try again later.")
           .message,
       );
+    } finally {
+      setClaiming(null);
     }
   }
 
@@ -100,17 +134,13 @@ export function DailyClaimModal() {
               )}
             </div>
             <p className="text-[11px] leading-[14px] font-extrabold tracking-[0.12em] text-gold">
-              {claimed ? "CLAIMED" : "DAILY COINS"}
+              {copy.eyebrow}
             </p>
             <Dialog.Title className="text-[26px] leading-8 font-extrabold tracking-[-0.025em] text-white">
-              {claimed
-                ? `+${amount.toLocaleString()} Tartan Coins`
-                : `${amount.toLocaleString()} Tartan Coins are ready`}
+              {copy.title}
             </Dialog.Title>
             <Dialog.Description className="text-sm leading-5 text-[#b9c3d3]">
-              {claimed
-                ? `Balance ${user.tartan_coin_balance.toLocaleString()}. Go put them to work.`
-                : "Free to claim once a day. Spend them on your next call."}
+              {copy.description}
             </Dialog.Description>
             {streak != null && streak > 0 && (
               <StreakWeek
@@ -122,7 +152,8 @@ export function DailyClaimModal() {
           </div>
 
           <div className="flex flex-col items-center gap-3 px-6 py-5 text-center">
-            {error && (
+            {/* Once the account shows why it cannot claim, that view explains it. */}
+            {error && canClaim && (
               <p role="alert" className="text-sm text-danger">
                 {error}
               </p>
@@ -139,12 +170,12 @@ export function DailyClaimModal() {
               <Button
                 className="h-12 w-full"
                 onClick={handleClaim}
-                disabled={claim.isPending}
+                disabled={!canClaim || claim.isPending}
               >
                 {claim.isPending ? (
                   <Spinner className="size-4" />
                 ) : (
-                  `Claim ${amount.toLocaleString()} Tartan Coins`
+                  claimActionLabel(state)
                 )}
               </Button>
             )}
@@ -153,6 +184,51 @@ export function DailyClaimModal() {
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** The popup's heading text before a claim succeeds, by claim state. */
+function promptCopy(state: DailyClaimState) {
+  const eyebrow = "DAILY COINS";
+  switch (state.kind) {
+    case "available":
+      return {
+        eyebrow,
+        title: `${state.amount.toLocaleString()} Tartan Coins are ready`,
+        description: "Free to claim once a day. Spend them on your next call.",
+      };
+    case "cap":
+      return {
+        eyebrow,
+        title: "Daily claim cap reached",
+        description: `${CAP_REACHED_MESSAGE} ${spendForFullClaimMessage(state.spendForFullClaim)}`,
+      };
+    case "claimed":
+      return {
+        eyebrow,
+        title: "Today's coins are claimed",
+        description:
+          "Daily Tartan Coins can be claimed once a day. The next claim opens at midnight Eastern.",
+      };
+    case "unavailable":
+      return {
+        eyebrow,
+        title: "Daily coins are unavailable",
+        description: "There are no daily Tartan Coins to claim right now.",
+      };
+  }
+}
+
+function claimActionLabel(state: DailyClaimState): string {
+  switch (state.kind) {
+    case "available":
+      return `Claim ${state.amount.toLocaleString()} Tartan Coins`;
+    case "cap":
+      return "At the claim cap";
+    case "claimed":
+      return "Claimed today";
+    case "unavailable":
+      return "Claim unavailable";
+  }
 }
 
 function StreakWeek({

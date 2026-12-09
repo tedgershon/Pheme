@@ -42,6 +42,14 @@ that cap. The database records each bet, claim, refund or payout in the ledger
 in the same transaction that updates the wallet. A unique daily-claim index
 prevents duplicate credits for the same user and Eastern date.
 
+Only `GET /api/auth/me` reports claim eligibility; the profile endpoints'
+claim fields are schema defaults, so the client never takes them as the
+account's state. The claim popup opens by itself only while a claim is
+available. When none is, every claim action is disabled: at or above the cap
+the popup and Portfolio name the spending that makes room for a full claim
+(balance minus 4,000), and after today's claim they offer none until the next
+Eastern day.
+
 ## Market creation and betting
 
 New proposals enter `pending_review`. Admins may edit criteria and approve
