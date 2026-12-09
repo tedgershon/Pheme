@@ -8,8 +8,8 @@ function board(count: number, rankOf = (index: number) => index + 1) {
     (_, index): PointsEntry => ({
       id: `user-${index + 1}`,
       rank: rankOf(index),
+      username: `player${index + 1}`,
       display_name: `Player ${index + 1}`,
-      andrew_id: `player${index + 1}`,
       avatar_url: null,
       points: 1000 - index,
       equipped_badges: {},

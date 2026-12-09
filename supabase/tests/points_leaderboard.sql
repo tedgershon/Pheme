@@ -29,10 +29,10 @@ $$;
 CREATE FUNCTION pg_temp.ranking(period text, category text DEFAULT NULL, size int DEFAULT 100)
 RETURNS text LANGUAGE sql AS $$
     SELECT coalesce(string_agg(
-        right(r.andrew_id, 1) || '=' || trim_scale(r.points) || '@' || r.rank, ' '
+        right(r.id::text, 1) || '=' || trim_scale(r.points) || '@' || r.rank, ' '
         ORDER BY r.n), '')
     FROM get_points_leaderboard(period, category, size)
-        WITH ORDINALITY AS r(rank, id, andrew_id, display_name, points, equipped_badges, avatar_url, n)
+        WITH ORDINALITY AS r(rank, id, username, display_name, points, equipped_badges, avatar_url, n)
 $$;
 
 INSERT INTO markets (id, title, description, creator_id, close_at, resolution_criteria,

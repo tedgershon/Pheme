@@ -26,7 +26,9 @@ import type { UserProfile } from "./types";
 export const GUEST_USER: UserProfile = {
   id: "00000000-0000-0000-0000-000000000000",
   andrew_id: "",
+  username: "guest",
   display_name: "Guest",
+  username_confirmed: true,
   tartan_coin_balance: 0,
   created_at: new Date().toISOString(),
   claimed_today: false,

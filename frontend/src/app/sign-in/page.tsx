@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PhemeMark } from "@/components/pheme-logo";
@@ -95,21 +96,32 @@ export default function SignInPage() {
           size="lg"
           onClick={handleGoogleSignIn}
           disabled={loading}
+          aria-describedby="public-name-note"
           className="w-full"
         >
           {loading ? <Spinner /> : "Continue with Google"}
         </Button>
 
-        <p className="text-center text-xs text-muted-foreground">
-          Pheme uses your @andrew.cmu.edu email to create your account. Read the{" "}
-          <Link href="/privacy-policy" className="underline">
-            privacy policy
-          </Link>{" "}
-          and{" "}
-          <Link href="/terms-of-service" className="underline">
-            terms of service
-          </Link>
-        </p>
+        <div className="space-y-1.5 text-center text-xs text-muted-foreground">
+          <p>Pheme uses your @andrew.cmu.edu email to create your account.</p>
+          <p
+            id="public-name-note"
+            className="flex items-center justify-center gap-1.5 text-foreground/80"
+          >
+            <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+            Your Andrew ID is hidden from other users.
+          </p>
+          <p>
+            Read the{" "}
+            <Link href="/privacy-policy" className="underline">
+              privacy policy
+            </Link>{" "}
+            and{" "}
+            <Link href="/terms-of-service" className="underline">
+              terms of service
+            </Link>
+          </p>
+        </div>
       </div>
 
       <SignInFeatures />

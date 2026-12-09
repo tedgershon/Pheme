@@ -4,6 +4,7 @@
 import {
   FIXTURE_BALANCE,
   FIXTURE_PASSWORD,
+  fixtureUsername,
   ROLE_IDS,
   ROLES,
   type Role,
@@ -30,10 +31,18 @@ async function provision(role: Role) {
       await auth.createUser({ id, ...attributes });
   if (error) throw new Error(`Could not provision ${role}: ${error.message}`);
 
-  // Roles and balances are setup state, written directly.
+  // Roles, balances and names are setup state, written directly. New accounts
+  // start with a suggested username to confirm and no display name (#160); the
+  // fixtures have finished that step and use fixed names.
   const { error: profileError } = await serviceClient()
     .from("profiles")
-    .update({ role, tartan_coin_balance: FIXTURE_BALANCE })
+    .update({
+      role,
+      tartan_coin_balance: FIXTURE_BALANCE,
+      username: fixtureUsername(role),
+      display_name: `Test ${role}`,
+      username_confirmed_at: new Date().toISOString(),
+    })
     .eq("id", id);
   if (profileError) {
     throw new Error(

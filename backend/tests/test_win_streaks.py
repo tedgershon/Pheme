@@ -10,7 +10,7 @@ OWN = "/api/portfolio/win-streak"
 ENTRY = {
     "rank": 1,
     "id": "91000000-0000-0000-0000-000000000001",
-    "andrew_id": "player",
+    "username": "player",
     "display_name": "Player",
     "current_streak": 3,
     "longest_streak": 5,
@@ -39,7 +39,7 @@ def streaks(fixture_database):
 
 
 def test_ranking_is_public_and_returns_only_public_fields(as_role, streaks):
-    streaks.ranking = [ENTRY | {"tartan_coin_balance": 5000, "role": "admin"}]
+    streaks.ranking = [ENTRY | {"tartan_coin_balance": 5000, "role": "admin", "andrew_id": "player"}]
 
     response = as_role("anon").get(RANKING, params={"limit": 5})
 

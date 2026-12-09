@@ -210,12 +210,15 @@ async def search_users(
     q: str = Query(..., min_length=1),
     *,
     _current_user: Annotated[dict, Depends(require_super_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    supabase: Annotated[Client, Depends(get_supabase_service_client)],
 ):
-    """Search users by andrew_id (super admin only)."""
+    """Search users by andrew_id (super admin only).
+
+    API roles cannot read Andrew IDs, so the lookup uses the service credential.
+    """
     result = (
         supabase.table("profiles")
-        .select("id, andrew_id, display_name, role, created_at")
+        .select("id, andrew_id, username, display_name, role, created_at")
         .ilike("andrew_id", f"%{q}%")
         .limit(20)
         .execute()
@@ -406,11 +409,12 @@ async def list_dispute_cases(
     statuses = [market_status] if market_status else ["disputed", "admin_review"]
     with user_auth(supabase, token):
         _normalize_for_listing(service)
+        # Creator Andrew IDs are readable only with the service credential.
         page = (
-            supabase.table("disputes")
+            service.table("disputes")
             .select(
                 "id, market_id, voting_deadline, created_at, "
-                "markets!inner(*, creator:profiles!creator_id(andrew_id, display_name))",
+                "markets!inner(*, creator:profiles!creator_id(andrew_id, username, display_name))",
                 count="exact",
             )
             .in_("markets.status", statuses)
@@ -480,9 +484,10 @@ async def list_admin_review_queue(
     with user_auth(supabase, token):
         _normalize_for_listing(service)
 
+        # Creator Andrew IDs are readable only with the service credential.
         markets = (
-            supabase.table("markets")
-            .select("*, creator:profiles!creator_id(andrew_id, display_name)")
+            service.table("markets")
+            .select("*, creator:profiles!creator_id(andrew_id, username, display_name)")
             .eq("status", "admin_review")
             .order("close_at", desc=False)
             .execute()
@@ -579,10 +584,15 @@ async def list_markets_for_review(
         if pending_ids:
             normalize_markets(service, market_ids=pending_ids)
 
-        review_select = "*, profiles!creator_id(andrew_id, display_name), reviewer:profiles!reviewed_by(andrew_id, display_name)"
+        # Andrew IDs are readable only with the service credential; admins see
+        # every market, so it returns the same rows as the caller's session.
+        review_select = (
+            "*, profiles!creator_id(andrew_id, username, display_name),"
+            " reviewer:profiles!reviewed_by(andrew_id, username, display_name)"
+        )
 
         pending = (
-            supabase.table("markets")
+            service.table("markets")
             .select(review_select)
             .eq("status", "pending_review")
             .order("created_at", desc=False)
@@ -592,7 +602,7 @@ async def list_markets_for_review(
         # Every approved market, whatever happened after approval (closed,
         # disputed, resolved...). The page shows each one's current status.
         approved = (
-            supabase.table("markets")
+            service.table("markets")
             .select(review_select)
             .not_.in_("status", ["pending_review", "denied"])
             .not_.is_("reviewed_by", "null")
@@ -602,7 +612,7 @@ async def list_markets_for_review(
         )
 
         denied = (
-            supabase.table("markets")
+            service.table("markets")
             .select(review_select)
             .eq("status", "denied")
             .order("review_date", desc=True)

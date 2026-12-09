@@ -55,6 +55,7 @@ USER_FACING_MESSAGES = {
     "RESOLUTION_NOT_CREATOR": "Only the market creator can do this.",
     "RESOLUTION_WINDOW_EXPIRED": "The resolution window has expired.",
     "SUPER_ADMIN_REQUIRED": "Super admin access required.",
+    "USERNAME_TAKEN": "That username is taken. Choose another.",
 }
 
 VARIANT_MESSAGES = {
@@ -83,14 +84,13 @@ VARIANT_MESSAGES = {
 
 DYNAMIC_CODES = {
     "VALIDATION_FAILED": {
-        "Andrew ID must not be empty.",
         "Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.",
-        "Display name must not be empty.",
         "Explanation must be 1 to 1000 characters.",
         "No fields to update",
         "Notes are required when denying a market.",
         "One or more equipped badge ids are invalid",
         "Role must be 'user' or 'admin'.",
+        "Username must be 3 to 20 characters, using only letters and numbers.",
     },
 }
 

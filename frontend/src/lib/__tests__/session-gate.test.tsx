@@ -87,4 +87,50 @@ describe("the root session gate", () => {
     expect(html).toContain("Sign-in form");
     expect(html).not.toContain("Guest");
   });
+
+  it("asks a new user to confirm a username before the requested page", () => {
+    state.pathname = "/markets/will-cmu-win-homecoming";
+    state.session = { userId: "member", isDemo: false, isLoading: false };
+    const client = new QueryClient();
+    const unconfirmed = {
+      ...GUEST_USER,
+      id: "member",
+      username: "user123",
+      display_name: null,
+      username_confirmed: false,
+    };
+    client.setQueryData(queryKeys.me, unconfirmed);
+    const tree = (
+      <QueryClientProvider client={client}>
+        <SessionGate shell={<Account />}>Deep-linked market</SessionGate>
+      </QueryClientProvider>
+    );
+    const setup = renderToString(tree);
+    expect(setup).toContain("Choose your username");
+    expect(setup).toContain('value="user123"');
+    expect(setup).not.toContain("Deep-linked market");
+
+    // Saving the profile reveals the same page, so the deep link survives.
+    client.setQueryData(queryKeys.me, {
+      ...unconfirmed,
+      username_confirmed: true,
+    });
+    const done = renderToString(tree);
+    expect(done).toContain("Deep-linked market");
+    expect(done).not.toContain("Choose your username");
+  });
+
+  it("lets an existing user through without the setup step", () => {
+    state.pathname = "/portfolio";
+    state.session = { userId: "member", isDemo: false, isLoading: false };
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.me, { ...GUEST_USER, id: "member" });
+    const html = renderToString(
+      <QueryClientProvider client={client}>
+        <SessionGate shell={<Account />}>Portfolio</SessionGate>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("Portfolio");
+    expect(html).not.toContain("Choose your username");
+  });
 });

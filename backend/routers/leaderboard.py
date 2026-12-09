@@ -11,6 +11,7 @@ from schemas.user import (
     ClimberEntry,
     LeaderboardEntry,
     PointsLeaderboardEntry,
+    WeeklyLeaderboardResponse,
     WinStreakEntry,
 )
 from services.leaderboard_badges import with_display_badges
@@ -50,7 +51,7 @@ def _get_gains_leaderboard(supabase: Client, since_iso: str | None, limit: int) 
     return result.data or []
 
 
-@router.get("/leaderboard/weekly")
+@router.get("/leaderboard/weekly", response_model=WeeklyLeaderboardResponse)
 async def get_weekly_leaderboard(
     limit: int = Query(10, ge=1, le=50),
     *,

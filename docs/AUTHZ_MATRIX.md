@@ -64,6 +64,28 @@ An `admin` or `super_admin` can use the role-preview toggle beside the notificat
 - **Return after sign-in.** Member pages redirect anonymous visitors to `/sign-in?next=<path>` (path only, no query string). The sign-in page keeps `next` in a 10-minute `pheme-auth-next` cookie for the OAuth round trip, so no Supabase redirect allow-list entry has to match a query string. The callback redirects to it and deletes it. A signed-in visitor on `/sign-in?next=<path>` is redirected to that path. `next` must be a same-origin path other than `/sign-in`; anything else becomes `/`. Without `next`, admins land on `/admin` and everyone else on `/`.
 - **Admin pages are unchanged.** Anonymous and unauthorized `/admin/*` requests still redirect to `/` without a return path (§5 policy notes).
 
+### Public identity and private Andrew IDs
+
+Other users see a user by username and, when one is set, display name ([#160](https://github.com/tedgershon/Pheme/issues/160)). The Andrew ID is private: its owner sees it, and admins see it only inside admin workflows their role already allows. Public pages and their APIs return the same public identity to every viewer, including a user looking at their own row on a ranking.
+
+| Field | Who sees it | Rules |
+|---|---|---|
+| Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types; the database checks the stored form. The owner can change it. |
+| Display Name | Everyone | Optional and not unique; trimmed, `NULL` when unset. The owner can set or clear it. |
+| Andrew ID | Owner; admin workflows below | Taken from the sign-in email at signup and never changed: no API accepts it, the API's service credential has no `UPDATE` on it, and a trigger refuses any change. |
+
+| Who | Andrew IDs they can retrieve |
+|---|---|
+| `anon`, `demo` | None. |
+| `user` | Their own, from `GET /api/auth/me` (shown on Profile, Portfolio and the account menu; locked and marked Private on Profile and Edit profile). |
+| `admin` | Their own; creators, reviewers and dispute submitters in the review, resolution and dispute queues (§7e). |
+| `super_admin` | As `admin`, plus the user search in Manage User Roles (`GET /api/admin/users/search`). |
+
+- **Presentation.** With a display name, it is the main label and the username is the second line, in the place ranking rows used for the Andrew ID. Without one, the username is the main label, shown once. Compact rankings, the podium, home highlights and the account menu use the main label. The UUID stays the internal identity and row key.
+- **First sign-in.** A new account gets a suggested `user<number>` username from a database counter unrelated to the email or Andrew ID, and no display name; Google's name is not used. Until the user confirms a username (`POST /api/auth/profile`), every page except `/sign-in` shows the username step in its place, so leaving and returning resumes it and saving reveals the requested page, deep links included. Accounts that existed before the `20261208000000_private_andrew_ids` migration received distinct neutral usernames and skip the step; display names that equalled the Andrew ID or email prefix were cleared.
+- **Public profile fields.** `id`, `username`, `display_name`, `avatar_url`, `equipped_badges`, `tartan_coin_balance`, `role` and `created_at`.
+- **Database boundary.** The `anon` and `authenticated` roles hold column-level `SELECT` on `profiles` without `andrew_id` or the setup timestamp, so a direct read, filter or embed that names `andrew_id`, and `select=*`, is refused (`42501`). No public RPC returns the column; `admin_dispute_submissions` does, after its own admin check. The five ranking functions return `username` and `display_name`. The API reads Andrew IDs with the service credential, only for the caller's own profile and after `require_admin` / `require_super_admin`. The [disposable-database suite](../supabase/tests/private_andrew_ids.sql) checks the grants, constraints and RPC results; the migration harness checks concurrent signups and username claims; and [`frontend/e2e/hygiene/andrew-ids.spec.ts`](../frontend/e2e/hygiene/andrew-ids.spec.ts) checks rendered rankings, public JSON and direct reads as a guest and as a peer, the editor's locked field and the first sign-in step.
+
 ---
 
 ## 3. Context-Dependent Role Overlays
@@ -138,8 +160,8 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/markets/[slug]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page at the market's slug (`/markets/will-cmu-win-homecoming`), served by the `[id]` route. Bet/resolve/dispute controls per UI matrix. A `/markets/<uuid>` link from before slugs opens the same market: public markets redirect on the server (`308`); for a private market the viewer can see, the page loads by UUID and then shows the slug path. Neither path reveals a private market, or its slug, to anyone else. Market slugs never equal `create`, `all` or a topic segment. |
 | `/markets/create` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Anonymous/demo cannot create markets; the proxy redirects before rendering. |
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
-| `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own identity, streaks, recent positions and equipped badges. |
-| `/profile/edit` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Edit own display name and photo. Andrew ID is read-only. |
+| `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own identity (username, and Andrew ID marked Private), streaks, recent positions and equipped badges. |
+| `/profile/edit` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Edit own display name and photo. Username and optional display name are editable; Andrew ID is read-only, locked and marked Private. |
 | `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking: This week, All topics. |
 | `/leaderboard/[[...filters]]` | `render` | `render` | `render` | `render` | `render` | Filtered ranking: an optional period (`month` or `all`) and then an optional topic slug, such as `/leaderboard/month/greek-life`. `/leaderboard/week` and `/leaderboard/week/<category>` redirect to the path without `week`; other segments are 404. |
 | `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from sign-in. |
@@ -272,13 +294,15 @@ Listed by router. Path prefix shown above each table. `M` = path-param market.
 | Method | Path | `anon` | `user` (incl. `profile-owner`) | `admin` | `super_admin` |
 |---|---|---|---|---|---|
 | GET | `/me` | `401` | `200` (own profile) | `200` | `200` |
-| POST | `/profile` | `401` | `201` (creates own) | `201` | `201` |
-| PATCH | `/profile` | `401` | `200` (updates own) | `200` | `200` |
+| POST | `/profile` | `401` | `201` (confirms own username; `409` if taken) | `201` | `201` |
+| PATCH | `/profile` | `401` | `200` (updates own; `409` if the username is taken) | `200` | `200` |
 | POST | `/claim-daily` | `401` | `200` / `409` if already claimed today | `200` / `409` | `200` / `409` |
 
 `GET /me` also records the *caller's* daily visit and returns only their own login
 streaks. No route accepts a user ID or date for a check-in, and no other user's
 streak is exposed.
+
+`POST /profile` finishes first sign-in: it saves the caller's username and optional display name and marks the username confirmed. Neither profile route accepts `andrew_id` (`422`).
 
 **Note:** `PATCH /profile` updates the *caller's* profile only. There is no admin endpoint to edit other users' profile fields except `PUT /api/admin/users/{id}/role` for role changes.
 
@@ -479,7 +503,9 @@ There is currently no admin endpoint to view another user's portfolio or transac
 
 `/leaderboard/points`, `/leaderboard/climbers` and `/leaderboard/win-streaks` are
 public rankings. They return public profile fields, net points, ranks or streak
-lengths, and `display_badges` in Rewards track order. A user's selection takes
+lengths, and `display_badges` in Rewards track order. Each of the five routes
+returns `username` and `display_name` and never `andrew_id`, for any caller
+(§2, public identity). A user's selection takes
 precedence over the default of their highest earned tier per track.
 
 ---

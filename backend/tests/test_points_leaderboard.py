@@ -8,7 +8,7 @@ URL = "/api/leaderboard/points"
 ENTRY = {
     "rank": 1,
     "id": "91000000-0000-0000-0000-000000000001",
-    "andrew_id": "player",
+    "username": "player",
     "display_name": "Player",
     "points": -12.5,
     "equipped_badges": {},
@@ -49,7 +49,7 @@ def test_passes_period_category_and_limit_to_the_database(as_role, ranking, peri
 
 
 def test_returns_only_public_fields(as_role, ranking):
-    ranking.rows = [ENTRY | {"tartan_coin_balance": 5000, "role": "admin"}]
+    ranking.rows = [ENTRY | {"tartan_coin_balance": 5000, "role": "admin", "andrew_id": "player"}]
 
     response = as_role("anon").get(URL)
 

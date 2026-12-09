@@ -7,7 +7,7 @@ import pytest
 URL = "/api/leaderboard/climbers"
 ENTRY = {
     "id": "91000000-0000-0000-0000-000000000001",
-    "andrew_id": "player",
+    "username": "player",
     "display_name": "Player",
     "starting_rank": 5,
     "current_rank": 2,
@@ -49,7 +49,7 @@ def test_passes_period_category_and_limit_to_the_database(as_role, climbers, per
 
 
 def test_returns_ranks_and_only_public_fields(as_role, climbers):
-    climbers.rows = [ENTRY | {"tartan_coin_balance": 5000, "points": 12}]
+    climbers.rows = [ENTRY | {"tartan_coin_balance": 5000, "points": 12, "andrew_id": "player"}]
 
     response = as_role("anon").get(URL)
 

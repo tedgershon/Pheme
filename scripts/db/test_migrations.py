@@ -105,6 +105,7 @@ def verify():
     psql(read_sql("supabase/tests/market_slugs.sql"))
     psql(read_sql("supabase/tests/review_notifications.sql"))
     psql(read_sql("supabase/tests/admin_dashboard.sql"))
+    psql(read_sql("supabase/tests/private_andrew_ids.sql"))
     # Check every literal app RPC exists in the database, including service calls.
     rpc_names = set()
     for path in (ROOT / "backend").rglob("*.py"):
@@ -567,6 +568,97 @@ def verify_concise_market_slug_upgrade():
     print("  concise slugs for existing markets passed", flush=True)
 
 
+def verify_private_andrew_id_upgrade():
+    """Legacy names that expose the Andrew ID are cleared; every account gets a username."""
+    upgrade = next(path for path in MIGRATIONS if path.name.endswith("_private_andrew_ids.sql"))
+    reset(MIGRATIONS[: MIGRATIONS.index(upgrade)])
+    # (email, metadata, display name before the upgrade or None for the trigger's
+    # default, display name after the upgrade or None for unset)
+    cases = [
+        ("legacyprefix@andrew.cmu.edu", "{}", None, None),
+        ("legacyupper@andrew.cmu.edu", "{}", " LegacyUpper ", None),
+        ("legacycustomid@andrew.cmu.edu", '{"andrew_id": "customid"}', "customid", None),
+        ("legacyemail@andrew.cmu.edu", '{"andrew_id": "otherid"}', "legacyemail", None),
+        ("legacyblank@andrew.cmu.edu", "{}", "   ", None),
+        ("legacygoogle@andrew.cmu.edu", '{"full_name": "Google Name"}', None, "Google Name"),
+        ("legacychosen@andrew.cmu.edu", "{}", " Tartan Fan", "Tartan Fan"),
+        ("legacytwin@andrew.cmu.edu", "{}", "Tartan Fan", "Tartan Fan"),
+    ]
+    ids = [f"d5000000-0000-0000-0000-{index:012d}" for index in range(1, len(cases) + 1)]
+    for user, (email, metadata, chosen, _) in zip(ids, cases):
+        psql(f"""INSERT INTO auth.users (id, email, raw_user_meta_data)
+            VALUES ('{user}', '{email}', '{metadata}');""")
+        if chosen is not None:
+            psql(f"UPDATE profiles SET display_name = '{chosen}' WHERE id = '{user}';")
+    names = (
+        "SELECT string_agg(coalesce(display_name, '<unset>'), '|' ORDER BY id) FROM profiles"
+        " WHERE id::text LIKE 'd5000000-%'"
+    )
+    assert psql(names) == (
+        "legacyprefix| LegacyUpper |customid|legacyemail|   |Google Name| Tartan Fan|Tartan Fan"
+    ), psql(names)
+    andrew_ids = "SELECT string_agg(andrew_id, '|' ORDER BY id) FROM profiles WHERE id::text LIKE 'd5000000-%'"
+    before = psql(andrew_ids)
+    for migration in MIGRATIONS[MIGRATIONS.index(upgrade):]:
+        shutil.copyfile(migration, WORK / "supabase/migrations" / migration.name)
+    cli("migration", "up", "--local")
+
+    assert psql(names) == "|".join(after or "<unset>" for *_, after in cases), psql(names)
+    assert psql(andrew_ids) == before
+    # Distinct neutral usernames, oldest account first, and no setup step for
+    # accounts that already existed.
+    usernames = psql(
+        "SELECT string_agg(username || ':' || (username_confirmed_at IS NOT NULL), '|' ORDER BY created_at, id)"
+        " FROM profiles WHERE id::text LIKE 'd5000000-%'"
+    ).split("|")
+    assert [entry.split(":")[1] for entry in usernames] == ["true"] * len(cases), usernames
+    numbers = [int(entry.split(":")[0].removeprefix("user")) for entry in usernames]
+    assert numbers == sorted(set(numbers)), usernames
+    psql(f"""DELETE FROM transactions WHERE user_id::text LIKE 'd5000000-%';
+        DELETE FROM auth.users WHERE id IN ({", ".join(f"'{user}'" for user in ids)});""")
+    print("  legacy display names cleared and usernames backfilled passed", flush=True)
+
+
+def verify_concurrent_usernames():
+    """Signups racing for suggestions get distinct names; one claimant wins a name."""
+    users = [f"d6000000-0000-0000-0000-{index:012d}" for index in range(1, 9)]
+
+    def sign_up(user):
+        # Keep the transaction open briefly so the sessions really overlap.
+        psql(f"""BEGIN;
+            INSERT INTO auth.users (id, email) VALUES ('{user}', 'race{user[-2:]}@andrew.cmu.edu');
+            SELECT pg_sleep(0.2);
+            COMMIT;""")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(sign_up, users))
+    assert psql(
+        "SELECT count(DISTINCT username) FROM profiles WHERE id::text LIKE 'd6000000-%'"
+    ) == str(len(users))
+
+    def claim(user):
+        result = subprocess.run(
+            ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
+             "-v", "ON_ERROR_STOP=1"],
+            input=f"""BEGIN;
+                UPDATE profiles SET username = 'racedname', username_confirmed_at = now()
+                WHERE id = '{user}';
+                SELECT pg_sleep(0.2);
+                COMMIT;""",
+            text=True, capture_output=True, check=False,
+        )
+        if result.returncode:
+            assert "profiles_username_key" in result.stderr, result.stderr
+        return result.returncode == 0
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert sum(pool.map(claim, users)) == 1
+    assert psql("SELECT count(*) FROM profiles WHERE username = 'racedname'") == "1"
+    psql(f"""DELETE FROM transactions WHERE user_id::text LIKE 'd6000000-%';
+        DELETE FROM auth.users WHERE id IN ({", ".join(f"'{user}'" for user in users)});""")
+    print("  concurrent signups and username claims passed", flush=True)
+
+
 def verify_operator_bootstrap():
     target = "80000000-0000-0000-0000-000000000001"
     other = "80000000-0000-0000-0000-000000000002"
@@ -648,12 +740,14 @@ def main():
     verify_concurrent_check_ins()
     verify_market_slug_reservations()
     verify_concurrent_market_slugs()
+    verify_concurrent_usernames()
     verify_operator_bootstrap()
     cli("migration", "up", "--local")  # no pending versions, no replay
     verify_category_upgrade()
     verify_badge_rename_upgrade()
     verify_market_slug_upgrade()
     verify_concise_market_slug_upgrade()
+    verify_private_andrew_id_upgrade()
     print("Fresh bootstrap passed.", flush=True)
 
 

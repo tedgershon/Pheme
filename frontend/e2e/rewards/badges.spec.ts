@@ -360,7 +360,7 @@ test("earned badges appear on regular and pinned rows and both leaderboard side 
     rank: index + 1,
     id: index === 16 ? ROLE_IDS.user : `rank-${index + 1}`,
     display_name: `Player ${index + 1}`,
-    andrew_id: `player-${index + 1}`,
+    username: `player${index + 1}`,
     points: 100 - index,
     avatar_url: null,
     equipped_badges: {},

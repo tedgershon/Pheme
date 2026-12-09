@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { IconTooltip } from "@/components/ui/tooltip";
+import { primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import { isAdminRole } from "@/lib/role-preview";
 import { useSession } from "@/lib/SessionProvider";
@@ -57,7 +58,7 @@ export function UserMenu() {
           aria-expanded={open}
         >
           <PersonAvatar
-            name={user.display_name}
+            name={primaryName(user)}
             avatarUrl={user.avatar_url}
             unoptimized
             className="border-0 bg-card text-black hover:opacity-90"
@@ -75,7 +76,7 @@ export function UserMenu() {
           >
             <span className="group relative">
               <PersonAvatar
-                name={user.display_name}
+                name={primaryName(user)}
                 avatarUrl={user.avatar_url}
                 size={40}
                 unoptimized
@@ -87,7 +88,7 @@ export function UserMenu() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-semibold">
-                  {user.display_name}
+                  {primaryName(user)}
                 </p>
                 {isAdmin && (
                   <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">

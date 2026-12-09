@@ -36,10 +36,10 @@ END $$;
 CREATE FUNCTION pg_temp.climbers(period text, category text DEFAULT NULL, size int DEFAULT 100)
 RETURNS text LANGUAGE sql AS $$
     SELECT coalesce(string_agg(
-        right(c.andrew_id, 2)::int || ':' || c.starting_rank || '>' || c.current_rank
+        right(c.id::text, 2)::int || ':' || c.starting_rank || '>' || c.current_rank
             || '=' || c.places_gained, ' ' ORDER BY c.n), '')
     FROM get_top_climbers(period, category, size)
-        WITH ORDINALITY AS c(id, andrew_id, display_name, starting_rank, current_rank,
+        WITH ORDINALITY AS c(id, username, display_name, starting_rank, current_rank,
                              places_gained, equipped_badges, avatar_url, n)
 $$;
 

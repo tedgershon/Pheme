@@ -62,15 +62,22 @@ test("profile changes are validated and the name, upload and removal require Sav
     await page.getByRole("link", { name: "Edit profile" }).click();
     const name = page.getByRole("textbox", { name: "Display Name" });
     const save = page.getByRole("button", { name: "Save Changes" });
-    await expect(
-      page.getByText(original.andrew_id, { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("textbox")).toHaveCount(1);
-    await name.fill("   ");
+    // The Andrew ID is shown read-only; the username and name are editable.
+    const andrewId = page.getByRole("textbox", { name: "Andrew ID" });
+    await expect(andrewId).toHaveValue(original.andrew_id);
+    await expect(andrewId).not.toBeEditable();
+    await expect(page.locator("input[type=text]:not([readonly])")).toHaveCount(
+      2,
+    );
+    const username = page.getByRole("textbox", { name: "Username" });
+    await expect(username).toHaveValue(original.username);
+    await username.fill("ab");
     await save.press("Enter");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Display name must not be empty.",
+      "Username must be 3 to 20 characters, using only letters and numbers.",
     );
+    await expect(username).toHaveValue("ab");
+    await username.fill(original.username);
     await name.fill("  Updated   User ");
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Upload profile photo" }).click();
@@ -100,6 +107,7 @@ test("profile changes are validated and the name, upload and removal require Sav
     await expect(identity.getByText("UU", { exact: true })).toBeVisible();
   } finally {
     await apiAs("user", "PATCH", "/api/auth/profile", {
+      username: original.username,
       display_name: original.display_name,
       avatar_url: original.avatar_url,
     });

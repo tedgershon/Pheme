@@ -59,10 +59,10 @@ $$;
 -- "player=current/longest@rank" in the order returned.
 CREATE FUNCTION pg_temp.ranking(size int DEFAULT 100) RETURNS text LANGUAGE sql AS $$
     SELECT coalesce(string_agg(
-        right(r.andrew_id, 2)::int || '=' || r.current_streak || '/' || r.longest_streak
+        right(r.id::text, 2)::int || '=' || r.current_streak || '/' || r.longest_streak
             || '@' || r.rank, ' ' ORDER BY r.n), '')
     FROM get_win_streak_leaderboard(size)
-        WITH ORDINALITY AS r(rank, id, andrew_id, display_name, current_streak,
+        WITH ORDINALITY AS r(rank, id, username, display_name, current_streak,
                              longest_streak, equipped_badges, avatar_url, n)
 $$;
 

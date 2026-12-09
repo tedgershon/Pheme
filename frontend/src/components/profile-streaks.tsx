@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Globe, Lock, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { StreakFlame } from "@/components/streak-pill";
+import { VisibilityPill } from "@/components/visibility-pill";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   myWinStreakQuery,
@@ -15,10 +16,12 @@ import { cn } from "@/lib/utils";
 function Tile({
   title,
   visibility,
+  label,
   children,
 }: {
   title: string;
-  visibility: { icon: ReactNode; label: string };
+  visibility: "private" | "public";
+  label?: string;
   children: ReactNode;
 }) {
   return (
@@ -26,10 +29,7 @@ function Tile({
       <div className="flex items-center gap-1.5">
         <p className="text-xs font-semibold text-muted-foreground">{title}</p>
         <span aria-hidden="true" className="flex-1" />
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-1.5 text-[11px] leading-[14px] font-semibold text-muted-foreground">
-          {visibility.icon}
-          {visibility.label}
-        </span>
+        <VisibilityPill visibility={visibility} label={label} />
       </div>
       {children}
     </div>
@@ -77,13 +77,7 @@ export function ProfileStreaks() {
         Your streaks
       </h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Tile
-          title="Login streak"
-          visibility={{
-            icon: <Lock className="size-[11px]" />,
-            label: "Private",
-          }}
-        >
+        <Tile title="Login streak" visibility="private">
           {current == null ? (
             <p className="text-sm text-muted-foreground">
               Your visit streak is unavailable right now.
@@ -136,10 +130,8 @@ export function ProfileStreaks() {
         </Tile>
         <Tile
           title="Win streak"
-          visibility={{
-            icon: <Globe className="size-[11px]" />,
-            label: onHotStreaks ? "On Hot streaks" : "Public",
-          }}
+          visibility="public"
+          label={onHotStreaks ? "On Hot streaks" : "Public"}
         >
           {mine.isPending ? (
             <p className="text-sm text-muted-foreground">Loading…</p>

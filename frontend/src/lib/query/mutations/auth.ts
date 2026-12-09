@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type { UserProfile } from "@/lib/types";
+import type { CreateProfileRequest, UserProfile } from "@/lib/types";
 import {
   invalidateAfterClaim,
   invalidateAfterProfileUpdate,
@@ -51,6 +51,20 @@ export function useUpdateProfile() {
       ctx?.rollbacks.forEach((r) => {
         r();
       });
+    },
+    onSettled: () => invalidateAfterProfileUpdate(qc),
+  });
+}
+
+/** First sign-in setup; the app continues once the profile says it is done. */
+export function useCompleteProfileSetup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateProfileRequest) => api.createProfile(body),
+    onSuccess: (updated) => {
+      qc.setQueryData<UserProfile>(queryKeys.me, (current) =>
+        current ? { ...current, ...updated } : updated,
+      );
     },
     onSettled: () => invalidateAfterProfileUpdate(qc),
   });

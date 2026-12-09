@@ -106,4 +106,9 @@ export function roleEmail(role: Role): string {
 // Local-only password for the disposable fixture accounts.
 export const FIXTURE_PASSWORD = "pheme-e2e-fixture-password";
 
+/** Each fixture account's public username: testuser, testadmin, testsuperadmin. */
+export function fixtureUsername(role: Role): string {
+  return `test${role.replace("_", "")}`;
+}
+
 export const FIXTURE_BALANCE = 1000;

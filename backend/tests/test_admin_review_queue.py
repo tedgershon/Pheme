@@ -20,7 +20,7 @@ MARKET = {
     "yes_criteria": "Yes if", "no_criteria": "No if", "ambiguity_criteria": "Refund if",
     "proposed_outcome": "YES", "proposed_at": "2026-11-02T01:00:00+00:00",
     "dispute_deadline": "2026-11-03T01:00:00+00:00", "link": "https://example.edu/result",
-    "market_type": "binary", "creator": {"andrew_id": "creator", "display_name": "Creator"},
+    "market_type": "binary", "creator": {"andrew_id": "creator", "username": "creator", "display_name": "Creator"},
 }
 COMMUNITY = {
     **MARKET, "id": "m-community", "slug": "tied-community-vote", "title": "Tied community vote",
@@ -127,7 +127,7 @@ def test_queue_returns_evidence_for_each_escalation_track(queue_api, role):
     assert disputed["market"]["id"] == "m-dispute"
     assert disputed["market"]["ambiguity_criteria"] == "Refund if"
     assert disputed["market"]["proposed_outcome"] == "YES"
-    assert disputed["creator"] == {"andrew_id": "creator", "display_name": "Creator"}
+    assert disputed["creator"] == {"andrew_id": "creator", "username": "creator", "display_name": "Creator"}
     assert disputed["escalation"] == "dispute"
     assert disputed["dispute_votes"] == {"yes": 1, "no": 1}
     assert disputed["bettor_count"] == 2

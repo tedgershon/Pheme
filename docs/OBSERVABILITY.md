@@ -68,7 +68,7 @@ has one HTTP status and one message, listed below, whichever route or condition
 raises it. The generic codes `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`,
 `VALIDATION_FAILED` and `INTERNAL_ERROR` instead carry a message that names the
 failing field, resource or action, such as `Failed to place bet.` or
-`Display name must not be empty.`. `VALIDATION_FAILED` is 400 for domain checks
+`Username must be 3 to 20 characters, using only letters and numbers.`. `VALIDATION_FAILED` is 400 for domain checks
 and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 503 when the database client is not configured and 500 otherwise.
 `MARKET_NOT_DISPUTED` and `RATE_LIMITED` are reserved and not raised.
@@ -114,6 +114,7 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `RESOLUTION_NOT_CREATOR` | 403 | Only the market creator can do this. |
 | `RESOLUTION_WINDOW_EXPIRED` | 409 | The resolution window has expired. |
 | `SUPER_ADMIN_REQUIRED` | 403 | Super admin access required. |
+| `USERNAME_TAKEN` | 409 | That username is taken. Choose another. |
 
 [`backend/tests/_user_messages.py`](../backend/tests/_user_messages.py) mirrors
 these messages. `test_endpoint_matrix.py` fails when an `AppError` message is

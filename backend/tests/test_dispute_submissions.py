@@ -173,7 +173,7 @@ def _market(market_id, status, **extra):
         "created_at": "2026-11-01T00:00:00+00:00", "close_at": "2026-11-02T00:00:00+00:00",
         "status": status, "resolution_criteria": "Official result", "category": "All", "categories": ["All"],
         "yes_pool_total": 10, "no_pool_total": 5, "market_type": "binary",
-        "creator": {"andrew_id": "creator", "display_name": "Creator"}, **extra,
+        "creator": {"andrew_id": "creator", "username": "creator", "display_name": "Creator"}, **extra,
     }
 
 
@@ -309,7 +309,7 @@ def test_admin_queue_groups_every_submission_under_its_market(queue_api, role):
     assert (body["total"], body["limit"], body["offset"]) == (2, 20, 0)  # resolved case excluded
     disputed, escalated = body["items"]
     assert disputed["market"]["id"] == "m1" and disputed["market"]["status"] == "disputed"
-    assert disputed["creator"] == {"andrew_id": "creator", "display_name": "Creator"}
+    assert disputed["creator"] == {"andrew_id": "creator", "username": "creator", "display_name": "Creator"}
     assert disputed["submission_count"] == 2
     assert [(s["submitter"]["andrew_id"], s["bettor_context"]) for s in disputed["submissions"]] == [
         ("ada", "active"), ("grace", "refunded"),

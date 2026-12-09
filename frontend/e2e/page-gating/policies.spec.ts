@@ -21,8 +21,11 @@ test("guests can read each policy before Google sign-in", async ({
     await expect(
       page.getByRole("paragraph").filter({ hasText: "@andrew.cmu.edu" }),
     ).toHaveText(
-      "Pheme uses your @andrew.cmu.edu email to create your account. Read the privacy policy and terms of service",
+      "Pheme uses your @andrew.cmu.edu email to create your account.",
     );
+    await expect(
+      page.getByRole("paragraph").filter({ hasText: "Read the" }),
+    ).toHaveText("Read the privacy policy and terms of service");
     const link = page.getByRole("link", {
       name: name.toLowerCase(),
       exact: true,

@@ -1,14 +1,23 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 BADGE_TRACKS = ("steel_baron", "oracle", "architect", "degen", "whale")
 
 
+USERNAME_PATTERN = r"^[a-z0-9]{3,20}$"
+
+
 class UserProfileResponse(BaseModel):
+    """The caller's own profile. ``andrew_id`` is private: no other route returns it to other users."""
+
     id: str
     andrew_id: str
-    display_name: str
+    username: str
+    # Optional; null when the user has not set one.
+    display_name: str | None = None
+    username_confirmed_at: datetime | None = Field(default=None, exclude=True)
     tartan_coin_balance: float
     created_at: datetime
     claimed_today: bool = False
@@ -23,18 +32,38 @@ class UserProfileResponse(BaseModel):
     current_streak: int | None = None
     longest_streak: int | None = None
 
+    @computed_field
+    @property
+    def username_confirmed(self) -> bool:
+        """False until a new user confirms their username after first sign-in."""
+        return self.username_confirmed_at is not None
+
 
 class CreateProfileRequest(BaseModel):
-    andrew_id: str
-    display_name: str
+    """First sign-in setup: confirm the suggested username or choose another."""
+
+    # The Andrew ID comes from the sign-in email and cannot be set or changed.
+    model_config = ConfigDict(extra="forbid")
+
+    username: str
+    # Optional; blank or null leaves it unset.
+    display_name: str | None = None
 
 
 class UpdateProfileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str | None = None
+    # Blank or null clears it.
     display_name: str | None = None
     # The complete track -> badge ID map; omit a track to unequip it.
     equipped_badges: dict[str, str] | None = None
     avatar_url: str | None = None
 
+
+# Public rankings identify people by username and an optional display name: an
+# Andrew ID is private to its owner (#160). Response models drop any field not
+# listed here.
 
 DISPLAY_BADGES = (
     "Badge definition IDs shown beside the name, in track order: the equipped "
@@ -47,8 +76,8 @@ class PointsLeaderboardEntry(BaseModel):
 
     rank: int
     id: str
-    andrew_id: str
-    display_name: str
+    username: str
+    display_name: str | None = None
     points: float
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     display_badges: list[str] = Field(default_factory=list, description=DISPLAY_BADGES)
@@ -59,8 +88,8 @@ class ClimberEntry(BaseModel):
     """Places gained on the cumulative points ranking since the period began."""
 
     id: str
-    andrew_id: str
-    display_name: str
+    username: str
+    display_name: str | None = None
     starting_rank: int
     current_rank: int
     places_gained: int
@@ -81,8 +110,8 @@ class WinStreakEntry(WinStreakResponse):
 
     rank: int
     id: str
-    andrew_id: str
-    display_name: str
+    username: str
+    display_name: str | None = None
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     display_badges: list[str] = Field(default_factory=list, description=DISPLAY_BADGES)
     avatar_url: str | None = None
@@ -90,9 +119,24 @@ class WinStreakEntry(WinStreakResponse):
 
 class LeaderboardEntry(BaseModel):
     id: str
-    andrew_id: str
-    display_name: str
+    username: str
+    display_name: str | None = None
     tartan_coin_balance: float
     gain: float
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
+
+
+class WeeklyLeaderboardEntry(BaseModel):
+    id: str
+    username: str
+    display_name: str | None = None
+    tartan_coin_balance: float
+    gains: float
+
+
+class WeeklyLeaderboardResponse(BaseModel):
+    """Payout gains over the last 7 days, or 30 days or all time when fewer than five users qualify."""
+
+    period: Literal["7d", "30d", "all_time"]
+    entries: list[WeeklyLeaderboardEntry]
