@@ -116,7 +116,7 @@ export const invalidateAfterAdminResolution = (
 
 export const invalidateAfterUserRoleUpdate = (qc: QueryClient) =>
   Promise.all([
-    qc.invalidateQueries({ queryKey: ["admin", "users"] }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.usersAll }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
   ]);
 
