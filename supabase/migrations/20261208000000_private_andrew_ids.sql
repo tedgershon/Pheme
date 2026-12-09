@@ -4,8 +4,8 @@
 -- is visible only to its owner and, through the API's service credential, to
 -- the admin workflows that already need it.
 --
--- 1. Every profile gets a unique username (lowercase letters and digits, at
---    least three characters). New and existing accounts receive a neutral
+-- 1. Every profile gets a unique username (3 to 20 lowercase letters and
+--    digits; the API lowercases what users type). New and existing accounts receive a neutral
 --    `user<number>` name; a new user confirms or changes it on first sign-in.
 -- 2. The display name is optional: NULL when unset, never blank or padded.
 --    Legacy defaults that equal the Andrew ID or email prefix are cleared.
@@ -57,7 +57,7 @@ $$;
 ALTER TABLE public.profiles
     ALTER COLUMN username SET NOT NULL,
     ADD CONSTRAINT profiles_username_key UNIQUE (username),
-    ADD CONSTRAINT profiles_username_format CHECK (username ~ '^[a-z0-9]{3,32}$');
+    ADD CONSTRAINT profiles_username_format CHECK (username ~ '^[a-z0-9]{3,20}$');
 
 -- Display names: optional and trimmed. The previous signup trigger defaulted
 -- the name to the email prefix, which is usually the Andrew ID; those defaults

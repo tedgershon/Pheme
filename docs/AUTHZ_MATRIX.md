@@ -70,7 +70,7 @@ Other users see a user by username and, when one is set, display name ([#160](ht
 
 | Field | Who sees it | Rules |
 |---|---|---|
-| Username | Everyone | Required and unique; 3 to 32 lowercase ASCII letters or digits (`^[a-z0-9]{3,32}$`), checked by the database, the API and the editor. The owner can change it. |
+| Username | Everyone | Required and unique; 3 to 20 ASCII letters or digits, stored in lowercase (`^[a-z0-9]{3,20}$`). The editor and the API lowercase what the user types; the database checks the stored form. The owner can change it. |
 | Display Name | Everyone | Optional and not unique; trimmed, `NULL` when unset. The owner can set or clear it. |
 | Andrew ID | Owner; admin workflows below | Taken from the sign-in email at signup and never changed: no API accepts it, the API's service credential has no `UPDATE` on it, and a trigger refuses any change. |
 

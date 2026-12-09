@@ -22,7 +22,7 @@ export interface UserProfile {
   id: string;
   /** Private: only the owner receives it (#160). */
   andrew_id: string;
-  /** Public and unique: lowercase letters and digits. */
+  /** Public and unique: 3 to 20 lowercase letters and digits. */
   username: string;
   /** Optional public name; null when unset. */
   display_name: string | null;

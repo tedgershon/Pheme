@@ -59,6 +59,9 @@ SELECT pg_temp.reject($q$UPDATE profiles SET username = 'pat rick'
     WHERE id = 'e1000000-0000-0000-0000-000000000001'$q$, 'profiles_username_format');
 SELECT pg_temp.reject($q$UPDATE profiles SET username = 'pat.rick'
     WHERE id = 'e1000000-0000-0000-0000-000000000001'$q$, 'profiles_username_format');
+SELECT pg_temp.reject($q$UPDATE profiles SET username = repeat('a', 21)
+    WHERE id = 'e1000000-0000-0000-0000-000000000001'$q$, 'profiles_username_format');
+UPDATE profiles SET username = repeat('a', 20) WHERE id = 'e1000000-0000-0000-0000-000000000001';
 UPDATE profiles SET username = 'patrick' WHERE id = 'e1000000-0000-0000-0000-000000000001';
 SELECT pg_temp.reject($q$UPDATE profiles SET username = 'patrick'
     WHERE id = 'e1000000-0000-0000-0000-000000000002'$q$, 'profiles_username_key');

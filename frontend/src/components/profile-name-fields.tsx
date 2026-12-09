@@ -38,7 +38,8 @@ export function UsernameField({
         maxLength={USERNAME_MAX_LENGTH}
         disabled={disabled}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        // Usernames are stored in lowercase; show that as the user types.
+        onChange={(e) => onChange(e.target.value.toLowerCase())}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${errorId} ${hintId}` : hintId}
         className={inputClass}
@@ -49,8 +50,8 @@ export function UsernameField({
         </p>
       )}
       <p id={hintId} className="text-xs text-muted-foreground">
-        Shown to other users. 3 to {USERNAME_MAX_LENGTH} lowercase letters or
-        numbers.
+        Shown to other users. 3 to {USERNAME_MAX_LENGTH} letters or numbers,
+        saved in lowercase.
       </p>
     </div>
   );

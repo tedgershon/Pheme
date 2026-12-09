@@ -15,7 +15,7 @@ constraints and RPC definitions live in `supabase/migrations/`; read
 
 - `id` — UUID, PK, references `auth.users`
 - `andrew_id` — unique CMU Andrew ID from the sign-in email; private to its owner and admin workflows, so API roles cannot select it, and it cannot be changed ([AUTHZ_MATRIX.md](AUTHZ_MATRIX.md#public-identity-and-private-andrew-ids))
-- `username` — unique public identifier, 3 to 32 lowercase letters or digits; new accounts get a `user<number>` suggestion from `private.username_number`
+- `username` — unique public identifier, 3 to 20 lowercase letters or digits; new accounts get a `user<number>` suggestion from `private.username_number`
 - `username_confirmed_at` — when the user confirmed their username on first sign-in; null until then
 - `display_name` — optional public name, trimmed; null when unset
 - `tartan_coin_balance` — current coin balance (excludes coins locked in active bets)

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { primaryName, secondaryName } from "../public-name";
 import {
   normalizeDisplayName,
+  normalizeUsername,
   USERNAME_RULE,
   usernameError,
 } from "../username";
@@ -30,7 +31,7 @@ describe("public identity", () => {
 });
 
 describe("username rule", () => {
-  it.each(["abc", "user123", "a".repeat(32), " tartan42 "])(
+  it.each(["abc", "user123", "a".repeat(20), " tartan42 ", "TarTan42"])(
     "accepts %j",
     (value) => {
       expect(usernameError(value)).toBeNull();
@@ -39,16 +40,19 @@ describe("username rule", () => {
 
   it.each([
     "ab",
-    "Tartan",
     "tar tan",
     "tar.tan",
     "tar_tan",
     "tar-tan",
     "tartañ",
     "",
-    "a".repeat(33),
+    "a".repeat(21),
   ])("refuses %j", (value) => {
     expect(usernameError(value)).toBe(USERNAME_RULE);
+  });
+
+  it("stores usernames in lowercase", () => {
+    expect(normalizeUsername(" TarTan42 ")).toBe("tartan42");
   });
 
   it("stores a blank display name as unset", () => {

@@ -151,6 +151,22 @@ def test_setup_confirms_the_suggested_username_with_a_blank_display_name(as_role
     assert (body["username"], body["display_name"], body["username_confirmed"]) == ("user123", None, True)
 
 
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+def test_uppercase_usernames_are_saved_in_lowercase(as_role, own_profile, method):
+    response = as_role("user").request(method, PROFILE, json={"username": " TarTan42 "})
+
+    assert response.status_code == (201 if method == "POST" else 200)
+    assert response.json()["username"] == "tartan42"
+    assert own_profile["username"] == "tartan42"
+
+
+def test_a_twenty_character_username_is_the_longest_allowed(as_role, own_profile):
+    response = as_role("user").patch(PROFILE, json={"username": "a" * 20})
+
+    assert response.status_code == 200
+    assert response.json()["username"] == "a" * 20
+
+
 def test_setup_accepts_a_custom_username_and_display_name(as_role, own_profile):
     own_profile.update(username="user124", username_confirmed_at=None)
 
@@ -161,14 +177,14 @@ def test_setup_accepts_a_custom_username_and_display_name(as_role, own_profile):
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
-@pytest.mark.parametrize("username", ["ab", "Tartan", "tar tan", "tar.tan", "tar_tan", "tartañ", "", "a" * 33])
+@pytest.mark.parametrize("username", ["ab", "AB", "tar tan", "tar.tan", "tar_tan", "tartañ", "", "a" * 21])
 def test_usernames_outside_the_rule_are_refused(as_role, own_profile, method, username):
     response = as_role("user").request(method, PROFILE, json={"username": username})
 
     assert response.status_code == 400
     detail = response.json()["detail"]
     assert detail["code"] == "VALIDATION_FAILED"
-    assert detail["message"] == "Username must be 3 to 32 characters, using only lowercase letters and numbers."
+    assert detail["message"] == "Username must be 3 to 20 characters, using only letters and numbers."
     assert own_profile["username"] == "testuser"
 
 

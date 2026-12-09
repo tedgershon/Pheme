@@ -19,7 +19,7 @@ import { serviceClient, signInEmailSession } from "../support/supabase";
 const ANY_FIXTURE_ID = /test-(user|admin|super-admin)/i;
 const OTHER_IDS = /test-(admin|super-admin)/i;
 const USERNAME_RULE =
-  "Username must be 3 to 32 characters, using only lowercase letters and numbers.";
+  "Username must be 3 to 20 characters, using only letters and numbers.";
 
 const PUBLIC_JSON = [
   "/api/leaderboard",
@@ -484,7 +484,10 @@ test.describe("first sign-in", () => {
       await expect(heading).toBeVisible();
 
       const cont = page.getByRole("button", { name: "Continue" });
-      for (const invalid of ["ab", "Casey", "casey g", "casey.g"]) {
+      // Typing in capitals gives the lowercase name that is saved.
+      await username.fill("CaseyG");
+      await expect(username).toHaveValue("caseyg");
+      for (const invalid of ["ab", "casey g", "casey.g"]) {
         await username.fill(invalid);
         await cont.click();
         await expect(page.getByRole("main").getByRole("alert")).toHaveText(

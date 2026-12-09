@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 BADGE_TRACKS = ("steel_baron", "oracle", "architect", "degen", "whale")
 
 
-USERNAME_PATTERN = r"^[a-z0-9]{3,32}$"
+USERNAME_PATTERN = r"^[a-z0-9]{3,20}$"
 
 
 class UserProfileResponse(BaseModel):

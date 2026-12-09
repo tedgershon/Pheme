@@ -90,7 +90,7 @@ DYNAMIC_CODES = {
         "Notes are required when denying a market.",
         "One or more equipped badge ids are invalid",
         "Role must be 'user' or 'admin'.",
-        "Username must be 3 to 32 characters, using only lowercase letters and numbers.",
+        "Username must be 3 to 20 characters, using only letters and numbers.",
     },
 }
 

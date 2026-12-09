@@ -74,7 +74,7 @@ test("profile changes are validated and the name, upload and removal require Sav
     await username.fill("ab");
     await save.press("Enter");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Username must be 3 to 32 characters, using only lowercase letters and numbers.",
+      "Username must be 3 to 20 characters, using only letters and numbers.",
     );
     await expect(username).toHaveValue("ab");
     await username.fill(original.username);

@@ -52,13 +52,13 @@ def _sanitize_display_name(raw_name: str | None) -> str | None:
 
 
 def _validate_username(raw_username: str) -> str:
-    """A public username: 3 to 32 lowercase ASCII letters or digits, as stored."""
-    username = raw_username.strip()
+    """A public username as stored: 3 to 20 ASCII letters or digits, lowercased."""
+    username = raw_username.strip().lower()
     if not USERNAME_RE.fullmatch(username):
         raise AppError(
             status.HTTP_400_BAD_REQUEST,
             ErrorCode.VALIDATION_FAILED,
-            'Username must be 3 to 32 characters, using only lowercase letters and numbers.',
+            'Username must be 3 to 20 characters, using only letters and numbers.',
         )
     return username
 

@@ -68,7 +68,7 @@ has one HTTP status and one message, listed below, whichever route or condition
 raises it. The generic codes `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`,
 `VALIDATION_FAILED` and `INTERNAL_ERROR` instead carry a message that names the
 failing field, resource or action, such as `Failed to place bet.` or
-`Username must be 3 to 32 characters, using only lowercase letters and numbers.`. `VALIDATION_FAILED` is 400 for domain checks
+`Username must be 3 to 20 characters, using only letters and numbers.`. `VALIDATION_FAILED` is 400 for domain checks
 and 422 for request-schema and dispute-explanation checks; `INTERNAL_ERROR` is
 503 when the database client is not configured and 500 otherwise.
 `MARKET_NOT_DISPUTED` and `RATE_LIMITED` are reserved and not raised.
