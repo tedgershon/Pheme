@@ -14,8 +14,10 @@ constraints and RPC definitions live in `supabase/migrations/`; read
 ### UserProfile
 
 - `id` — UUID, PK, references `auth.users`
-- `andrew_id` — unique CMU Andrew ID; private to its owner and admin workflows, so API roles cannot select it ([AUTHZ_MATRIX.md](AUTHZ_MATRIX.md#public-identity-and-private-andrew-ids))
-- `display_name` — the name other members see; "Pheme member" until the user chooses one
+- `andrew_id` — unique CMU Andrew ID from the sign-in email; private to its owner and admin workflows, so API roles cannot select it, and it cannot be changed ([AUTHZ_MATRIX.md](AUTHZ_MATRIX.md#public-identity-and-private-andrew-ids))
+- `username` — unique public identifier, 3 to 32 lowercase letters or digits; new accounts get a `user<number>` suggestion from `private.username_number`
+- `username_confirmed_at` — when the user confirmed their username on first sign-in; null until then
+- `display_name` — optional public name, trimmed; null when unset
 - `tartan_coin_balance` — current coin balance (excludes coins locked in active bets)
 - `role` — `'user'`, `'admin'`, or `'super_admin'` (default: `'user'`)
 - `avatar_url` — optional profile image URL; uploads use the public `avatars` storage bucket under `<user id>/`. Removing a photo deletes that folder's files, then sets this to null so the initials fallback shows
