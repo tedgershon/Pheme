@@ -67,7 +67,7 @@ export function UserMenu() {
       </IconTooltip>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-card text-card-foreground shadow-lg">
+        <div className="absolute right-0 z-50 mt-2 max-h-[calc(100dvh-4.5rem)] w-64 overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-lg">
           <Link
             href="/profile/edit"
             aria-label="Edit profile"

@@ -44,7 +44,11 @@ export function SectionLink({
   );
 }
 
-/** A Home section heading: title, hairline, then an optional link. */
+/**
+ * A Home section heading: title, hairline, then an optional link. When the
+ * title and link do not fit on one line (a narrow phone), the link wraps
+ * under the title instead of running past the screen edge.
+ */
 export function SectionHeading({
   id,
   title,
@@ -55,7 +59,7 @@ export function SectionHeading({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
       <h2 id={id} className="text-xl leading-7 font-bold tracking-[-0.025em]">
         {title}
       </h2>

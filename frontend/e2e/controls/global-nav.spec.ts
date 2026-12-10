@@ -165,45 +165,60 @@ describeControl("6b", "Role-preview toggle", () => {
   });
 
   for (const caller of ["admin", "super_admin"] as const) {
-    for (const [layout, viewport] of [
-      ["desktop", { width: 1280, height: 800 }],
-      ["mobile", { width: 390, height: 844 }],
-    ] as const) {
-      test(`${caller} → visible beside the bell on ${layout}`, async ({
-        page,
-        signInAs,
-      }) => {
-        await page.setViewportSize(viewport);
-        await openShell(page, signInAs, caller);
-        await expectCell("visible", toggle(page));
-        await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    test(`${caller} → visible beside the bell on desktop`, async ({
+      page,
+      signInAs,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openShell(page, signInAs, caller);
+      await expectCell("visible", toggle(page));
+      await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
 
-        // Immediately left of the bell, same size, same row.
-        const [icon, bellBox] = await Promise.all([
-          toggle(page).boundingBox(),
-          bell(page).boundingBox(),
-        ]);
-        if (!icon || !bellBox) throw new Error("icon or bell has no box");
-        expect(icon.width).toBeCloseTo(bellBox.width, 0);
-        expect(icon.height).toBeCloseTo(bellBox.height, 0);
-        expect(icon.y).toBeCloseTo(bellBox.y, 0);
-        const gap = bellBox.x - (icon.x + icon.width);
-        expect(gap).toBeGreaterThanOrEqual(0);
-        expect(gap).toBeLessThanOrEqual(16);
-        // Nothing else in the header sits between them.
-        const between = await page
-          .getByRole("banner")
-          .locator("a, button")
-          .evaluateAll(
-            (els, [left, right]) =>
-              els.filter((el) => {
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && r.left >= left && r.right <= right;
-              }).length,
-            [icon.x + icon.width, bellBox.x],
-          );
-        expect(between).toBe(0);
-      });
-    }
+      // Immediately left of the bell, same size, same row.
+      const [icon, bellBox] = await Promise.all([
+        toggle(page).boundingBox(),
+        bell(page).boundingBox(),
+      ]);
+      if (!icon || !bellBox) throw new Error("icon or bell has no box");
+      expect(icon.width).toBeCloseTo(bellBox.width, 0);
+      expect(icon.height).toBeCloseTo(bellBox.height, 0);
+      expect(icon.y).toBeCloseTo(bellBox.y, 0);
+      const gap = bellBox.x - (icon.x + icon.width);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(16);
+      // Nothing else in the header sits between them.
+      const between = await page
+        .getByRole("banner")
+        .locator("a, button")
+        .evaluateAll(
+          (els, [left, right]) =>
+            els.filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && r.left >= left && r.right <= right;
+            }).length,
+          [icon.x + icon.width, bellBox.x],
+        );
+      expect(between).toBe(0);
+    });
+
+    test(`${caller} → visible in the navigation menu on mobile`, async ({
+      page,
+      signInAs,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openShell(page, signInAs, caller);
+      // Below `lg` the bar keeps the bell; the toggle moves into the menu.
+      await expect(bell(page)).toBeVisible();
+      await expectCell("hidden", toggle(page));
+      const menu = page
+        .getByRole("banner")
+        .getByRole("button", { name: "Menu", exact: true });
+      await expect(async () => {
+        if (!(await toggle(page).isVisible())) await menu.click();
+        await expect(toggle(page)).toBeVisible({ timeout: 1_000 });
+      }).toPass();
+      await expectCell("visible", toggle(page));
+      await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    });
   }
 });

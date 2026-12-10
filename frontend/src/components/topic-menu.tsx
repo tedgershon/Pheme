@@ -33,7 +33,7 @@ export function TopicMenu({
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="start" sideOffset={6} className="z-50">
-          <Menu.Popup className="min-w-44 origin-[var(--transform-origin)] rounded-xl border border-border bg-card p-1 shadow-lg outline-none transition-[opacity,scale] duration-[160ms] ease-out data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-[120ms] data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0">
+          <Menu.Popup className="max-h-[var(--available-height)] min-w-44 origin-[var(--transform-origin)] overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg outline-none transition-[opacity,scale] duration-[160ms] ease-out data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-[120ms] data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0">
             <Menu.RadioGroup
               value={value ?? ALL}
               onValueChange={(next: string) =>

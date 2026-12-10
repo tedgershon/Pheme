@@ -47,7 +47,7 @@ service role cannot write that list. Approved signups still receive only the
 
 ### Role-preview override (admin tooling)
 
-An `admin` or `super_admin` can use the role-preview toggle beside the notification bell (§6b) to *render the UI as if* they were `user`. **It is presentation-only:** the backend, the proxy and the database still read the actual profile role for every decision, and the preview is never sent to the API. The tables below describe intended page, control and API authorization; the role-preview toggle does not bypass server-side checks.
+An `admin` or `super_admin` can use the role-preview toggle in the navbar (§6b) to *render the UI as if* they were `user`. **It is presentation-only:** the backend, the proxy and the database still read the actual profile role for every decision, and the preview is never sent to the API. The tables below describe intended page, control and API authorization; the role-preview toggle does not bypass server-side checks.
 
 - **Target.** `user` only. A super admin cannot preview as `admin`, and there is no signed-out preview; use a signed-out window for `anon`/`demo`.
 - **Role, not identity.** Only the role changes. Context overlays (§3) still use the real account, so an admin previewing on a market they created or bet on still gets the creator or bettor restrictions.
@@ -235,6 +235,7 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | Notification bell | `hidden` | `visible` | `visible` | `visible` |
 | "Admin Panel" menu link | `hidden` | `hidden` | `visible` (in the account dropdown) | `visible` |
 | Role-preview toggle | `hidden` | `hidden` | `visible` | `visible` |
+| Navigation menu | `visible` | `visible` | `visible` | `visible` |
 
 The name card in the profile dropdown links to `/profile/edit`. The menu lists
 Profile, Portfolio and Rewards, with Sign Out in the footer. Admin Panel is
@@ -242,7 +243,8 @@ available to the roles above. From their overview, members can edit their own
 profile or equip and remove their own unlocked badges via `PATCH /api/auth/profile`.
 
 The role-preview toggle (§2) is an icon-only "View as user" button in the
-header, immediately left of the notification bell on desktop and mobile. It
+header, immediately left of the notification bell from the `lg` breakpoint
+(1024px) up, and in the navigation menu below it. It
 shows an eye when the preview is off and a crossed-out eye when it is on, and
 reports its state with `aria-pressed`. Its hover and keyboard-focus label says
 what a click will do: "View as user" or "Exit user preview". It renders from the real role, so it
@@ -252,6 +254,14 @@ shown as a regular user with permissions unchanged. Its "Close"
 button (an X) hides the bar while the preview continues, and the bar returns the next time the preview
 is turned on. Only the icon (or a reload or sign-out) ends the preview. The other cells in this section and in §6a and §6c
 follow the previewed role.
+
+The navigation menu is an icon-only "Menu" button at the right end of the
+header below the `lg` breakpoint (1024px), the width under which the full bar
+no longer fits. Its panel holds the Markets, Resolutions and Leaderboard links
+and, for signed-in accounts, the visit streak, coin balance and role-preview
+toggle, which leave the bar at those widths. The bell, the profile dropdown and
+the Sign In button stay in the bar. From `lg` up the menu is not shown and
+those controls sit in the bar.
 
 ### 6c. Admin pages
 

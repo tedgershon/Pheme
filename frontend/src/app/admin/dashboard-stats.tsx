@@ -18,8 +18,9 @@ import { cn } from "@/lib/utils";
 
 import { DashboardRefreshError } from "./dashboard-refresh-error";
 
+// Slimmer padding on phones leaves the period selector room at 320px.
 export const PANEL =
-  "rounded-2xl border border-border bg-card p-5 text-card-foreground";
+  "rounded-2xl border border-border bg-card p-4 text-card-foreground sm:p-5";
 
 const count = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, word: string) =>
@@ -284,7 +285,7 @@ function ActivityPanel() {
 /** Users, then platform activity for a leaderboard period. */
 export function DashboardStats({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
       <UsersPanel isSuperAdmin={isSuperAdmin} />
       <ActivityPanel />
     </div>
