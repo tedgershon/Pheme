@@ -475,9 +475,24 @@ describeControl("6c", "Propose outcome (/admin/creator-follow-up)", () => {
     await page
       .getByPlaceholder("Why are you disputing this outcome?")
       .fill("The score was corrected.");
+    // Wait for the server: the text box holds the typed text too, so a text
+    // match alone can pass before the dispute is saved. The test would then
+    // end with the request in flight and race the fixture cleanup.
+    const filed = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname ===
+          `/api/markets/${market.id}/dispute`,
+    );
     await page.getByRole("button", { name: "Submit Dispute" }).click();
+    expect((await filed).status()).toBe(200);
     await expect(
-      page.getByText("The score was corrected.", { exact: true }),
+      page.getByText("Dispute submitted. Voting is now open."),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "The score was corrected." }),
     ).toBeVisible();
   });
 });
