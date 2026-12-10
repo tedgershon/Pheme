@@ -95,7 +95,9 @@ export function NotificationsMenu() {
       </IconTooltip>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 flex w-80 flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg">
+        // Below `sm` the list spans the screen under the navbar: anchored to
+        // the bell, a 320px list would run off the left edge of a phone.
+        <div className="fixed inset-x-2 top-16 z-50 flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80">
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <p className="text-sm font-semibold">Notifications</p>
           </div>
