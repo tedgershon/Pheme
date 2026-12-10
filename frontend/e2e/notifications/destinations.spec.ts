@@ -1,0 +1,240 @@
+// Where a notification row leads (#182). A badge award opens Rewards by its
+// type, whatever its stored metadata holds; lifecycle and payout notices open
+// their market; a system notice with no market stays plain text. Following a
+// row closes the menu, and Delete beside it removes only that row.
+
+import type { Page } from "@playwright/test";
+import { expect, test } from "../fixtures";
+import { ROLE_IDS } from "../support/local-stack";
+import { serviceClient } from "../support/supabase";
+
+const bell = (page: Page) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: /^Notifications(, \d+ unread)?$/ });
+/** A per-test track: one award notice per track and tier is allowed. */
+const track = () => `e2e-${crypto.randomUUID().slice(0, 8)}`;
+// The open list's own heading.
+const notificationList = (page: Page) =>
+  page.getByRole("banner").getByText("Notifications", { exact: true });
+const row = (page: Page, title: string) =>
+  page.getByRole("listitem").filter({ hasText: title });
+const rewardsHeading = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: "Rewards", exact: true });
+
+interface SeedOptions {
+  type: string;
+  title: string;
+  metadata: Record<string, unknown>;
+}
+
+async function seedNotification({ type, title, metadata }: SeedOptions) {
+  const { data, error } = await serviceClient()
+    .from("notifications")
+    .insert({
+      user_id: ROLE_IDS.user,
+      type,
+      title,
+      body: "Seeded by the notification destination tests.",
+      metadata,
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(`Could not seed a notification: ${error.message}`);
+  return data.id as string;
+}
+
+async function deleteNotifications(ids: string[]) {
+  await serviceClient().from("notifications").delete().in("id", ids);
+}
+
+async function openNotifications(page: Page) {
+  await expect(async () => {
+    if (!(await notificationList(page).isVisible())) await bell(page).click();
+    await expect(notificationList(page)).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+}
+
+async function expectRewardsWithMenuClosed(page: Page) {
+  await expect(page).toHaveURL(/\/rewards$/);
+  await expect(rewardsHeading(page)).toBeVisible();
+  await expect(notificationList(page)).toHaveCount(0);
+}
+
+test("a badge award opens Rewards by click and by Enter, and closes the menu", async ({
+  page,
+  signInAs,
+}) => {
+  const tag = crypto.randomUUID().slice(0, 8);
+  const award = `Badge earned: Sharp Eye ${tag}`;
+  // Stored before awards linked anywhere: no track, tier or market.
+  const legacy = `Badge earned: Lucky Guess ${tag}`;
+  const ids: string[] = [];
+  try {
+    ids.push(
+      await seedNotification({
+        type: "badge_earned",
+        title: award,
+        metadata: { name: "Sharp Eye", track: track(), tier: 2 },
+      }),
+      await seedNotification({
+        type: "badge_earned",
+        title: legacy,
+        metadata: {},
+      }),
+    );
+    await signInAs("user");
+    await page.goto("/");
+    // The menu marks rows read when it opens with unread ones counted.
+    await expect(bell(page)).toHaveAccessibleName(/, \d+ unread$/);
+    await openNotifications(page);
+
+    // Opening the list still marks the user's notifications read.
+    await expect(bell(page)).toHaveAccessibleName("Notifications");
+    await expect(async () => {
+      const { data } = await serviceClient()
+        .from("notifications")
+        .select("is_read")
+        .in("id", ids);
+      expect(data?.map((n) => n.is_read)).toEqual([true, true]);
+    }).toPass();
+
+    const link = row(page, award).getByRole("link");
+    await expect(link).toHaveAttribute("href", "/rewards");
+    await link.click();
+    await expectRewardsWithMenuClosed(page);
+
+    await page.goto("/");
+    await openNotifications(page);
+    const legacyLink = row(page, legacy).getByRole("link");
+    await expect(legacyLink).toHaveAttribute("href", "/rewards");
+    await legacyLink.focus();
+    await page.keyboard.press("Enter");
+    await expectRewardsWithMenuClosed(page);
+  } finally {
+    await deleteNotifications(ids);
+  }
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap on a badge award opens Rewards", async ({ page, signInAs }) => {
+    const title = `Badge earned: Koi ${crypto.randomUUID().slice(0, 8)}`;
+    const ids: string[] = [];
+    try {
+      ids.push(
+        await seedNotification({
+          type: "badge_earned",
+          title,
+          metadata: { name: "Koi", track: track(), tier: 2 },
+        }),
+      );
+      await signInAs("user");
+      await page.goto("/");
+      await openNotifications(page);
+      await row(page, title).getByRole("link").tap();
+      await expectRewardsWithMenuClosed(page);
+    } finally {
+      await deleteNotifications(ids);
+    }
+  });
+});
+
+test("Delete on a badge award removes only that row and keeps the menu open", async ({
+  page,
+  signInAs,
+}) => {
+  const tag = crypto.randomUUID().slice(0, 8);
+  const doomed = `Badge earned: Regular ${tag}`;
+  const kept = `Badge earned: Casual Better ${tag}`;
+  const ids: string[] = [];
+  try {
+    ids.push(
+      await seedNotification({
+        type: "badge_earned",
+        title: doomed,
+        metadata: { name: "Regular", track: track(), tier: 2 },
+      }),
+      await seedNotification({
+        type: "badge_earned",
+        title: kept,
+        metadata: { name: "Casual Better", track: track(), tier: 1 },
+      }),
+    );
+    await signInAs("user");
+    await page.goto("/");
+    await openNotifications(page);
+    const url = page.url();
+
+    const remove = row(page, doomed).getByRole("button", {
+      name: "Delete notification",
+      exact: true,
+    });
+    // Its own control, not part of the link beside it.
+    await expect(row(page, doomed).getByRole("link")).toHaveCount(1);
+    await expect(
+      row(page, doomed).getByRole("link").getByRole("button"),
+    ).toHaveCount(0);
+    await remove.click();
+
+    await expect(row(page, doomed)).toHaveCount(0);
+    await expect(notificationList(page)).toBeVisible();
+    await expect(row(page, kept).getByRole("link")).toHaveAttribute(
+      "href",
+      "/rewards",
+    );
+    expect(page.url()).toBe(url);
+    const { data } = await serviceClient()
+      .from("notifications")
+      .select("id")
+      .in("id", ids);
+    expect(data?.map((n) => n.id)).toEqual([ids[1]]);
+  } finally {
+    await deleteNotifications(ids);
+  }
+});
+
+test("a market notice opens its market and a system notice stays plain text", async ({
+  page,
+  seedMarket,
+  signInAs,
+}) => {
+  const tag = crypto.randomUUID().slice(0, 8);
+  const market = await seedMarket({
+    title: `Will the Fence be repainted twice, round ${tag}?`,
+  });
+  const resolved = `Market resolved ${tag}`;
+  const notice = `Scheduled maintenance ${tag}`;
+  const ids: string[] = [];
+  try {
+    ids.push(
+      await seedNotification({
+        type: "market_resolved",
+        title: resolved,
+        metadata: { market_id: market.id },
+      }),
+      await seedNotification({ type: "system", title: notice, metadata: {} }),
+    );
+    await signInAs("user");
+    await page.goto("/");
+    await openNotifications(page);
+
+    await expect(row(page, notice)).toBeVisible();
+    await expect(row(page, notice).getByRole("link")).toHaveCount(0);
+    await expect(
+      row(page, notice).getByRole("button", { name: "Delete notification" }),
+    ).toBeVisible();
+
+    const link = row(page, resolved).getByRole("link");
+    await expect(link).toHaveAttribute("href", `/markets/${market.slug}`);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/markets/${market.slug}$`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: market.title }),
+    ).toBeVisible();
+    await expect(notificationList(page)).toHaveCount(0);
+  } finally {
+    await deleteNotifications(ids);
+  }
+});

@@ -244,7 +244,10 @@ supplied images in `frontend/public/assets/`.
   Older `/markets/<uuid>` links redirect to the slug path under the same
   visibility rules.
 - The notification menu shows market review, closure, reminders, settlement,
-  payouts and badge awards. Full history and email delivery are tracked in
+  payouts and badge awards. Opening it marks them read. A badge award opens
+  Rewards, a review request opens the admin review queue at its market, other
+  market notices open their market, and a notice with no market is plain
+  text; each row's Delete button removes only that row. Full history and email delivery are tracked in
   [#34](https://github.com/tedgershon/Pheme/issues/34) and
   [#33](https://github.com/tedgershon/Pheme/issues/33).
 - Home (`/`) features an open market, up to three markets pending resolution,

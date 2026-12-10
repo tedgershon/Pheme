@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
 import { parseApiError } from "@/lib/api";
-import { marketPath } from "@/lib/market-paths";
+import { notificationHref } from "@/lib/notification-paths";
 import {
   useDeleteNotification,
   useMarkNotificationsRead,
@@ -17,17 +17,8 @@ import {
   notificationsQuery,
   unreadCountQuery,
 } from "@/lib/query/queries/notifications";
-import type { NotificationResponse } from "@/lib/types";
 import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
-
-function marketHref(n: NotificationResponse): string | null {
-  const id = n.metadata?.market_id;
-  if (typeof id !== "string") return null;
-  return n.type === "market_submitted"
-    ? `/admin/review?marketId=${id}`
-    : marketPath({ id, slug: n.market_slug });
-}
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -143,10 +134,10 @@ export function NotificationsMenu() {
             ) : (
               <ul>
                 {notifications.map((n) => {
-                  const href = marketHref(n);
+                  const href = notificationHref(n);
                   const busy = remove.isPending && remove.variables === n.id;
-                  const inner = (
-                    <div className="flex items-start gap-2">
+                  const content = (
+                    <>
                       <span
                         className={cn(
                           "mt-1.5 size-2 shrink-0 rounded-full",
@@ -166,17 +157,42 @@ export function NotificationsMenu() {
                           {n.body}
                         </p>
                       </div>
+                    </>
+                  );
+
+                  // Delete sits beside the content, not inside its link, so
+                  // each is its own control for the pointer and the keyboard.
+                  const contentClass =
+                    "flex min-w-0 flex-1 items-start gap-2 py-3 pl-4";
+
+                  return (
+                    <li
+                      key={n.id}
+                      className="flex items-start gap-2 border-b border-border pr-4 transition-colors last:border-b-0 hover:bg-accent/40"
+                    >
+                      {href ? (
+                        <Link
+                          href={href}
+                          onClick={() => setMenuOpen(false)}
+                          className={cn(
+                            contentClass,
+                            "rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                          )}
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <div className={contentClass}>{content}</div>
+                      )}
                       <IconTooltip label="Delete notification" side="left">
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-xs"
-                          className="shrink-0 text-muted-foreground hover:text-destructive"
+                          className="mt-3 shrink-0 text-muted-foreground hover:text-destructive"
                           aria-label="Delete notification"
                           disabled={busy}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
+                          onClick={() => {
                             setError(null);
                             remove.mutate(n.id, {
                               onError: (err) =>
@@ -192,25 +208,6 @@ export function NotificationsMenu() {
                           <Trash2 className="size-3.5" />
                         </Button>
                       </IconTooltip>
-                    </div>
-                  );
-
-                  const itemClass =
-                    "block border-b border-border px-4 py-3 last:border-b-0 transition-colors hover:bg-accent/40";
-
-                  return (
-                    <li key={n.id}>
-                      {href ? (
-                        <Link
-                          href={href}
-                          onClick={() => setMenuOpen(false)}
-                          className={itemClass}
-                        >
-                          {inner}
-                        </Link>
-                      ) : (
-                        <div className={itemClass}>{inner}</div>
-                      )}
                     </li>
                   );
                 })}
