@@ -112,22 +112,39 @@ class TestData {
       this.balances.set(row.id, Number(row.tartan_coin_balance));
   }
 
+  /** Deletes this test's markets and their rows; returns the failures. */
+  private async deleteMarkets(): Promise<string[]> {
+    const db = serviceClient();
+    const failures: string[] = [];
+    for (const table of MARKET_CHILD_TABLES) {
+      const { error } = await db
+        .from(table)
+        .delete()
+        .in("market_id", this.marketIds);
+      if (error) failures.push(`${table}: ${error.message}`);
+    }
+    const { error } = await db
+      .from("markets")
+      .delete()
+      .in("id", this.marketIds);
+    if (error) failures.push(`markets: ${error.message}`);
+    return failures;
+  }
+
   async cleanup() {
     const db = serviceClient();
     const failures: string[] = [];
     if (this.marketIds.length) {
-      for (const table of MARKET_CHILD_TABLES) {
-        const { error } = await db
-          .from(table)
-          .delete()
-          .in("market_id", this.marketIds);
-        if (error) failures.push(`${table}: ${error.message}`);
+      // A request the page sent just before the test ended can still commit
+      // rows (such as a dispute concern) after the first pass deleted that
+      // table. Try once more after it lands, so a market left behind does not
+      // break later tests that expect an empty markets table.
+      let marketFailures = await this.deleteMarkets();
+      if (marketFailures.length) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        marketFailures = await this.deleteMarkets();
       }
-      const { error } = await db
-        .from("markets")
-        .delete()
-        .in("id", this.marketIds);
-      if (error) failures.push(`markets: ${error.message}`);
+      failures.push(...marketFailures);
     }
     // Daily claims have no market, so remove the ones this test made; otherwise
     // the account counts as "claimed today" for every later test.
