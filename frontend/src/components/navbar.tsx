@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NavbarMenu } from "@/components/navbar-menu";
 import { NotificationsMenu } from "@/components/notifications-menu";
 import { PhemeMark } from "@/components/pheme-logo";
 import { RolePreviewToggle } from "@/components/role-preview-toggle";
@@ -10,21 +11,51 @@ import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { IconTooltip } from "@/components/ui/tooltip";
 import { UserMenu } from "@/components/user-menu";
-import { unfilteredPath } from "@/lib/filter-paths";
+import { isActiveNavLink, NAV_LINKS } from "@/lib/nav-links";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import { useFirstVisitToday } from "@/lib/use-first-visit-today";
 import { cn } from "@/lib/utils";
 
-const NAV_LINKS = [
-  { href: "/markets", label: "Markets" },
-  { href: "/resolutions", label: "Resolutions" },
-  { href: "/leaderboard", label: "Leaderboard" },
-];
+/**
+ * The signed-in account's visit streak, coin balance and (admins) View as
+ * User control: inline in the bar from `lg` up, inside the menu below it.
+ */
+function NavbarStatus({
+  streak,
+  popStreak,
+  balance,
+}: {
+  streak: number | null;
+  popStreak: boolean;
+  balance: number;
+}) {
+  return (
+    <>
+      {streak != null && streak > 0 && (
+        <StreakPill days={streak} tone="dark" pop={popStreak} />
+      )}
+      <IconTooltip label="Coin balance">
+        <Link
+          href="/portfolio"
+          aria-label={`Coin balance: ${balance.toLocaleString()} Tartan Coins`}
+          className="flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-2.5 text-sm font-bold text-black tabular-nums [box-shadow:0_2px_0_black] transition-[transform,box-shadow] duration-100 active:translate-y-0.5 active:[box-shadow:0_0_0_black]"
+        >
+          <TartanCoin size={16} />
+          <span>{balance.toLocaleString()}</span>
+        </Link>
+      </IconTooltip>
+      <RolePreviewToggle />
+    </>
+  );
+}
 
 /**
  * CMU black bar with a Carnegie red brand block flush left. The right cluster
- * lines up with the page content's right edge (max-w-7xl, px-4).
+ * lines up with the page content's right edge (max-w-7xl, px-4). Below `lg`
+ * the page links and account status move into a menu (#204): with all of
+ * them in the bar it needs about 800px for an admin, so phones and portrait
+ * tablets keep only the bell, the account menu and the menu button.
  */
 export function Navbar() {
   const pathname = usePathname();
@@ -32,6 +63,13 @@ export function Navbar() {
   const { user } = useMe();
   const streak = !isDemo ? user.current_streak : null;
   const popStreak = useFirstVisitToday("streak-pop", streak != null);
+  const status = isDemo ? null : (
+    <NavbarStatus
+      streak={streak}
+      popStreak={popStreak}
+      balance={user.tartan_coin_balance}
+    />
+  );
 
   return (
     <header className="sticky top-0 z-50 flex h-14 items-stretch border-b border-border bg-nav-background">
@@ -53,10 +91,9 @@ export function Navbar() {
       </Link>
 
       <div className="flex min-w-0 flex-1 items-stretch pr-[max(1rem,calc((100vw-80rem)/2+1rem))] pl-3 sm:pl-7">
-        <nav className="hidden items-stretch gap-2 sm:flex">
+        <nav className="hidden items-stretch gap-2 lg:flex">
           {NAV_LINKS.map((link) => {
-            // A filtered view (/leaderboard/month) is still that page.
-            const active = unfilteredPath(pathname) === link.href;
+            const active = isActiveNavLink(pathname, link.href);
             return (
               <Link
                 key={link.href}
@@ -82,26 +119,12 @@ export function Navbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          {!isDemo && (
-            <>
-              {streak != null && streak > 0 && (
-                <StreakPill days={streak} tone="dark" pop={popStreak} />
-              )}
-              <IconTooltip label="Coin balance">
-                <Link
-                  href="/portfolio"
-                  aria-label={`Coin balance: ${user.tartan_coin_balance.toLocaleString()} Tartan Coins`}
-                  className="flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-2.5 text-sm font-bold text-black tabular-nums [box-shadow:0_2px_0_black] transition-[transform,box-shadow] duration-100 active:translate-y-0.5 active:[box-shadow:0_0_0_black]"
-                >
-                  <TartanCoin size={16} />
-                  <span>{user.tartan_coin_balance.toLocaleString()}</span>
-                </Link>
-              </IconTooltip>
-              <RolePreviewToggle />
-              <NotificationsMenu />
-            </>
+          {status && (
+            <div className="hidden items-center gap-3 lg:flex">{status}</div>
           )}
+          {!isDemo && <NotificationsMenu />}
           <UserMenu />
+          <NavbarMenu pathname={pathname}>{status}</NavbarMenu>
         </div>
       </div>
     </header>
