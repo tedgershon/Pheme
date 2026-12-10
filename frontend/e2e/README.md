@@ -26,6 +26,11 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   fallback to older open markets by pool (four at most), then to the newest
   public markets with their actual status, the empty message only when no
   market is publicly listed, and a failed request kept apart from that message.
+- `notifications/`: where a notification row leads (#182). Badge awards open
+  Rewards by click, Enter and tap, including a stored award with no track,
+  tier or market; a market notice opens its market and a system notice with
+  no market stays plain text. Following a row closes the menu, and Delete
+  beside it removes only that row with the menu left open.
 - `tooltips/`: hover and keyboard-focus labels on icon-only controls (#149):
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
   button and the notification delete button, with a mouse, the keyboard
