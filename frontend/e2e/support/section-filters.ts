@@ -1,0 +1,48 @@
+// The filter icon and pop-up that Markets, Positions and Transaction History
+// share (#169).
+
+import { expect, type Page } from "@playwright/test";
+
+export type FilterSection = "markets" | "positions" | "transactions";
+
+/** The section's filter icon. Its name also counts the filters in effect. */
+export function filterButton(page: Page, section: FilterSection) {
+  return page.getByRole("button", {
+    name: new RegExp(`^Filter ${section}(, \\d+ active)?$`),
+  });
+}
+
+export function filterPopup(page: Page, section: FilterSection) {
+  return page.getByRole("dialog", { name: `Filter ${section}`, exact: true });
+}
+
+/** Clicks until the pop-up appears: handlers attach at hydration. */
+export async function openFilters(page: Page, section: FilterSection) {
+  const popup = filterPopup(page, section);
+  await expect(async () => {
+    if (!(await popup.isVisible())) await filterButton(page, section).click();
+    await expect(popup).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  return popup;
+}
+
+/** Chooses the options by name and the sort by label, then applies them. */
+export async function applyFilters(
+  page: Page,
+  section: FilterSection,
+  {
+    choices = [],
+    sort,
+  }: { choices?: [group: string, option: string][]; sort?: string },
+) {
+  const popup = await openFilters(page, section);
+  for (const [group, option] of choices) {
+    await popup
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("button", { name: option, exact: true })
+      .click();
+  }
+  if (sort) await popup.getByLabel("Sort by").selectOption(sort);
+  await popup.getByRole("button", { name: "Apply" }).click();
+  await expect(popup).toHaveCount(0);
+}

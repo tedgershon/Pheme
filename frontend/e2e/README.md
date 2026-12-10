@@ -15,6 +15,12 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
+- `section-filters/`: the filter icon and pop-up on Markets, Positions and
+  Transaction History (#169): every Markets order within a topic, a shared sort
+  link, discarding unapplied choices with focus returned to the icon, positions
+  outside the profile preview and the choice carried into Portfolio, and a
+  daily claim found by type and date behind the first 50 transactions. Use the
+  helpers in `support/section-filters.ts` to choose filters in other tests.
 - `leaderboard/` checks cached Previous and Next navigation (each shown only
   where it leads somewhere, with focus kept on a page button), a tie across the
   page break, the signed-in student's row, filter reset, and a podium-only board.
@@ -35,7 +41,7 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   `devices.ts`. Every page, signed out, as a user and as a super admin, fits
   each device width with nothing past either edge. On short screens (phones
   held sideways), every control in the navbar menu, account menu, notification
-  list, topic menu and daily claim popup can be scrolled into view. The navbar
+  list, topic menu, filter pop-ups and daily claim popup can be scrolled into view. The navbar
   menu itself is covered in `controls/navbar-menu.spec.ts`.
 - `tooltips/`: hover and keyboard-focus labels on icon-only controls (#149):
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close

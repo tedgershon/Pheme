@@ -155,7 +155,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | Path | `anon` | `demo` | `user` | `admin` | `super_admin` | Notes |
 |---|---|---|---|---|---|---|
 | `/` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Curated dashboard with a featured open market and capped open/pending-resolution cards; market reads are public, betting requires auth. |
-| `/markets` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Full market browsing with open, pending-resolution and closed sections. Shows the All topic filter, which includes uncategorized markets; each topic has its own path (`/markets/[category]`). |
+| `/markets` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Full market browsing with open, pending-resolution and closed sections. The topic filter defaults to All, which includes uncategorized markets; each topic has its own path (`/markets/[category]`). |
 | `/markets/[category]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | The `/markets` page filtered to one topic by its slug (`/markets/greek-life`), served by the `[id]` route. `/markets/all` redirects to `/markets`. |
 | `/markets/[slug]` | `render-readonly` | `render-readonly` | `render` | `render` | `render` | Detail page at the market's slug (`/markets/will-cmu-win-homecoming`), served by the `[id]` route. Bet/resolve/dispute controls per UI matrix. A `/markets/<uuid>` link from before slugs opens the same market: public markets redirect on the server (`308`); for a private market the viewer can see, the page loads by UUID and then shows the slug path. Neither path reveals a private market, or its slug, to anyone else. Market slugs never equal `create`, `all` or a topic segment. |
 | `/markets/create` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Anonymous/demo cannot create markets; the proxy redirects before rendering. |
@@ -499,6 +499,10 @@ returns 404.
 | GET | `/portfolio/win-streak` | `401` | `200` (own only) | `200` (own) | `200` (own) |
 | GET | `/portfolio` | `401` | `200` (own positions) | `200` (own) | `200` (own) |
 | GET | `/transactions` | `401` | `200` (own) | `200` (own) | `200` (own) |
+
+Filters on `/transactions` (`category`, `start_date`, `end_date`) only narrow the
+caller's own rows. Market details on either endpoint are read with the caller's
+session and are `null` for a market the caller cannot read.
 
 There is currently no admin endpoint to view another user's portfolio or transactions. If one is added, it should require `require_admin` and live under `/api/admin/users/{id}/portfolio`.
 

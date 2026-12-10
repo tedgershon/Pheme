@@ -1,6 +1,7 @@
 // Shareable Markets filter paths (#133): /markets for All and
 // /markets/<category> for each topic. Each case changes and clears the filter,
-// walks Back and Forward, reloads and opens the link in a new tab.
+// walks Back and Forward, reloads and opens the link in a new tab. The sort
+// order and the pop-up itself are covered in section-filters/.
 
 import type { Page } from "@playwright/test";
 import { expect, type SeededMarket, test } from "../fixtures";
@@ -13,12 +14,16 @@ import {
   TOPIC_OPTIONS,
   type TopicOption,
 } from "../support/filter-paths";
+import {
+  applyFilters,
+  filterButton,
+  openFilters,
+} from "../support/section-filters";
 
 const ALL = TOPIC_OPTIONS[0];
 
-const filter = (page: Page) => page.getByTestId("category-filter");
-const chip = (page: Page, label: string) =>
-  filter(page).getByRole("button", { name: label, exact: true });
+const choose = (page: Page, topic: TopicOption) =>
+  applyFilters(page, "markets", { choices: [["Topic", topic.label]] });
 const openMarkets = (page: Page) =>
   page.locator("section").filter({
     has: page.getByRole("heading", { level: 2, name: /^Open Markets/ }),
@@ -28,7 +33,7 @@ const card = (page: Page, market: SeededMarket) =>
 
 const marketsPath = (topic: TopicOption) => joinPath("/markets", topic.slug);
 
-/** The path, the selected chip and the open markets all match `topic`. */
+/** The path, the filters named and the open markets all match `topic`. */
 async function expectView(
   page: Page,
   topic: TopicOption,
@@ -36,12 +41,12 @@ async function expectView(
   hidden: SeededMarket[],
 ) {
   await expectPath(page, marketsPath(topic));
-  for (const option of TOPIC_OPTIONS) {
-    await expect(chip(page, option.label)).toHaveAttribute(
-      "aria-pressed",
-      String(option === topic),
-    );
-  }
+  await expect(filterButton(page, "markets")).toHaveAccessibleName(
+    topic === ALL ? "Filter markets" : "Filter markets, 1 active",
+  );
+  await expect(page.getByText(/^Showing: /)).toHaveText(
+    topic === ALL ? [] : [new RegExp(`^Showing: ${topic.label}\\.`)],
+  );
   for (const market of shown) await expect(card(page, market)).toBeVisible();
   for (const market of hidden) await expect(card(page, market)).toHaveCount(0);
   await expect(navLink(page, "Markets")).toHaveAttribute(
@@ -50,19 +55,20 @@ async function expectView(
   );
 }
 
-/** The filter holds only the topic chips; "All" is the one way to clear it. */
-async function expectOnlyTopicChips(page: Page) {
-  await expect(filter(page).getByRole("button")).toHaveText(
-    TOPIC_OPTIONS.map((t) => t.label),
-  );
-  await expect(page.getByRole("button", { name: "Reset filters" })).toHaveCount(
-    0,
-  );
-}
-
-test("the filter offers All and every category", async ({ page }) => {
-  await page.goto("/markets");
-  await expectOnlyTopicChips(page);
+test("the filter offers All and every category and shows the current one", async ({
+  page,
+}) => {
+  for (const current of [ALL, CATEGORY_OPTIONS[2]]) {
+    await page.goto(marketsPath(current));
+    const popup = await openFilters(page, "markets");
+    const chips = popup
+      .getByRole("group", { name: "Topic" })
+      .getByRole("button");
+    await expect(chips).toHaveText(TOPIC_OPTIONS.map((t) => t.label));
+    await expect(chips.and(popup.locator('[aria-pressed="true"]'))).toHaveText([
+      current.label,
+    ]);
+  }
 });
 
 for (const topic of CATEGORY_OPTIONS) {
@@ -85,16 +91,17 @@ for (const topic of CATEGORY_OPTIONS) {
     await expectView(page, ALL, everything, []);
 
     // Choosing the topic adds a history entry; Back and Forward walk it.
-    await chip(page, topic.label).click();
+    await choose(page, topic);
     await expectView(page, topic, [inTopic], others);
-    await expectOnlyTopicChips(page);
     await page.goBack();
     await expectView(page, ALL, everything, []);
     await page.goForward();
     await expectView(page, topic, [inTopic], others);
 
-    // Clearing the filter from the keyboard with "All" adds one too.
-    await chip(page, ALL.label).press("Enter");
+    // Clearing the filter from the keyboard adds one too.
+    await page
+      .getByRole("button", { name: "Clear filters for markets" })
+      .press("Enter");
     await expectView(page, ALL, everything, []);
     await page.goBack();
     await expectView(page, topic, [inTopic], others);
@@ -126,7 +133,7 @@ test("All opens at /markets with uncategorized markets and no topic badge", asyn
 
   await page.goto(marketsPath(sports));
   await expectView(page, sports, [topical], [uncategorized]);
-  await chip(page, ALL.label).click();
+  await choose(page, ALL);
   await expectView(page, ALL, everything, []);
   await expect(card(page, topical).getByText(sports.label)).toBeVisible();
   for (const option of CATEGORY_OPTIONS) {
@@ -171,12 +178,12 @@ test("the create form and market detail keep their paths", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: market.title }),
   ).toBeVisible();
-  await expect(filter(page)).toHaveCount(0);
+  await expect(filterButton(page, "markets")).toHaveCount(0);
 
   await signInAs("user");
   await page.goto("/markets/create");
   await expect(
     page.getByRole("heading", { level: 1, name: "Create a Market" }),
   ).toBeVisible();
-  await expect(filter(page)).toHaveCount(0);
+  await expect(filterButton(page, "markets")).toHaveCount(0);
 });

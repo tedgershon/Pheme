@@ -5,6 +5,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
+import { filterPopup, openFilters } from "../support/section-filters";
 import { type Device, SHORT_SCREENS } from "./devices";
 
 const banner = (page: Page) => page.getByRole("banner");
@@ -103,6 +104,27 @@ test("navbar menus fit short screens", async ({ page, signInAs }) => {
     );
     await expectReachable(device, dining);
     await page.keyboard.press("Escape");
+  }
+});
+
+test("the filter pop-ups fit short screens", async ({ page, signInAs }) => {
+  await signInAs("user");
+  for (const device of SHORT_SCREENS) {
+    await page.setViewportSize(device);
+    await page.goto("/portfolio");
+    for (const section of ["positions", "transactions"] as const) {
+      const popup = await openFilters(page, section);
+      await expectReachable(
+        device,
+        popup.getByRole("button", { name: "All", exact: true }).first(),
+      );
+      await expectReachable(
+        device,
+        popup.getByRole("button", { name: "Apply" }),
+      );
+      await page.keyboard.press("Escape");
+      await expect(filterPopup(page, section)).toHaveCount(0);
+    }
   }
 });
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { fillToSettings } from "../support/market-wizard";
+import { applyFilters, filterButton } from "../support/section-filters";
 
 // Named topics in picker order; "All" is a browse filter, never a choice.
 const TOPICS = [
@@ -100,25 +101,24 @@ for (const path of ["untouched", "cleared"] as const) {
     expect(review.status).toBe(200);
 
     await page.goto("/markets");
-    const filter = page.getByTestId("category-filter");
     const openMarkets = page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: /^Open Markets/ }) });
     const card = openMarkets.getByRole("link", { name: title });
-    await expect(
-      filter.getByRole("button", { name: "All", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(filterButton(page, "markets")).toHaveAccessibleName(
+      "Filter markets",
+    );
     await expect(card).toBeVisible();
     // No topic badge on the card.
     for (const topic of TOPICS) await expect(card).not.toContainText(topic);
 
-    await filter.getByRole("button", { name: "Buggy", exact: true }).click();
+    await applyFilters(page, "markets", { choices: [["Topic", "Buggy"]] });
     await expect(
       openMarkets.getByRole("link", { name: buggy.title }),
     ).toBeVisible();
     await expect(card).toHaveCount(0);
 
-    await filter.getByRole("button", { name: "All", exact: true }).click();
+    await applyFilters(page, "markets", { choices: [["Topic", "All"]] });
     await expect(card).toBeVisible();
   });
 }
