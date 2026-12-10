@@ -96,8 +96,10 @@ export function NotificationsMenu() {
 
       {open && (
         // Below `sm` the list spans the screen under the navbar: anchored to
-        // the bell, a 320px list would run off the left edge of a phone.
-        <div className="fixed inset-x-2 top-16 z-50 flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80">
+        // the bell, a 320px list would run off the left edge of a phone. On a
+        // short (landscape phone) screen the list shrinks and scrolls instead
+        // of running past the bottom.
+        <div className="fixed inset-x-2 top-16 z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80">
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <p className="text-sm font-semibold">Notifications</p>
           </div>
@@ -117,7 +119,7 @@ export function NotificationsMenu() {
             </output>
           )}
 
-          <div className="h-72 overflow-y-auto">
+          <div className="h-72 min-h-0 overflow-y-auto">
             {isPending ? (
               <div className="flex h-full items-center justify-center">
                 <Spinner className="size-5 text-muted-foreground" />

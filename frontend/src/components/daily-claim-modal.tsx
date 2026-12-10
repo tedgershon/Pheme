@@ -113,7 +113,7 @@ export function DailyClaimModal() {
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[60] bg-[#0a0f1f]/40 transition-opacity duration-200 ease-out data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <Dialog.Popup className="fixed top-1/2 left-1/2 z-[70] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[20px] bg-card text-card-foreground shadow-[0_24px_48px_-12px_rgba(10,15,31,0.24)] outline-none transition-[opacity,scale] duration-[240ms] ease-out data-[ending-style]:scale-96 data-[ending-style]:opacity-0 data-[ending-style]:duration-150 data-[starting-style]:scale-96 data-[starting-style]:opacity-0">
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-[70] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-[20px] bg-card text-card-foreground shadow-[0_24px_48px_-12px_rgba(10,15,31,0.24)] outline-none transition-[opacity,scale] duration-[240ms] ease-out data-[ending-style]:scale-96 data-[ending-style]:opacity-0 data-[ending-style]:duration-150 data-[starting-style]:scale-96 data-[starting-style]:opacity-0">
           <div className="relative flex flex-col items-center gap-3.5 bg-feature-ink px-6 pt-7 pb-6 text-center">
             {/* The only close control. A 44px target, centred where the 18px icon always sat. */}
             <Dialog.Close
