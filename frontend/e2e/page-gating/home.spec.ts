@@ -138,11 +138,15 @@ test("signed-in users see the home dashboard and browse link", async ({
     name: /^[1-9]\d*-day visit streak$/,
   });
   await expect(streak).toBeAttached();
-  // It shares the corner radius of the neighboring navbar controls.
-  const coinRadius = await navbar
+  // It shares the height and corner radius of the neighboring navbar controls.
+  const coin = await navbar
     .getByRole("link", { name: /^Coin balance:/ })
-    .evaluate((el) => getComputedStyle(el).borderRadius);
-  await expect(streak).toHaveCSS("border-radius", coinRadius);
+    .evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { height: style.height, radius: style.borderRadius };
+    });
+  await expect(streak).toHaveCSS("height", coin.height);
+  await expect(streak).toHaveCSS("border-radius", coin.radius);
   await expect(
     page.getByRole("heading", {
       level: 1,

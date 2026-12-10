@@ -30,12 +30,13 @@ export function StreakPill({
   className?: string;
 }) {
   const pillClass = cn(
-    "inline-flex h-7 shrink-0 items-center gap-1.5 pr-3 pl-2.5 text-[13px] leading-[18px]",
+    "inline-flex shrink-0 items-center gap-1.5 pr-3 pl-2.5 text-[13px] leading-[18px]",
     // The navbar's controls (coin balance, View as User, notifications)
-    // share 10px corners; the inline pill stays fully rounded.
+    // share a 32px height and 10px corners; the inline pill stays shorter
+    // and fully rounded.
     tone === "dark"
-      ? "rounded-[10px] bg-card font-bold text-black"
-      : "rounded-full border border-streak bg-streak-tint font-semibold text-foreground",
+      ? "h-8 rounded-[10px] bg-card font-bold text-black"
+      : "h-7 rounded-full border border-streak bg-streak-tint font-semibold text-foreground",
     className,
   );
   const flame = (
