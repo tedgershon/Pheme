@@ -354,6 +354,26 @@ class MarketResponse(BaseModel):
     options: list[MarketOptionResponse] | None = None
 
 
+class PositionMarketResponse(BaseModel):
+    """What a portfolio position needs to be named, filtered and sorted.
+
+    The pools are the whole market's, not the owner's stake.
+    """
+
+    id: str
+    slug: str
+    title: str
+    status: MarketStatus
+    created_at: datetime
+    close_at: datetime
+    categories: list[str]
+    market_type: Literal["binary", "multichoice"]
+    yes_pool_total: float
+    no_pool_total: float
+    # Empty unless the market is a legacy multichoice one.
+    options: list[MarketOptionResponse] = []
+
+
 class ReviewMarketRequest(_CategorySelection):
     action: Literal["approve", "deny"]
     notes: str | None = None
