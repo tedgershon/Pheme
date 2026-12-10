@@ -31,6 +31,12 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   tier or market; a market notice opens its market and a system notice with
   no market stays plain text. Following a row closes the menu, and Delete
   beside it removes only that row with the menu left open.
+- `screen-sizes/`: common phone and tablet sizes (#204), listed in
+  `devices.ts`. Every page, signed out, as a user and as a super admin, fits
+  each device width with nothing past either edge. On short screens (phones
+  held sideways), every control in the navbar menu, account menu, notification
+  list, topic menu and daily claim popup can be scrolled into view. The navbar
+  menu itself is covered in `controls/navbar-menu.spec.ts`.
 - `tooltips/`: hover and keyboard-focus labels on icon-only controls (#149):
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
   button and the notification delete button, with a mouse, the keyboard
