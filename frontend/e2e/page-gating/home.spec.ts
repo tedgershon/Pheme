@@ -133,11 +133,16 @@ test("signed-in users see the home dashboard and browse link", async ({
   await page.goto("/");
 
   // The navbar's streak pill carries the private visit streak.
-  await expect(
-    page
-      .getByRole("banner")
-      .getByRole("img", { name: /^[1-9]\d*-day visit streak$/ }),
-  ).toBeAttached();
+  const navbar = page.getByRole("banner");
+  const streak = navbar.getByRole("img", {
+    name: /^[1-9]\d*-day visit streak$/,
+  });
+  await expect(streak).toBeAttached();
+  // It shares the corner radius of the neighboring navbar controls.
+  const coinRadius = await navbar
+    .getByRole("link", { name: /^Coin balance:/ })
+    .evaluate((el) => getComputedStyle(el).borderRadius);
+  await expect(streak).toHaveCSS("border-radius", coinRadius);
   await expect(
     page.getByRole("heading", {
       level: 1,
