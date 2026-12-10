@@ -13,11 +13,10 @@ import {
   SectionLink,
 } from "@/components/leaderboard-highlights";
 import { MarketCard } from "@/components/market-card";
-import { getMarketPool } from "@/components/market-outcomes";
 import { PendingResolutionList } from "@/components/pending-resolution-list";
 import { buttonVariants } from "@/components/ui/button";
 import { hotMarketsQuery, marketsQuery } from "@/lib/query/queries/markets";
-import { isMarketOpen, type Market } from "@/lib/types";
+import { getMarketPool, isMarketOpen, type Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MAX_POPULAR_MARKETS = 6;

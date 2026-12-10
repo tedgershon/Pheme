@@ -1,54 +1,35 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
 import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
+import {
+  ActivePositionFilters,
+  PositionFilter,
+  usePositionFilters,
+} from "@/components/position-filter";
 import { PositionStakes } from "@/components/position-stakes";
 import { ProfileBadges } from "@/components/profile-badges";
 import { IdentityList } from "@/components/profile-identity";
 import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
-import { summarizePositions } from "@/lib/portfolio-positions";
+import { positionsPath } from "@/lib/filter-paths";
+import { filterPositions, isOpenPosition } from "@/lib/portfolio-positions";
 import { primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
-import { marketQuery } from "@/lib/query/queries/markets";
-import { portfolioQuery } from "@/lib/query/queries/portfolio";
+import { usePositions } from "@/lib/use-positions";
 
 function ProfilePortfolio() {
   const { user } = useMe();
-  const portfolio = useQuery(portfolioQuery());
-  const positions =
-    portfolio.data && summarizePositions(portfolio.data, user.id);
-  const recent = positions?.slice(0, 3);
-  const recentMarketIds = new Set(recent?.map((position) => position.marketId));
-  // Fetch details for older responses and for the labels of recent multiple-choice stakes.
-  const missingMarketIds =
-    positions
-      ?.filter(
-        (position) =>
-          position.status == null ||
-          (recentMarketIds.has(position.marketId) &&
-            (position.title == null ||
-              [...position.stakes.values()].some((stake) => stake.optionId))),
-      )
-      .map((position) => position.marketId) ?? [];
-  const marketDetails = useQueries({
-    queries: missingMarketIds.map(marketQuery),
-  });
-  const marketsById = new Map(
-    missingMarketIds.map((id, index) => [id, marketDetails[index]]),
-  );
-  const marketStatuses = positions?.map(
-    (position) =>
-      position.status ?? marketsById.get(position.marketId)?.data?.status,
-  );
-  const openCount = marketStatuses?.every((status) => status != null)
-    ? marketStatuses.filter((status) => status !== "resolved").length
+  const { positions, isPending, marketsPending } = usePositions(user.id);
+  const { filters } = usePositionFilters();
+  const recent = positions && filterPositions(positions, filters).slice(0, 3);
+  // Account-wide, whatever the filters below show.
+  const openStates = positions?.map(isOpenPosition);
+  const openCount = openStates?.every((open) => open !== null)
+    ? openStates.filter(Boolean).length
     : undefined;
-  const positionsLoading =
-    portfolio.isPending || marketDetails.some((market) => market.isPending);
 
   return (
     <section
@@ -60,7 +41,7 @@ function ProfilePortfolio() {
           Portfolio
         </h2>
         <Link
-          href="/portfolio"
+          href={positionsPath("/portfolio", filters)}
           className={buttonVariants({ variant: "outline", size: "xs" })}
         >
           <Wallet aria-hidden="true" />
@@ -82,11 +63,15 @@ function ProfilePortfolio() {
             Open positions
           </dt>
           <dd className="mt-1 text-2xl font-bold tabular-nums">
-            {openCount ?? (positionsLoading ? "…" : "Unavailable")}
+            {openCount ?? (isPending || marketsPending ? "…" : "Unavailable")}
           </dd>
         </div>
       </dl>
-      <h3 className="text-sm font-semibold">Recent positions</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Recent positions</h3>
+        <PositionFilter />
+      </div>
+      <ActivePositionFilters />
       {recent?.length ? (
         <ul className="divide-y divide-border">
           {recent.map((position) => (
@@ -96,25 +81,21 @@ function ProfilePortfolio() {
             >
               <span className="min-w-0 break-words">
                 {position.title ??
-                  marketsById.get(position.marketId)?.data?.title ??
-                  (marketsById.get(position.marketId)?.isPending
-                    ? "Loading market…"
-                    : "Market unavailable")}
+                  (marketsPending ? "Loading market…" : "Market unavailable")}
               </span>
-              <PositionStakes
-                position={position}
-                market={marketsById.get(position.marketId)?.data}
-              />
+              <PositionStakes position={position} />
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {positions
-            ? "No positions yet."
-            : portfolio.isPending
-              ? "Loading positions…"
-              : "Positions are unavailable."}
+          {isPending || (positions?.length && marketsPending)
+            ? "Loading positions…"
+            : !positions
+              ? "Positions are unavailable."
+              : positions.length
+                ? "No positions match these filters."
+                : "No positions yet."}
         </p>
       )}
     </section>

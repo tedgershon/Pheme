@@ -1,5 +1,6 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import * as api from "@/lib/api";
+import type { Market } from "@/lib/types";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
 
@@ -10,6 +11,34 @@ export const marketsQuery = (params?: api.ListMarketsParams) =>
   queryOptions({
     queryKey: queryKeys.markets.list(params),
     queryFn: ({ signal }) => api.listMarkets(params, { signal }),
+    staleTime: STALE.MARKETS_LIST,
+  });
+
+const FULL_LIST_PAGE_SIZE = 100;
+
+/**
+ * Every listed market in a topic (null for all), newest first. The Markets
+ * page sorts and counts whole sections, so one page of results is not enough.
+ */
+export const fullMarketsQuery = (category: string | null) =>
+  queryOptions({
+    queryKey: queryKeys.markets.fullList(category),
+    queryFn: async ({ signal }) => {
+      // Keyed by ID: a market added between requests shifts the next page.
+      const markets = new Map<string, Market>();
+      for (let offset = 0; ; offset += FULL_LIST_PAGE_SIZE) {
+        const page = await api.listMarkets(
+          {
+            ...(category ? { category } : {}),
+            limit: FULL_LIST_PAGE_SIZE,
+            offset,
+          },
+          { signal },
+        );
+        for (const market of page) markets.set(market.id, market);
+        if (page.length < FULL_LIST_PAGE_SIZE) return [...markets.values()];
+      }
+    },
     staleTime: STALE.MARKETS_LIST,
   });
 

@@ -1,0 +1,99 @@
+// The Sort by choices shared by Markets and Positions (#169).
+
+import { getMarketPool, type Market } from "@/lib/types";
+
+export const MARKET_SORTS = [
+  "pool-low",
+  "pool-high",
+  "closing",
+  "yes",
+  "no",
+] as const;
+/** null keeps the list's own order. */
+export type MarketSort = (typeof MARKET_SORTS)[number];
+
+export const MARKET_SORT_LABELS: Record<MarketSort, string> = {
+  "pool-low": "Pool size · low to high",
+  "pool-high": "Pool size · high to low",
+  closing: "Closing date · earliest first",
+  yes: "Yes % · highest first",
+  no: "No % · highest first",
+};
+
+/** The sort a URL's `sort` parameter names, or null when it names none. */
+export function marketSortFromParam(param: string | null): MarketSort | null {
+  return MARKET_SORTS.find((sort) => sort === param) ?? null;
+}
+
+export type SortableMarket = Pick<
+  Market,
+  | "id"
+  | "created_at"
+  | "close_at"
+  | "market_type"
+  | "yes_pool_total"
+  | "no_pool_total"
+  | "options"
+>;
+
+/**
+ * Where a market sits, lowest first. Null puts it after every other market:
+ * an empty pool and a multichoice market have no Yes or No percentage.
+ */
+function sortKey(market: SortableMarket, sort: MarketSort): number | null {
+  const pool = getMarketPool(market);
+  switch (sort) {
+    case "pool-low":
+      return pool;
+    case "pool-high":
+      return -pool;
+    case "closing":
+      return Date.parse(market.close_at);
+    case "yes":
+    case "no": {
+      if (market.market_type !== "binary" || pool === 0) return null;
+      // The exact share, so 50.4% and 49.6% differ though both show as 50%.
+      const side =
+        sort === "yes" ? market.yes_pool_total : market.no_pool_total;
+      return -(side / pool);
+    }
+  }
+}
+
+/**
+ * A copy of `items` ordered by each one's market, or in its own order when
+ * `sort` is null. Ties go to the newest market, then the lowest ID. Items whose
+ * market is unknown come last, in their own order.
+ */
+export function sortByMarket<T>(
+  items: readonly T[],
+  sort: MarketSort | null,
+  marketOf: (item: T) => SortableMarket | null | undefined,
+): T[] {
+  if (!sort) return [...items];
+  const rows = items.map((item) => {
+    const market = marketOf(item);
+    return { item, market, key: market ? sortKey(market, sort) : null };
+  });
+  return rows
+    .sort((a, b) => {
+      if (!a.market || !b.market) return Number(!a.market) - Number(!b.market);
+      if (a.key !== b.key) {
+        if (a.key === null) return 1;
+        if (b.key === null) return -1;
+        return a.key - b.key;
+      }
+      return (
+        Date.parse(b.market.created_at) - Date.parse(a.market.created_at) ||
+        (a.market.id < b.market.id ? -1 : 1)
+      );
+    })
+    .map(({ item }) => item);
+}
+
+export function sortMarkets<T extends SortableMarket>(
+  markets: readonly T[],
+  sort: MarketSort | null,
+): T[] {
+  return sortByMarket(markets, sort, (market) => market);
+}

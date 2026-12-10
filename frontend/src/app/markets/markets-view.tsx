@@ -1,6 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getQueryClient } from "@/lib/query/client";
-import { marketsQuery } from "@/lib/query/queries/markets";
+import { fullMarketsQuery } from "@/lib/query/queries/markets";
 import MarketsClient from "./markets-client";
 
 // server component — prefetches the markets list for the topic in the path
@@ -9,7 +9,7 @@ import MarketsClient from "./markets-client";
 // prefetch failures are swallowed — client refetches on mount
 export async function MarketsView({ topic }: { topic: string | null }) {
   const qc = getQueryClient();
-  await qc.prefetchQuery(marketsQuery(topic ? { category: topic } : undefined));
+  await qc.prefetchQuery(fullMarketsQuery(topic));
   return (
     <HydrationBoundary state={dehydrate(qc)}>
       <MarketsClient />

@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import {
+  type MarketSort,
+  type SortableMarket,
+  sortMarkets,
+} from "../market-sort";
+import { filterPositions, summarizePositions } from "../portfolio-positions";
+import type { Bet, MarketStatus, PositionMarket } from "../types";
+
+function market(
+  id: string,
+  yes: number,
+  no: number,
+  fields: Partial<PositionMarket> = {},
+): PositionMarket {
+  return {
+    id,
+    slug: id,
+    title: id,
+    status: "open",
+    created_at: "2026-01-01T00:00:00Z",
+    close_at: "2027-01-01T00:00:00Z",
+    categories: ["All"],
+    market_type: "binary",
+    yes_pool_total: yes,
+    no_pool_total: no,
+    options: [],
+    ...fields,
+  };
+}
+
+/** A legacy market; its Yes and No pools are never used. */
+function multichoice(id: string, ...pools: number[]) {
+  return market(id, 0, 0, {
+    market_type: "multichoice",
+    options: pools.map((pool_total, i) => ({
+      id: `${id}-${i}`,
+      market_id: id,
+      label: `Option ${i}`,
+      pool_total,
+      sort_order: i,
+      is_winner: null,
+      created_at: "2026-01-01T00:00:00Z",
+    })),
+  });
+}
+
+const ids = (markets: SortableMarket[]) => markets.map((m) => m.id);
+
+describe("sortMarkets", () => {
+  const listed = [
+    market("even", 50, 50),
+    multichoice("legacy", 30, 40),
+    market("empty", 0, 0),
+    market("all-no", 0, 10),
+    market("all-yes", 20, 0),
+  ];
+
+  it.each<[MarketSort | null, string[]]>([
+    [null, ["even", "legacy", "empty", "all-no", "all-yes"]],
+    ["pool-low", ["empty", "all-no", "all-yes", "legacy", "even"]],
+    ["pool-high", ["even", "legacy", "all-yes", "all-no", "empty"]],
+    // A genuine 0% comes before markets with no percentage.
+    ["yes", ["all-yes", "even", "all-no", "empty", "legacy"]],
+    ["no", ["all-no", "even", "all-yes", "empty", "legacy"]],
+  ])("orders by %s", (sort, expected) => {
+    expect(ids(sortMarkets(listed, sort))).toEqual(expected);
+  });
+
+  it("orders by the closing instant, past dates included", () => {
+    const markets = [
+      market("next-year", 0, 0, { close_at: "2027-06-01T00:00:00+00:00" }),
+      market("eastern", 0, 0, { close_at: "2026-05-31T23:00:00-04:00" }),
+      market("utc", 0, 0, { close_at: "2026-06-01T01:00:00+00:00" }),
+    ];
+    expect(ids(sortMarkets(markets, "closing"))).toEqual([
+      "utc",
+      "eastern",
+      "next-year",
+    ]);
+  });
+
+  it("compares shares before rounding", () => {
+    const markets = [market("49.6", 496, 504), market("50.4", 504, 496)];
+    expect(ids(sortMarkets(markets, "yes"))).toEqual(["50.4", "49.6"]);
+    expect(ids(sortMarkets(markets, "no"))).toEqual(["49.6", "50.4"]);
+  });
+
+  it.each<MarketSort>(["pool-low", "pool-high", "closing", "yes", "no"])(
+    "breaks %s ties by newest, then ID",
+    (sort) => {
+      const markets = [
+        market("c", 10, 10),
+        market("a", 10, 10),
+        market("b", 10, 10, { created_at: "2026-02-01T00:00:00Z" }),
+      ];
+      expect(ids(sortMarkets(markets, sort))).toEqual(["b", "a", "c"]);
+    },
+  );
+});
+
+describe("filterPositions", () => {
+  const all = { topic: null, status: "all", sort: null } as const;
+
+  function positionsIn(...markets: (PositionMarket | string)[]) {
+    // Newest bet first, as the API returns them; a bare ID has no market.
+    const bets = markets.map(
+      (m): Bet => ({
+        id: typeof m === "string" ? m : m.id,
+        user_id: "me",
+        market_id: typeof m === "string" ? m : m.id,
+        side: "YES",
+        amount: 5,
+        created_at: "2026-01-01T00:00:00Z",
+        market: typeof m === "string" ? null : m,
+        market_status: typeof m === "string" ? null : m.status,
+      }),
+    );
+    return summarizePositions(bets, "me");
+  }
+
+  it("keeps a position open until its market settles", () => {
+    const statuses: MarketStatus[] = [
+      "open",
+      "closed",
+      "pending_resolution",
+      "disputed",
+      "admin_review",
+      "resolved",
+    ];
+    const positions = positionsIn(
+      ...statuses.map((status) => market(status, 1, 1, { status })),
+      "unknown",
+    );
+    const shown = (status: "all" | "open" | "closed") =>
+      filterPositions(positions, { ...all, status }).map((p) => p.marketId);
+    expect(shown("all")).toEqual([...statuses, "unknown"]);
+    expect(shown("open")).toEqual(statuses.slice(0, -1));
+    expect(shown("closed")).toEqual(["resolved"]);
+  });
+
+  it("combines topic, status and the whole market's pool", () => {
+    const sports = { categories: ["Sports", "Clubs"] };
+    const positions = positionsIn(
+      "unknown",
+      market("small", 1, 1, sports),
+      market("settled", 90, 9, { ...sports, status: "resolved" }),
+      market("elsewhere", 500, 1, { categories: ["Dining"] }),
+      market("large", 70, 2, sports),
+    );
+    const filters = {
+      topic: "Sports",
+      status: "open",
+      sort: "pool-high",
+    } as const;
+    expect(filterPositions(positions, filters).map((p) => p.marketId)).toEqual([
+      "large",
+      "small",
+    ]);
+    expect(
+      filterPositions(positions, { ...all, sort: "pool-low" }).at(-1)?.marketId,
+    ).toBe("unknown");
+  });
+});

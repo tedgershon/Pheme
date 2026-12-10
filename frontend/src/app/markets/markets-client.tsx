@@ -3,32 +3,37 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { CategoryFilter } from "@/components/category-filter";
+import {
+  ActiveFilters,
+  FilterPopover,
+  SortSelect,
+  TopicChips,
+} from "@/components/filter-popover";
 import { buildPriceHistory } from "@/components/hottest-market";
 import { MarketCard, MarketStatusBadge } from "@/components/market-card";
-import {
-  getMarketPool,
-  getOutcomes,
-  OutcomeRows,
-} from "@/components/market-outcomes";
+import { getOutcomes, OutcomeRows } from "@/components/market-outcomes";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { CATEGORIES } from "@/lib/constants";
 import { marketsPath, marketsTopic, pushFilterPath } from "@/lib/filter-paths";
 import { marketPath } from "@/lib/market-paths";
 import {
+  MARKET_SORT_LABELS,
+  marketSortFromParam,
+  sortMarkets,
+} from "@/lib/market-sort";
+import {
   betsForMarketQuery,
-  marketsQuery,
+  fullMarketsQuery,
   trendingMarketsQuery,
 } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
-import { getMarketProbability, isMarketOpen } from "@/lib/types";
+import { getMarketPool, getMarketProbability, isMarketOpen } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const SOFT_CARD =
@@ -269,24 +274,29 @@ function SectionTitle({ title, count }: { title: string; count: number }) {
 }
 
 export default function MarketsClient() {
-  // The path is the filter: /markets/<topic>, or /markets for All.
+  // The URL is the filter: /markets/<topic>, or /markets for All, with
+  // ?sort= for an order other than the listing's own.
   const selectedCategory = marketsTopic(usePathname());
-  const { data, isPending } = useQuery(
-    marketsQuery(selectedCategory ? { category: selectedCategory } : undefined),
-  );
+  const sort = marketSortFromParam(useSearchParams().get("sort"));
+  const { data, isPending } = useQuery(fullMarketsQuery(selectedCategory));
   const filtered = data ?? [];
 
   function isPendingResolutionStatus(status: Market["status"]) {
     return status === "pending_resolution" || status === "disputed";
   }
 
-  const openMarkets = filtered.filter(isMarketOpen);
-  const pendingResolutionMarkets = filtered.filter((m) =>
+  const sorted = sortMarkets(filtered, sort);
+  const openMarkets = sorted.filter(isMarketOpen);
+  const pendingResolutionMarkets = sorted.filter((m) =>
     isPendingResolutionStatus(m.status),
   );
-  const closedMarkets = filtered.filter(
+  const closedMarkets = sorted.filter(
     (m) => !isMarketOpen(m) && !isPendingResolutionStatus(m.status),
   );
+  const activeFilters = [
+    selectedCategory,
+    sort && MARKET_SORT_LABELS[sort],
+  ].filter((label) => label !== null);
 
   return (
     <div className="space-y-6 pt-4 pb-8">
@@ -295,13 +305,43 @@ export default function MarketsClient() {
           <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
             Markets
           </h1>
-          <Link
-            href="/markets/create"
-            className={cn(buttonVariants({ size: "lg" }), "px-4")}
-          >
-            Create Market
-          </Link>
+          <div className="flex items-center gap-3">
+            <FilterPopover
+              label="Filter markets"
+              value={{ topic: selectedCategory, sort }}
+              defaults={{ topic: null, sort: null }}
+              activeCount={activeFilters.length}
+              onApply={(next) =>
+                pushFilterPath(marketsPath(next.topic, next.sort))
+              }
+            >
+              {(draft, update) => (
+                <>
+                  <TopicChips
+                    value={draft.topic}
+                    onChange={(topic) => update({ topic })}
+                  />
+                  <SortSelect
+                    value={draft.sort}
+                    onChange={(next) => update({ sort: next })}
+                    defaultLabel="Default"
+                  />
+                </>
+              )}
+            </FilterPopover>
+            <Link
+              href="/markets/create"
+              className={cn(buttonVariants({ size: "lg" }), "px-4")}
+            >
+              Create Market
+            </Link>
+          </div>
         </div>
+        <ActiveFilters
+          labels={activeFilters}
+          section="markets"
+          onClear={() => pushFilterPath(marketsPath(null))}
+        />
         {(!selectedCategory || data) && (
           <div
             className={
@@ -314,11 +354,6 @@ export default function MarketsClient() {
             {data && <NewestMarkets markets={filtered} />}
           </div>
         )}
-        <CategoryFilter
-          categories={CATEGORIES}
-          selected={selectedCategory}
-          onSelect={(category) => pushFilterPath(marketsPath(category))}
-        />
       </section>
 
       {isPending ? (

@@ -1,17 +1,16 @@
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import type { PortfolioPosition } from "@/lib/portfolio-positions";
-import { getMarketProbability, type Market } from "@/lib/types";
+import { getMarketProbability } from "@/lib/types";
 
 export function PositionStakes({
   position,
-  market,
   showProbability = false,
 }: {
   position: PortfolioPosition;
-  market?: Market;
   showProbability?: boolean;
 }) {
+  const { market } = position;
   const yesProbability =
     market && showProbability ? getMarketProbability(market) : null;
   return (

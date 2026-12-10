@@ -1,6 +1,6 @@
 import { getOptionColor } from "@/components/probability-chart";
 import type { Market } from "@/lib/types";
-import { getMarketProbability } from "@/lib/types";
+import { getMarketPool, getMarketProbability } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface Outcome {
@@ -9,14 +9,6 @@ export interface Outcome {
   /** null until the market has any coins in it. */
   pct: number | null;
   tone: "yes" | "no" | { color: string };
-}
-
-/** Total coins staked: the Yes/No pools, or every option's pool. */
-export function getMarketPool(market: Market): number {
-  if (market.market_type === "multichoice") {
-    return (market.options ?? []).reduce((sum, o) => sum + o.pool_total, 0);
-  }
-  return market.yes_pool_total + market.no_pool_total;
 }
 
 /**

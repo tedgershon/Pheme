@@ -5,17 +5,18 @@ import { ArrowRight, ChartLine } from "lucide-react";
 import Link from "next/link";
 import { CloseCountdown } from "@/components/close-countdown";
 import { FireIcon } from "@/components/fire-icon";
-import {
-  getMarketPool,
-  getOutcomes,
-  OutcomeRows,
-} from "@/components/market-outcomes";
+import { getOutcomes, OutcomeRows } from "@/components/market-outcomes";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
 import { betsForMarketQuery } from "@/lib/query/queries/markets";
-import type { Bet, Market, PricePoint } from "@/lib/types";
+import {
+  type Bet,
+  getMarketPool,
+  type Market,
+  type PricePoint,
+} from "@/lib/types";
 
 // exported because the markets page's FeaturedMarket also uses it
 export function buildPriceHistory(bets: Bet[]): PricePoint[] {

@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { CloseCountdown } from "@/components/close-countdown";
-import { getMarketPool } from "@/components/market-outcomes";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { marketPath } from "@/lib/market-paths";
-import type { Market } from "@/lib/types";
+import { getMarketPool, type Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** A status pill for markets that are no longer simply open. */

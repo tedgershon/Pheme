@@ -172,7 +172,25 @@ export interface Bet {
   market_slug?: string | null;
   market_title?: string | null;
   market_status?: MarketStatus | null;
+  /** Null when the market cannot be read; absent from an older API. */
+  market?: PositionMarket | null;
 }
+
+/** The market fields a position is named, filtered and sorted by. */
+export type PositionMarket = Pick<
+  Market,
+  | "id"
+  | "slug"
+  | "title"
+  | "status"
+  | "created_at"
+  | "close_at"
+  | "categories"
+  | "market_type"
+  | "yes_pool_total"
+  | "no_pool_total"
+  | "options"
+>;
 
 export type TransactionType =
   | "initial_grant"
@@ -182,10 +200,14 @@ export type TransactionType =
   | "resolution_vote_reward"
   | "refund";
 
+/** The groups Transaction History filters by; `other` is every type left over. */
+export type TransactionCategory = "claims" | "markets" | "other";
+
 export interface Transaction {
   id: string;
   user_id: string;
   market_id: string | null;
+  market_title?: string | null;
   transaction_type: TransactionType;
   amount: number;
   created_at: string;
@@ -532,10 +554,25 @@ export interface RewardsResponse {
 
 // Parimutuel yes-probability derived from pool totals
 // TODO: later, consider taking into account the fee charged if we're reflecting payout
-export function getMarketProbability(market: Market): number {
+export function getMarketProbability(
+  market: Pick<Market, "yes_pool_total" | "no_pool_total">,
+): number {
   const total = market.yes_pool_total + market.no_pool_total;
   if (total === 0) return 50;
   return Math.round((market.yes_pool_total / total) * 100);
+}
+
+/** Total coins staked: the Yes/No pools, or every option's pool. */
+export function getMarketPool(
+  market: Pick<
+    Market,
+    "market_type" | "yes_pool_total" | "no_pool_total" | "options"
+  >,
+): number {
+  if (market.market_type === "multichoice") {
+    return (market.options ?? []).reduce((sum, o) => sum + o.pool_total, 0);
+  }
+  return market.yes_pool_total + market.no_pool_total;
 }
 
 // A market is only bettable if its DB status is 'open' AND close_at is still
