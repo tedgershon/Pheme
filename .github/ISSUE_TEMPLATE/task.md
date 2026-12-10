@@ -1,7 +1,6 @@
 ---
 name: Task
 about: A unit of work tracked to a PR
-labels: ready
 ---
 
 ## What
