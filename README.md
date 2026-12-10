@@ -69,3 +69,8 @@ Never reset an existing deployment to install these migrations.
 - [Documentation index](docs/README.md)
 - [Contribution workflow and checks](CONTRIBUTING.md)
 - [GitHub Issues](https://github.com/tedgershon/Pheme/issues) for planned work and acceptance criteria
+
+## License
+
+Pheme is licensed under the [GNU General Public License, version 3 only](LICENSE)
+(`GPL-3.0-only`).

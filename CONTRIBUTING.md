@@ -4,6 +4,9 @@ Work is tracked in [GitHub Issues](https://github.com/tedgershon/Pheme/issues).
 Keep durable behavior and operational documentation in [docs/](docs/README.md).
 Feature proposals, implementation plans and acceptance criteria belong in issues.
 
+By submitting a contribution, you agree to license it under the
+[GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+
 ## 1. Workflow
 
 1. Pick an open issue or create one for nontrivial work. Comment to claim it,
