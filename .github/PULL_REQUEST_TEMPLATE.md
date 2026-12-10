@@ -9,7 +9,9 @@
 
 ## Why
 
-<!-- Closes #<issue>. Name the roadmap step in #40 if there is one (e.g.
+<!-- Explain why this change is needed. Include Closes #<issue> when completing
+     an issue. Typos and small documentation fixes can be submitted directly.
+     Name the roadmap step in #40 if there is one (e.g.
      "Implements phase 3 step 2 (13.5) of #40") and give the reason briefly.
      Note that the roadmap checkbox stays unchecked until merge. -->
 

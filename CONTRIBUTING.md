@@ -4,18 +4,36 @@ Work is tracked in [GitHub Issues](https://github.com/tedgershon/Pheme/issues).
 Keep durable behavior and operational documentation in [docs/](docs/README.md).
 Feature proposals, implementation plans and acceptance criteria belong in issues.
 
+By submitting a contribution, you agree to license it under the
+[GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+
 ## 1. Workflow
 
-1. Pick an open issue or create one for nontrivial work. Comment to claim it,
-   assign yourself and apply `in-progress`.
-2. Branch from `origin/main` with a prefix from the table below.
-3. Commit in 2 to 4 logical steps, each leaving the codebase valid.
-4. Before opening a PR, use the [docs index](docs/README.md) to find guides
-   affected by your change. If the change makes a description, example, or
-   command inaccurate, update it in the same PR.
-5. Push the branch and open a PR to `main`, using the PR template and
-   `Closes #<number>` for the issue being completed.
-6. Wait for green CI and one review before squash-merging.
+1. Pick an unassigned [ready issue](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee)
+   and comment to claim it. A maintainer assigns it and moves it to
+   `in-progress`. For new work, open an issue to agree on scope. Typos and
+   small documentation fixes can go straight to a pull request (PR).
+2. Fork `tedgershon/Pheme` on GitHub and clone your fork. In that clone,
+   `origin` points to your fork. Add the project remote once, then fetch and
+   branch from the latest `upstream/main`. For example:
+
+   ```sh
+   git remote add upstream https://github.com/tedgershon/Pheme.git
+   git fetch upstream
+   git switch -c docs/local-setup upstream/main
+   ```
+
+3. Use the [local Docker and Supabase setup](docs/LOCAL_DEVELOPMENT.md) for app
+   changes. Maintainers manage hosted credentials, migrations and deployments.
+   One commit is fine for a small fix. Split larger changes into logical
+   commits that each leave the codebase valid.
+4. Run the [local checks](#5-local-checks) for the parts you changed. Use the
+   [docs index](docs/README.md) to find descriptions, examples and commands
+   affected by the change and update them in the same PR.
+5. Push to your fork (`git push -u origin HEAD`) and open a PR against
+   `tedgershon/Pheme:main`. Fill in the [PR template](.github/PULL_REQUEST_TEMPLATE.md)
+   and include `Closes #<number>` when completing an issue. A maintainer reviews
+   the change and handles the squash merge once required CI passes.
 
 ## 2. Branch naming
 
@@ -31,9 +49,11 @@ Feature proposals, implementation plans and acceptance criteria belong in issues
 ## 3. Issue lifecycle
 
 Use area labels (`backend`, `frontend`, `infra`, `documentation`) and status
-labels (`ready`, `blocked`, `in-progress`). A blocked issue must link its open
-prerequisites by GitHub issue number. Remove `blocked` when those prerequisites
-are complete. Optional proposals need not be labeled `ready`.
+labels (`ready`, `blocked`, `in-progress`). Maintainers apply `ready` once
+they accept the scope, the issue has actionable acceptance criteria, and its
+prerequisites are complete. Use `blocked` for an open prerequisite and link
+its issue number. On a claim, the maintainer assigns the contributor and
+replaces `ready` with `in-progress`.
 
 Prefix major architecture proposals with `[EXTENSION]`. Check existing issues
 before adding a proposal; add missing design detail to the existing issue when
@@ -185,6 +205,18 @@ The current schema and SQL accept YES/NO outcomes. Ambiguous outcome and refund 
 ````
 
 It has no Deployment section because no operator action was needed.
+
+## 8. Maintainer review and merge
+
+Reserve write access for trusted reviewers and maintainers. Review outside
+PRs before merging. Keep the database, backend, frontend and browser checks
+required on `main` and use squash merges.
+
+With two or more active maintainers who can review, require one approving
+review in the `main` ruleset and dismiss stale approvals when new commits are
+pushed. This applies to maintainer-authored PRs too. With a sole active
+maintainer, set required approvals to zero. The maintainer reviews every
+outside PR and may merge their own PRs once required CI passes.
 
 **Squash merge.** Use the PR title plus ` (#<pr>)` as the subject. The extended
 description is one `* <commit subject>` bullet per branch commit, in order,
