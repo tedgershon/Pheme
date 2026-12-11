@@ -110,7 +110,7 @@ export function MarketSortFilter({
       <IconTooltip label={name} disabled={open}>
         <Popover.Trigger
           aria-label={name}
-          className="grid size-8 shrink-0 place-items-center rounded-lg bg-gold text-feature-ink transition-[transform,filter] duration-[120ms] ease-out hover:brightness-95 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="grid size-8 shrink-0 place-items-center rounded-lg bg-feature-ink text-white transition-[transform,background-color] duration-[120ms] ease-out hover:bg-feature-ink/85 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <SortIcon icon={selected ? selected.icon : ListFilter} />
         </Popover.Trigger>
