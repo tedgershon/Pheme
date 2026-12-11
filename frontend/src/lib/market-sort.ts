@@ -5,7 +5,8 @@ import { getMarketPool, type Market } from "@/lib/types";
 export const MARKET_SORTS = [
   "pool-low",
   "pool-high",
-  "closing",
+  "closing-soon",
+  "closing-late",
   "yes",
   "no",
 ] as const;
@@ -15,7 +16,8 @@ export type MarketSort = (typeof MARKET_SORTS)[number];
 export const MARKET_SORT_LABELS: Record<MarketSort, string> = {
   "pool-low": "Pool size · low to high",
   "pool-high": "Pool size · high to low",
-  closing: "Closing date · earliest first",
+  "closing-soon": "Closing date · soonest first",
+  "closing-late": "Closing date · latest first",
   yes: "Yes % · highest first",
   no: "No % · highest first",
 };
@@ -47,8 +49,10 @@ function sortKey(market: SortableMarket, sort: MarketSort): number | null {
       return pool;
     case "pool-high":
       return -pool;
-    case "closing":
+    case "closing-soon":
       return Date.parse(market.close_at);
+    case "closing-late":
+      return -Date.parse(market.close_at);
     case "yes":
     case "no": {
       if (market.market_type !== "binary" || pool === 0) return null;

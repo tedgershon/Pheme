@@ -313,16 +313,16 @@ export default function MarketsClient() {
           </div>
         )}
         <div className="flex items-start gap-2">
+          <CategoryFilter
+            categories={CATEGORIES}
+            selected={selectedCategory}
+            onSelect={(category) => pushFilterPath(marketsPath(category, sort))}
+          />
           <MarketSortFilter
             value={sort}
             onChange={(next) =>
               pushFilterPath(marketsPath(selectedCategory, next))
             }
-          />
-          <CategoryFilter
-            categories={CATEGORIES}
-            selected={selectedCategory}
-            onSelect={(category) => pushFilterPath(marketsPath(category, sort))}
           />
         </div>
       </section>

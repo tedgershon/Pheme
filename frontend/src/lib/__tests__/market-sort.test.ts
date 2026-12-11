@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MARKET_SORTS,
   type MarketSort,
   type SortableMarket,
   sortMarkets,
@@ -73,11 +74,11 @@ describe("sortMarkets", () => {
       market("eastern", 0, 0, { close_at: "2026-05-31T23:00:00-04:00" }),
       market("utc", 0, 0, { close_at: "2026-06-01T01:00:00+00:00" }),
     ];
-    expect(ids(sortMarkets(markets, "closing"))).toEqual([
-      "utc",
-      "eastern",
-      "next-year",
-    ]);
+    const soonest = ["utc", "eastern", "next-year"];
+    expect(ids(sortMarkets(markets, "closing-soon"))).toEqual(soonest);
+    expect(ids(sortMarkets(markets, "closing-late"))).toEqual(
+      soonest.reverse(),
+    );
   });
 
   it("compares shares before rounding", () => {
@@ -86,17 +87,14 @@ describe("sortMarkets", () => {
     expect(ids(sortMarkets(markets, "no"))).toEqual(["49.6", "50.4"]);
   });
 
-  it.each<MarketSort>(["pool-low", "pool-high", "closing", "yes", "no"])(
-    "breaks %s ties by newest, then ID",
-    (sort) => {
-      const markets = [
-        market("c", 10, 10),
-        market("a", 10, 10),
-        market("b", 10, 10, { created_at: "2026-02-01T00:00:00Z" }),
-      ];
-      expect(ids(sortMarkets(markets, sort))).toEqual(["b", "a", "c"]);
-    },
-  );
+  it.each(MARKET_SORTS)("breaks %s ties by newest, then ID", (sort) => {
+    const markets = [
+      market("c", 10, 10),
+      market("a", 10, 10),
+      market("b", 10, 10, { created_at: "2026-02-01T00:00:00Z" }),
+    ];
+    expect(ids(sortMarkets(markets, sort))).toEqual(["b", "a", "c"]);
+  });
 });
 
 describe("filterPositions", () => {

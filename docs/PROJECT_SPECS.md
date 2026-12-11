@@ -248,18 +248,21 @@ supplied images in `frontend/public/assets/`.
   defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
   canonical path. Top climbers follows the topic and shows This week for All
   time. Hot streaks always shows the overall ranking.
-- The gold filter icon beside the Markets topics offers five orders: Size low to
-  high or high to low (coins in the pool), Date (earliest closing first), Yes %
-  and No % (highest first). A choice applies at once and its symbol replaces the
-  filter icon; Clear returns to the listing order and keeps the topic. The order
-  is added to the path, such as `/markets/sports?sort=pool-high`, and is kept
-  when the topic changes. The values are `pool-low`, `pool-high`, `closing`,
-  `yes` and `no`. Each order
-  applies within Open Markets, Markets Pending Resolution and Closed Markets
-  over every listed market; Trending Markets and Newest Markets keep their own
-  order. Yes and No percentages compare exact pool shares, and empty pools and
-  multichoice markets, which have neither, come last. Ties go to the newest
-  market, then the lowest ID.
+- The gold sort icon after the Markets topics opens **Sort markets**, with one
+  tile each for Size (coins in the pool), Date (closing time) and Yes / No. The
+  first press on a tile sorts by the largest pool, the soonest closing time or
+  the highest Yes %; pressing it again alternates with the smallest pool, the
+  latest closing time or the highest No %. Only one tile is active. A press
+  applies at once and leaves the panel open, and the sort icon takes the symbol
+  of the order in effect. Clear returns to the listing order and keeps the
+  topic. The order is added to the path, such as
+  `/markets/sports?sort=pool-high`, and is kept when the topic changes. The
+  values are `pool-high`, `pool-low`, `closing-soon`, `closing-late`, `yes` and
+  `no`. Each order applies within Open Markets, Markets Pending Resolution and
+  Closed Markets over every listed market; Trending Markets and Newest Markets
+  keep their own order. Yes and No percentages compare exact pool shares, and
+  empty pools and multichoice markets, which have neither, come last. Ties go
+  to the newest market, then the lowest ID.
 - Each market's page has a readable path from its title, such as
   `/markets/will-cmu-win-homecoming`. Long titles are shortened to about 45
   characters while keeping the details that tell similar markets apart, such
