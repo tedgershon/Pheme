@@ -201,7 +201,7 @@ export type TransactionType =
   | "refund";
 
 /** The groups Transaction History filters by; `other` is every type left over. */
-export type TransactionCategory = "claims" | "markets" | "other";
+export type TransactionCategory = "claims" | "markets" | "resolutions";
 
 export interface Transaction {
   id: string;

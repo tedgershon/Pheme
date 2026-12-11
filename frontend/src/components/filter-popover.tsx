@@ -97,32 +97,6 @@ export function FilterPopover({
   );
 }
 
-/** Names the filters in effect under a section heading, with a way to clear them. */
-export function ActiveFilters({
-  labels,
-  section,
-  onClear,
-}: {
-  labels: string[];
-  /** What the filters apply to, to tell one Clear button from another. */
-  section: string;
-  onClear: () => void;
-}) {
-  if (!labels.length) return null;
-  return (
-    <p className="text-sm text-muted-foreground">
-      Showing: {labels.join(", ")}.{" "}
-      <button
-        type="button"
-        onClick={onClear}
-        className="font-semibold text-brand-accent hover:underline"
-      >
-        Clear filters<span className="sr-only"> for {section}</span>
-      </button>
-    </p>
-  );
-}
-
 /** One choice from a few, as chips under a visible label. */
 export function FilterChips<T extends string>({
   label,

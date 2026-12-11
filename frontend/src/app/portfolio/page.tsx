@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { useDailyClaimState } from "@/components/daily-claim-banner";
 import {
-  ActivePositionFilters,
   PositionFilter,
   usePositionFilters,
 } from "@/components/position-filter";
@@ -173,7 +172,6 @@ export default function PortfolioPage() {
             </span>
           )}
         </div>
-        <ActivePositionFilters />
         {!shownPositions ? (
           <output className="block text-sm text-muted-foreground">
             {positionsPending

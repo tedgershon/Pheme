@@ -2,11 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import {
-  ActiveFilters,
-  FilterChips,
-  FilterPopover,
-} from "@/components/filter-popover";
+import { FilterChips, FilterPopover } from "@/components/filter-popover";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent } from "@/components/ui/card";
 import { transactionsQuery } from "@/lib/query/queries/portfolio";
@@ -41,7 +37,7 @@ const CATEGORY_OPTIONS = [
   { value: "all", label: "All" },
   { value: "claims", label: "Claims" },
   { value: "markets", label: "Markets" },
-  { value: "other", label: "Other" },
+  { value: "resolutions", label: "Resolutions" },
 ] as const;
 
 /** Same wording as the API, which checks the range too. */
@@ -49,25 +45,6 @@ function dateRangeError({ start, end }: DateBounds) {
   return start && end && end < start
     ? "The end date must be on or after the start date."
     : null;
-}
-
-function formatDay(day: string) {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function activeLabels({ category, start, end }: TransactionFilters) {
-  return [
-    ...CATEGORY_OPTIONS.filter(
-      (option) => option.value === category && category !== "all",
-    ).map((option) => option.label),
-    ...(start ? [`from ${formatDay(start)}`] : []),
-    ...(end ? [`to ${formatDay(end)}`] : []),
-  ];
 }
 
 /**
@@ -151,7 +128,7 @@ export function TransactionHistory({
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
-  const active = activeLabels(filters);
+  const activeCount = [category !== "all", start, end].filter(Boolean).length;
 
   return (
     <section id="transactions" className="space-y-3 scroll-mt-20">
@@ -161,7 +138,7 @@ export function TransactionHistory({
         </h2>
         <FilterPopover
           title="Filter transactions"
-          activeCount={active.length}
+          activeCount={activeCount}
           onClear={() => setFilters(DEFAULT_FILTERS)}
         >
           <FilterChips
@@ -177,11 +154,6 @@ export function TransactionHistory({
           />
         </FilterPopover>
       </div>
-      <ActiveFilters
-        labels={active}
-        section="transactions"
-        onClear={() => setFilters(DEFAULT_FILTERS)}
-      />
       {!transactions || (isPlaceholderData && !transactions.length) ? (
         <output className="block text-sm text-muted-foreground">
           {isPending || isPlaceholderData
@@ -190,7 +162,7 @@ export function TransactionHistory({
         </output>
       ) : transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {active.length
+          {activeCount
             ? "No transactions match these filters."
             : "No transactions yet."}
         </p>

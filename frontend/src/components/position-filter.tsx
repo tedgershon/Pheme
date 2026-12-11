@@ -3,7 +3,6 @@
 import { History } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  ActiveFilters,
   FilterChips,
   type FilterOption,
   FilterPopover,
@@ -46,21 +45,17 @@ const SORT_OPTIONS: FilterOption<MarketSort | "recent">[] = [
   })),
 ];
 
-function activeLabels({ topic, status, sort }: PositionFilters) {
-  return [
-    topic,
-    status === "all" ? null : `${status} markets`,
-    sort && MARKET_SORT_LABELS[sort],
-  ].filter((label) => label !== null);
-}
-
 /** The Positions filters in the page's URL. */
 export function usePositionFilters() {
   const pathname = usePathname();
   const filters = positionFilters(useSearchParams());
   return {
     filters,
-    activeCount: activeLabels(filters).length,
+    activeCount: [
+      filters.topic !== null,
+      filters.status !== "all",
+      filters.sort !== null,
+    ].filter(Boolean).length,
     apply: (changes: Partial<PositionFilters>) =>
       pushFilterPath(positionsPath(pathname, { ...filters, ...changes })),
   };
@@ -93,16 +88,5 @@ export function PositionFilter() {
         onChange={(sort) => apply({ sort: marketSortFromParam(sort) })}
       />
     </FilterPopover>
-  );
-}
-
-export function ActivePositionFilters() {
-  const { filters, apply } = usePositionFilters();
-  return (
-    <ActiveFilters
-      labels={activeLabels(filters)}
-      section="positions"
-      onClear={() => apply(DEFAULT_POSITION_FILTERS)}
-    />
   );
 }

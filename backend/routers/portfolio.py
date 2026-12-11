@@ -17,8 +17,7 @@ from schemas.bet import PortfolioBetResponse
 from schemas.errors import error_responses
 from schemas.market import MarketResponse
 from schemas.transaction import (
-    CLAIM_TRANSACTION_TYPES,
-    MARKET_TRANSACTION_TYPES,
+    CATEGORY_TRANSACTION_TYPES,
     TransactionCategory,
     TransactionResponse,
 )
@@ -138,13 +137,9 @@ async def get_transactions(
             .select("*, markets(title)")
             .eq("user_id", current_user["id"])
         )
-        if category is TransactionCategory.CLAIMS:
-            query = query.in_("transaction_type", [t.value for t in CLAIM_TRANSACTION_TYPES])
-        elif category is TransactionCategory.MARKETS:
-            query = query.in_("transaction_type", [t.value for t in MARKET_TRANSACTION_TYPES])
-        elif category is TransactionCategory.OTHER:
-            named = (*CLAIM_TRANSACTION_TYPES, *MARKET_TRANSACTION_TYPES)
-            query = query.not_.in_("transaction_type", [t.value for t in named])
+        if category:
+            types = CATEGORY_TRANSACTION_TYPES[category]
+            query = query.in_("transaction_type", [t.value for t in types])
         if start_date:
             query = query.gte("created_at", _eastern_midnight(start_date))
         # No day follows date.max, so it is no bound at all.

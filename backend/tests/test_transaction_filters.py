@@ -42,18 +42,19 @@ def fetch(as_role, **params):
     return [row["id"] for row in response.json()]
 
 
-def test_categories_split_every_ledger_type_once(as_role, seed_transactions):
+def test_each_category_returns_only_its_ledger_types(as_role, seed_transactions):
     kinds = (CLAIM, BET, PAYOUT, REFUND, VOTE, GRANT, "a_later_type")
     ids = dict(zip(kinds, seed_transactions(*((kind, day(i + 1)) for i, kind in enumerate(kinds))), strict=True))
     seed_transactions((CLAIM, day(20)), (BET, day(20)), (GRANT, day(20)), role="admin")
     expected = {
         "claims": [CLAIM],
         # Classified by type although no row here names a market.
-        "markets": [VOTE, REFUND, PAYOUT, BET],
-        "other": ["a_later_type", GRANT],
+        "markets": [REFUND, PAYOUT, BET],
+        "resolutions": [VOTE],
     }
     for category, types in expected.items():
         assert fetch(as_role, category=category) == [ids[kind] for kind in types]
+    # The grant and any type added later appear only without a category.
     assert fetch(as_role) == [ids[kind] for kind in reversed(kinds)]
 
 
@@ -94,6 +95,7 @@ def test_filters_combine_before_paging(as_role, seed_transactions):
     (400, {"start_date": "2026-03-02", "end_date": "2026-03-01"}),
     (422, {"start_date": "yesterday"}),
     (422, {"category": "bets"}),
+    (422, {"category": "other"}),
 ])
 def test_invalid_filters_are_rejected(as_role, status, params):
     response = as_role("user").get("/api/transactions", params=params)

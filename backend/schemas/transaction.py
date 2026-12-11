@@ -14,24 +14,23 @@ class TransactionType(str, Enum):
 
 
 class TransactionCategory(str, Enum):
-    """Groups of ledger types offered by the history filter.
-
-    ``other`` is every type the two lists below leave out, so a new ledger
-    type is always in exactly one group.
-    """
+    """Groups of ledger types offered by the history filter."""
 
     CLAIMS = "claims"
     MARKETS = "markets"
-    OTHER = "other"
+    RESOLUTIONS = "resolutions"
 
 
-CLAIM_TRANSACTION_TYPES = (TransactionType.DAILY_CLAIM,)
-MARKET_TRANSACTION_TYPES = (
-    TransactionType.BET_PLACEMENT,
-    TransactionType.PAYOUT,
-    TransactionType.REFUND,
-    TransactionType.RESOLUTION_VOTE_REWARD,
-)
+# The starting grant is in no group, so only the unfiltered history lists it.
+CATEGORY_TRANSACTION_TYPES = {
+    TransactionCategory.CLAIMS: (TransactionType.DAILY_CLAIM,),
+    TransactionCategory.MARKETS: (
+        TransactionType.BET_PLACEMENT,
+        TransactionType.PAYOUT,
+        TransactionType.REFUND,
+    ),
+    TransactionCategory.RESOLUTIONS: (TransactionType.RESOLUTION_VOTE_REWARD,),
+}
 
 
 class TransactionResponse(BaseModel):

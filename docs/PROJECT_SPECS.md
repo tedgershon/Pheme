@@ -208,8 +208,8 @@ supplied images in `frontend/public/assets/`.
   `status`, `sort`). Recent positions on Profile has no filter and lists the
   three most recent.
 - Transaction History filters by type and by an optional first and last day.
-  Claims are daily claims; Markets are bets, payouts, refunds and voter rewards;
-  Other is the starting grant and any other ledger type. Both days are included
+  Claims are daily claims; Markets are bets, payouts and refunds; Resolutions are
+  voter rewards. The starting grant appears only under All. Both days are included
   and follow Eastern time. `GET /api/transactions` applies `category`,
   `start_date` and `end_date` to the caller's whole ledger before `limit` and
   `offset`. This filter is separate from the positions filter and is not kept in
