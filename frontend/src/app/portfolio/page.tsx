@@ -238,6 +238,8 @@ export default function PortfolioPage() {
             pageCount={positionsPage.pageCount}
             onToggle={positionsView.toggle}
             onPage={positionsView.goTo}
+            // The list's 1px border sits before its rows' padding.
+            className="pl-[calc(1rem+1px)]"
           />
         )}
       </section>

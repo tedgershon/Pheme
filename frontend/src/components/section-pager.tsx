@@ -4,6 +4,7 @@ import { type RefObject, useState } from "react";
 import { PageNumbers } from "@/components/page-numbers";
 import { Button } from "@/components/ui/button";
 import type { SectionView } from "@/lib/section-pages";
+import { cn } from "@/lib/utils";
 
 /**
  * Whether a Portfolio section is expanded, and its page. A new `resetKey`,
@@ -49,6 +50,7 @@ export function SectionPager({
   busy = false,
   onToggle,
   onPage,
+  className,
 }: {
   /** "positions": names the controls, as two sections share the page. */
   noun: string;
@@ -62,6 +64,8 @@ export function SectionPager({
   busy?: boolean;
   onToggle: () => void;
   onPage: (page: number) => void;
+  /** Adjusts the inset to the list above, as for one with a border. */
+  className?: string;
 }) {
   const { expanded, page } = view;
   const paged = expanded && pageCount > 1;
@@ -72,12 +76,19 @@ export function SectionPager({
     keepPlace(section);
   };
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3">
+    // Inset like the rows above, so the controls line up with their titles.
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-1 pl-4",
+        className,
+      )}
+    >
       {canExpand && (
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-8 rounded-full px-4 text-xs"
+          // Plain text: no box at rest, on hover or while expanded.
+          className="h-7 px-0 text-xs hover:bg-transparent hover:underline aria-expanded:bg-transparent dark:hover:bg-transparent"
           aria-expanded={expanded}
           aria-controls={listId}
           onClick={() => {
@@ -95,6 +106,9 @@ export function SectionPager({
           count={pageCount}
           onPage={go}
           busy={busy}
+          // Its padding holds the buttons' focus rings; start the first
+          // button, not the padding, at the inset.
+          className="-ml-1"
         />
       )}
     </div>

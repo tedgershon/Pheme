@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function PageNumbers({
   label,
@@ -6,12 +7,14 @@ export function PageNumbers({
   count,
   onPage,
   busy = false,
+  className,
 }: {
   label: string;
   page: number;
   count: number;
   onPage: (page: number) => void;
   busy?: boolean;
+  className?: string;
 }) {
   if (count < 2) return null;
   return (
@@ -19,7 +22,10 @@ export function PageNumbers({
       aria-label={label}
       // Room inside the scroll area for each button's raised edge and focus
       // ring, which it would otherwise clip, and never a vertical scrollbar.
-      className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden px-1 pt-1 pb-1.5"
+      className={cn(
+        "flex min-w-0 max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden px-1 pt-1 pb-1.5",
+        className,
+      )}
     >
       {Array.from({ length: count }, (_, index) => index + 1).map((number) => (
         <Button
