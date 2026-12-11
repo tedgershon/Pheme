@@ -1,12 +1,20 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { FilterChips, FilterPopover } from "@/components/filter-popover";
+import { SectionPager, useSectionView } from "@/components/section-pager";
 import { TartanCoin } from "@/components/tartan-coin";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { transactionsQuery } from "@/lib/query/queries/portfolio";
+import { transactionsPageQuery } from "@/lib/query/queries/portfolio";
+import {
+  PREVIEW_SIZE,
+  pageWindow,
+  TRANSACTIONS_PAGE_SIZE,
+} from "@/lib/section-pages";
 import type { TransactionCategory, TransactionType } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const TX_LABELS: Partial<Record<string, string>> = {
   initial_grant: "Initial Grant",
@@ -114,24 +122,39 @@ export function TransactionHistory({
 }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const { category, start, end } = filters;
-  // The API filters the whole ledger, not just the rows shown here.
-  const { data, isPending, isPlaceholderData } = useQuery(
-    transactionsQuery({
-      ...(category === "all" ? {} : { category }),
-      ...(start ? { start_date: start } : {}),
-      ...(end ? { end_date: end } : {}),
-    }),
-  );
-  const transactions = data
-    ?.filter((t) => t.user_id === userId)
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  const section = useRef<HTMLElement>(null);
+  const listId = useId();
+  // Changing a filter goes back to the first page; the preview stays put.
+  const { view, goTo, toggle } = useSectionView(JSON.stringify(filters));
+  // The API filters and orders the whole ledger (newest first, then by ID)
+  // before it pages, so every entry is on exactly one page.
+  const { data, isPending, isPlaceholderData, isError, refetch, isFetching } =
+    useQuery(
+      transactionsPageQuery(
+        {
+          ...(category === "all" ? {} : { category }),
+          ...(start ? { start_date: start } : {}),
+          ...(end ? { end_date: end } : {}),
+        },
+        pageWindow(view, TRANSACTIONS_PAGE_SIZE),
+      ),
     );
+  const transactions = data?.rows.filter((t) => t.user_id === userId);
+  // From the last page shown while the next loads, so the controls (and the
+  // focus on them) stay put; `busy` holds them until it arrives.
+  const hasNext = !!data?.hasNext;
   const activeCount = [category !== "all", start, end].filter(Boolean).length;
+  // A later page that fails to load says so, apart from the end of history.
+  const pageFailed = isError && view.expanded && view.page > 0;
+  const canExpand = view.expanded
+    ? isPlaceholderData ||
+      view.page > 0 ||
+      hasNext ||
+      (transactions?.length ?? 0) > PREVIEW_SIZE
+    : hasNext;
 
   return (
-    <section id="transactions" className="space-y-3 scroll-mt-20">
+    <section ref={section} id="transactions" className="space-y-3 scroll-mt-20">
       <div className="flex items-center gap-2">
         <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
           Transaction History
@@ -154,7 +177,22 @@ export function TransactionHistory({
           />
         </FilterPopover>
       </div>
-      {!transactions || (isPlaceholderData && !transactions.length) ? (
+      {pageFailed ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
+        >
+          Page {view.page + 1} of your transactions could not load.
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : !transactions || (isPlaceholderData && !transactions.length) ? (
         <output className="block text-sm text-muted-foreground">
           {isPending || isPlaceholderData
             ? "Loading transactions..."
@@ -162,13 +200,22 @@ export function TransactionHistory({
         </output>
       ) : transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {activeCount
-            ? "No transactions match these filters."
-            : "No transactions yet."}
+          {view.page > 0
+            ? "No more transactions."
+            : activeCount
+              ? "No transactions match these filters."
+              : "No transactions yet."}
         </p>
       ) : (
-        <Card size="sm" className="!gap-0 !py-0">
-          <CardContent className="divide-y divide-border !p-0">
+        <Card
+          size="sm"
+          className={cn(
+            "!gap-0 !py-0 transition-opacity",
+            isPlaceholderData && "opacity-60",
+          )}
+          aria-busy={isPlaceholderData}
+        >
+          <CardContent id={listId} className="divide-y divide-border !p-0">
             {transactions.map((tx) => {
               const isPositive = tx.amount > 0;
               return (
@@ -207,6 +254,20 @@ export function TransactionHistory({
             })}
           </CardContent>
         </Card>
+      )}
+      {(transactions || (isError && view.expanded)) && (
+        <SectionPager
+          noun="transactions"
+          listId={listId}
+          section={section}
+          view={view}
+          // Show less stays reachable from a page that failed to load.
+          canExpand={canExpand || isError}
+          hasNext={hasNext}
+          busy={isPlaceholderData}
+          onToggle={toggle}
+          onPage={goTo}
+        />
       )}
     </section>
   );

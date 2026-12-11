@@ -634,6 +634,12 @@ export interface ListTransactionsParams {
   offset?: number;
 }
 
+/** What narrows the ledger, as opposed to paging through it. */
+export type TransactionFilterParams = Omit<
+  ListTransactionsParams,
+  "limit" | "offset"
+>;
+
 export function getTransactions(
   params?: ListTransactionsParams,
   opts?: FetchOpts,

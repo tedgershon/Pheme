@@ -3,6 +3,7 @@ import type {
   ListBetsParams,
   ListMarketsParams,
   ListTransactionsParams,
+  TransactionFilterParams,
 } from "@/lib/api";
 import type {
   ClimberPeriod,
@@ -45,6 +46,11 @@ export const queryKeys = {
     proposedMarkets: ["portfolio", "proposedMarkets"] as const,
     transactions: (p?: ListTransactionsParams) =>
       ["portfolio", "transactions", p ?? {}] as const,
+    /** Under `transactions`, so invalidating the ledger refreshes every page. */
+    transactionsPage: (
+      filters: TransactionFilterParams,
+      window: { size: number; page: number },
+    ) => ["portfolio", "transactions", filters, window] as const,
   },
   me: ["me"] as const,
   leaderboardAll: ["leaderboard"] as const,

@@ -19,8 +19,9 @@ import {
 } from "@/lib/query/queries/markets";
 import {
   portfolioQuery,
-  transactionsQuery,
+  transactionsPageQuery,
 } from "@/lib/query/queries/portfolio";
+import { pageWindow, TRANSACTIONS_PAGE_SIZE } from "@/lib/section-pages";
 import type { Bet, Market } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -212,7 +213,11 @@ it("retains a known portfolio position when market and transaction lookups fail"
       queryFn: () => Promise.reject(new Error("markets down")),
     }),
     client.prefetchQuery({
-      ...transactionsQuery({}),
+      // The preview, as the page first asks for it.
+      ...transactionsPageQuery(
+        {},
+        pageWindow({ expanded: false, page: 0 }, TRANSACTIONS_PAGE_SIZE),
+      ),
       queryFn: () => Promise.reject(new Error("transactions down")),
     }),
   ]);
