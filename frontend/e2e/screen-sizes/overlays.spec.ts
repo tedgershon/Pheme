@@ -8,7 +8,7 @@ import { expect, test } from "../fixtures";
 import {
   filterPopup,
   openFilters,
-  openMarketsFilter,
+  openMarketsSort,
 } from "../support/section-filters";
 import { type Device, SHORT_SCREENS } from "./devices";
 
@@ -130,10 +130,10 @@ test("the filter pop-ups fit short screens", async ({ page, signInAs }) => {
       await expect(filterPopup(page, section)).toHaveCount(0);
     }
     await page.goto("/markets");
-    const markets = await openMarketsFilter(page);
+    const markets = await openMarketsSort(page);
     await expectReachable(
       device,
-      markets.getByRole("button", { name: "Size, low to high" }),
+      markets.getByRole("button", { name: "Yes / No" }),
     );
     await expectReachable(
       device,

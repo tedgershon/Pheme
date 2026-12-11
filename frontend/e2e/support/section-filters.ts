@@ -1,5 +1,5 @@
 // The filter icon and pop-up that Positions and Transaction History share, and
-// the Markets one, which applies a choice at once (#169).
+// the Markets sort panel, which applies a choice at once (#169).
 
 import { expect, type Page } from "@playwright/test";
 
@@ -47,18 +47,15 @@ export async function applyFilters(
   await expect(popup).toHaveCount(0);
 }
 
-/** Markets' filter icon, whose name and icon give the order in effect. */
-export function marketsFilterButton(page: Page) {
-  return page.getByRole("button", { name: /^Filter markets(: .+)?$/ });
+/** Markets' sort icon, whose name and icon give the order in effect. */
+export function marketsSortButton(page: Page) {
+  return page.getByRole("button", { name: /^Sort markets(: .+)?$/ });
 }
 
-export async function openMarketsFilter(page: Page) {
-  const panel = page.getByRole("dialog", {
-    name: "Filter markets",
-    exact: true,
-  });
+export async function openMarketsSort(page: Page) {
+  const panel = page.getByRole("dialog", { name: "Sort markets", exact: true });
   await expect(async () => {
-    if (!(await panel.isVisible())) await marketsFilterButton(page).click();
+    if (!(await panel.isVisible())) await marketsSortButton(page).click();
     await expect(panel).toBeVisible({ timeout: 1_000 });
   }).toPass();
   return panel;
