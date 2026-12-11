@@ -13,10 +13,33 @@ class TransactionType(str, Enum):
     REFUND = "refund"
 
 
+class TransactionCategory(str, Enum):
+    """Groups of ledger types offered by the history filter."""
+
+    CLAIMS = "claims"
+    MARKETS = "markets"
+    RESOLUTIONS = "resolutions"
+
+
+# The starting grant is in no group, so only the unfiltered history lists it.
+CATEGORY_TRANSACTION_TYPES = {
+    TransactionCategory.CLAIMS: (TransactionType.DAILY_CLAIM,),
+    TransactionCategory.MARKETS: (
+        TransactionType.BET_PLACEMENT,
+        TransactionType.PAYOUT,
+        TransactionType.REFUND,
+    ),
+    TransactionCategory.RESOLUTIONS: (TransactionType.RESOLUTION_VOTE_REWARD,),
+}
+
+
 class TransactionResponse(BaseModel):
     id: str
     user_id: str
     market_id: str | None = None
-    transaction_type: TransactionType
+    # Null when there is no market or the caller cannot read it.
+    market_title: str | None = None
+    # A ledger type added later must not fail the whole history.
+    transaction_type: TransactionType | str
     amount: float
     created_at: datetime

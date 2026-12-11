@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
-from schemas.market import MarketStatus
+from schemas.market import MarketStatus, PositionMarketResponse
 
 
 class PlaceBetRequest(BaseModel):
@@ -45,6 +45,8 @@ class PortfolioBetResponse(BetResponse):
     market_slug: str | None = None
     market_title: str | None = None
     market_status: MarketStatus | None = None
+    # Null when the caller cannot read the market.
+    market: PositionMarketResponse | None = None
 
 
 class PlaceBetResponse(BaseModel):

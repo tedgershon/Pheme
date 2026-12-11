@@ -3,15 +3,20 @@ import { CATEGORIES } from "../constants";
 import {
   BOARD_PERIODS,
   type BoardPeriod,
+  DEFAULT_POSITION_FILTERS,
   leaderboardFilters,
   leaderboardPath,
   marketsPath,
   marketsTopic,
+  POSITION_STATUSES,
   parseLeaderboardSegments,
+  positionFilters,
+  positionsPath,
   topicFromSlug,
   topicSlug,
   unfilteredPath,
 } from "../filter-paths";
+import { MARKET_SORTS, marketSortFromParam } from "../market-sort";
 
 // The slugs in #133. A new category needs a row here.
 const SLUGS: Record<string, string> = {
@@ -91,6 +96,42 @@ describe("Markets paths", () => {
     expect(unfilteredPath(`/markets/${MARKET_ID}`)).toBe(
       `/markets/${MARKET_ID}`,
     );
+  });
+});
+
+describe("Markets sorting", () => {
+  it.each(MARKET_SORTS)("%s is kept beside the topic", (sort) => {
+    expect(marketsPath("Greek Life", sort)).toBe(
+      `/markets/greek-life?sort=${sort}`,
+    );
+    expect(marketsPath(null, sort)).toBe(`/markets?sort=${sort}`);
+    expect(marketSortFromParam(sort)).toBe(sort);
+  });
+
+  it.each([null, "", "default", "POOL-LOW"])("%j is the default", (param) => {
+    expect(marketSortFromParam(param)).toBeNull();
+  });
+});
+
+describe("Positions filters", () => {
+  it.each(TOPICS)("%s round-trips with every status and sort", (_, topic) => {
+    for (const status of POSITION_STATUSES) {
+      for (const sort of [null, ...MARKET_SORTS]) {
+        const filters = { topic, status, sort };
+        const url = new URL(positionsPath("/portfolio", filters), "http://x");
+        expect(url.pathname).toBe("/portfolio");
+        expect(positionFilters(url.searchParams)).toEqual(filters);
+      }
+    }
+  });
+
+  it("leaves the defaults out and ignores unknown values", () => {
+    expect(positionsPath("/profile", DEFAULT_POSITION_FILTERS)).toBe(
+      "/profile",
+    );
+    expect(
+      positionFilters(new URLSearchParams("topic=chess&status=won&sort=abc")),
+    ).toEqual(DEFAULT_POSITION_FILTERS);
   });
 });
 

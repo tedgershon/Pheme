@@ -1,11 +1,16 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { useDailyClaimState } from "@/components/daily-claim-banner";
+import {
+  PositionFilter,
+  usePositionFilters,
+} from "@/components/position-filter";
 import { PositionStakes } from "@/components/position-stakes";
 import { TartanCoin } from "@/components/tartan-coin";
+import { TransactionHistory } from "@/components/transaction-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,28 +24,15 @@ import {
 } from "@/lib/daily-claim";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
-import { summarizePositions } from "@/lib/portfolio-positions";
+import { filterPositions } from "@/lib/portfolio-positions";
 import { primaryName } from "@/lib/public-name";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
-import { marketQuery, marketsQuery } from "@/lib/query/queries/markets";
-import {
-  portfolioQuery,
-  proposedMarketsQuery,
-  transactionsQuery,
-} from "@/lib/query/queries/portfolio";
-import type { Market, TransactionType } from "@/lib/types";
+import { proposedMarketsQuery } from "@/lib/query/queries/portfolio";
+import type { Market } from "@/lib/types";
+import { usePositions } from "@/lib/use-positions";
 import { cn } from "@/lib/utils";
-
-const TX_LABELS: Record<TransactionType, string> = {
-  initial_grant: "Initial Grant",
-  bet_placement: "Bet Placed",
-  payout: "Payout",
-  daily_claim: "Daily Claim",
-  resolution_vote_reward: "Voter Reward",
-  refund: "Refund",
-};
 
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return "-";
@@ -55,11 +47,12 @@ function formatDate(dateStr: string | null | undefined): string {
 
 export default function PortfolioPage() {
   const { user } = useMe();
-  const { data: markets = [] } = useQuery(marketsQuery());
-  const { data: bets, isPending: betsPending } = useQuery(portfolioQuery());
-  const { data: transactions, isPending: txsPending } = useQuery(
-    transactionsQuery(),
-  );
+  const {
+    positions,
+    isPending: positionsPending,
+    marketsPending,
+  } = usePositions(user.id);
+  const { filters, activeCount } = usePositionFilters();
   const { data: proposedMarkets, isPending: proposedPending } = useQuery(
     proposedMarketsQuery(),
   );
@@ -86,34 +79,7 @@ export default function PortfolioPage() {
     }
   }
 
-  function getMarketById(id: string) {
-    return markets.find((m) => m.id === id);
-  }
-
-  const positions = bets && summarizePositions(bets, user.id);
-  // The market list is paginated. Look up older markets with option stakes by ID.
-  const optionMarkets =
-    positions?.filter(
-      (position) =>
-        [...position.stakes.values()].some((stake) => stake.optionId) &&
-        !getMarketById(position.marketId)?.options,
-    ) ?? [];
-  const optionMarketDetails = useQueries({
-    queries: optionMarkets.map((position) => marketQuery(position.marketId)),
-  });
-  const optionMarketsById = new Map(
-    optionMarkets.map((position, index) => [
-      position.marketId,
-      optionMarketDetails[index].data,
-    ]),
-  );
-  const userTxs = transactions
-    ?.filter((t) => t.user_id === user.id)
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-
+  const shownPositions = positions && filterPositions(positions, filters);
   const activeBets = positions
     ?.flatMap((position) => [...position.stakes.values()])
     .reduce((sum, stake) => sum + stake.amount, 0);
@@ -174,12 +140,12 @@ export default function PortfolioPage() {
           <p className="flex items-center gap-1.5 text-2xl leading-8 font-extrabold tracking-[-0.02em] tabular-nums">
             <TartanCoin size={22} />
             {activeBets?.toLocaleString() ??
-              (betsPending ? "…" : "Unavailable")}
+              (positionsPending ? "…" : "Unavailable")}
           </p>
           <p className="text-xs text-muted-foreground">
             {positions
               ? `Across ${positions.length} ${positions.length === 1 ? "position" : "positions"}`
-              : betsPending
+              : positionsPending
                 ? "Loading positions..."
                 : "Positions are unavailable."}
           </p>
@@ -188,50 +154,58 @@ export default function PortfolioPage() {
       </div>
 
       <section id="positions" className="space-y-3 scroll-mt-20">
-        <h2 className="flex items-center gap-2 text-xl leading-7 font-bold tracking-[-0.025em]">
-          Positions
-          {positions && (
-            <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold tracking-normal text-muted-foreground tabular-nums">
-              {positions.length}
+        {/* The count is last, so its changing width never moves the icon. */}
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
+            Positions
+          </h2>
+          <PositionFilter />
+          {shownPositions && (
+            <span
+              data-testid="positions-count"
+              className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold text-muted-foreground tabular-nums"
+            >
+              {activeCount > 0
+                ? `${shownPositions.length} of ${positions.length}`
+                : positions.length}
+              <span className="sr-only"> positions</span>
             </span>
           )}
-        </h2>
-        {!bets ? (
+        </div>
+        {!shownPositions ? (
           <output className="block text-sm text-muted-foreground">
-            {betsPending
+            {positionsPending
               ? "Loading positions..."
               : "Positions are unavailable."}
           </output>
-        ) : positions?.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No positions yet.</p>
+        ) : shownPositions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {positions.length === 0
+              ? "No positions yet."
+              : marketsPending
+                ? "Loading positions..."
+                : "No positions match these filters."}
+          </p>
         ) : (
           <div className="max-h-[420px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
-            {positions?.map((position) => {
-              const market =
-                optionMarketsById.get(position.marketId) ??
-                getMarketById(position.marketId);
-              return (
-                <Link
-                  key={position.marketId}
-                  href={marketPath({
-                    id: position.marketId,
-                    slug: market?.slug ?? position.slug,
-                  })}
-                  className="block space-y-1 px-4 py-3 transition-colors hover:bg-muted/50"
-                >
-                  <p className="text-sm leading-snug font-medium">
-                    {market?.title ??
-                      position.title ??
-                      "Market details unavailable"}
-                  </p>
-                  <PositionStakes
-                    position={position}
-                    market={market}
-                    showProbability
-                  />
-                </Link>
-              );
-            })}
+            {shownPositions.map((position) => (
+              <Link
+                key={position.marketId}
+                href={marketPath({
+                  id: position.marketId,
+                  slug: position.slug,
+                })}
+                className="block space-y-1 px-4 py-3 transition-colors hover:bg-muted/50"
+              >
+                <p className="text-sm leading-snug font-medium">
+                  {position.title ??
+                    (marketsPending
+                      ? "Loading market..."
+                      : "Market details unavailable")}
+                </p>
+                <PositionStakes position={position} showProbability />
+              </Link>
+            ))}
           </div>
         )}
       </section>
@@ -370,63 +344,13 @@ export default function PortfolioPage() {
         </section>
       )}
 
-      <section id="transactions" className="space-y-3 scroll-mt-20">
-        <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
-          Transaction History
-        </h2>
-        {!transactions ? (
-          <output className="block text-sm text-muted-foreground">
-            {txsPending
-              ? "Loading transactions..."
-              : "Transaction history is unavailable."}
-          </output>
-        ) : (
-          userTxs?.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              No transactions yet.
-            </p>
-          )
-        )}
-        <Card size="sm" className="!gap-0 !py-0">
-          <CardContent className="divide-y divide-border !p-0">
-            {userTxs?.map((tx) => {
-              const market = tx.market_id ? getMarketById(tx.market_id) : null;
-              const isPositive = tx.amount > 0;
-
-              return (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between px-4 py-2"
-                >
-                  <div>
-                    <p className="text-sm font-medium">
-                      {TX_LABELS[tx.transaction_type]}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {market?.title ??
-                        (tx.market_id
-                          ? "Market details unavailable"
-                          : "Account")}
-                      {" · "}
-                      {new Date(tx.created_at).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </p>
-                  </div>
-                  <span
-                    className={`flex items-center gap-0.5 text-sm font-semibold ${isPositive ? "text-success" : "text-danger"}`}
-                  >
-                    {isPositive ? "+" : ""}
-                    <TartanCoin size={14} />
-                    {Math.abs(tx.amount).toLocaleString()}
-                  </span>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      </section>
+      <TransactionHistory
+        userId={user.id}
+        // An older API sends no title with each transaction.
+        marketTitles={
+          new Map(positions?.map(({ marketId, title }) => [marketId, title]))
+        }
+      />
     </div>
   );
 }

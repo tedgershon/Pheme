@@ -44,6 +44,7 @@ import type {
   ReviewMarketRequest,
   RewardsResponse,
   Transaction,
+  TransactionCategory,
   UserBadge,
   UserDirectoryPage,
   UserProfile,
@@ -625,6 +626,10 @@ export function getPortfolio(opts?: FetchOpts): Promise<Bet[]> {
 }
 
 export interface ListTransactionsParams {
+  category?: TransactionCategory;
+  /** YYYY-MM-DD in New York, included in the range; so is `end_date`. */
+  start_date?: string;
+  end_date?: string;
   limit?: number;
   offset?: number;
 }
@@ -634,6 +639,9 @@ export function getTransactions(
   opts?: FetchOpts,
 ): Promise<Transaction[]> {
   const sp = new URLSearchParams();
+  if (params?.category) sp.set("category", params.category);
+  if (params?.start_date) sp.set("start_date", params.start_date);
+  if (params?.end_date) sp.set("end_date", params.end_date);
   if (params?.limit != null) sp.set("limit", String(params.limit));
   if (params?.offset != null) sp.set("offset", String(params.offset));
   const qs = sp.toString();

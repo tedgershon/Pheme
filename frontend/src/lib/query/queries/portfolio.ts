@@ -15,6 +15,8 @@ export const transactionsQuery = (params?: api.ListTransactionsParams) =>
     queryKey: queryKeys.portfolio.transactions(params),
     queryFn: ({ signal }) => api.getTransactions(params, { signal }),
     staleTime: STALE.TRANSACTIONS,
+    // Keep the last rows on screen while a changed filter loads.
+    placeholderData: (previous) => previous,
   });
 
 export const proposedMarketsQuery = () =>

@@ -29,6 +29,11 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   listMarkets: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/portfolio",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 vi.mock("@/lib/query/queries/auth", () => ({
   useMe: () => ({
     user: {
@@ -203,11 +208,11 @@ it("retains a known portfolio position when market and transaction lookups fail"
   client.setQueryData(portfolioQuery().queryKey, [bet]);
   await Promise.all([
     client.prefetchQuery({
-      ...marketsQuery(),
+      ...marketQuery(general.id),
       queryFn: () => Promise.reject(new Error("markets down")),
     }),
     client.prefetchQuery({
-      ...transactionsQuery(),
+      ...transactionsQuery({}),
       queryFn: () => Promise.reject(new Error("transactions down")),
     }),
   ]);

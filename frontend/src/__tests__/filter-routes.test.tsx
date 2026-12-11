@@ -81,7 +81,31 @@ describe("Markets routes", () => {
     expect(view.type).toBe(MarketsView);
     expect(view.props.topic).toBeNull();
     await MarketsView(view.props);
-    expect(listMarkets).toHaveBeenCalledWith(undefined, expect.anything());
+    expect(listMarkets).toHaveBeenCalledExactlyOnceWith(
+      { limit: 100, offset: 0 },
+      expect.anything(),
+    );
+  });
+
+  it("reads every page of the listing, keeping one copy of each market", async () => {
+    const page = (from: number, count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) => ({ id: `m${from + i}` }) as Market,
+      );
+    vi.mocked(listMarkets)
+      .mockResolvedValueOnce(page(0, 100))
+      // A market created between requests moves m99 onto this page too.
+      .mockResolvedValueOnce(page(99, 100))
+      .mockResolvedValueOnce(page(199, 3));
+    const view = (await MarketsView({ topic: null })) as ReactElement<{
+      state: DehydratedState;
+    }>;
+    expect(vi.mocked(listMarkets).mock.calls.map(([p]) => p?.offset)).toEqual([
+      0, 100, 200,
+    ]);
+    const markets = view.props.state.queries[0].state.data as Market[];
+    expect(markets.map((m) => m.id)).toEqual(page(0, 202).map((m) => m.id));
   });
 
   it.each(CATEGORIES.map((topic) => [topicSlug(topic), topic]))(
@@ -94,7 +118,7 @@ describe("Markets routes", () => {
       expect(view.props.topic).toBe(topic);
       await MarketsView(view.props);
       expect(listMarkets).toHaveBeenCalledWith(
-        { category: topic },
+        { category: topic, limit: 100, offset: 0 },
         expect.anything(),
       );
       expect(getMarket).not.toHaveBeenCalled();

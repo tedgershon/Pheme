@@ -3,16 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CategoryFilter } from "@/components/category-filter";
 import { buildPriceHistory } from "@/components/hottest-market";
 import { MarketCard, MarketStatusBadge } from "@/components/market-card";
-import {
-  getMarketPool,
-  getOutcomes,
-  OutcomeRows,
-} from "@/components/market-outcomes";
+import { getOutcomes, OutcomeRows } from "@/components/market-outcomes";
+import { MarketSortFilter } from "@/components/market-sort-filter";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
@@ -22,13 +19,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { CATEGORIES } from "@/lib/constants";
 import { marketsPath, marketsTopic, pushFilterPath } from "@/lib/filter-paths";
 import { marketPath } from "@/lib/market-paths";
+import { marketSortFromParam, sortMarkets } from "@/lib/market-sort";
 import {
   betsForMarketQuery,
-  marketsQuery,
+  fullMarketsQuery,
   trendingMarketsQuery,
 } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
-import { getMarketProbability, isMarketOpen } from "@/lib/types";
+import { getMarketPool, getMarketProbability, isMarketOpen } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const SOFT_CARD =
@@ -269,25 +267,25 @@ function SectionTitle({ title, count }: { title: string; count: number }) {
 }
 
 export default function MarketsClient() {
-  // The path is the filter: /markets/<topic>, or /markets for All.
+  // The URL is the filter: /markets/<topic>, or /markets for All, with
+  // ?sort= for an order other than the listing's own.
   const selectedCategory = marketsTopic(usePathname());
-  const { data, isPending } = useQuery(
-    marketsQuery(selectedCategory ? { category: selectedCategory } : undefined),
-  );
+  const sort = marketSortFromParam(useSearchParams().get("sort"));
+  const { data, isPending } = useQuery(fullMarketsQuery(selectedCategory));
   const filtered = data ?? [];
 
   function isPendingResolutionStatus(status: Market["status"]) {
     return status === "pending_resolution" || status === "disputed";
   }
 
-  const openMarkets = filtered.filter(isMarketOpen);
-  const pendingResolutionMarkets = filtered.filter((m) =>
+  const sorted = sortMarkets(filtered, sort);
+  const openMarkets = sorted.filter(isMarketOpen);
+  const pendingResolutionMarkets = sorted.filter((m) =>
     isPendingResolutionStatus(m.status),
   );
-  const closedMarkets = filtered.filter(
+  const closedMarkets = sorted.filter(
     (m) => !isMarketOpen(m) && !isPendingResolutionStatus(m.status),
   );
-
   return (
     <div className="space-y-6 pt-4 pb-8">
       <section className="space-y-4">
@@ -314,11 +312,19 @@ export default function MarketsClient() {
             {data && <NewestMarkets markets={filtered} />}
           </div>
         )}
-        <CategoryFilter
-          categories={CATEGORIES}
-          selected={selectedCategory}
-          onSelect={(category) => pushFilterPath(marketsPath(category))}
-        />
+        <div className="flex items-start gap-2">
+          <CategoryFilter
+            categories={CATEGORIES}
+            selected={selectedCategory}
+            onSelect={(category) => pushFilterPath(marketsPath(category, sort))}
+          />
+          <MarketSortFilter
+            value={sort}
+            onChange={(next) =>
+              pushFilterPath(marketsPath(selectedCategory, next))
+            }
+          />
+        </div>
       </section>
 
       {isPending ? (

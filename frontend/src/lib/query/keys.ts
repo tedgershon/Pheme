@@ -24,6 +24,8 @@ export const queryKeys = {
   markets: {
     all: ["markets"] as const,
     list: (p?: ListMarketsParams) => ["markets", "list", p ?? {}] as const,
+    fullList: (category: string | null) =>
+      ["markets", "full-list", category] as const,
     detail: (id: string) => ["markets", "detail", id] as const,
     hot: (limit?: number) => ["markets", "hot", limit ?? 5] as const,
     trending: (limit?: number) => ["markets", "trending", limit ?? 3] as const,

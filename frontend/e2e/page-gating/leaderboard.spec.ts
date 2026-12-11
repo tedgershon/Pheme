@@ -76,7 +76,7 @@ test("points filters stay available with no results and load the selected standi
   await expect(page.getByText("Second bettor")).toBeVisible();
   // Points are signed and end in "pts", never with the coin.
   await expect(page.getByText("+10", { exact: true })).toHaveCount(2);
-  await pickTopic(page, "All topics");
+  await pickTopic(page, "All");
   await expect(page.getByText("No calls have resolved yet")).toBeVisible();
 });
 

@@ -140,7 +140,13 @@ async def list_markets(
             query = query.eq("creator_id", current_user["id"])
         if category:
             query = query.contains("categories", [category])
-        result = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
+        # The ID keeps pages stable when markets share a creation time.
+        result = (
+            query.order("created_at", desc=True)
+            .order("id")
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
 
         markets = _normalize_for_response(result.data or [], service)
         markets = [market for market in markets if _can_read_market(market, current_user)]

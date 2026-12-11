@@ -5,6 +5,11 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
+import {
+  filterPopup,
+  openFilters,
+  openMarketsSort,
+} from "../support/section-filters";
 import { type Device, SHORT_SCREENS } from "./devices";
 
 const banner = (page: Page) => page.getByRole("banner");
@@ -99,10 +104,43 @@ test("navbar menus fit short screens", async ({ page, signInAs }) => {
     await open(topics, dining);
     await expectReachable(
       device,
-      page.getByRole("menuitemradio", { name: "All topics" }),
+      page.getByRole("menuitemradio", { name: "All" }),
     );
     await expectReachable(device, dining);
     await page.keyboard.press("Escape");
+  }
+});
+
+test("the filter pop-ups fit short screens", async ({ page, signInAs }) => {
+  await signInAs("user");
+  for (const device of SHORT_SCREENS) {
+    await page.setViewportSize(device);
+    await page.goto("/portfolio");
+    for (const section of ["positions", "transactions"] as const) {
+      const popup = await openFilters(page, section);
+      await expectReachable(
+        device,
+        popup.getByRole("button", { name: "Clear" }),
+      );
+      await expectReachable(
+        device,
+        section === "positions"
+          ? popup.getByRole("combobox", { name: "Sort by" })
+          : popup.getByLabel("To"),
+      );
+      await page.keyboard.press("Escape");
+      await expect(filterPopup(page, section)).toHaveCount(0);
+    }
+    await page.goto("/markets");
+    const markets = await openMarketsSort(page);
+    await expectReachable(
+      device,
+      markets.getByRole("button", { name: "Yes / No" }),
+    );
+    await expectReachable(
+      device,
+      markets.getByRole("button", { name: "Clear" }),
+    );
   }
 });
 

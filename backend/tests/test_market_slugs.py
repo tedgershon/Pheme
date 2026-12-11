@@ -102,12 +102,18 @@ def test_portfolio_bets_carry_the_market_summary(as_role, seed_market, seed_bet)
     market = seed_market(creator_role="admin", slug="will-buggy-raxes-run")
     bet = seed_bet(market, "user", "YES")
     # The HTTP fixture does not perform PostgREST joins.
-    bet["markets"] = {key: market[key] for key in ("slug", "title", "status")}
+    fields = (
+        "id", "slug", "title", "status", "created_at", "close_at", "categories",
+        "market_type", "yes_pool_total", "no_pool_total",
+    )
+    bet["markets"] = {**{key: market[key] for key in fields}, "options": []}
     response = as_role("user").get("/api/portfolio")
     assert response.status_code == 200
     mine = next(row for row in response.json() if row["id"] == bet["id"])
     assert (mine["market_id"], mine["market_slug"]) == (market["id"], "will-buggy-raxes-run")
     assert (mine["market_title"], mine["market_status"]) == (market["title"], market["status"])
+    assert (mine["market"]["id"], mine["market"]["categories"]) == (market["id"], market["categories"])
+    assert (mine["market"]["yes_pool_total"], mine["market"]["options"]) == (market["yes_pool_total"], [])
 
 
 def test_portfolio_includes_older_positions_beyond_one_database_page(
