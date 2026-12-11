@@ -1,5 +1,5 @@
 // Shareable Leaderboard filter paths (#133):
-// /leaderboard[/month|/all][/<category>]. This week and All topics have no
+// /leaderboard[/month|/all][/<category>]. This week and All have no
 // segment. Each case picks one topic across all three periods, walks Back and
 // Forward, clears the topic, then opens every period's link directly.
 
@@ -60,13 +60,10 @@ const ALL_TOPICS = TOPIC_OPTIONS[0];
 const leaderboardPath = (period: PeriodOption, topic: TopicOption) =>
   joinPath("/leaderboard", period.segment, topic.slug);
 
-const topicName = (topic: TopicOption) =>
-  topic.slug ? topic.label : "All topics";
-
 async function pickTopic(page: Page, topic: TopicOption) {
   await page.getByRole("button", { name: /^Category:/ }).click();
   await page
-    .getByRole("menuitemradio", { name: topicName(topic), exact: true })
+    .getByRole("menuitemradio", { name: topic.label, exact: true })
     .click();
 }
 
@@ -127,7 +124,7 @@ async function expectBoard(
   }
   await expect(
     page.getByRole("button", {
-      name: `Category: ${topicName(topic)}`,
+      name: `Category: ${topic.label}`,
       exact: true,
     }),
   ).toBeVisible();

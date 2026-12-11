@@ -4,7 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronDown, Tag } from "lucide-react";
 import { CATEGORIES } from "@/lib/constants";
 
-const ALL = "All topics";
+const ALL = "All";
 
 /**
  * Single-topic filter for the rankings. Opens from its trigger

@@ -162,7 +162,7 @@ Routes from `frontend/src/app/`, plus explicitly planned pages. This is intended
 | `/portfolio` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Shows current user's bets only. |
 | `/profile` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Own identity (username, and Andrew ID marked Private), streaks, recent positions and equipped badges. |
 | `/profile/edit` | `redirect→/sign-in` | `redirect→/sign-in` | `render` | `render` | `render` | Edit own display name and photo. Username and optional display name are editable; Andrew ID is read-only, locked and marked Private. |
-| `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking: This week, All topics. |
+| `/leaderboard` | `render` | `render` | `render` | `render` | `render` | Public ranking: This week, All. |
 | `/leaderboard/[[...filters]]` | `render` | `render` | `render` | `render` | `render` | Filtered ranking: an optional period (`month` or `all`) and then an optional topic slug, such as `/leaderboard/month/greek-life`. `/leaderboard/week` and `/leaderboard/week/<category>` redirect to the path without `week`; other segments are 404. |
 | `/privacy-policy` | `render` | `render` | `render` | `render` | `render` | Public privacy policy, linked from sign-in. |
 | `/terms-of-service` | `render` | `render` | `render` | `render` | `render` | Public terms of service, linked from sign-in. |
