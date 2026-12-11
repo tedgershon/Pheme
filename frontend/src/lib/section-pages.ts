@@ -45,11 +45,3 @@ export function pageWindow({ expanded, page }: SectionView, pageSize: number) {
     ? { size: pageSize, page: Math.max(page, 0) }
     : { size: PREVIEW_SIZE, page: 0 };
 }
-
-/**
- * Splits a response that asked for one row more than a page holds, so a full
- * last page is told apart from one with more after it.
- */
-export function splitLookahead<T>(rows: readonly T[], size: number) {
-  return { rows: rows.slice(0, size), hasNext: rows.length > size };
-}

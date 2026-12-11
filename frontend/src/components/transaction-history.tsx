@@ -142,16 +142,12 @@ export function TransactionHistory({
   const transactions = data?.rows.filter((t) => t.user_id === userId);
   // From the last page shown while the next loads, so the controls (and the
   // focus on them) stay put; `busy` holds them until it arrives.
-  const hasNext = !!data?.hasNext;
+  const total = data?.total ?? 0;
   const activeCount = [category !== "all", start, end].filter(Boolean).length;
   // A later page that fails to load says so, apart from the end of history.
   const pageFailed = isError && view.expanded && view.page > 0;
-  const canExpand = view.expanded
-    ? isPlaceholderData ||
-      view.page > 0 ||
-      hasNext ||
-      (transactions?.length ?? 0) > PREVIEW_SIZE
-    : hasNext;
+  const canExpand =
+    total > PREVIEW_SIZE || (view.expanded && isPlaceholderData);
 
   return (
     <section ref={section} id="transactions" className="space-y-3 scroll-mt-20">
@@ -263,7 +259,10 @@ export function TransactionHistory({
           view={view}
           // Show less stays reachable from a page that failed to load.
           canExpand={canExpand || isError}
-          hasNext={hasNext}
+          pageCount={Math.max(
+            view.page + 1,
+            Math.ceil(total / TRANSACTIONS_PAGE_SIZE),
+          )}
           busy={isPlaceholderData}
           onToggle={toggle}
           onPage={goTo}

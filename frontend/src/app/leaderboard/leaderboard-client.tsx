@@ -1,25 +1,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Crown,
-  Info,
-  TrendingUp,
-  Trophy,
-} from "lucide-react";
+import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BadgeCircle } from "@/components/badge";
+import { PageNumbers } from "@/components/page-numbers";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SegmentedControl } from "@/components/segmented-control";
 import { StreakFlame } from "@/components/streak-pill";
 import { TopicMenu } from "@/components/topic-menu";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
   BOARD_PERIODS,
@@ -327,15 +319,6 @@ function PointsBoard({
     requestAnimationFrame(() => {
       const section = ranking.current;
       if (!section) return;
-      // Previous and Next only render where they lead somewhere, so the
-      // button just pressed can disappear; keep focus on the one left.
-      if (!section.contains(document.activeElement)) {
-        section
-          .querySelector<HTMLButtonElement>(
-            "nav[aria-label='Ranking pages'] button",
-          )
-          ?.focus();
-      }
       // Bring the top of the new page into view when the reader has scrolled
       // past it, as they have after reaching the controls below the list.
       if (section.getBoundingClientRect().top < 0) {
@@ -443,38 +426,20 @@ function PointsBoard({
           </>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
+          <PageNumbers
+            label="Ranking pages"
+            page={page}
+            count={pageCount}
+            onPage={goTo}
+          />
           <p
             aria-live="polite"
-            className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
+            className="ml-auto flex items-center gap-2 text-xs font-medium text-muted-foreground"
           >
             <Info aria-hidden="true" className="size-3.5" />
             Showing {end - start > 1 ? `${start + 1}–${end}` : end} of{" "}
             {rankedCount(entries.length)}
           </p>
-          {pageCount > 1 && (
-            <nav aria-label="Ranking pages" className="ml-auto flex gap-2">
-              {page > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => goTo(page - 1)}
-                >
-                  <ChevronLeft aria-hidden="true" data-icon="inline-start" />
-                  Previous
-                </Button>
-              )}
-              {page < pageCount - 1 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => goTo(page + 1)}
-                >
-                  Next
-                  <ChevronRight aria-hidden="true" data-icon="inline-end" />
-                </Button>
-              )}
-            </nav>
-          )}
         </div>
       </section>
     </div>

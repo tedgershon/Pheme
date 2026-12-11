@@ -640,11 +640,11 @@ export type TransactionFilterParams = Omit<
   "limit" | "offset"
 >;
 
-export function getTransactions(
+export function getTransactionsPage(
   params?: ListTransactionsParams,
   opts?: FetchOpts,
-): Promise<Transaction[]> {
-  const sp = new URLSearchParams();
+): Promise<{ rows: Transaction[]; total: number }> {
+  const sp = new URLSearchParams({ include_total: "true" });
   if (params?.category) sp.set("category", params.category);
   if (params?.start_date) sp.set("start_date", params.start_date);
   if (params?.end_date) sp.set("end_date", params.end_date);

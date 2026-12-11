@@ -45,7 +45,10 @@ async function mockLedger(page: Page, ledger: Ledger) {
       });
     }
     return route.fulfill({
-      json: entries(ledger.count).slice(offset, offset + limit),
+      json: {
+        rows: entries(ledger.count).slice(offset, offset + limit),
+        total: ledger.count,
+      },
     });
   });
   return offsets;
@@ -56,8 +59,8 @@ function sectionControls(section: Locator, noun: string) {
   return {
     toggle: section.getByRole("button", { name: /^Show (more|less)$/ }),
     pages,
-    previous: pages.getByRole("button", { name: `Previous ${noun} page` }),
-    next: pages.getByRole("button", { name: `Next ${noun} page` }),
+    number: (n: number) =>
+      pages.getByRole("button", { name: `Page ${n}`, exact: true }),
   };
 }
 
@@ -112,13 +115,11 @@ test("each section previews five, then pages on its own", async ({
   await expect(held).toHaveCount(10);
   await expect(held.first()).toContainText(`${markets[2].title}YES4`);
   await expect(held.first()).toContainText("NO2");
-  await expect(pos.pages).toContainText("Page 1 of 2");
-  await expect(pos.previous).toBeDisabled();
-  await pos.next.click();
+  await expect(pos.number(1)).toHaveAttribute("aria-current", "page");
+  await pos.number(2).click();
   await expect(held).toHaveText([new RegExp(markets[0].title)]);
-  await expect(pos.pages).toContainText("Page 2 of 2");
-  await expect(pos.next).toBeDisabled();
-  await expect(pos.next).toBeFocused();
+  await expect(pos.number(2)).toHaveAttribute("aria-current", "page");
+  await expect(pos.number(2)).toBeFocused();
   // Totals still count the whole account.
   await expect(page.getByTestId("positions-count")).toHaveText("11 positions");
   await expect(page.getByText("Across 11 positions")).toBeVisible();
@@ -127,50 +128,48 @@ test("each section previews five, then pages on its own", async ({
   // Transactions: four full pages, then the 61st entry.
   await tx.toggle.click();
   await expect(rows).toHaveCount(15);
-  await expect(tx.pages).toContainText("Page 1");
-  await expect(tx.previous).toBeDisabled();
+  await expect(tx.number(1)).toHaveAttribute("aria-current", "page");
   const seen = [...(await rows.allTextContents())];
   for (const shown of [2, 3, 4, 5]) {
-    await tx.next.click();
-    await expect(tx.pages).toContainText(`Page ${shown}`);
+    await tx.number(shown).click();
+    await expect(tx.number(shown)).toHaveAttribute("aria-current", "page");
     await expect(rows.first()).toContainText(`Entry ${(shown - 1) * 15 + 1} `);
     seen.push(...(await rows.allTextContents()));
   }
   expect(seen.map((row) => row.split(" · ")[0])).toEqual(entryTitles(1, 61));
   await expect(rows).toHaveCount(1);
-  await expect(tx.next).toBeDisabled();
-  await expect(tx.next).toBeFocused();
+  await expect(tx.number(5)).toBeFocused();
   // Paging one section left the other where it was.
   await expect(held).toHaveText([new RegExp(markets[0].title)]);
-  await pos.previous.click();
+  await pos.number(1).click();
   await expect(held).toHaveCount(10);
   await expect(rows).toHaveText([/^Entry 61 · /]);
 
   // A positions filter sends only Positions back to its first page.
-  await pos.next.click();
-  await expect(pos.pages).toContainText("Page 2 of 2");
+  await pos.number(2).click();
+  await expect(pos.number(2)).toHaveAttribute("aria-current", "page");
   await applyFilters(page, "positions", {
     selects: [["Sort by", "Size · smallest pool first"]],
   });
-  await expect(pos.pages).toContainText("Page 1 of 2");
-  await expect(tx.pages).toContainText("Page 5");
+  await expect(pos.number(1)).toHaveAttribute("aria-current", "page");
+  await expect(tx.number(5)).toHaveAttribute("aria-current", "page");
   // ...and a transactions filter sends only Transactions back.
   await applyFilters(page, "transactions", { chips: [["Type", "Markets"]] });
-  await expect(tx.pages).toContainText("Page 1");
+  await expect(tx.number(1)).toHaveAttribute("aria-current", "page");
   await expect(rows).toHaveCount(15);
-  await expect(pos.pages).toContainText("Page 1 of 2");
+  await expect(pos.number(1)).toHaveAttribute("aria-current", "page");
   expect(asked.at(-1)).toBe(0);
 
   // Show less returns to the preview; expanding again starts on page one.
-  await tx.next.click();
-  await expect(tx.pages).toContainText("Page 2");
+  await tx.number(2).click();
+  await expect(tx.number(2)).toHaveAttribute("aria-current", "page");
   await tx.toggle.click();
   await expect(tx.toggle).toHaveText("Show more");
   await expect(tx.toggle).toHaveAttribute("aria-expanded", "false");
   await expect(rows).toHaveCount(5);
   await expect(tx.pages).toHaveCount(0);
   await tx.toggle.click();
-  await expect(tx.pages).toContainText("Page 1");
+  await expect(tx.number(1)).toHaveAttribute("aria-current", "page");
   await expect(rows.first()).toContainText("Entry 1 ");
   await pos.toggle.click();
   await expect(held).toHaveCount(5);
@@ -200,33 +199,30 @@ test("a full last page, a single page, an empty list and a failed page", async (
   // 60 entries end on a full fourth page with no Next.
   await tx.toggle.click();
   for (const shown of [2, 3, 4]) {
-    await tx.next.click();
-    await expect(tx.pages).toContainText(`Page ${shown}`);
+    await tx.number(shown).click();
+    await expect(tx.number(shown)).toHaveAttribute("aria-current", "page");
   }
   await expect(rows).toHaveCount(15);
   await expect(rows.last()).toContainText("Entry 60 ");
-  await expect(tx.next).toBeDisabled();
 
   // A page that fails says so, unlike the end of history, and can be retried.
   ledger.failAt = 30;
   await page.goto("/portfolio");
   await tx.toggle.click();
-  await tx.next.click();
-  await tx.next.click();
+  await tx.number(3).click();
   const failed = history.getByRole("alert");
   await expect(failed).toContainText(
     "Page 3 of your transactions could not load.",
   );
   await expect(rows).toHaveCount(0);
-  await expect(tx.pages).toContainText("Page 3");
-  await expect(tx.next).toBeDisabled();
-  await expect(tx.previous).toBeEnabled();
+  await expect(tx.number(3)).toHaveAttribute("aria-current", "page");
+  await expect(tx.number(1)).toBeEnabled();
   await expect(history.getByText("No more transactions.")).toHaveCount(0);
   ledger.failAt = undefined;
   await failed.getByRole("button", { name: "Try again" }).click();
   await expect(rows.first()).toContainText("Entry 31 ");
   await expect(failed).toHaveCount(0);
-  await expect(tx.next).toBeEnabled();
+  await expect(tx.number(4)).toBeEnabled();
 
   // Twelve entries fit one page: Show more, but no page controls.
   ledger.count = 12;

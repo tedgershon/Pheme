@@ -229,17 +229,14 @@ test("transactions filter by type and date across the whole ledger", async ({
   const bets = history.getByText("Bet Placed", { exact: true });
   const claims = history.getByText("Daily Claim", { exact: true });
   const none = history.getByText("No transactions match these filters.");
-  const next = history.getByRole("button", { name: "Next transactions page" });
+  const fourth = history.getByRole("button", { name: "Page 4" });
   await expect(bets).toHaveCount(5);
   // Pages of 15 (#184) reach the claim, which the first 50 rows never held.
   await history.getByRole("button", { name: "Show more" }).click();
   await expect(bets).toHaveCount(15);
   await expect(history.getByText(market.title)).toHaveCount(15);
   await expect(claims).toHaveCount(0);
-  for (const shown of [2, 3, 4]) {
-    await next.click();
-    await expect(history.getByText(`Page ${shown}`)).toBeVisible();
-  }
+  await fourth.click();
   await expect(bets).toHaveCount(5);
   await expect(claims).toHaveCount(1);
 
@@ -247,7 +244,7 @@ test("transactions filter by type and date across the whole ledger", async ({
   await applyFilters(page, "transactions", { chips: [["Type", "Claims"]] });
   await expect(claims).toHaveCount(1);
   await expect(bets).toHaveCount(0);
-  await expect(next).toHaveCount(0);
+  await expect(fourth).toHaveCount(0);
 
   // The pop-up stays open, and a date applies as soon as it is complete.
   const popup = await openFilters(page, "transactions");

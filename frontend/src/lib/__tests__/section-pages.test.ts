@@ -11,7 +11,6 @@ import {
   pageWindow,
   type SectionView,
   slicePage,
-  splitLookahead,
   TRANSACTIONS_PAGE_SIZE,
 } from "../section-pages";
 import type { Bet } from "../types";
@@ -109,50 +108,20 @@ describe("slicePage", () => {
 });
 
 describe("transaction pages", () => {
-  /** Serves `count` rows the way the API pages them. */
-  function serve(
-    count: number,
-    { size, page }: { size: number; page: number },
-  ) {
-    const offset = page * size;
-    return numbers(count).slice(offset, offset + size + 1);
-  }
-
-  it.each([
-    [61, 5],
-    [60, 4],
-    [45, 3],
-    [15, 1],
-    [0, 1],
-  ])("reaches all %i entries on %i pages of fifteen", (count, pages) => {
-    const seen = [];
-    for (let page = 0; ; page++) {
-      const window = pageWindow(expandedAt(page), TRANSACTIONS_PAGE_SIZE);
-      const { rows, hasNext } = splitLookahead(serve(count, window), 15);
-      seen.push(...rows);
-      if (!hasNext) {
-        expect(page + 1).toBe(pages);
-        break;
-      }
-    }
-    expect(seen).toEqual(numbers(count));
-  });
-
-  it("previews five and knows whether more follow", () => {
-    const window = pageWindow(preview, TRANSACTIONS_PAGE_SIZE);
-    expect(window).toEqual({ size: PREVIEW_SIZE, page: 0 });
-    expect(splitLookahead(serve(5, window), PREVIEW_SIZE).hasNext).toBe(false);
-    expect(splitLookahead(serve(6, window), PREVIEW_SIZE)).toEqual({
-      rows: numbers(5),
-      hasNext: true,
+  it("previews five transactions", () => {
+    expect(pageWindow(preview, TRANSACTIONS_PAGE_SIZE)).toEqual({
+      size: PREVIEW_SIZE,
+      page: 0,
     });
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("asks the owner's ledger for one row past the page, with its filters", async () => {
-    const rows = numbers(16).map((i) => ({ id: `t${i}` }));
-    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(rows)));
+  it("asks the owner's ledger for a page and its total, with its filters", async () => {
+    const rows = numbers(15).map((i) => ({ id: `t${i}` }));
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ rows, total: 61 })));
     vi.stubGlobal("fetch", fetch);
     const qc = new QueryClient();
     try {
@@ -162,12 +131,13 @@ describe("transaction pages", () => {
       );
       const page = await qc.fetchQuery(query);
       expect(page.rows).toHaveLength(15);
-      expect(page.hasNext).toBe(true);
+      expect(page.total).toBe(61);
       const url = new URL(fetch.mock.calls[0][0]);
       expect(url.pathname).toBe("/api/transactions");
       expect(Object.fromEntries(url.searchParams)).toEqual({
         category: "markets",
-        limit: "16",
+        limit: "15",
+        include_total: "true",
         offset: "30",
       });
       // A claim adds to the ledger, so every cached page refreshes.

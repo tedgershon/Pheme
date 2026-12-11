@@ -69,36 +69,35 @@ test("pages through cached points and resets when the period changes", async ({
   const ranking = page.getByRole("region", { name: "Points ranking" });
   const tie = ranking.getByText("T-15", { exact: true });
   const pinned = ranking.getByRole("list", { name: "Your rank" });
-  const next = ranking.getByRole("button", { name: "Next" });
-  const previous = ranking.getByRole("button", { name: "Previous" });
+  const second = ranking.getByRole("button", { name: "Page 2" });
+  const first = ranking.getByRole("button", { name: "Page 1" });
   await expect(pinned).toContainText("Player 16");
   await expect(
     ranking.getByRole("listitem").filter({ hasText: "Player 15" }),
   ).toContainText("T-15");
-  await expect(previous).toHaveCount(0);
+  await expect(first).toHaveAttribute("aria-current", "page");
   const fetched = requests.length;
 
-  // The button pressed can disappear; focus moves to the one left.
-  await next.focus();
+  await second.focus();
   await page.keyboard.press("Enter");
   await expect(tie).toBeVisible();
   await expect(pinned).toHaveCount(0);
   await expect(ranking.getByRole("listitem")).toContainText("You");
-  await expect(next).toHaveCount(0);
-  await expect(previous).toBeFocused();
+  await expect(second).toHaveAttribute("aria-current", "page");
+  await expect(second).toBeFocused();
 
-  await page.keyboard.press("Enter");
+  await first.click();
   await expect(pinned).toBeVisible();
-  await expect(previous).toHaveCount(0);
-  await expect(next).toBeFocused();
-  await next.click();
-  await expect(next).toHaveCount(0);
+  await expect(first).toHaveAttribute("aria-current", "page");
+  await expect(first).toBeFocused();
+  await second.click();
+  await expect(second).toHaveAttribute("aria-current", "page");
   expect(requests).toHaveLength(fetched);
 
   await page.getByRole("button", { name: "This month" }).click();
   await expect(ranking.getByText("Showing 1–15 of 20")).toBeVisible();
-  await expect(previous).toHaveCount(0);
-  await expect(next).toBeVisible();
+  await expect(first).toHaveAttribute("aria-current", "page");
+  await expect(second).toBeVisible();
 });
 
 test("shows the range and your podium place when all students fit on the podium", async ({

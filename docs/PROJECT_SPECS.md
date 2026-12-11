@@ -219,19 +219,19 @@ supplied images in `frontend/public/assets/`.
 - Positions and Transaction History on Portfolio each show their first 5
   entries, with Show more when there are more. Expanded, Positions shows 10
   markets a page and Transaction History 15 entries a page, each with its own
-  Previous and Next; Show less returns to the preview, and expanding again
+  numbered page buttons. Show less returns to the preview, and expanding again
   starts on page one. Positions are filtered and ordered in full before they
   are paged; a change to one section's filters sends only that section back to
   page one. Transaction History pages through `GET /api/transactions` (newest
-  first, then by ID for the same instant), asking for one row more than a page
-  holds to learn whether another follows, so every ledger entry is reachable.
+  first, then by ID for the same instant), requesting the filtered total with
+  `include_total=true` to show all page numbers, so every ledger entry is reachable.
   A page that fails to load says so and offers Try again.
 - The Leaderboard opens on **This week** and **All**. Its main ranking
   uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
   (`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
   The page requests the top 100 for the chosen period and topic and shows 15
   a page: the podium and ranks 4 to 15 first, then 15 list rows per page.
-  Previous appears from the second page and Next until the last. Paging reuses the fetched results, and changing the period
+  Numbered buttons select a page directly, with the visible range on their right. Paging reuses the fetched results, and changing the period
   or topic returns to the first page. The signed-in user's row is highlighted
   on its own page and pinned above or below the rows on the others.
 - Points measure net profit from bets using the `bet_placement`, `payout` and `refund`

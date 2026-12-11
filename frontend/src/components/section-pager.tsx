@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type RefObject, useState } from "react";
+import { PageNumbers } from "@/components/page-numbers";
 import { Button } from "@/components/ui/button";
 import type { SectionView } from "@/lib/section-pages";
 
@@ -39,10 +39,6 @@ function keepPlace(section: RefObject<HTMLElement | null>) {
   });
 }
 
-/**
- * Show more / Show less, and Previous and Next once expanded. A disabled
- * button stays focusable, so the one just pressed keeps focus at either end.
- */
 export function SectionPager({
   noun,
   listId,
@@ -50,7 +46,6 @@ export function SectionPager({
   view,
   canExpand,
   pageCount,
-  hasNext,
   busy = false,
   onToggle,
   onPage,
@@ -62,16 +57,14 @@ export function SectionPager({
   view: SectionView;
   /** More entries than the preview holds. */
   canExpand: boolean;
-  /** Unknown when the server only says whether another page follows. */
-  pageCount?: number;
-  hasNext: boolean;
+  pageCount: number;
   /** A page is loading: hold both directions until it settles. */
   busy?: boolean;
   onToggle: () => void;
   onPage: (page: number) => void;
 }) {
   const { expanded, page } = view;
-  const paged = expanded && (page > 0 || hasNext);
+  const paged = expanded && pageCount > 1;
   if (!canExpand && !paged) return null;
 
   const go = (next: number) => {
@@ -79,12 +72,12 @@ export function SectionPager({
     keepPlace(section);
   };
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex flex-wrap items-center justify-center gap-3">
       {canExpand && (
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
-          className="h-7 px-0 text-xs"
+          className="h-8 rounded-full px-4 text-xs"
           aria-expanded={expanded}
           aria-controls={listId}
           onClick={() => {
@@ -96,42 +89,13 @@ export function SectionPager({
         </Button>
       )}
       {paged && (
-        <nav
-          aria-label={`${noun} pages`}
-          className="ml-auto flex items-center gap-2"
-        >
-          <p
-            aria-live="polite"
-            className="text-xs font-medium text-muted-foreground tabular-nums"
-          >
-            Page {page + 1}
-            {pageCount ? ` of ${pageCount}` : ""}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="data-disabled:pointer-events-none data-disabled:opacity-50"
-            aria-label={`Previous ${noun} page`}
-            focusableWhenDisabled
-            disabled={busy || page === 0}
-            onClick={() => go(page - 1)}
-          >
-            <ChevronLeft aria-hidden="true" data-icon="inline-start" />
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="data-disabled:pointer-events-none data-disabled:opacity-50"
-            aria-label={`Next ${noun} page`}
-            focusableWhenDisabled
-            disabled={busy || !hasNext}
-            onClick={() => go(page + 1)}
-          >
-            Next
-            <ChevronRight aria-hidden="true" data-icon="inline-end" />
-          </Button>
-        </nav>
+        <PageNumbers
+          label={`${noun} pages`}
+          page={page}
+          count={pageCount}
+          onPage={go}
+          busy={busy}
+        />
       )}
     </div>
   );

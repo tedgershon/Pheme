@@ -236,7 +236,6 @@ export default function PortfolioPage() {
             }}
             canExpand={positionsPage.canExpand}
             pageCount={positionsPage.pageCount}
-            hasNext={positionsPage.page < positionsPage.pageCount - 1}
             onToggle={positionsView.toggle}
             onPage={positionsView.goTo}
           />
