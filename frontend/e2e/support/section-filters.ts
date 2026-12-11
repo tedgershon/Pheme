@@ -67,6 +67,14 @@ export async function applyFilters(
   await expect(popup).toHaveCount(0);
 }
 
+/** Restores the section's defaults from its pop-up. */
+export async function clearFilters(page: Page, section: FilterSection) {
+  const popup = await openFilters(page, section);
+  await popup.getByRole("button", { name: "Clear" }).click();
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+}
+
 /** Markets' sort icon, whose name and icon give the order in effect. */
 export function marketsSortButton(page: Page) {
   return page.getByRole("button", { name: /^Sort markets(: .+)?$/ });

@@ -4,6 +4,7 @@ import { expect, type SeededMarket, test } from "../fixtures";
 import { ROLE_IDS } from "../support/local-stack";
 import {
   applyFilters,
+  clearFilters,
   filterButton,
   openFilters,
   selectFilter,
@@ -100,9 +101,7 @@ test("positions filter by topic, status and order, and the profile preview does 
   await expect(
     positions.getByText("No positions match these filters."),
   ).toBeVisible();
-  await positions
-    .getByRole("button", { name: "Clear filters for positions" })
-    .click();
+  await clearFilters(page, "positions");
   await expect(held).toHaveCount(6);
   await expect(page).toHaveURL(/\/portfolio$/);
 });
@@ -237,6 +236,17 @@ test("transactions filter by type and date across the whole ledger", async ({
 
   // The pop-up stays open, and a date applies as soon as it is complete.
   const popup = await openFilters(page, "transactions");
+  const type = popup.getByRole("group", { name: "Type" });
+  await expect(type.getByRole("button")).toHaveText([
+    "All",
+    "Claims",
+    "Markets",
+    "Resolutions",
+  ]);
+  await type.getByRole("button", { name: "Resolutions" }).click();
+  await expect(none).toBeVisible();
+  await type.getByRole("button", { name: "Claims" }).click();
+  await expect(claims).toHaveCount(1);
   const from = popup.getByLabel("From");
   const to = popup.getByLabel("To");
   const setDates = async (first: string, last: string) => {
@@ -289,9 +299,7 @@ test("transactions filter by type and date across the whole ledger", async ({
   );
 
   // Clearing one section's filter leaves the other's alone.
-  await page
-    .getByRole("button", { name: "Clear filters for transactions" })
-    .click();
+  await clearFilters(page, "transactions");
   await expect(bets).toHaveCount(50);
   await expect(filterButton(page, "positions")).toHaveAccessibleName(
     "Filter positions, 1 active",
