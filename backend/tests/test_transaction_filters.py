@@ -1,5 +1,6 @@
 """Transaction History filters (#169): category, Eastern dates and paging."""
 
+import math
 from datetime import datetime, timedelta
 
 import pytest
@@ -116,3 +117,22 @@ def test_transactions_carry_the_market_title(as_role, seed_market, seed_transact
     seed_transactions((CLAIM, day(1)))
     response = as_role("user").get("/api/transactions")
     assert [row["market_title"] for row in response.json()] == [market["title"], None]
+
+
+@pytest.mark.parametrize("count", [61, 60])
+def test_pages_reach_every_entry_once_through_tied_times(as_role, seed_transactions, count):
+    """Portfolio asks for 16 rows per page of 15 to learn whether another follows (#184)."""
+    # Three rows share each instant, so ties span page boundaries.
+    ids = seed_transactions(*((CLAIM, day(1 + i // 3)) for i in range(count)))
+    seen, page = [], 0
+    while True:
+        rows = fetch(as_role, limit=16, offset=page * 15)
+        seen.extend(rows[:15])
+        page += 1
+        if len(rows) <= 15:
+            break
+    assert page == math.ceil(count / 15)
+    # Each entry once: newest first, and by ID, also descending, within an instant.
+    assert seen == [
+        row_id for _, row_id in sorted(((i // 3, row_id) for i, row_id in enumerate(ids)), reverse=True)
+    ]
