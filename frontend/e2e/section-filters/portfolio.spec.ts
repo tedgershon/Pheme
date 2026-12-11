@@ -6,6 +6,7 @@ import {
   applyFilters,
   filterButton,
   openFilters,
+  selectFilter,
 } from "../support/section-filters";
 import { serviceClient } from "../support/supabase";
 
@@ -71,26 +72,30 @@ test("positions filter by topic, status and order, and the profile preview does 
   const held = positions.getByRole("link");
   await expect(held).toHaveCount(6);
   await applyFilters(page, "positions", {
-    choices: [
-      ["Topic", "Sports"],
-      ["Position status", "Open"],
+    selects: [
+      ["Category", "Sports"],
+      ["Sort by", "Yes % · highest first"],
     ],
-    sort: "Yes % · highest first",
+    chips: [["Market status", "Open"]],
   });
   await expect(held).toContainText(titles([small, disputed]));
-  await applyFilters(page, "positions", { sort: "Pool size · high to low" });
+  await applyFilters(page, "positions", {
+    selects: [["Sort by", "Size · largest pool first"]],
+  });
   await expect(page).toHaveURL(
     /\/portfolio\?topic=sports&status=open&sort=pool-high$/,
   );
   await expect(held).toContainText(titles([disputed, small]));
-  await expect(positions.getByRole("heading")).toHaveText("Positions2 of 6");
+  await expect(page.getByTestId("positions-count")).toHaveText(
+    "2 of 6 positions",
+  );
   await expect(page.getByText("Across 6 positions")).toBeVisible();
 
   await applyFilters(page, "positions", {
-    choices: [["Position status", "Closed"]],
+    chips: [["Market status", "Closed"]],
   });
   await expect(held).toContainText(titles([settled]));
-  await applyFilters(page, "positions", { choices: [["Topic", "Buggy"]] });
+  await applyFilters(page, "positions", { selects: [["Category", "Buggy"]] });
   await expect(held).toHaveCount(0);
   await expect(
     positions.getByText("No positions match these filters."),
@@ -100,6 +105,84 @@ test("positions filter by topic, status and order, and the profile preview does 
     .click();
   await expect(held).toHaveCount(6);
   await expect(page).toHaveURL(/\/portfolio$/);
+});
+
+test("positions choices apply at once, and Clear keeps the pop-up open", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("user");
+  await page.goto("/portfolio");
+  const button = filterButton(page, "positions");
+  const popup = await openFilters(page, "positions");
+  const clear = popup.getByRole("button", { name: "Clear" });
+  const category = popup.getByRole("combobox", { name: "Category" });
+  const sort = popup.getByRole("combobox", { name: "Sort by" });
+  await expect(popup.getByRole("button")).toHaveText([
+    "Clear",
+    "All",
+    "Open",
+    "Closed",
+  ]);
+  await expect(clear).toBeDisabled();
+  await expect(category).toHaveText("All");
+  await expect(sort).toHaveText("Most recent bet first");
+
+  await expect(page.getByTestId("positions-count")).toBeVisible();
+  const iconBox = await button.boundingBox();
+
+  // Every order has an icon, the same as on Markets, with the default first.
+  await sort.click();
+  const options = page.getByRole("option");
+  await expect(options).toHaveText([
+    "Most recent bet first",
+    "Size · largest pool first",
+    "Size · smallest pool first",
+    "Date · soonest closing first",
+    "Date · latest closing first",
+    "Y%Yes % · highest first",
+    "N%No % · highest first",
+  ]);
+  for (const [i, icon] of [
+    "history",
+    "arrow-down-wide-narrow",
+    "arrow-down-narrow-wide",
+    "calendar-arrow-down",
+    "calendar-arrow-up",
+  ].entries()) {
+    await expect(options.nth(i).locator(`svg.lucide-${icon}`)).toBeVisible();
+  }
+  // Escape closes the list but not the pop-up around it.
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(popup).toBeVisible();
+  await expect(sort).toBeFocused();
+
+  // By keyboard: All, then Buggy.
+  await category.press("Enter");
+  await expect(page.getByRole("option", { name: "All" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(category).toHaveText("Buggy");
+  await expect(page).toHaveURL(/\/portfolio\?topic=buggy$/);
+  await expect(category).toBeFocused();
+  await popup.getByRole("button", { name: "Open" }).click();
+  await expect(page).toHaveURL(/\?topic=buggy&status=open$/);
+  // The icon, and so the pop-up, stays put while the count beside it changes.
+  expect(await button.boundingBox()).toEqual(iconBox);
+  await selectFilter(popup, "Sort by", "No % · highest first");
+  await expect(page).toHaveURL(/\?topic=buggy&status=open&sort=no$/);
+  await expect(button).toHaveAccessibleName("Filter positions, 3 active");
+
+  await clear.click();
+  await expect(page).toHaveURL(/\/portfolio$/);
+  await expect(popup).toBeVisible();
+  await expect(clear).toBeDisabled();
+  await expect(category).toHaveText("All");
+  await expect(sort).toHaveText("Most recent bet first");
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+  await expect(button).toBeFocused();
 });
 
 test("transactions filter by type and date across the whole ledger", async ({
@@ -148,41 +231,61 @@ test("transactions filter by type and date across the whole ledger", async ({
   await expect(history.getByText(market.title)).toHaveCount(50);
   await expect(claims).toHaveCount(0);
 
-  await applyFilters(page, "transactions", { choices: [["Type", "Claims"]] });
+  await applyFilters(page, "transactions", { chips: [["Type", "Claims"]] });
   await expect(claims).toHaveCount(1);
   await expect(bets).toHaveCount(0);
 
-  const submitDates = async (from: string, to: string) => {
-    const popup = await openFilters(page, "transactions");
-    await popup.getByLabel("From").fill(from);
-    await popup.getByLabel("To").fill(to);
-    await popup.getByRole("button", { name: "Apply" }).click();
-    return popup;
-  };
-  const setDates = async (from: string, to: string) => {
-    // Let the pop-up finish closing, or the next fill lands in this one.
-    await expect(await submitDates(from, to)).toHaveCount(0);
+  // The pop-up stays open, and a date applies as soon as it is complete.
+  const popup = await openFilters(page, "transactions");
+  const from = popup.getByLabel("From");
+  const to = popup.getByLabel("To");
+  const setDates = async (first: string, last: string) => {
+    await from.fill("");
+    await to.fill(last);
+    await from.fill(first);
   };
   // Either bound alone, both days included, then a range without the claim.
-  for (const [from, to] of [
-    [claimDay, claimDay],
-    [claimDay, ""],
-    ["", claimDay],
-  ]) {
-    await setDates(from, to);
+  for (const [first, last, active] of [
+    [claimDay, claimDay, 3],
+    [claimDay, "", 2],
+    ["", claimDay, 2],
+  ] as const) {
+    await setDates(first, last);
+    await expect(filterButton(page, "transactions")).toHaveAccessibleName(
+      `Filter transactions, ${active} active`,
+    );
     await expect(claims).toHaveCount(1);
   }
   await setDates(dayBefore, dayBefore);
   await expect(none).toBeVisible();
 
-  const popup = await submitDates(claimDay, dayBefore);
-  await expect(popup.getByRole("alert")).toHaveText(
+  // Neither a range out of order nor a half-typed year changes the list.
+  await from.fill(claimDay);
+  const error = popup.getByRole("alert");
+  await expect(error).toHaveText(
     "The end date must be on or after the start date.",
   );
+  await expect(none).toBeVisible();
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === "/api/transactions") {
+      asked.push(searchParams.get("start_date") ?? "");
+    }
+  });
+  await popup.getByRole("button", { name: "Clear" }).click();
+  await expect(error).toHaveCount(0);
+  await expect(from).toHaveValue("");
+  await expect(bets).toHaveCount(50);
+  const [year, month, day] = claimDay.split("-");
+  await from.pressSequentially(`${month}${day}${year}`);
+  await expect(from).toHaveValue(claimDay);
+  await expect.poll(() => asked.at(-1)).toBe(claimDay);
+  expect(asked.filter((date) => date && date !== claimDay)).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(popup).toHaveCount(0);
   await expect(filterButton(page, "transactions")).toHaveAccessibleName(
-    "Filter transactions, 3 active",
+    "Filter transactions, 1 active",
   );
 
   // Clearing one section's filter leaves the other's alone.

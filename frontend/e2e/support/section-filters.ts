@@ -1,7 +1,7 @@
-// The filter icon and pop-up that Positions and Transaction History share, and
-// the Markets sort panel, which applies a choice at once (#169).
+// The filter pop-ups on Positions and Transaction History, and the Markets sort
+// panel. Each applies a choice at once (#169).
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export type FilterSection = "positions" | "transactions";
 
@@ -26,24 +26,44 @@ export async function openFilters(page: Page, section: FilterSection) {
   return popup;
 }
 
-/** Chooses the options by name and the sort by label, then applies them. */
+/** Picks an option from one of the pop-up's drop-downs. */
+export async function selectFilter(
+  popup: Locator,
+  label: string,
+  option: string,
+) {
+  const select = popup.getByRole("combobox", { name: label, exact: true });
+  await select.click();
+  const list = popup.page().getByRole("listbox");
+  await list.getByRole("option", { name: option, exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await expect(select).toContainText(option);
+}
+
+/** Makes the choices, which apply at once, then closes the pop-up. */
 export async function applyFilters(
   page: Page,
   section: FilterSection,
   {
-    choices = [],
-    sort,
-  }: { choices?: [group: string, option: string][]; sort?: string },
+    chips = [],
+    selects = [],
+  }: {
+    chips?: [group: string, option: string][];
+    selects?: [label: string, option: string][];
+  },
 ) {
   const popup = await openFilters(page, section);
-  for (const [group, option] of choices) {
-    await popup
-      .getByRole("group", { name: group, exact: true })
-      .getByRole("button", { name: option, exact: true })
-      .click();
+  for (const [label, option] of selects) {
+    await selectFilter(popup, label, option);
   }
-  if (sort) await popup.getByLabel("Sort by").selectOption(sort);
-  await popup.getByRole("button", { name: "Apply" }).click();
+  for (const [group, option] of chips) {
+    const chip = popup
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("button", { name: option, exact: true });
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.keyboard.press("Escape");
   await expect(popup).toHaveCount(0);
 }
 

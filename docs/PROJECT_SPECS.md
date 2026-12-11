@@ -199,21 +199,24 @@ supplied images in `frontend/public/assets/`.
   with totals by side or option. Transaction History still lists each bet.
 - The Portfolio page shows the signed-in user's positions, transactions and
   proposed markets. Each endpoint scopes its query to the caller.
-- Positions on Portfolio filter by topic and by All, Open or Closed, and sort by
-  the same choices as Markets or by most recent bet (the default). A position is
-  Open until its market resolves, including while the market is closed to bets or
-  disputed; a final refund also closes it. Pool size and percentages describe the
-  whole market. Filters leave the balance and position totals account-wide. The
-  choice is kept in the URL (`topic`, `status`, `sort`). Recent positions on
-  Profile has no filter and lists the three most recent.
+- Positions on Portfolio filter by category and by market status (All, Open or
+  Closed), and sort by the same orders and icons as Markets or by most recent
+  bet (the default). A position is Open until its market resolves, including
+  while the market is closed to bets or disputed; a final refund also closes it.
+  Size and percentages describe the whole market. Filters leave the balance and
+  position totals account-wide. The choice is kept in the URL (`topic`,
+  `status`, `sort`). Recent positions on Profile has no filter and lists the
+  three most recent.
 - Transaction History filters by type and by an optional first and last day.
   Claims are daily claims; Markets are bets, payouts, refunds and voter rewards;
   Other is the starting grant and any other ledger type. Both days are included
   and follow Eastern time. `GET /api/transactions` applies `category`,
   `start_date` and `end_date` to the caller's whole ledger before `limit` and
   `offset`. This filter is separate from the positions filter and is not kept in
-  the URL.
-- The Leaderboard opens on **This week** across all topics. Its main ranking
+  the URL. Both pop-ups open from an icon after the section title. Each choice
+  applies as it is made and leaves the pop-up open, and Clear restores the
+  defaults. A date range applies once both dates are complete and in order.
+- The Leaderboard opens on **This week** and **All**. Its main ranking
   uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
   (`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
   The page requests the top 100 for the chosen period and topic and shows 15
@@ -247,7 +250,7 @@ supplied images in `frontend/public/assets/`.
   defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
   canonical path. Top climbers follows the topic and shows This week for All
   time. Hot streaks always shows the overall ranking.
-- The blue sort icon after the Markets topics opens **Sort markets**, with one
+- The white sort icon after the Markets topics opens **Sort markets**, with one
   tile each for Size (coins in the pool), Date (closing time) and Yes / No. The
   first press on a tile sorts by the largest pool, the soonest closing time or
   the highest Yes %; pressing it again alternates with the smallest pool, the

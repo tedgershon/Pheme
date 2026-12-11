@@ -1,15 +1,10 @@
-// The Markets sort panel after the topic chips, and discarding choices in the
-// Positions pop-up (#169). Tie-breaking and percentages are covered in
-// src/lib/__tests__/market-sort.test.ts; topics in filter-paths/markets.spec.ts.
+// The Markets sort panel after the topic chips (#169). Tie-breaking and
+// percentages are covered in src/lib/__tests__/market-sort.test.ts; topics in
+// filter-paths/markets.spec.ts.
 
 import type { Locator, Page } from "@playwright/test";
 import { expect, type SeededMarket, test } from "../fixtures";
-import {
-  filterButton,
-  marketsSortButton,
-  openFilters,
-  openMarketsSort,
-} from "../support/section-filters";
+import { marketsSortButton, openMarketsSort } from "../support/section-filters";
 import { serviceClient } from "../support/supabase";
 
 /** Pressing each tile twice, left to right, gives these orders in turn. */
@@ -297,32 +292,4 @@ test("each tile alternates its two orders, and the icon shows the one in effect"
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(button).toBeFocused();
-});
-
-test("Escape or Cancel discards unapplied positions filters", async ({
-  page,
-  signInAs,
-}) => {
-  await signInAs("user");
-  await page.goto("/portfolio?topic=sports&sort=yes");
-  const button = filterButton(page, "positions");
-  for (const leave of ["Escape", "Cancel"]) {
-    const popup = await openFilters(page, "positions");
-    await expect(
-      popup.getByRole("button", { name: "Sports", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    const sort = popup.getByLabel("Sort by");
-    await expect(sort).toHaveValue("yes");
-    await popup.getByRole("button", { name: "Dining", exact: true }).click();
-    await sort.selectOption("no");
-    if (leave === "Escape") await page.keyboard.press("Escape");
-    else await popup.getByRole("button", { name: "Cancel" }).click();
-    await expect(popup).toHaveCount(0);
-    await expect(button).toBeFocused();
-    await expectUrl(page, "/portfolio?topic=sports&sort=yes");
-  }
-  const popup = await openFilters(page, "positions");
-  await popup.getByRole("button", { name: "Clear" }).click();
-  await expect(button).toBeFocused();
-  await expectUrl(page, "/portfolio");
 });

@@ -18,10 +18,12 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `section-filters/`: the sort icon on Markets and the filter icons on Positions
   and Transaction History (#169): every Markets order within a topic, a shared
   sort link, each sort tile alternating its two orders without moving, the
-  Markets icon showing the order in effect, discarding unapplied Positions
-  choices with focus returned to the icon, Portfolio positions filtered and
-  ordered while the profile preview has no filter, and a daily claim found by type and date behind the first 50 transactions. Use the
-  helpers in `support/section-filters.ts` to choose filters in other tests.
+  Markets icon showing the order in effect, Positions choices applying at once
+  by mouse and keyboard with Clear leaving the pop-up open, Portfolio positions
+  filtered and ordered while the profile preview has no filter, a daily claim
+  found by type and date behind the first 50 transactions, and half-typed or
+  reversed dates leaving that list alone. Use the helpers in
+  `support/section-filters.ts` to choose filters in other tests.
 - `leaderboard/` checks cached Previous and Next navigation (each shown only
   where it leads somewhere, with focus kept on a page button), a tie across the
   page break, the signed-in student's row, filter reset, and a podium-only board.

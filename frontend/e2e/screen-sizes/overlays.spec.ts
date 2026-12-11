@@ -104,7 +104,7 @@ test("navbar menus fit short screens", async ({ page, signInAs }) => {
     await open(topics, dining);
     await expectReachable(
       device,
-      page.getByRole("menuitemradio", { name: "All topics" }),
+      page.getByRole("menuitemradio", { name: "All" }),
     );
     await expectReachable(device, dining);
     await page.keyboard.press("Escape");
@@ -120,11 +120,13 @@ test("the filter pop-ups fit short screens", async ({ page, signInAs }) => {
       const popup = await openFilters(page, section);
       await expectReachable(
         device,
-        popup.getByRole("button", { name: "All", exact: true }).first(),
+        popup.getByRole("button", { name: "Clear" }),
       );
       await expectReachable(
         device,
-        popup.getByRole("button", { name: "Apply" }),
+        section === "positions"
+          ? popup.getByRole("combobox", { name: "Sort by" })
+          : popup.getByLabel("To"),
       );
       await page.keyboard.press("Escape");
       await expect(filterPopup(page, section)).toHaveCount(0);
