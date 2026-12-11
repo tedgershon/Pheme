@@ -1,13 +1,16 @@
 "use client";
 
+import { History } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   ActiveFilters,
   FilterChips,
+  type FilterOption,
   FilterPopover,
-  SortSelect,
-  TopicChips,
+  FilterSelect,
 } from "@/components/filter-popover";
+import { MARKET_SORT_ICONS } from "@/components/sort-icon";
+import { CATEGORIES } from "@/lib/constants";
 import {
   DEFAULT_POSITION_FILTERS,
   type PositionFilters,
@@ -16,7 +19,17 @@ import {
   positionsPath,
   pushFilterPath,
 } from "@/lib/filter-paths";
-import { MARKET_SORT_LABELS } from "@/lib/market-sort";
+import {
+  MARKET_SORT_LABELS,
+  MARKET_SORTS,
+  type MarketSort,
+  marketSortFromParam,
+} from "@/lib/market-sort";
+
+const CATEGORY_OPTIONS = ["All", ...CATEGORIES].map((category) => ({
+  value: category,
+  label: category,
+}));
 
 const STATUS_OPTIONS: { value: PositionStatus; label: string }[] = [
   { value: "all", label: "All" },
@@ -24,12 +37,19 @@ const STATUS_OPTIONS: { value: PositionStatus; label: string }[] = [
   { value: "closed", label: "Closed" },
 ];
 
+const SORT_OPTIONS: FilterOption<MarketSort | "recent">[] = [
+  { value: "recent", label: "Most recent bet first", icon: History },
+  ...MARKET_SORTS.map((sort) => ({
+    value: sort,
+    label: MARKET_SORT_LABELS[sort],
+    ...MARKET_SORT_ICONS[sort],
+  })),
+];
+
 function activeLabels({ topic, status, sort }: PositionFilters) {
   return [
     topic,
-    status === "all"
-      ? null
-      : `${status === "open" ? "Open" : "Closed"} positions`,
+    status === "all" ? null : `${status} markets`,
     sort && MARKET_SORT_LABELS[sort],
   ].filter((label) => label !== null);
 }
@@ -41,8 +61,8 @@ export function usePositionFilters() {
   return {
     filters,
     activeCount: activeLabels(filters).length,
-    apply: (next: PositionFilters) =>
-      pushFilterPath(positionsPath(pathname, next)),
+    apply: (changes: Partial<PositionFilters>) =>
+      pushFilterPath(positionsPath(pathname, { ...filters, ...changes })),
   };
 }
 
@@ -50,31 +70,28 @@ export function PositionFilter() {
   const { filters, activeCount, apply } = usePositionFilters();
   return (
     <FilterPopover
-      label="Filter positions"
-      value={filters}
-      defaults={DEFAULT_POSITION_FILTERS}
+      title="Filter positions"
       activeCount={activeCount}
-      onApply={apply}
+      onClear={() => apply(DEFAULT_POSITION_FILTERS)}
     >
-      {(draft, update) => (
-        <>
-          <TopicChips
-            value={draft.topic}
-            onChange={(topic) => update({ topic })}
-          />
-          <FilterChips
-            label="Position status"
-            options={STATUS_OPTIONS}
-            value={draft.status}
-            onChange={(status) => update({ status })}
-          />
-          <SortSelect
-            value={draft.sort}
-            onChange={(sort) => update({ sort })}
-            defaultLabel="Most recent bet first"
-          />
-        </>
-      )}
+      <FilterSelect
+        label="Category"
+        options={CATEGORY_OPTIONS}
+        value={filters.topic ?? "All"}
+        onChange={(topic) => apply({ topic: topic === "All" ? null : topic })}
+      />
+      <FilterChips
+        label="Market status"
+        options={STATUS_OPTIONS}
+        value={filters.status}
+        onChange={(status) => apply({ status })}
+      />
+      <FilterSelect
+        label="Sort by"
+        options={SORT_OPTIONS}
+        value={filters.sort ?? "recent"}
+        onChange={(sort) => apply({ sort: marketSortFromParam(sort) })}
+      />
     </FilterPopover>
   );
 }

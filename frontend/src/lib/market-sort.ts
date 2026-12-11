@@ -3,8 +3,8 @@
 import { getMarketPool, type Market } from "@/lib/types";
 
 export const MARKET_SORTS = [
-  "pool-low",
   "pool-high",
+  "pool-low",
   "closing-soon",
   "closing-late",
   "yes",
@@ -14,10 +14,10 @@ export const MARKET_SORTS = [
 export type MarketSort = (typeof MARKET_SORTS)[number];
 
 export const MARKET_SORT_LABELS: Record<MarketSort, string> = {
-  "pool-low": "Pool size · low to high",
-  "pool-high": "Pool size · high to low",
-  "closing-soon": "Closing date · soonest first",
-  "closing-late": "Closing date · latest first",
+  "pool-high": "Size · largest pool first",
+  "pool-low": "Size · smallest pool first",
+  "closing-soon": "Date · soonest closing first",
+  "closing-late": "Date · latest closing first",
   yes: "Yes % · highest first",
   no: "No % · highest first",
 };

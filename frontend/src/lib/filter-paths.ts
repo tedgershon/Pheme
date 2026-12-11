@@ -7,7 +7,7 @@
 //
 // An unknown or absent parameter is the default, which is never written.
 //
-// The defaults (All topics, This week) have no segment. Topic slugs come from
+// The defaults (All, This week) have no segment. Topic slugs come from
 // CATEGORIES; none may collide with "all", "create", "week" or "month".
 // Market pages share /markets/<segment> (market-paths.ts): a new category's
 // slug must also be reserved from market slugs in the database
@@ -71,7 +71,7 @@ export const PERIOD_SEGMENTS: Record<BoardPeriod, string> = {
 
 export interface LeaderboardFilters {
   period: BoardPeriod;
-  /** null = All topics */
+  /** null = All */
   topic: string | null;
 }
 
@@ -119,7 +119,7 @@ export const POSITION_STATUSES = ["all", "open", "closed"] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
 
 export interface PositionFilters {
-  /** null = All topics */
+  /** null = All */
   topic: string | null;
   status: PositionStatus;
   /** null = most recent bet first */

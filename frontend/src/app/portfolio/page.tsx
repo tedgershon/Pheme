@@ -155,18 +155,23 @@ export default function PortfolioPage() {
       </div>
 
       <section id="positions" className="space-y-3 scroll-mt-20">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-xl leading-7 font-bold tracking-[-0.025em]">
+        {/* The count is last, so its changing width never moves the icon. */}
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
             Positions
-            {shownPositions && (
-              <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold tracking-normal text-muted-foreground tabular-nums">
-                {activeCount > 0
-                  ? `${shownPositions.length} of ${positions.length}`
-                  : positions.length}
-              </span>
-            )}
           </h2>
           <PositionFilter />
+          {shownPositions && (
+            <span
+              data-testid="positions-count"
+              className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs leading-4 font-semibold text-muted-foreground tabular-nums"
+            >
+              {activeCount > 0
+                ? `${shownPositions.length} of ${positions.length}`
+                : positions.length}
+              <span className="sr-only"> positions</span>
+            </span>
+          )}
         </div>
         <ActivePositionFilters />
         {!shownPositions ? (
