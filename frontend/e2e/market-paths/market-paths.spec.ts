@@ -147,7 +147,11 @@ test("titles that name another /markets path get their own page", async ({
   for (const { label, slug } of CATEGORY_OPTIONS) {
     await page.goto(`/markets/${slug}`);
     await expect(heading(page, "Markets")).toBeVisible();
-    await expect(page.getByText(`Showing: ${label}.`)).toBeVisible();
+    await expect(
+      page
+        .getByTestId("category-filter")
+        .getByRole("button", { name: label, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
   }
   await page.goto("/markets/all");
   await expectPath(page, "/markets");

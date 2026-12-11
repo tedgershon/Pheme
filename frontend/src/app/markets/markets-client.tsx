@@ -5,28 +5,21 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import {
-  ActiveFilters,
-  FilterPopover,
-  SortSelect,
-  TopicChips,
-} from "@/components/filter-popover";
+import { CategoryFilter } from "@/components/category-filter";
 import { buildPriceHistory } from "@/components/hottest-market";
 import { MarketCard, MarketStatusBadge } from "@/components/market-card";
 import { getOutcomes, OutcomeRows } from "@/components/market-outcomes";
+import { MarketSortFilter } from "@/components/market-sort-filter";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { CATEGORIES } from "@/lib/constants";
 import { marketsPath, marketsTopic, pushFilterPath } from "@/lib/filter-paths";
 import { marketPath } from "@/lib/market-paths";
-import {
-  MARKET_SORT_LABELS,
-  marketSortFromParam,
-  sortMarkets,
-} from "@/lib/market-sort";
+import { marketSortFromParam, sortMarkets } from "@/lib/market-sort";
 import {
   betsForMarketQuery,
   fullMarketsQuery,
@@ -293,11 +286,6 @@ export default function MarketsClient() {
   const closedMarkets = sorted.filter(
     (m) => !isMarketOpen(m) && !isPendingResolutionStatus(m.status),
   );
-  const activeFilters = [
-    selectedCategory,
-    sort && MARKET_SORT_LABELS[sort],
-  ].filter((label) => label !== null);
-
   return (
     <div className="space-y-6 pt-4 pb-8">
       <section className="space-y-4">
@@ -305,43 +293,13 @@ export default function MarketsClient() {
           <h1 className="text-3xl leading-9 font-bold tracking-[-0.025em]">
             Markets
           </h1>
-          <div className="flex items-center gap-3">
-            <FilterPopover
-              label="Filter markets"
-              value={{ topic: selectedCategory, sort }}
-              defaults={{ topic: null, sort: null }}
-              activeCount={activeFilters.length}
-              onApply={(next) =>
-                pushFilterPath(marketsPath(next.topic, next.sort))
-              }
-            >
-              {(draft, update) => (
-                <>
-                  <TopicChips
-                    value={draft.topic}
-                    onChange={(topic) => update({ topic })}
-                  />
-                  <SortSelect
-                    value={draft.sort}
-                    onChange={(next) => update({ sort: next })}
-                    defaultLabel="Default"
-                  />
-                </>
-              )}
-            </FilterPopover>
-            <Link
-              href="/markets/create"
-              className={cn(buttonVariants({ size: "lg" }), "px-4")}
-            >
-              Create Market
-            </Link>
-          </div>
+          <Link
+            href="/markets/create"
+            className={cn(buttonVariants({ size: "lg" }), "px-4")}
+          >
+            Create Market
+          </Link>
         </div>
-        <ActiveFilters
-          labels={activeFilters}
-          section="markets"
-          onClear={() => pushFilterPath(marketsPath(null))}
-        />
         {(!selectedCategory || data) && (
           <div
             className={
@@ -354,6 +312,19 @@ export default function MarketsClient() {
             {data && <NewestMarkets markets={filtered} />}
           </div>
         )}
+        <div className="flex items-start gap-2">
+          <MarketSortFilter
+            value={sort}
+            onChange={(next) =>
+              pushFilterPath(marketsPath(selectedCategory, next))
+            }
+          />
+          <CategoryFilter
+            categories={CATEGORIES}
+            selected={selectedCategory}
+            onSelect={(category) => pushFilterPath(marketsPath(category, sort))}
+          />
+        </div>
       </section>
 
       {isPending ? (

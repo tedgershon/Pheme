@@ -15,6 +15,10 @@ import {
 } from "@/lib/market-sort";
 import { cn } from "@/lib/utils";
 
+/** The panel itself, without its width; shared with the Markets filter. */
+export const FILTER_POPUP_CLASS =
+  "max-h-[var(--available-height)] origin-[var(--transform-origin)] overflow-y-auto rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg outline-none transition-[opacity,scale] duration-[160ms] ease-out data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-[120ms] data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0";
+
 interface FilterFormProps<T> {
   label: string;
   /** The filters in effect. */
@@ -68,7 +72,12 @@ export function FilterPopover<T extends object>({
           collisionPadding={16}
           className="z-50"
         >
-          <Popover.Popup className="max-h-[var(--available-height)] w-[min(20rem,calc(100vw-2rem))] origin-[var(--transform-origin)] overflow-y-auto rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg outline-none transition-[opacity,scale] duration-[160ms] ease-out data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-[120ms] data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0">
+          <Popover.Popup
+            className={cn(
+              FILTER_POPUP_CLASS,
+              "w-[min(20rem,calc(100vw-2rem))]",
+            )}
+          >
             {/* Mounted on open, so each opening starts from the filters in effect. */}
             <FilterForm {...form} close={() => setOpen(false)} />
           </Popover.Popup>

@@ -1,5 +1,4 @@
 import { expect, test } from "../fixtures";
-import { applyFilters, filterButton } from "../support/section-filters";
 import { describePage } from "./matrix";
 
 describePage("/");
@@ -38,7 +37,7 @@ test("home shows a featured market and capped open and pending sections", async 
   await expect(
     page.getByRole("heading", { level: 1, name: /Markets/ }),
   ).toHaveCount(0);
-  await expect(filterButton(page, "markets")).toHaveCount(0);
+  await expect(page.getByTestId("category-filter")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Hot Market" })).toBeVisible();
   const featured = page.getByRole("region", { name: "Hot Market" });
   await expect(featured.getByText("Yes", { exact: true })).toBeVisible();
@@ -101,7 +100,7 @@ test("markets route retains full browsing and category filtering", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Markets" }),
   ).toBeVisible();
-  await expect(filterButton(page, "markets")).toBeVisible();
+  await expect(page.getByTestId("category-filter")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: /^Open Markets/ }),
   ).toBeVisible();
@@ -115,7 +114,11 @@ test("markets route retains full browsing and category filtering", async ({
     page.getByText("Markets route resolved test market"),
   ).toBeVisible();
 
-  await applyFilters(page, "markets", { choices: [["Topic", "Clubs"]] });
+  // Markets tagged "All" do not add a second "All" filter button.
+  await expect(
+    page.getByRole("button", { name: "All", exact: true }),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Clubs" }).click();
   await expect(page.getByText(open.title).first()).toBeVisible();
   await expect(
     page.getByText("Markets route resolved test market"),
