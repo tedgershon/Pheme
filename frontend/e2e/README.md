@@ -21,9 +21,16 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   Markets icon showing the order in effect, Positions choices applying at once
   by mouse and keyboard with Clear leaving the pop-up open, Portfolio positions
   filtered and ordered while the profile preview has no filter, a daily claim
-  found by type and date behind the first 50 transactions, and half-typed or
+  found by type and date and on page 4, behind the first 50 transactions, and half-typed or
   reversed dates leaving that list alone. Use the helpers in
   `support/section-filters.ts` to choose filters in other tests.
+- `portfolio-pages/`: the Positions and Transaction History previews and pages
+  on Portfolio (#184): five-entry previews, Show more and Show less, 11 markets
+  with repeated bets on one, 61 and 60 ledger entries (a full last page), one
+  page and none, independent pages and filter resets, focus kept on a disabled
+  page button, and a failed page told apart from the end of history. The
+  ledger is mocked; its server-side paging through tied times is in
+  `backend/tests/test_transaction_filters.py`.
 - `leaderboard/` checks cached Previous and Next navigation (each shown only
   where it leads somewhere, with focus kept on a page button), a tie across the
   page break, the signed-in student's row, filter reset, and a podium-only board.

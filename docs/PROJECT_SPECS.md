@@ -216,6 +216,16 @@ supplied images in `frontend/public/assets/`.
   the URL. Both pop-ups open from an icon after the section title. Each choice
   applies as it is made and leaves the pop-up open, and Clear restores the
   defaults. A date range applies once both dates are complete and in order.
+- Positions and Transaction History on Portfolio each show their first 5
+  entries, with Show more when there are more. Expanded, Positions shows 10
+  markets a page and Transaction History 15 entries a page, each with its own
+  Previous and Next; Show less returns to the preview, and expanding again
+  starts on page one. Positions are filtered and ordered in full before they
+  are paged; a change to one section's filters sends only that section back to
+  page one. Transaction History pages through `GET /api/transactions` (newest
+  first, then by ID for the same instant), asking for one row more than a page
+  holds to learn whether another follows, so every ledger entry is reachable.
+  A page that fails to load says so and offers Try again.
 - The Leaderboard opens on **This week** and **All**. Its main ranking
   uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
   (`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
