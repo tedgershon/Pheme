@@ -34,10 +34,7 @@ function activeLabels({ topic, status, sort }: PositionFilters) {
   ].filter((label) => label !== null);
 }
 
-/**
- * The Positions filters in the page's URL, which Profile and Portfolio share
- * so a link between them can carry the choice.
- */
+/** The Positions filters in the page's URL. */
 export function usePositionFilters() {
   const pathname = usePathname();
   const filters = positionFilters(useSearchParams());

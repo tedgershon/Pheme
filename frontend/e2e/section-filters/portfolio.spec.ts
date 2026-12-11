@@ -1,5 +1,4 @@
-// Filters for positions on Profile and Portfolio, and for Transaction History
-// (#169).
+// Filters for positions and Transaction History on Portfolio (#169).
 
 import { expect, type SeededMarket, test } from "../fixtures";
 import { ROLE_IDS } from "../support/local-stack";
@@ -13,7 +12,7 @@ import { serviceClient } from "../support/supabase";
 const titles = (markets: SeededMarket[]) =>
   markets.map((market) => new RegExp(market.title));
 
-test("positions filter by topic, status and order, and keep the choice into Portfolio", async ({
+test("positions filter by topic, status and order, and the profile preview does not", async ({
   page,
   signInAs,
   seedMarket,
@@ -57,14 +56,20 @@ test("positions filter by topic, status and order, and keep the choice into Port
   }
 
   await signInAs("user");
-  await page.goto("/profile");
+  // The preview ignores filters, including any left in its URL.
+  await page.goto("/profile?topic=sports&sort=pool-high");
   const profile = page.getByRole("region", { name: "Portfolio" });
   const rows = profile.getByRole("listitem");
   const openCount = profile.getByText("Open positions").locator("+ dd");
   await expect(rows).toContainText(titles([dining[2], dining[1], dining[0]]));
   await expect(openCount).toHaveText("5");
+  await expect(filterButton(page, "positions")).toHaveCount(0);
+  await profile.getByRole("link", { name: "View portfolio" }).click();
+  await expect(page).toHaveURL(/\/portfolio$/);
 
-  // The matches are all outside the three-row preview.
+  const positions = page.locator("#positions");
+  const held = positions.getByRole("link");
+  await expect(held).toHaveCount(6);
   await applyFilters(page, "positions", {
     choices: [
       ["Topic", "Sports"],
@@ -72,17 +77,11 @@ test("positions filter by topic, status and order, and keep the choice into Port
     ],
     sort: "Yes % · highest first",
   });
-  await expect(rows).toContainText(titles([small, disputed]));
-  await expect(openCount).toHaveText("5");
+  await expect(held).toContainText(titles([small, disputed]));
   await applyFilters(page, "positions", { sort: "Pool size · high to low" });
-  await expect(rows).toContainText(titles([disputed, small]));
-
-  await profile.getByRole("link", { name: "View portfolio" }).click();
   await expect(page).toHaveURL(
     /\/portfolio\?topic=sports&status=open&sort=pool-high$/,
   );
-  const positions = page.locator("#positions");
-  const held = positions.getByRole("link");
   await expect(held).toContainText(titles([disputed, small]));
   await expect(positions.getByRole("heading")).toHaveText("Positions2 of 6");
   await expect(page.getByText("Across 6 positions")).toBeVisible();

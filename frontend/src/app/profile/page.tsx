@@ -3,19 +3,13 @@
 import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
-import {
-  ActivePositionFilters,
-  PositionFilter,
-  usePositionFilters,
-} from "@/components/position-filter";
 import { PositionStakes } from "@/components/position-stakes";
 import { ProfileBadges } from "@/components/profile-badges";
 import { IdentityList } from "@/components/profile-identity";
 import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
-import { positionsPath } from "@/lib/filter-paths";
-import { filterPositions, isOpenPosition } from "@/lib/portfolio-positions";
+import { isOpenPosition } from "@/lib/portfolio-positions";
 import { primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import { usePositions } from "@/lib/use-positions";
@@ -23,9 +17,7 @@ import { usePositions } from "@/lib/use-positions";
 function ProfilePortfolio() {
   const { user } = useMe();
   const { positions, isPending, marketsPending } = usePositions(user.id);
-  const { filters } = usePositionFilters();
-  const recent = positions && filterPositions(positions, filters).slice(0, 3);
-  // Account-wide, whatever the filters below show.
+  const recent = positions?.slice(0, 3);
   const openStates = positions?.map(isOpenPosition);
   const openCount = openStates?.every((open) => open !== null)
     ? openStates.filter(Boolean).length
@@ -41,7 +33,7 @@ function ProfilePortfolio() {
           Portfolio
         </h2>
         <Link
-          href={positionsPath("/portfolio", filters)}
+          href="/portfolio"
           className={buttonVariants({ variant: "outline", size: "xs" })}
         >
           <Wallet aria-hidden="true" />
@@ -67,11 +59,7 @@ function ProfilePortfolio() {
           </dd>
         </div>
       </dl>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Recent positions</h3>
-        <PositionFilter />
-      </div>
-      <ActivePositionFilters />
+      <h3 className="text-sm font-semibold">Recent positions</h3>
       {recent?.length ? (
         <ul className="divide-y divide-border">
           {recent.map((position) => (
@@ -89,13 +77,11 @@ function ProfilePortfolio() {
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {isPending || (positions?.length && marketsPending)
-            ? "Loading positions…"
-            : !positions
-              ? "Positions are unavailable."
-              : positions.length
-                ? "No positions match these filters."
-                : "No positions yet."}
+          {positions
+            ? "No positions yet."
+            : isPending
+              ? "Loading positions…"
+              : "Positions are unavailable."}
         </p>
       )}
     </section>

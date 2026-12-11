@@ -3,7 +3,7 @@
 //
 //   /markets[/<topic>][?sort=<sort>]
 //   /leaderboard[/month|/all][/<topic>]
-//   /profile and /portfolio[?topic=<topic>&status=open|closed&sort=<sort>]
+//   /portfolio[?topic=<topic>&status=open|closed&sort=<sort>]
 //
 // An unknown or absent parameter is the default, which is never written.
 //
@@ -144,7 +144,7 @@ export function positionFilters(
   };
 }
 
-/** `page` (/profile or /portfolio) with the Positions filters applied. */
+/** `page` with the Positions filters applied. */
 export function positionsPath(
   page: string,
   { topic, status, sort }: PositionFilters,

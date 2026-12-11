@@ -199,14 +199,13 @@ supplied images in `frontend/public/assets/`.
   with totals by side or option. Transaction History still lists each bet.
 - The Portfolio page shows the signed-in user's positions, transactions and
   proposed markets. Each endpoint scopes its query to the caller.
-- Positions on Portfolio and Recent positions on Profile filter by topic and by
-  All, Open or Closed, and sort by the same choices as Markets or by most recent
-  bet (the default). A position is Open until its market resolves, including
-  while the market is closed to bets or disputed; a final refund also closes it.
-  Pool size and percentages describe the whole market. Filters cover every
-  position, not only the three in the profile preview, and leave the balance and
-  position totals account-wide. The choice is kept in the URL (`topic`,
-  `status`, `sort`) and carried by **View portfolio**.
+- Positions on Portfolio filter by topic and by All, Open or Closed, and sort by
+  the same choices as Markets or by most recent bet (the default). A position is
+  Open until its market resolves, including while the market is closed to bets or
+  disputed; a final refund also closes it. Pool size and percentages describe the
+  whole market. Filters leave the balance and position totals account-wide. The
+  choice is kept in the URL (`topic`, `status`, `sort`). Recent positions on
+  Profile has no filter and lists the three most recent.
 - Transaction History filters by type and by an optional first and last day.
   Claims are daily claims; Markets are bets, payouts, refunds and voter rewards;
   Other is the starting grant and any other ledger type. Both days are included
@@ -248,7 +247,7 @@ supplied images in `frontend/public/assets/`.
   defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
   canonical path. Top climbers follows the topic and shows This week for All
   time. Hot streaks always shows the overall ranking.
-- The gold sort icon after the Markets topics opens **Sort markets**, with one
+- The blue sort icon after the Markets topics opens **Sort markets**, with one
   tile each for Size (coins in the pool), Date (closing time) and Yes / No. The
   first press on a tile sorts by the largest pool, the soonest closing time or
   the highest Yes %; pressing it again alternates with the smallest pool, the
