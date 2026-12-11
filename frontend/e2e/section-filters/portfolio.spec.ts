@@ -112,6 +112,8 @@ test("transactions filter by type and date across the whole ledger", async ({
   setBalance,
   apiAs,
 }) => {
+  // Placing 50 bets takes much of the default timeout on CI.
+  test.slow();
   // A claim followed by enough bets to push it off the first 50 rows.
   await setBalance("user", 500);
   await resetDailyClaim("user");
@@ -151,12 +153,16 @@ test("transactions filter by type and date across the whole ledger", async ({
   await expect(claims).toHaveCount(1);
   await expect(bets).toHaveCount(0);
 
-  const setDates = async (from: string, to: string) => {
+  const submitDates = async (from: string, to: string) => {
     const popup = await openFilters(page, "transactions");
     await popup.getByLabel("From").fill(from);
     await popup.getByLabel("To").fill(to);
     await popup.getByRole("button", { name: "Apply" }).click();
     return popup;
+  };
+  const setDates = async (from: string, to: string) => {
+    // Let the pop-up finish closing, or the next fill lands in this one.
+    await expect(await submitDates(from, to)).toHaveCount(0);
   };
   // Either bound alone, both days included, then a range without the claim.
   for (const [from, to] of [
@@ -170,11 +176,12 @@ test("transactions filter by type and date across the whole ledger", async ({
   await setDates(dayBefore, dayBefore);
   await expect(none).toBeVisible();
 
-  const popup = await setDates(claimDay, dayBefore);
+  const popup = await submitDates(claimDay, dayBefore);
   await expect(popup.getByRole("alert")).toHaveText(
     "The end date must be on or after the start date.",
   );
   await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
   await expect(filterButton(page, "transactions")).toHaveAccessibleName(
     "Filter transactions, 3 active",
   );

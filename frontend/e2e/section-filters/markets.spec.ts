@@ -1,24 +1,31 @@
-// Sorting the Markets sections and the shared filter pop-up's Apply, Clear and
-// Cancel (#169). Tie-breaking and percentages are covered in
+// The Markets filter beside the topic chips, and discarding choices in the
+// Positions pop-up (#169). Tie-breaking and percentages are covered in
 // src/lib/__tests__/market-sort.test.ts; topics in filter-paths/markets.spec.ts.
 
 import type { Page } from "@playwright/test";
 import { expect, type SeededMarket, test } from "../fixtures";
 import {
-  applyFilters,
   filterButton,
-  filterPopup,
+  marketsFilterButton,
   openFilters,
+  openMarketsFilter,
 } from "../support/section-filters";
 import { serviceClient } from "../support/supabase";
 
-const SORTS = {
-  "pool-low": "Pool size · low to high",
-  "pool-high": "Pool size · high to low",
-  closing: "Closing date · earliest first",
-  yes: "Yes % · highest first",
-  no: "No % · highest first",
-};
+/** URL value and accessible name, in panel order. */
+const SORTS = new Map([
+  ["pool-low", "Size, low to high"],
+  ["pool-high", "Size, high to low"],
+  ["closing", "Date, earliest closing first"],
+  ["yes", "Yes %, highest first"],
+  ["no", "No %, highest first"],
+]);
+
+async function choose(page: Page, sort: string) {
+  const panel = await openMarketsFilter(page);
+  await panel.getByRole("button", { name: SORTS.get(sort) }).click();
+  await expect(panel).toHaveCount(0);
+}
 
 const section = (page: Page, name: string) =>
   page.locator("section").filter({
@@ -108,7 +115,7 @@ test("each order applies within every section of a topic, from a shareable link"
   const listed = [tied, large, noOnly, legacy, empty];
   await expectView(page, listed, [oldLarge, oldSmall]);
 
-  const orders: [keyof typeof SORTS, SeededMarket[], SeededMarket[]][] = [
+  const orders: [string, SeededMarket[], SeededMarket[]][] = [
     ["pool-low", [empty, noOnly, legacy, tied, large], [oldSmall, oldLarge]],
     ["pool-high", [tied, large, legacy, noOnly, empty], [oldLarge, oldSmall]],
     ["closing", [tied, large, noOnly, empty, legacy], [oldSmall, oldLarge]],
@@ -116,12 +123,9 @@ test("each order applies within every section of a topic, from a shareable link"
     ["no", [noOnly, tied, large, legacy, empty], [oldSmall, oldLarge]],
   ];
   for (const [sort, open, closed] of orders) {
-    await applyFilters(page, "markets", { sort: SORTS[sort] });
+    await choose(page, sort);
     await expectUrl(page, `/markets/sports?sort=${sort}`);
     await expectView(page, open, closed);
-    await expect(
-      page.getByText(`Showing: Sports, ${SORTS[sort]}.`),
-    ).toBeVisible();
   }
 
   const [, noOrder, noClosed] = orders[4];
@@ -138,24 +142,67 @@ test("each order applies within every section of a topic, from a shareable link"
   await tab.close();
 
   // Changing the topic keeps the order.
-  await applyFilters(page, "markets", { choices: [["Topic", "All"]] });
+  await page
+    .getByTestId("category-filter")
+    .getByRole("button", { name: "All", exact: true })
+    .click();
   await expectUrl(page, "/markets?sort=no");
   await expect(section(page, "Open Markets")).toContainText("Elsewhere");
 });
 
-test("unapplied choices are discarded and focus returns to the icon", async ({
+test("the icon shows the choice, and Clear leaves the topic alone", async ({
   page,
 }) => {
-  await page.goto("/markets/sports?sort=yes");
-  const button = filterButton(page, "markets");
-  const popup = filterPopup(page, "markets");
-  await expect(button).toHaveAccessibleName("Filter markets, 2 active");
+  await page.goto("/markets/sports");
+  const button = marketsFilterButton(page);
+  await expect(button).toHaveAccessibleName("Filter markets");
+  const panel = await openMarketsFilter(page);
+  await expect(panel.getByRole("button")).toHaveText([
+    "Size",
+    "Size",
+    "Date",
+    "Yes %",
+    "No %",
+    "Clear",
+  ]);
+  await expect(panel.getByRole("button", { name: "Clear" })).toBeDisabled();
 
+  // Keyboard only: a choice applies at once and focus returns to the icon.
+  const icons = new Set<string | null>();
+  for (const [sort, name] of SORTS) {
+    if (!(await panel.isVisible())) await button.press("Enter");
+    await panel.getByRole("button", { name }).press("Enter");
+    await expect(panel).toHaveCount(0);
+    await expectUrl(page, `/markets/sports?sort=${sort}`);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName(`Filter markets: ${name}`);
+    icons.add(await button.locator("svg").innerHTML());
+  }
+  expect(icons.size).toBe(SORTS.size);
+
+  await openMarketsFilter(page);
+  await expect(panel.locator('[aria-pressed="true"]')).toHaveAccessibleName(
+    SORTS.get("no") ?? "",
+  );
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await expect(panel).toHaveCount(0);
+  await expectUrl(page, "/markets/sports");
+  await expect(button).toHaveAccessibleName("Filter markets");
+});
+
+test("Escape or Cancel discards unapplied positions filters", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("user");
+  await page.goto("/portfolio?topic=sports&sort=yes");
+  const button = filterButton(page, "positions");
   for (const leave of ["Escape", "Cancel"]) {
-    await openFilters(page, "markets");
-    const sports = popup.getByRole("button", { name: "Sports", exact: true });
+    const popup = await openFilters(page, "positions");
+    await expect(
+      popup.getByRole("button", { name: "Sports", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     const sort = popup.getByLabel("Sort by");
-    await expect(sports).toHaveAttribute("aria-pressed", "true");
     await expect(sort).toHaveValue("yes");
     await popup.getByRole("button", { name: "Dining", exact: true }).click();
     await sort.selectOption("no");
@@ -163,21 +210,10 @@ test("unapplied choices are discarded and focus returns to the icon", async ({
     else await popup.getByRole("button", { name: "Cancel" }).click();
     await expect(popup).toHaveCount(0);
     await expect(button).toBeFocused();
-    await expectUrl(page, "/markets/sports?sort=yes");
+    await expectUrl(page, "/portfolio?topic=sports&sort=yes");
   }
-
-  // Keyboard only: open, choose a topic, then apply from the same form.
-  await button.press("Enter");
-  await popup
-    .getByRole("button", { name: "Dining", exact: true })
-    .press("Space");
-  await popup.getByRole("button", { name: "Apply" }).press("Enter");
-  await expect(button).toBeFocused();
-  await expectUrl(page, "/markets/dining?sort=yes");
-
-  await openFilters(page, "markets");
+  const popup = await openFilters(page, "positions");
   await popup.getByRole("button", { name: "Clear" }).click();
   await expect(button).toBeFocused();
-  await expect(button).toHaveAccessibleName("Filter markets");
-  await expectUrl(page, "/markets");
+  await expectUrl(page, "/portfolio");
 });

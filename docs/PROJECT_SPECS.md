@@ -248,10 +248,13 @@ supplied images in `frontend/public/assets/`.
   defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
   canonical path. Top climbers follows the topic and shows This week for All
   time. Hot streaks always shows the overall ranking.
-- The filter icon on Markets opens the topic and **Sort by** choices. An order
-  other than the default is added to the path, such as
-  `/markets/sports?sort=pool-high`, and is kept when the topic changes. The
-  values are `pool-low`, `pool-high`, `closing`, `yes` and `no`. Each order
+- The gold filter icon beside the Markets topics offers five orders: Size low to
+  high or high to low (coins in the pool), Date (earliest closing first), Yes %
+  and No % (highest first). A choice applies at once and its symbol replaces the
+  filter icon; Clear returns to the listing order and keeps the topic. The order
+  is added to the path, such as `/markets/sports?sort=pool-high`, and is kept
+  when the topic changes. The values are `pool-low`, `pool-high`, `closing`,
+  `yes` and `no`. Each order
   applies within Open Markets, Markets Pending Resolution and Closed Markets
   over every listed market; Trending Markets and Newest Markets keep their own
   order. Yes and No percentages compare exact pool shares, and empty pools and

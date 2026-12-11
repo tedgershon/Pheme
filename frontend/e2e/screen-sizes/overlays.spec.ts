@@ -5,7 +5,11 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { filterPopup, openFilters } from "../support/section-filters";
+import {
+  filterPopup,
+  openFilters,
+  openMarketsFilter,
+} from "../support/section-filters";
 import { type Device, SHORT_SCREENS } from "./devices";
 
 const banner = (page: Page) => page.getByRole("banner");
@@ -125,6 +129,16 @@ test("the filter pop-ups fit short screens", async ({ page, signInAs }) => {
       await page.keyboard.press("Escape");
       await expect(filterPopup(page, section)).toHaveCount(0);
     }
+    await page.goto("/markets");
+    const markets = await openMarketsFilter(page);
+    await expectReachable(
+      device,
+      markets.getByRole("button", { name: "Size, low to high" }),
+    );
+    await expectReachable(
+      device,
+      markets.getByRole("button", { name: "Clear" }),
+    );
   }
 });
 

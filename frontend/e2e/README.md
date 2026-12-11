@@ -15,9 +15,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
-- `section-filters/`: the filter icon and pop-up on Markets, Positions and
-  Transaction History (#169): every Markets order within a topic, a shared sort
-  link, discarding unapplied choices with focus returned to the icon, positions
+- `section-filters/`: the filter icons on Markets, Positions and Transaction
+  History (#169): every Markets order within a topic, a shared sort link, the
+  Markets icon showing the choice in effect, discarding unapplied Positions
+  choices with focus returned to the icon, positions
   outside the profile preview and the choice carried into Portfolio, and a
   daily claim found by type and date behind the first 50 transactions. Use the
   helpers in `support/section-filters.ts` to choose filters in other tests.
