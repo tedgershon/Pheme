@@ -77,9 +77,11 @@ test("Portfolio and Profile group repeated bets by market and side", async ({
   const groupedRow = positionRows.filter({ hasText: repeated.title });
   await expect(groupedRow).toHaveCount(1);
   await expect(groupedRow).toContainText(/YES\s*17.*NO\s*6/);
-  await expect(
-    page.locator("#transactions").getByText("Bet Placed", { exact: true }),
-  ).toHaveCount(6);
+  // The five-entry preview also includes settlement entries. Expand the
+  // ledger before checking that repeated bets remain separate transactions.
+  const history = page.locator("#transactions");
+  await history.getByRole("button", { name: "Show more", exact: true }).click();
+  await expect(history.getByText("Bet Placed", { exact: true })).toHaveCount(6);
 });
 
 test("badge choices persist, recover from a failed swap and affect only their track", async ({

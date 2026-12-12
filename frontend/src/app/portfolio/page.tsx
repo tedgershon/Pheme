@@ -2,13 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useDailyClaimState } from "@/components/daily-claim-banner";
 import {
   PositionFilter,
   usePositionFilters,
 } from "@/components/position-filter";
 import { PositionStakes } from "@/components/position-stakes";
+import { SectionPager, useSectionView } from "@/components/section-pager";
 import { TartanCoin } from "@/components/tartan-coin";
 import { TransactionHistory } from "@/components/transaction-history";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,7 @@ import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 import { proposedMarketsQuery } from "@/lib/query/queries/portfolio";
+import { POSITIONS_PAGE_SIZE, slicePage } from "@/lib/section-pages";
 import type { Market } from "@/lib/types";
 import { usePositions } from "@/lib/use-positions";
 import { cn } from "@/lib/utils";
@@ -53,6 +55,10 @@ export default function PortfolioPage() {
     marketsPending,
   } = usePositions(user.id);
   const { filters, activeCount } = usePositionFilters();
+  const positionsSection = useRef<HTMLElement>(null);
+  const positionsListId = useId();
+  // Changing a filter goes back to the first page; the preview stays put.
+  const positionsView = useSectionView(JSON.stringify(filters));
   const { data: proposedMarkets, isPending: proposedPending } = useQuery(
     proposedMarketsQuery(),
   );
@@ -79,7 +85,11 @@ export default function PortfolioPage() {
     }
   }
 
+  // Filtered and ordered in full, a market to an entry, before it is paged.
   const shownPositions = positions && filterPositions(positions, filters);
+  const positionsPage =
+    shownPositions &&
+    slicePage(shownPositions, positionsView.view, POSITIONS_PAGE_SIZE);
   const activeBets = positions
     ?.flatMap((position) => [...position.stakes.values()])
     .reduce((sum, stake) => sum + stake.amount, 0);
@@ -153,7 +163,11 @@ export default function PortfolioPage() {
         <WeeklyPointsCard userId={user.id} />
       </div>
 
-      <section id="positions" className="space-y-3 scroll-mt-20">
+      <section
+        ref={positionsSection}
+        id="positions"
+        className="space-y-3 scroll-mt-20"
+      >
         {/* The count is last, so its changing width never moves the icon. */}
         <div className="flex items-center gap-2">
           <h2 className="text-xl leading-7 font-bold tracking-[-0.025em]">
@@ -172,13 +186,13 @@ export default function PortfolioPage() {
             </span>
           )}
         </div>
-        {!shownPositions ? (
+        {!positionsPage ? (
           <output className="block text-sm text-muted-foreground">
             {positionsPending
               ? "Loading positions..."
               : "Positions are unavailable."}
           </output>
-        ) : shownPositions.length === 0 ? (
+        ) : positionsPage.rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {positions.length === 0
               ? "No positions yet."
@@ -187,8 +201,11 @@ export default function PortfolioPage() {
                 : "No positions match these filters."}
           </p>
         ) : (
-          <div className="max-h-[420px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
-            {shownPositions.map((position) => (
+          <div
+            id={positionsListId}
+            className="divide-y divide-border rounded-xl border border-border bg-card"
+          >
+            {positionsPage.rows.map((position) => (
               <Link
                 key={position.marketId}
                 href={marketPath({
@@ -207,6 +224,23 @@ export default function PortfolioPage() {
               </Link>
             ))}
           </div>
+        )}
+        {positionsPage && (
+          <SectionPager
+            noun="positions"
+            listId={positionsListId}
+            section={positionsSection}
+            view={{
+              expanded: positionsView.view.expanded,
+              page: positionsPage.page,
+            }}
+            canExpand={positionsPage.canExpand}
+            pageCount={positionsPage.pageCount}
+            onToggle={positionsView.toggle}
+            onPage={positionsView.goTo}
+            // The list's 1px border sits before its rows' padding.
+            className="pl-[calc(1rem+1px)]"
+          />
         )}
       </section>
 

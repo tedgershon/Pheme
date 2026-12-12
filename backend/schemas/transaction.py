@@ -43,3 +43,8 @@ class TransactionResponse(BaseModel):
     transaction_type: TransactionType | str
     amount: float
     created_at: datetime
+
+
+class TransactionPage(BaseModel):
+    rows: list[TransactionResponse]
+    total: int

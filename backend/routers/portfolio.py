@@ -19,6 +19,7 @@ from schemas.market import MarketResponse
 from schemas.transaction import (
     CATEGORY_TRANSACTION_TYPES,
     TransactionCategory,
+    TransactionPage,
     TransactionResponse,
 )
 from schemas.user import WinStreakResponse
@@ -106,10 +107,11 @@ def _eastern_midnight(day: date) -> str:
     return datetime.combine(day, time.min, EASTERN_TZ).astimezone(UTC).isoformat()
 
 
-@router.get("/transactions", response_model=list[TransactionResponse])
+@router.get("/transactions", response_model=list[TransactionResponse] | TransactionPage)
 async def get_transactions(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    include_total: bool = False,
     category: TransactionCategory | None = None,
     start_date: date | None = None,
     end_date: date | None = None,
@@ -134,7 +136,7 @@ async def get_transactions(
     with user_auth(supabase, token):
         query = (
             supabase.table("transactions")
-            .select("*, markets(title)")
+            .select("*, markets(title)", count="exact" if include_total else None)
             .eq("user_id", current_user["id"])
         )
         if category:
@@ -152,7 +154,8 @@ async def get_transactions(
             .execute()
         )
 
-    return [
+    rows = [
         {**row, "market_title": (row.get("markets") or {}).get("title")}
         for row in result.data or []
     ]
+    return {"rows": rows, "total": result.count} if include_total else rows

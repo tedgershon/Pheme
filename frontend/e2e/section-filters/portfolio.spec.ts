@@ -71,6 +71,9 @@ test("positions filter by topic, status and order, and the profile preview does 
 
   const positions = page.locator("#positions");
   const held = positions.getByRole("link");
+  // A preview of five, then all six on one page (#184).
+  await expect(held).toHaveCount(5);
+  await positions.getByRole("button", { name: "Show more" }).click();
   await expect(held).toHaveCount(6);
   await applyFilters(page, "positions", {
     selects: [
@@ -226,13 +229,22 @@ test("transactions filter by type and date across the whole ledger", async ({
   const bets = history.getByText("Bet Placed", { exact: true });
   const claims = history.getByText("Daily Claim", { exact: true });
   const none = history.getByText("No transactions match these filters.");
-  await expect(bets).toHaveCount(50);
-  await expect(history.getByText(market.title)).toHaveCount(50);
+  const fourth = history.getByRole("button", { name: "Page 4" });
+  await expect(bets).toHaveCount(5);
+  // Pages of 15 (#184) reach the claim, which the first 50 rows never held.
+  await history.getByRole("button", { name: "Show more" }).click();
+  await expect(bets).toHaveCount(15);
+  await expect(history.getByText(market.title)).toHaveCount(15);
   await expect(claims).toHaveCount(0);
+  await fourth.click();
+  await expect(bets).toHaveCount(5);
+  await expect(claims).toHaveCount(1);
 
+  // A filter goes back to the first page.
   await applyFilters(page, "transactions", { chips: [["Type", "Claims"]] });
   await expect(claims).toHaveCount(1);
   await expect(bets).toHaveCount(0);
+  await expect(fourth).toHaveCount(0);
 
   // The pop-up stays open, and a date applies as soon as it is complete.
   const popup = await openFilters(page, "transactions");
@@ -286,7 +298,7 @@ test("transactions filter by type and date across the whole ledger", async ({
   await popup.getByRole("button", { name: "Clear" }).click();
   await expect(error).toHaveCount(0);
   await expect(from).toHaveValue("");
-  await expect(bets).toHaveCount(50);
+  await expect(bets).toHaveCount(15);
   const [year, month, day] = claimDay.split("-");
   await from.pressSequentially(`${month}${day}${year}`);
   await expect(from).toHaveValue(claimDay);
@@ -300,7 +312,7 @@ test("transactions filter by type and date across the whole ledger", async ({
 
   // Clearing one section's filter leaves the other's alone.
   await clearFilters(page, "transactions");
-  await expect(bets).toHaveCount(50);
+  await expect(bets).toHaveCount(15);
   await expect(filterButton(page, "positions")).toHaveAccessibleName(
     "Filter positions, 1 active",
   );

@@ -634,11 +634,17 @@ export interface ListTransactionsParams {
   offset?: number;
 }
 
-export function getTransactions(
+/** What narrows the ledger, as opposed to paging through it. */
+export type TransactionFilterParams = Omit<
+  ListTransactionsParams,
+  "limit" | "offset"
+>;
+
+export function getTransactionsPage(
   params?: ListTransactionsParams,
   opts?: FetchOpts,
-): Promise<Transaction[]> {
-  const sp = new URLSearchParams();
+): Promise<{ rows: Transaction[]; total: number }> {
+  const sp = new URLSearchParams({ include_total: "true" });
   if (params?.category) sp.set("category", params.category);
   if (params?.start_date) sp.set("start_date", params.start_date);
   if (params?.end_date) sp.set("end_date", params.end_date);
