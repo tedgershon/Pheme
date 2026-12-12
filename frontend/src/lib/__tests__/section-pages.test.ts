@@ -147,30 +147,4 @@ describe("transaction pages", () => {
       qc.clear();
     }
   });
-
-  it.each([
-    // A full page offers the next one; a short page is the last.
-    [{ size: 5, page: 0 }, 5, { length: 5, total: 6 }],
-    [{ size: 15, page: 2 }, 15, { length: 15, total: 46 }],
-    [{ size: 15, page: 3 }, 7, { length: 7, total: 52 }],
-    [{ size: 15, page: 4 }, 0, { length: 0, total: 60 }],
-  ])(
-    "pages through an older API's bare rows (%o, %i rows)",
-    async (window, count, expected) => {
-      // Preview deployments call the production API, which may send no total.
-      const rows = numbers(count).map((i) => ({ id: `t${i}` }));
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue(new Response(JSON.stringify(rows))),
-      );
-      const qc = new QueryClient();
-      try {
-        const page = await qc.fetchQuery(transactionsPageQuery({}, window));
-        expect(page.rows).toHaveLength(expected.length);
-        expect(page.total).toBe(expected.total);
-      } finally {
-        qc.clear();
-      }
-    },
-  );
 });

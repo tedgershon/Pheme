@@ -640,15 +640,10 @@ export type TransactionFilterParams = Omit<
   "limit" | "offset"
 >;
 
-/**
- * A page of the ledger and its total. An API from before `include_total`
- * ignores it and sends the rows alone; preview deployments call the production
- * API, so they meet that one until it is redeployed.
- */
 export function getTransactionsPage(
   params?: ListTransactionsParams,
   opts?: FetchOpts,
-): Promise<{ rows: Transaction[]; total: number } | Transaction[]> {
+): Promise<{ rows: Transaction[]; total: number }> {
   const sp = new URLSearchParams({ include_total: "true" });
   if (params?.category) sp.set("category", params.category);
   if (params?.start_date) sp.set("start_date", params.start_date);

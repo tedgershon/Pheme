@@ -16,17 +16,11 @@ export const transactionsPageQuery = (
 ) =>
   queryOptions({
     queryKey: queryKeys.portfolio.transactionsPage(filters, window),
-    queryFn: async ({ signal }) => {
-      const offset = window.page * window.size;
-      const body = await api.getTransactionsPage(
-        { ...filters, limit: window.size, offset },
+    queryFn: ({ signal }) =>
+      api.getTransactionsPage(
+        { ...filters, limit: window.size, offset: window.page * window.size },
         { signal },
-      );
-      if (!Array.isArray(body)) return body;
-      // No total from an older API: a full page may have another after it.
-      const more = body.length === window.size ? 1 : 0;
-      return { rows: body, total: offset + body.length + more };
-    },
+      ),
     staleTime: STALE.TRANSACTIONS,
     // Keep the last rows on screen while a changed filter or page loads.
     placeholderData: (previous) => previous,
