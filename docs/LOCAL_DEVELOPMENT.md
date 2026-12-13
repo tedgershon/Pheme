@@ -86,6 +86,40 @@ Use `http://localhost:3000` consistently for browser testing. Backend CORS defau
 to that origin. Stop the applications with Ctrl+C and Supabase with
 `npx --no-install supabase stop` (preserves local data).
 
+### One command for both servers (macOS, Linux, WSL)
+
+With a virtual environment at `.venv/` (`python3 -m venv .venv` and
+`.venv/bin/pip install -r backend/requirements.txt`), run from the repository
+root:
+
+```sh
+npm run dev        # backend on 8000, frontend on 3000
+npm run dev:stop
+```
+
+`npm run dev` returns once the backend answers `GET /` with `pheme-api` and the
+frontend answers `GET /sign-in`. It waits up to 90 seconds
+(`PHEME_DEV_READY_TIMEOUT`) and then names the service that did not answer and
+shows the end of its log in `.dev/`. If either server fails to start, the ones
+already started are stopped again.
+
+The scripts manage only what this checkout started. Each service is recorded in
+`.dev/<service>.state` with its checkout, process group and start time, and
+`npm run dev:stop` signals a recorded group only while the start time still
+matches, so a reused process ID is never touched. Running `npm run dev` again
+replaces this checkout's own servers. Anything else is left alone:
+
+- If another process listens on a port, or another `next dev` holds
+  `frontend/.next/dev/lock`, `npm run dev` fails and names the holder. Stop that
+  process yourself, or set `PHEME_DEV_BACKEND_PORT` and `PHEME_DEV_FRONTEND_PORT`
+  (the frontend still calls the API at `NEXT_PUBLIC_API_URL`, so change that too).
+- The lock file is never deleted; Next releases it when its server exits.
+- `.dev/*.pid` files from an older version of these scripts are not trusted.
+  Stop any servers they describe by hand and delete the files.
+
+`bash scripts/test-dev-scripts.sh` checks these rules against dummy listeners in
+a temporary checkout. It needs no real backend, frontend or Supabase stack.
+
 ## Google sign-in
 
 Create a Google Cloud OAuth **Web application** client. Configure its consent
