@@ -8,6 +8,9 @@ venv/
 node_modules/
 .next/
 
+# pnpm content-addressable store created inside a checkout or worktree
+.pnpm-store/
+
 # Local environment files
 .env
 .env.*
