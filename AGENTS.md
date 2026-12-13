@@ -8,15 +8,28 @@
 
 ## Picking a task (agents)
 
-```
-gh issue list --state open --label ready --label backend   # or --label frontend
-gh issue view <n>                                            # read the body for acceptance criteria
+Search the upstream project even from a fork. Replace `backend` with
+`frontend`, `infra` or `documentation` to change areas. An empty result
+means there is no eligible task in that area. Substitute the candidate's
+issue number for `<number>`.
+
+```sh
+gh issue list --repo tedgershon/Pheme --search 'is:issue is:open label:ready label:backend no:assignee -label:blocked -label:in-progress'
+gh issue view <number> --repo tedgershon/Pheme --comments
 ```
 
-A `blocked` label means the issue names another open issue it depends on in
-its body; skip those until the blocker closes. Issues with no overlapping
-label set (e.g. one `backend`-only and one `frontend`-only) can run in
-parallel; anything both touch should not run concurrently.
+When capturing output, `--comments` can return only comments. Use
+`gh issue view <number> --repo tedgershon/Pheme --json state,labels,assignees,body,comments`
+to read the issue and comments together.
+
+Search results do not reserve work. Immediately before commenting, recheck
+the issue's state, labels, assignees, acceptance criteria, linked prerequisites
+and recent comments. Skip any issue that no longer meets the
+[eligibility rules](CONTRIBUTING.md#3-issue-lifecycle), has an open blocker
+or already has a claim.
+
+Run tasks in parallel only when their areas and the files they touch are
+disjoint, such as a backend-only task and a frontend-only task.
 
 ## Workflow
 

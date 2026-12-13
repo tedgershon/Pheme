@@ -9,10 +9,11 @@ By submitting a contribution, you agree to license it under the
 
 ## 1. Workflow
 
-1. Pick an unassigned [ready issue](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee)
-   and comment to claim it. A maintainer assigns it and moves it to
-   `in-progress`. For new work, open an issue to agree on scope. Typos and
-   small documentation fixes can go straight to a pull request (PR).
+1. Pick an unassigned [ready issue](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee+-label%3Ablocked+-label%3Ain-progress).
+   Check for open prerequisites and recent claims. If the issue is still
+   available, comment to claim it. A maintainer assigns it and replaces
+   `ready` with `in-progress`. For new work, open an issue to agree on scope.
+   Typos and small documentation fixes can go straight to a pull request (PR).
 2. Fork `tedgershon/Pheme` on GitHub and clone your fork. In that clone,
    `origin` points to your fork. Add the project remote once, then fetch and
    branch from the latest `upstream/main`. For example:
