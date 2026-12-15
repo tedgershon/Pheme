@@ -81,7 +81,7 @@ From the repository root, with Docker running, Python 3.12+ and `npm ci` complet
 
 ```sh
 python scripts/db/test_migrations.py
-npx --no-install supabase stop --workdir .migration-test --no-backup
+python scripts/db/stack_lock.py run --project pheme-issue36 -- npx --no-install supabase stop --workdir .migration-test --no-backup
 ```
 
 The harness uses fixed disposable project `pheme-issue36`, a generated config
@@ -90,6 +90,17 @@ inbox 55324 and its SMTP port 55325). It
 never reads application environment files or accepts a remote database URL.
 It resets **only that project**, leaving the normal development project alone.
 A failed run leaves the project available for inspection.
+
+Every worktree's harness uses this one Docker project, and a browser run can
+target it on port 55321. So the harness first claims `pheme-issue36` through
+[`scripts/db/stack_lock.py`](../scripts/db/stack_lock.py). While a harness in
+another worktree of this clone, or a browser run, holds the project, the
+harness stops with a message naming that run and changes nothing; run it again
+once the other has finished. The claim is an operating-system lock in the
+clone's shared git directory, so it ends when its holder exits, however it
+exits, and a crashed run leaves nothing to clean up. The stop command above
+takes the same claim and is refused while a run is using the project. CI
+stops the project directly, since each runner has its own.
 
 The same command runs in CI. It bootstraps an empty Supabase project from
 the chain and checks:

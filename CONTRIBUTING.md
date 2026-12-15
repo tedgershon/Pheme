@@ -111,6 +111,10 @@ For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
 `scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
 root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
+For changes to `scripts/db/stack_lock.py`, which keeps two verification runs
+off the same local Supabase project, run `python scripts/db/test_stack_lock.py`
+from the repository root; `pnpm test` covers the browser suite's side.
+
 For database migration changes, install the root lockfile with `npm ci`, start
 Docker, and run `python scripts/db/test_migrations.py` from the repository root.
 See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
@@ -120,7 +124,8 @@ See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
 [ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
 Biome, TypeScript, Vitest and the Next.js build on PRs and pushes to `main`.
 A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts.
-It also runs the fresh-database checks in disposable Supabase.
+It also runs the stack-claim tests and the fresh-database checks in disposable
+Supabase.
 The database and browser jobs pull Supabase images from `ghcr.io` because
 Public ECR has rejected pulls from GitHub-hosted runners with `Data limit exceeded`.
 Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with

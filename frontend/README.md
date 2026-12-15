@@ -105,6 +105,15 @@ builds into `.next-e2e/` so it does not collide with `pnpm dev`. It uses
 database predates recent migrations, apply them with
 `npx --no-install supabase migration up --local`.
 
+Before writing anything, global setup asks Docker which project serves the
+stack's API port and claims that project with
+[`scripts/db/stack_lock.py`](../scripts/db/stack_lock.py), run by that same
+Python. Another browser run against the same project, from any worktree of
+this clone, or the migration harness on its port 55321, then stops with a
+message naming the run that holds it, and changes nothing. Runs against other
+stacks are unaffected. The claim ends with the run (in UI mode, when you close
+it), and a crashed run leaves nothing to clean up.
+
 `pnpm e2e:prod` does the same with a production build: it runs `next build`
 into `.next-e2e/` with the local stack's keys, then `next start` on port 3100.
 The build takes a few minutes. Run it before opening a PR that touches what
@@ -144,9 +153,9 @@ Global setup creates or repairs the three fixture accounts. They use the same
 UUIDs as the backend API fixtures (`backend/tests/fixture_identities.json`).
 After each test, the fixtures delete the markets it seeded and their dependent
 rows, and restore the fixture balances. Tests run one at a time because they
-share these accounts. `seedMarket`, `setBalance` and the role setup are direct
-service-role writes for test setup only. Assert balance effects through
-`seedBet` or the UI.
+share these accounts, and the claim above keeps other runs off them.
+`seedMarket`, `setBalance` and the role setup are direct service-role writes
+for test setup only. Assert balance effects through `seedBet` or the UI.
 
 Render safe messages from `parseApiError(error, fallback)`; do not expose
 raw backend response bodies. See [OBSERVABILITY.md](../docs/OBSERVABILITY.md)
