@@ -2,7 +2,9 @@
 
 Requires Docker, Python 3.12+, and `npm ci` at the repository root. Never reads
 application .env files or accepts a remote database URL. The only reset target
-is the harness-owned project `pheme-issue36` in `.migration-test/`.
+is the harness-owned project `pheme-issue36` in `.migration-test/`. The run
+claims that project first (stack_lock.py) and stops, changing nothing, while
+another worktree's harness or a browser run holds it.
 """
 
 import ast
@@ -12,11 +14,13 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import stack_lock
 from governance_concurrency import verify as verify_governance_concurrency
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".migration-test"
-CONTAINER = "supabase_db_pheme-issue36"
+PROJECT = "pheme-issue36"
+CONTAINER = f"supabase_db_{PROJECT}"
 CLI = ROOT / "node_modules/supabase/bin/supabase"
 if not CLI.exists():
     CLI = CLI.with_suffix(".exe")
@@ -711,9 +715,21 @@ def verify_operator_bootstrap():
 def main():
     if not CLI.exists():
         raise SystemExit("Run npm ci first (allow Supabase's binary-install script).")
+    # Every worktree's harness uses this one Docker project, and the browser
+    # suite may target it too. Claim it before changing anything, here or in
+    # .migration-test/, or stop and change nothing.
+    try:
+        lease = stack_lock.claim(PROJECT, "the migration harness")
+    except stack_lock.ClaimError as error:
+        raise SystemExit(str(error)) from None
+    with lease:
+        bootstrap()
+
+
+def bootstrap():
     config = (ROOT / "supabase/config.toml").read_text(encoding="utf-8")
     config, replaced = re.subn(
-        r"(?m)^project_id = .*$", 'project_id = "pheme-issue36"', config
+        r"(?m)^project_id = .*$", f'project_id = "{PROJECT}"', config
     )
     assert replaced == 1, "Could not isolate the test project; refusing to start/reset"
     # Browser OAuth credentials must never be required by the disposable SQL tests.

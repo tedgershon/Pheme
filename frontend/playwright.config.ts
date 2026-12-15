@@ -1,7 +1,6 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { localStack, REPO_ROOT } from "./e2e/support/local-stack";
+import { localStack, pythonPath, REPO_ROOT } from "./e2e/support/local-stack";
 import {
   CONTACT_TEST_INBOX,
   CONTACT_TEST_SENDER,
@@ -38,15 +37,6 @@ const frontendEnv = {
   // A token in the shell would make the production build upload source maps.
   SENTRY_AUTH_TOKEN: "",
 };
-
-function python() {
-  if (process.env.E2E_PYTHON) return process.env.E2E_PYTHON;
-  for (const candidate of [".venv/Scripts/python.exe", ".venv/bin/python"]) {
-    const found = path.join(REPO_ROOT, candidate);
-    if (existsSync(found)) return found;
-  }
-  return "python";
-}
 
 export default defineConfig({
   testDir: "./e2e",
@@ -91,7 +81,7 @@ export default defineConfig({
               env: frontendEnv,
             },
         {
-          command: `"${python()}" -m uvicorn main:app --host 127.0.0.1 --port ${new URL(apiURL).port}`,
+          command: `"${pythonPath()}" -m uvicorn main:app --host 127.0.0.1 --port ${new URL(apiURL).port}`,
           cwd: path.join(REPO_ROOT, "backend"),
           url: `${apiURL}/`,
           reuseExistingServer: true,
