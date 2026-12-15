@@ -1,2 +1,5 @@
 # Biome expects LF on every platform, including Windows checkouts.
 frontend/** text=auto eol=lf
+
+# Shell scripts run under bash on Linux, macOS and WSL, which reject CRLF.
+*.sh text eol=lf

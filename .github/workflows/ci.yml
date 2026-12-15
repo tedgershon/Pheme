@@ -75,6 +75,15 @@ jobs:
           path: backend/pytest-report.xml
           if-no-files-found: ignore
 
+  dev-scripts:
+    name: Dev start/stop scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check ownership and unwind behavior
+        run: bash scripts/test-dev-scripts.sh
+
   schemathesis:
     name: Schemathesis (soft gate)
     needs: backend

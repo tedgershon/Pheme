@@ -23,7 +23,7 @@ node_modules/
 # macOS
 .DS_Store
 
-# Local dev server logs / PIDs (scripts/start-dev.sh)
+# Local dev server logs and process records (scripts/start-dev.sh)
 .dev/
 
 # MCP server configs (may contain project refs / tokens)
