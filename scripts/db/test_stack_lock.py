@@ -161,11 +161,16 @@ with tempfile.TemporaryDirectory() as d:
 
     def test_simultaneous_reservations_have_one_winner(self):
         # Synchronize immediately after both observed an unused project name.
+        # The loser's retry can find the winner's name reserved before Docker
+        # can inspect it; only each first check has a partner at the barrier.
         barrier = threading.Barrier(2, timeout=15)
         check = stack_lock.check_existing
+        first = threading.local()
         def simultaneous_check(name, project):
             check(name, project)
-            barrier.wait()
+            if not getattr(first, "checked", False):
+                first.checked = True
+                barrier.wait()
 
         def contender():
             try:
