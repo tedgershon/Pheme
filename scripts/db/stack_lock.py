@@ -144,7 +144,13 @@ def reserve(project, purpose, *, owner_pid=None):
         raise
 
 
+UNCERTAIN = ("A writer under this claim stopped before confirming completion. "
+             "See docs/MIGRATIONS.md before reusing the project.")
+
+
 def connect(reservation, *, command=False):
+    # Retry only while the holder may still be starting. Its final answers
+    # mean that no later connection can succeed.
     deadline = time.monotonic() + 15
     while True:
         try:
@@ -153,8 +159,13 @@ def connect(reservation, *, command=False):
                 greeting = reservation["token"] + (" command" if command else "")
                 conn.sendall(greeting.encode("ascii") + b"\n")
                 with conn.makefile("rb") as stream:
-                    if stream.readline(16) != b"claimed\n":
-                        raise ConnectionError("claim handshake was refused")
+                    reply = stream.readline(16)
+                if reply == b"uncertain\n":
+                    raise ClaimError(UNCERTAIN)
+                if reply == b"released\n":
+                    raise ClaimError("This claim has already been released.")
+                if reply != b"claimed\n":
+                    raise ConnectionError("claim handshake was refused")
                 conn.settimeout(None)
                 return conn
             except BaseException:
@@ -234,6 +245,7 @@ class StackLease:
         self.connection = connect(reservation)
         self.exec_hosts = {}
         self.network_lock = threading.Lock()
+        self.uncertain = False
 
     def exec_host(self, target):
         def networks(container):
@@ -292,7 +304,12 @@ exit "$status"
                 host, str(stack_holder.PORT), self.token, *args[index + 1:]]
 
     def run(self, args, **kwargs):
+        if self.uncertain:
+            raise ClaimError(UNCERTAIN)
         if select.select([self.connection], [], [], 0)[0]:
+            if self.connection.recv(16).startswith(b"uncertain"):
+                self.uncertain = True
+                raise ClaimError(UNCERTAIN)
             raise ClaimError("Lost ownership of the local Supabase project.")
         if len(args) > 1 and Path(args[0]).stem.lower() == "docker" and args[1] == "exec":
             return subprocess.run(self.guarded_exec(args), **kwargs)
@@ -367,5 +384,10 @@ def main(argv=None):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["_supervise"]:
-        sys.exit(supervise(sys.argv[2:]))
+        try:
+            sys.exit(supervise(sys.argv[2:]))
+        except ClaimError as error:
+            # Refused before launching the command, so nothing was changed.
+            print(error, file=sys.stderr)
+            sys.exit(FAILED)
     sys.exit(main())

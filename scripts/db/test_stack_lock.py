@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import subprocess
@@ -351,6 +352,39 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
         with stack_lock.claim(self.project, "later run"):
             pass
 
+    def test_uncertain_holder_answers_clients_instead_of_letting_them_retry(self):
+        reservation = stack_lock.reserve(self.project, "lost writer")
+        self.addCleanup(stack_lock.docker, "rm", "--force", reservation["container"])
+        lease = stack_lock.StackLease(reservation)
+        self.addCleanup(lease.connection.close)
+        # A writer disappears before confirming completion.
+        stack_lock.connect(reservation, command=True).close()
+        wait_for(lambda: select.select([lease.connection], [], [], 0)[0], 15)
+        for _ in range(2):  # The notice is read once; the lease keeps refusing.
+            with self.assertRaisesRegex(stack_lock.ClaimError, "before confirming completion"):
+                lease.run([sys.executable, "-c", "pass"])
+        with (mock.patch.object(socket, "create_connection",
+                                wraps=socket.create_connection) as attempts,
+              self.assertRaisesRegex(stack_lock.ClaimError, "before confirming completion")):
+            stack_lock.connect(reservation, command=True)
+        self.assertEqual(attempts.call_count, 1)
+        marker = self.work / "wrote"
+        supervised = subprocess.run(
+            [sys.executable, HELPER, "_supervise", sys.executable, "-c",
+             "import pathlib, sys; pathlib.Path(sys.argv[1]).touch()", str(marker)],
+            env={**os.environ, "PHEME_COMMAND_CLAIM": json.dumps(reservation)},
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT)
+        self.assertEqual(supervised.returncode, stack_lock.FAILED, supervised.stderr)
+        self.assertIn("docs/MIGRATIONS.md", supervised.stderr)
+        self.assertFalse(marker.exists())
+        with self.assertRaisesRegex(stack_lock.StackBusy, "lost writer"):
+            stack_lock.reserve(self.project, "successor")
+        lease.connection.close()
+        self.assertNotEqual(stack_lock.docker("wait", reservation["container"]).stdout.strip(),
+                            str(stack_holder.DRAINED))
+        with self.assertRaisesRegex(stack_lock.ClaimError, "Cannot confirm"):
+            stack_lock.reserve(self.project, "successor")
+
     def test_unexpected_engine_holder_death_fails_closed(self):
         reservation = stack_lock.reserve(self.project, "interrupted run")
         container = reservation["container"]
@@ -395,6 +429,25 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
 
 
 class Targets(unittest.TestCase):
+    def test_connect_retries_connections_closed_during_startup(self):
+        # Docker Desktop can accept on a published port before the holder listens.
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            def serve():
+                for _ in range(2):
+                    server.accept()[0].close()
+                conn, _ = server.accept()
+                with conn, conn.makefile("rb") as stream:
+                    self.assertEqual(stream.readline(), b"token command\n")
+                    conn.sendall(b"claimed\n")
+                    self.assertEqual(stream.readline(), b"done\n")
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                holder = pool.submit(serve)
+                reservation = {"port": server.getsockname()[1], "token": "token"}
+                with stack_lock.connect(reservation, command=True) as conn:
+                    conn.sendall(b"done\n")
+                holder.result(timeout=15)
+
     def test_supabase_failure_or_interrupt_does_not_confirm_completion(self):
         for command, code, interrupted in [(["db", "reset", "--local"], 1, False),
                                            (["stop", "--no-backup"], 0, True)]:

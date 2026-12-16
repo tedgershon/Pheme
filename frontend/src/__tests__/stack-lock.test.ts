@@ -311,18 +311,25 @@ test("needs retry", () => {
   }
 }, 90_000);
 
-async function startBroker() {
+/**
+ * Models scripts/db/stack_holder.py. Once a writer disappears without
+ * confirming completion, the holder answers every later client "uncertain"
+ * and tells connected clients. `dropFirst` closes that many connections
+ * without an answer, as Docker Desktop can before the holder listens.
+ */
+async function startBroker({ dropFirst = 0 } = {}) {
   const sockets: Socket[] = [];
-  let uncertain = false;
+  const state = { uncertain: false, lateGreetings: 0, dropped: 0 };
   const broker = createServer((socket) => {
     socket.on("error", (error: NodeJS.ErrnoException) => {
       // Windows can reset the remaining socket when Playwright exits.
       if (error.code !== "ECONNRESET") throw error;
     });
     socket.once("data", (data) => {
-      if (data.toString() === "contender\n") {
+      const greeting = data.toString();
+      if (greeting === "contender\n") {
         socket.end(
-          uncertain
+          state.uncertain
             ? "uncertain\n"
             : sockets.some((held) => !held.destroyed)
               ? "busy\n"
@@ -330,20 +337,34 @@ async function startBroker() {
         );
         return;
       }
-      if (data.toString() === "test-token command\n") {
+      const command = greeting === "test-token command\n";
+      if (!command && greeting !== "test-token\n") return socket.destroy();
+      if (state.dropped < dropFirst) {
+        state.dropped++;
+        return socket.destroy();
+      }
+      if (state.uncertain) {
+        state.lateGreetings++;
+        socket.end("uncertain\n");
+        return;
+      }
+      if (command) {
         let completed = false;
         socket.once("data", (message) => {
           completed = message.toString() === "done\n";
         });
         socket.once("close", () => {
-          if (!completed) uncertain = true;
+          if (completed || state.uncertain) return;
+          state.uncertain = true;
+          for (const held of sockets)
+            if (!held.destroyed) held.write("uncertain\n");
         });
-      } else if (data.toString() !== "test-token\n") return socket.destroy();
+      }
       sockets.push(socket);
       socket.write("claimed\n");
     });
   });
-  return { sockets, broker, port: await listen(broker) };
+  return { sockets, broker, state, port: await listen(broker) };
 }
 
 async function checkContention(port: number) {
@@ -546,8 +567,10 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
     // alive so a worker must detect the loss itself and report a failed run.
     for (const worker of sockets.slice(1)) worker.destroy();
     const result = await completion;
-    expect(result.code).toBe(1);
+    // The worker exits; the holder's notice then interrupts the run.
+    expect(result.code).not.toBe(0);
     expect(result.output).toContain("Lost ownership");
+    expect(result.output).toContain("Stopping the remaining tests");
     expect(existsSync(path.join(tmp, "wrote"))).toBe(false);
     await expect.poll(() => checkContention(port)).toBe("uncertain");
   } finally {
@@ -557,3 +580,52 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
     await new Promise<void>((resolve) => broker.close(() => resolve()));
   }
 }, 30_000);
+
+it("stops the remaining files after a worker dies without confirming", async () => {
+  const { broker, port, sockets, state } = await startBroker();
+  const markers = path.join(tmp, "markers");
+  rmSync(path.join(tmp, "worker.spec.cjs"));
+  writeFileSync(
+    path.join(tmp, "a.spec.cjs"),
+    `const { test } = require(${JSON.stringify(worker)});
+     test("dies", () => { process.kill(process.pid, "SIGKILL"); });`,
+  );
+  for (const name of ["b", "c"])
+    writeFileSync(
+      path.join(tmp, `${name}.spec.cjs`),
+      `const { test } = require(${JSON.stringify(worker)});
+       test("${name}", () => { require("node:fs").appendFileSync(${JSON.stringify(markers)}, "${name}"); });`,
+    );
+  try {
+    const result = await run({ PHEME_BROWSER_CLAIM: reservation(port) });
+    expect(result.code).not.toBe(0);
+    expect(existsSync(markers)).toBe(false);
+    // Each replacement worker asks once and stops. Previously each retried
+    // its claim for 15 seconds, about 150 times.
+    expect(state.lateGreetings).toBeLessThanOrEqual(2);
+    expect(result.output).toContain("could not confirm");
+    expect(result.output).toContain("docs/MIGRATIONS.md");
+    expect(await checkContention(port)).toBe("uncertain");
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 90_000);
+
+it("retries claim connections closed while the holder starts", async () => {
+  const { broker, port, sockets, state } = await startBroker({ dropFirst: 3 });
+  writeFileSync(
+    path.join(tmp, "worker.spec.cjs"),
+    `const { test } = require(${JSON.stringify(worker)});
+     test("passes", () => {});`,
+  );
+  try {
+    const result = await run({ PHEME_BROWSER_CLAIM: reservation(port) });
+    expect(result.code, result.output).toBe(0);
+    expect(state.dropped).toBe(3);
+    expect(await checkContention(port)).toBe("available");
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 60_000);

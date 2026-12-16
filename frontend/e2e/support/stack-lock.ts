@@ -10,10 +10,23 @@ import { pythonPath, REPO_ROOT } from "./local-stack";
 interface Reservation {
   port: number;
   token: string;
+  container?: string;
+}
+
+const RECOVERY = "See docs/MIGRATIONS.md#reproducible-verification.";
+
+/** The holder's final answer: no later connection to this claim can succeed. */
+class ClaimRefused extends Error {}
+
+function uncertainClaim(container?: string) {
+  return (
+    `A writer under this run's claim on the local Supabase project${container ? ` (container ${container.slice(0, 12)})` : ""} ` +
+    `could not confirm that its writes finished. ${RECOVERY}`
+  );
 }
 
 async function connect(
-  { port, token }: Reservation,
+  { port, token, container }: Reservation,
   writer: boolean,
 ): Promise<Socket> {
   return new Promise((resolve, reject) => {
@@ -25,16 +38,33 @@ async function connect(
       socket.write(`${token}${writer ? " command" : ""}\n`),
     );
     socket.once("close", () => reject(new Error("claim connection closed")));
-    socket.on("data", (data) => {
+    const onData = (data: Buffer) => {
       reply += data.toString();
       if (!reply.includes("\n")) return;
-      if (reply !== "claimed\n") {
+      const answer = reply.slice(0, reply.indexOf("\n"));
+      if (answer === "uncertain" || answer === "released") {
+        reject(
+          new ClaimRefused(
+            answer === "uncertain"
+              ? uncertainClaim(container)
+              : "This run's claim on the local Supabase project has already ended.",
+          ),
+        );
+        socket.destroy();
+        return;
+      }
+      if (answer !== "claimed") {
         socket.destroy(new Error("invalid claim response"));
         return;
       }
+      socket.off("data", onData);
       socket.setTimeout(0);
       resolve(socket);
-    });
+      // A notice sent right behind the handshake.
+      const rest = reply.slice(answer.length + 1);
+      if (rest) queueMicrotask(() => socket.emit("data", Buffer.from(rest)));
+    };
+    socket.on("data", onData);
   });
 }
 
@@ -44,8 +74,29 @@ let writer: Socket | undefined;
 let pendingWrites = 0;
 let uncertain = false;
 
-function watchOwnership(socket: Socket, isWriter: boolean) {
+let stopping = false;
+// The holder sends "uncertain" once a writer has disappeared without
+// confirming completion. It refuses every later writer, so stop the run the
+// way Ctrl+C does: Playwright skips the remaining tests, then runs teardown
+// and reporters. The claim stays for manual recovery.
+function stopRun(container?: string) {
+  if (stopping) return;
+  stopping = true;
+  console.error(`${uncertainClaim(container)} Stopping the remaining tests.`);
+  process.emit("SIGINT");
+}
+
+function watchOwnership(
+  socket: Socket,
+  isWriter: boolean,
+  { container }: Reservation,
+) {
   if (isWriter) writer = socket;
+  socket.on("data", (data) => {
+    if (!data.toString().includes("uncertain")) return;
+    if (isWriter) uncertain = true;
+    else stopRun(container);
+  });
   socket.once("close", () => {
     if ((isWriter ? writer : heldSocket) !== socket) return;
     console.error(
@@ -78,10 +129,12 @@ export async function finishBrowserWriter() {
   const socket = writer;
   writer = undefined;
   if (!socket || socket.destroyed || pendingWrites || uncertain) {
+    const message = `Cannot confirm fixture writes finished. ${RECOVERY}`;
+    // Closing without "done" stops the run, and Playwright does not report a
+    // worker's teardown error after an interruption.
+    if (process.env.TEST_WORKER_INDEX !== undefined) console.error(message);
     socket?.destroy();
-    throw new Error(
-      "Cannot confirm fixture writes finished. See docs/MIGRATIONS.md.",
-    );
+    throw new Error(message);
   }
   socket.ref();
   socket.setTimeout(5000, () =>
@@ -118,7 +171,7 @@ export async function ownBrowserStack(apiUrl: string) {
     try {
       const worker = process.env.TEST_WORKER_INDEX !== undefined;
       const socket = await connect(reservation, worker);
-      watchOwnership(socket, worker);
+      watchOwnership(socket, worker, reservation);
       socket.unref();
       heldSocket = socket;
       heldUrl = apiUrl;
@@ -128,7 +181,7 @@ export async function ownBrowserStack(apiUrl: string) {
       });
       return;
     } catch (error) {
-      if (Date.now() >= deadline) throw error;
+      if (error instanceof ClaimRefused || Date.now() >= deadline) throw error;
       await delay(100);
     }
   }
@@ -141,7 +194,7 @@ export function runFixtureSetup(setup: () => Promise<void>) {
     throw new Error("Playwright fixture setup requires a local stack claim.");
   const provision = async () => {
     const reservation = JSON.parse(process.env.PHEME_BROWSER_CLAIM as string);
-    watchOwnership(await connect(reservation, true), true);
+    watchOwnership(await connect(reservation, true), true, reservation);
     try {
       await setup();
     } finally {

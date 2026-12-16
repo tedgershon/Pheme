@@ -21,9 +21,12 @@ async def serve(token, port=PORT, startup_timeout=60):
         try:
             greeting = await asyncio.wait_for(reader.readline(), 5)
             command = secrets.compare_digest(greeting, token + b" command\n")
-            if finished.is_set() or uncertain:
-                return
             if not command and not secrets.compare_digest(greeting, token + b"\n"):
+                return
+            if finished.is_set() or uncertain:
+                # Final states: tell the token holder not to retry.
+                writer.write(b"uncertain\n" if uncertain else b"released\n")
+                await writer.drain()
                 return
             pending = command
             writers.add(writer)
@@ -39,8 +42,12 @@ async def serve(token, port=PORT, startup_timeout=60):
         except (TimeoutError, ConnectionError, ValueError):
             pass
         finally:
-            if pending:
+            if pending and not uncertain:
                 uncertain = True
+                # Let the run's coordinator stop instead of starting writers
+                # that this holder will refuse.
+                for other in writers - {writer}:
+                    other.write(b"uncertain\n")
             if writer in writers:
                 writers.remove(writer)
                 if not writers:
