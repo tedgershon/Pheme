@@ -273,6 +273,70 @@ it.each(["", "1"])(
   30_000,
 );
 
+// An earlier run's worker marker, retry selection and trace.
+function earlierRun() {
+  const dir = path.join(tmp, "test-results", "55321-existing");
+  mkdirSync(dir, { recursive: true });
+  const files = [".worker-started", ".last-run.json", "trace.zip"].map((name) =>
+    path.join(dir, name),
+  );
+  writeFileSync(files[0], "");
+  writeFileSync(files[1], JSON.stringify({ failedTests: ["earlier"] }));
+  writeFileSync(files[2], "trace");
+  return files;
+}
+
+// Each path stays inside this test's directory, even if the check regresses.
+it.each([
+  ["the results directory", () => ["--output", "test-results"]],
+  ["an absolute path", (dir: string) => [`--output=${dir}`]],
+  ["a run directory", () => ["--output=test-results/55321-existing"]],
+  ["a parent directory", () => ["--output", "."]],
+])(
+  "rejects an output override that shares earlier evidence (%s)",
+  async (_name, output) => {
+    const evidence = earlierRun();
+    const result = await run({}, refuseReservation(), [
+      ...output(path.join(tmp, "test-results")),
+      "--last-failed",
+    ]);
+    for (const file of [sentinel, ...evidence])
+      expect(existsSync(file), file).toBe(true);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("--output");
+    expect(result.output).toContain("test-results");
+    expect(result.output).not.toContain("project is in use");
+    expect(probes).toEqual([]);
+  },
+  30_000,
+);
+
+it("keeps a separate output directory and earlier evidence", async () => {
+  const evidence = earlierRun();
+  const { broker, port, sockets } = await startBroker();
+  writeFileSync(
+    path.join(tmp, "worker.spec.cjs"),
+    `const { test } = require(${JSON.stringify(worker)});
+     test("passes", () => {});`,
+  );
+  try {
+    const separate = path.join(tmp, "elsewhere");
+    const result = await run(
+      { PHEME_BROWSER_CLAIM: reservation(port) },
+      undefined,
+      ["--output", separate],
+    );
+    expect(result.code, result.output).toBe(0);
+    expect(existsSync(path.join(separate, ".last-run.json"))).toBe(true);
+    for (const file of [sentinel, ...evidence])
+      expect(existsSync(file), file).toBe(true);
+    expect(await checkContention(port)).toBe("available");
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 60_000);
+
 it("retries only the original failure after contention and failed startup", async () => {
   const { broker, port, sockets } = await startBroker();
   const env = { PHEME_BROWSER_CLAIM: reservation(port) };

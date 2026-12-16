@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { seedLastFailed } from "./e2e/support/last-failed";
+import {
+  cliOption,
+  rejectSharedOutput,
+  seedLastFailed,
+} from "./e2e/support/last-failed";
 import { localStack, pythonPath, REPO_ROOT } from "./e2e/support/local-stack";
 import {
   CONTACT_TEST_INBOX,
@@ -24,6 +28,7 @@ const stack = localStack();
 const stackPort = new URL(stack.supabaseUrl).port;
 // Playwright clears output before plugin setup, even on a busy project.
 const resultsDir = path.resolve("test-results");
+rejectSharedOutput(process.argv, resultsDir);
 if (!process.env.PHEME_BROWSER_RUN_ID) {
   const id = `${stackPort}-${randomUUID()}`;
   process.env.PHEME_BROWSER_RUN_ID = id;
@@ -34,9 +39,11 @@ if (!process.env.PHEME_BROWSER_RUN_ID) {
       path.join(REPO_ROOT, "frontend/playwright-report"),
     id,
   );
+  // An explicit last-run file is the user's own selection.
   if (
     process.argv.includes("--last-failed") &&
-    !process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE
+    !process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE &&
+    cliOption(process.argv, "--last-failed-file") === undefined
   )
     seedLastFailed(resultsDir, stackPort, id);
 }
