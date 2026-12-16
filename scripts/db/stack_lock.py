@@ -10,6 +10,7 @@ import re
 import secrets
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -135,7 +136,7 @@ def reserve(project, purpose, *, owner_pid=None):
         port = docker("port", container, f"{stack_holder.PORT}/tcp")
         if port.returncode or not port.stdout.strip().startswith("127.0.0.1:"):
             raise ClaimError(f"Could not find the loopback claim port for {project}.")
-        return {"port": int(port.stdout.strip().split(":")[-1]), "token": token,
+        return {"project": project, "port": int(port.stdout.strip().split(":")[-1]), "token": token,
                 "container": container}
     except BaseException:
         # No writer has received this token. Only dispose of our own immutable ID.
@@ -143,13 +144,14 @@ def reserve(project, purpose, *, owner_pid=None):
         raise
 
 
-def connect(reservation):
+def connect(reservation, *, command=False):
     deadline = time.monotonic() + 15
     while True:
         try:
             conn = socket.create_connection(("127.0.0.1", reservation["port"]), timeout=3)
             try:
-                conn.sendall(reservation["token"].encode("ascii") + b"\n")
+                greeting = reservation["token"] + (" command" if command else "")
+                conn.sendall(greeting.encode("ascii") + b"\n")
                 with conn.makefile("rb") as stream:
                     if stream.readline(16) != b"claimed\n":
                         raise ConnectionError("claim handshake was refused")
@@ -164,8 +166,51 @@ def connect(reservation):
             time.sleep(0.1)
 
 
+def supervise(args):
+    """Outlive a killed harness and confirm completion only after reaping its CLI."""
+    reservation = json.loads(os.environ.pop("PHEME_COMMAND_CLAIM"))
+    # A console interrupt also reaches the foreground child. Keep waiting for
+    # its exit so that a normal Ctrl+C does not leave an uncertain claim.
+    signal.signal(signal.SIGINT, lambda *_: None)
+    with connect(reservation, command=True) as conn:
+        try:
+            child = subprocess.Popen(args)
+        except OSError:
+            conn.sendall(b"done\n")  # Could not start a writer.
+            raise
+        code = child.wait()
+        conn.sendall(b"done\n")
+        return code
+
+
+def run_supervisor(args, **kwargs):
+    # subprocess.run kills its child on KeyboardInterrupt. Let the supervisor
+    # reap the interrupted CLI and report its exit before propagating Ctrl+C.
+    command = [sys.executable, str(Path(__file__).resolve()), "_supervise", *args]
+    if (threading.current_thread() is not threading.main_thread()
+            or signal.getsignal(signal.SIGINT) != signal.default_int_handler):
+        return subprocess.run(command, **kwargs)
+
+    interrupted = False
+
+    def defer_interrupt(*_):
+        nonlocal interrupted
+        interrupted = True
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+
+    signal.signal(signal.SIGINT, defer_interrupt)
+    try:
+        result = subprocess.run(command, **kwargs)
+    finally:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    if interrupted:
+        raise KeyboardInterrupt
+    return result
+
+
 class StackLease:
     def __init__(self, reservation):
+        self.reservation = reservation
         self.container = reservation["container"]
         self.token = reservation["token"]
         self.connection = connect(reservation)
@@ -211,38 +256,42 @@ class StackLease:
         if index + 1 >= len(args):
             return args  # Let Docker report a missing target/command.
         host = self.exec_host(args[index])
-        # The shell in the target container keeps fd 3 through command exit.
-        # Killing the host Docker client cannot close this independent socket.
+        # The shell in the target container confirms exit independently of
+        # the host Docker client, including expected psql error returns.
         guard = r"""
 set -e
 exec 3<>"/dev/tcp/$1/$2"
-printf '%s\n' "$3" >&3
+printf '%s command\n' "$3" >&3
 IFS= read -r -t 5 reply <&3
 [[ $reply == claimed ]]
 shift 3
-"$@"
-exit $?
+status=0
+"$@" || status=$?
+printf 'done\n' >&3
+exit "$status"
 """
         return [*args[:index + 1], "bash", "-c", guard, "verification",
                 host, str(stack_holder.PORT), self.token, *args[index + 1:]]
 
     def run(self, args, **kwargs):
-        # Keep the host CLI under the claim if its parent dies. For a command
-        # inside Docker, also guard the engine-side process before it can write.
         if select.select([self.connection], [], [], 0)[0]:
             raise ClaimError("Lost ownership of the local Supabase project.")
         if len(args) > 1 and Path(args[0]).stem.lower() == "docker" and args[1] == "exec":
-            args = self.guarded_exec(args)
-        with self.connection.dup() as child:
-            fd = child.fileno()
-            if os.name == "nt":
-                child.set_inheritable(True)
-                startup = subprocess.STARTUPINFO()
-                startup.lpAttributeList = {"handle_list": [fd]}
-                kwargs["startupinfo"] = startup
-            else:
-                kwargs["pass_fds"] = (fd,)
-            return subprocess.run(args, **kwargs)
+            return subprocess.run(self.guarded_exec(args), **kwargs)
+        env = dict(kwargs.pop("env", os.environ))
+        if Path(args[0]).stem.lower() == "supabase":
+            # CLI 2.84.5 lets environment variables override config.toml.
+            # Keep the CI image registry, but take project and ports only
+            # from the claim and generated configuration.
+            env = {k: v for k, v in env.items() if not k.upper().startswith("SUPABASE_")
+                   or k.upper() == "SUPABASE_INTERNAL_IMAGE_REGISTRY"}
+            env["SUPABASE_PROJECT_ID"] = self.reservation["project"]
+            if any(a.split("=")[0] in {"--all", "--project-id"} for a in args):
+                raise ClaimError("Use the claimed --project as the only Supabase target.")
+            if args[1:2] == ["stop"]:
+                args = [*args, "--project-id", self.reservation["project"]]
+        env["PHEME_COMMAND_CLAIM"] = json.dumps(self.reservation)
+        return run_supervisor(args, env=env, **kwargs)
 
     def __enter__(self):
         return self
@@ -256,7 +305,7 @@ exit $?
             docker("rm", self.container)
         elif "no such" not in result.stderr.lower():
             raise ClaimError(f"Could not confirm clean release of {self.container}: "
-                             f"{result.stderr.strip() or result.stdout.strip()}")
+                             f"{result.stderr.strip() or result.stdout.strip()}. See docs/MIGRATIONS.md.")
 
 
 def claim(project, purpose):
@@ -299,4 +348,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["_supervise"]:
+        sys.exit(supervise(sys.argv[2:]))
     sys.exit(main())

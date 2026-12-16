@@ -38,7 +38,7 @@ async function listen(server: Server) {
 
 beforeEach(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), "pheme-browser-claim-"));
-  sentinel = path.join(tmp, "results", "first-run", "first-run.trace");
+  sentinel = path.join(tmp, "test-results", "first-run", "first-run.trace");
   mkdirSync(path.dirname(sentinel), { recursive: true });
   writeFileSync(sentinel, "first run");
   probes = [];
@@ -54,8 +54,7 @@ beforeEach(async () => {
     path.join(tmp, "playwright.config.mts"),
     `
 import base from ${JSON.stringify(base)};
-import path from "node:path";
-export default { ...base, testDir: ".", outputDir: path.join("results", path.basename(base.outputDir)),
+export default { ...base, testDir: ".",
   globalSetup: process.env.TEST_GLOBAL_SETUP, timeout: 15000, retries: 0, reporter: "list",
   webServer: process.env.TEST_MANAGED_SERVER ? [base.webServer[0]] :
     process.env.TEST_STARTUP_FAILURE ? { command: "exit 7", wait: { stdout: /ready/ } } :
@@ -208,7 +207,8 @@ function run(
         PLAYWRIGHT_BASE_URL: env.TEST_MANAGED_SERVER ? "" : serverUrl,
         E2E_FRONTEND_PORT: new URL(serverUrl).port,
         PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(tmp, "reports"),
-        PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: path.join(tmp, ".last-run.json"),
+        PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: undefined,
+        PHEME_BROWSER_RUN_ID: undefined,
         E2E_SUPABASE_URL: apiUrl,
         E2E_SUPABASE_ANON_KEY: "test",
         E2E_SUPABASE_SERVICE_ROLE_KEY: "test",
@@ -232,7 +232,7 @@ function run(
   );
 }
 
-it("refuses a busy stack before probing a server or cleaning the first run's output", async () => {
+function refuseReservation() {
   // Only replace the Docker reservation subprocess. The Python suite tests its
   // real contention result; Playwright controls all startup ordering here.
   const preload = path.join(tmp, "busy.cjs");
@@ -248,12 +248,66 @@ cp.execFileSync = function(bin, args, ...rest) {
 require("node:module").syncBuiltinESMExports();
 `,
   );
-  const result = await run({}, preload);
-  expect(result.code).toBe(1);
-  expect(result.output).toContain("project is in use by the first run");
-  expect(probes).toEqual([]);
-  expect(existsSync(sentinel)).toBe(true);
-}, 30_000);
+  return preload;
+}
+
+it.each(["", "1"])(
+  "preserves evidence and skips probes on contention (CI=%s)",
+  async (CI) => {
+    const report = path.join(tmp, "reports", "first-run", "index.html");
+    mkdirSync(path.dirname(report), { recursive: true });
+    writeFileSync(report, "first report");
+    const result = await run(
+      { CI, PLAYWRIGHT_HTML_OPEN: "never" },
+      refuseReservation(),
+      ["--reporter=list,html"],
+    );
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("project is in use by the first run");
+    expect(probes).toEqual([]);
+    expect(existsSync(sentinel)).toBe(true);
+    expect(readFileSync(report, "utf8")).toBe("first report");
+  },
+  30_000,
+);
+
+it("retries only the original failure after contention and failed startup", async () => {
+  const { broker, port, sockets } = await startBroker();
+  const env = { PHEME_BROWSER_CLAIM: reservation(port) };
+  writeFileSync(
+    path.join(tmp, "worker.spec.cjs"),
+    `
+const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
+test("passes first time", () => {
+  if (process.env.RETRY) throw new Error("unexpected retry");
+});
+test("needs retry", () => {
+  if (!process.env.RETRY) throw new Error("original failure");
+  require("node:fs").writeFileSync("retried", "yes");
+});
+`,
+  );
+  try {
+    const first = await run(env);
+    expect(first.code, first.output).toBe(1);
+    expect(first.output).toContain("original failure");
+    const busy = await run({}, refuseReservation(), ["--last-failed"]);
+    expect(busy.code).toBe(1);
+    expect(busy.output).toContain("project is in use");
+    const failed = await run({ ...env, TEST_STARTUP_FAILURE: "1" });
+    expect(failed.code, failed.output).toBe(1);
+    expect(failed.output).toContain("was not able to start");
+    const retry = await run({ ...env, RETRY: "1" }, undefined, [
+      "--last-failed",
+    ]);
+    expect(retry.code, retry.output).toBe(0);
+    expect(readFileSync(path.join(tmp, "retried"), "utf8")).toBe("yes");
+    expect(retry.output).toContain("1 passed");
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 90_000);
 
 async function startBroker() {
   const sockets: Socket[] = [];

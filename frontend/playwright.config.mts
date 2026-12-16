@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { seedLastFailed } from "./e2e/support/last-failed";
 import { localStack, pythonPath, REPO_ROOT } from "./e2e/support/local-stack";
 import {
   CONTACT_TEST_INBOX,
@@ -20,15 +22,10 @@ process.env.E2E_BASE_URL = baseURL;
 
 const stack = localStack();
 const stackPort = new URL(stack.supabaseUrl).port;
-if (process.env.TEST_WORKER_INDEX !== undefined) {
-  if (!process.env.PHEME_BROWSER_CLAIM)
-    throw new Error("Playwright worker started without a local stack claim.");
-  await ownBrowserStack(stack.supabaseUrl);
-}
-
-const resultsDir = path.join(REPO_ROOT, "frontend/test-results");
-if (!process.env.CI && !process.env.PHEME_BROWSER_RUN_ID) {
-  const id = randomUUID();
+// Playwright clears output before plugin setup, even on a busy project.
+const resultsDir = path.resolve("test-results");
+if (!process.env.PHEME_BROWSER_RUN_ID) {
+  const id = `${stackPort}-${randomUUID()}`;
   process.env.PHEME_BROWSER_RUN_ID = id;
   // The environment also sets the output for a CLI-selected HTML reporter.
   process.env.PLAYWRIGHT_HTML_OUTPUT_DIR = path.join(
@@ -37,12 +34,22 @@ if (!process.env.CI && !process.env.PHEME_BROWSER_RUN_ID) {
       path.join(REPO_ROOT, "frontend/playwright-report"),
     id,
   );
-  process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE ??= path.join(
-    resultsDir,
-    `.last-run-${stackPort}.json`,
-  );
+  if (
+    process.argv.includes("--last-failed") &&
+    !process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE
+  )
+    seedLastFailed(resultsDir, stackPort, id);
 }
-const runId = process.env.PHEME_BROWSER_RUN_ID;
+const outputDir = path.join(resultsDir, process.env.PHEME_BROWSER_RUN_ID);
+if (process.env.TEST_WORKER_INDEX !== undefined) {
+  if (!process.env.PHEME_BROWSER_CLAIM)
+    throw new Error("Playwright worker started without a local stack claim.");
+  await ownBrowserStack(stack.supabaseUrl);
+  // A failed plugin or global setup also gets a .last-run.json, but never
+  // reaches an authenticated worker. Only executed runs are retry sources.
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(path.join(outputDir, ".worker-started"), "");
+}
 
 // CI and custom URLs bring their own servers; local runs start them here with
 // the local stack in the environment, which overrides the apps' .env files.
@@ -82,7 +89,7 @@ const frontendEnv = {
 export default defineConfig({
   ...ownership,
   testDir: "./e2e",
-  outputDir: runId ? path.join(resultsDir, runId) : resultsDir,
+  outputDir,
   globalSetup: "./e2e/global-setup.ts",
   // The fixture accounts are shared, so tests run one at a time.
   fullyParallel: false,

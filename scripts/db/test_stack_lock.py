@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -182,6 +184,59 @@ with tempfile.TemporaryDirectory() as d:
         self.assertEqual(result.returncode, 7)
         self.assertEqual(self.contender().returncode, 0)
 
+    def test_pinned_cli_looks_up_only_the_claimed_project(self):
+        # Use status on a nonexistent database. Neither the generated config
+        # nor the shell should be able to redirect it to a different project.
+        config = self.work / "supabase" / "config.toml"
+        config.parent.mkdir()
+        config.write_text(f'project_id = "{self.project}-config"\n', encoding="utf-8")
+        with (mock.patch.dict(os.environ, SUPABASE_PROJECT_ID=self.project + "-shell"),
+              stack_lock.claim(self.project, "CLI target check") as lease):
+            result = lease.run([str(test_migrations.CLI), "status", "--workdir", str(self.work)],
+                               text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, rf"supabase_db_{self.project}(?![-\w])")
+
+    def test_transport_loss_cannot_certify_a_live_command(self):
+        ready, finish = self.work / "ready", self.work / "finish"
+        child = """
+from pathlib import Path
+import sys, time
+Path(sys.argv[1]).touch()
+deadline = time.monotonic() + int(sys.argv[3])
+while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
+    time.sleep(.05)
+"""
+        lease = stack_lock.claim(self.project, "interrupted forwarding")
+        self.addCleanup(stack_lock.docker, "rm", lease.container)
+        self.addCleanup(lease.connection.close)
+        with (socket.create_server(("127.0.0.1", 0)) as proxy,
+              ThreadPoolExecutor(max_workers=1) as pool):
+            proxy.settimeout(15)
+            port = lease.reservation["port"]
+            lease.reservation = {**lease.reservation, "port": proxy.getsockname()[1]}
+            command = pool.submit(lease.run, [sys.executable, "-c", child, str(ready),
+                                              str(finish), str(PROCESS_TIMEOUT)], capture_output=True)
+            try:
+                client, _ = proxy.accept()
+                with client, socket.create_connection(("127.0.0.1", port), timeout=5) as remote:
+                    with client.makefile("rb") as greeting:
+                        remote.sendall(greeting.readline())
+                    with remote.makefile("rb") as reply:
+                        client.sendall(reply.readline())
+                    wait_for(ready.exists)
+                    lease.connection.close()
+                # Both transports have gone away, but the child is still waiting.
+                result = subprocess.run(["docker", "wait", lease.container], text=True,
+                                        capture_output=True, check=True, timeout=15)
+                self.assertNotEqual(result.stdout.strip(), str(stack_holder.DRAINED))
+                self.assertFalse(command.done())
+                with self.assertRaisesRegex(stack_lock.ClaimError, "Cannot confirm"):
+                    stack_lock.reserve(self.project, "contender")
+            finally:
+                finish.touch()
+                command.result(timeout=15)
+
     def test_api_port_handover_releases_only_the_original_project(self):
         replacement = self.project + "-replacement"
         with stack_lock.claim(replacement, "another suite"):
@@ -224,11 +279,11 @@ with tempfile.TemporaryDirectory() as d:
             with (mock.patch.object(test_migrations, "lease", lease, create=True),
                   mock.patch.object(test_migrations, "CONTAINER", target_id),
                   ThreadPoolExecutor(max_workers=1) as pool):
+                # Expected SQL errors must still confirm the writer exited.
+                self.assertEqual(test_migrations.psql_result("exit 7").returncode, 7)
                 try:
                     with mock.patch.object(subprocess, "Popen", capture_client):
                         result = pool.submit(test_migrations.psql_result, sql)
-                        # The first invocation also attaches the holder to the
-                        # target network before starting the Docker client.
                         self.assertTrue(launched.wait(60))
                     wait_for(lambda: stack_lock.docker("exec", target_id, "test", "-f", "/ready").returncode == 0)
                     clients[0].kill()
@@ -286,6 +341,44 @@ with tempfile.TemporaryDirectory() as d:
 
 
 class Targets(unittest.TestCase):
+    def test_interrupt_propagates_after_supervisor_returns(self):
+        completed = []
+
+        def run(command):
+            signal.raise_signal(signal.SIGINT)
+            completed.append(command[-1])
+
+        with (mock.patch.object(subprocess, "run", run),
+              self.assertRaises(KeyboardInterrupt)):
+            stack_lock.run_supervisor(["stand-in"])
+        self.assertEqual(completed, ["stand-in"])
+        self.assertEqual(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+
+    def test_supabase_commands_pin_the_claimed_project(self):
+        client, server = socket.socketpair()
+        project = test_migrations.PROJECT
+        with (client, server, mock.patch.object(stack_lock, "connect", return_value=client),
+              mock.patch.dict(os.environ, SUPABASE_PROJECT_ID="pheme", SUPABASE_DB_PORT="45322",
+                              SUPABASE_INTERNAL_IMAGE_REGISTRY="ghcr.io"),
+              mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                  [], 0, stdout="", stderr="")) as run):
+            lease = stack_lock.StackLease({"container": "test", "token": "token", "project": project})
+            with mock.patch.object(test_migrations, "lease", lease, create=True):
+                test_migrations.cli("start")
+                test_migrations.cli("db", "reset", "--local")
+                test_migrations.cli("migration", "up", "--local")
+            lease.run([str(test_migrations.CLI), "stop", "--no-backup"])
+            self.assertEqual(run.call_count, 4)
+            for call in run.call_args_list:
+                env = call.kwargs["env"]
+                self.assertEqual(env["SUPABASE_PROJECT_ID"], project)
+                self.assertNotIn("SUPABASE_DB_PORT", env)
+                self.assertEqual(env["SUPABASE_INTERNAL_IMAGE_REGISTRY"], "ghcr.io")
+            self.assertEqual(run.call_args.args[0][-2:], ["--project-id", project])
+            for option in ("--all", "--project-id=pheme"):
+                with self.assertRaises(stack_lock.ClaimError):
+                    lease.run([str(test_migrations.CLI), "stop", option])
+
     def fake_docker(self, output, code=0):
         script = (
             "import sys\n"

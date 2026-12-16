@@ -98,24 +98,31 @@ other clones, contend for the same container name. Docker pulls
 PID and checkout. Each CI runner has its own engine and performs its usual
 teardown.
 
+The wrapper sets `SUPABASE_PROJECT_ID` from the claim and passes the same
+`--project-id` to `supabase stop`. The local CLI uses the generated configuration
+for ports. Only `SUPABASE_INTERNAL_IMAGE_REGISTRY` is carried over from the
+shell's `SUPABASE_*` settings. Do not pass `--all` or another project ID.
+
 The runner and browser workers connect on a dynamically published loopback
-port. The harness also joins the ownership container to the disposable
-Supabase network. Each SQL invocation uses the database image's Bash to open
-its own connection from inside the container before starting psql and holds it until psql exits,
-including when the host Docker client is killed.
+port. A separate Python process waits for each Supabase command to exit and
+confirms completion to the holder, even if the harness dies. The harness also
+joins the ownership container to the disposable Supabase network. Each SQL
+invocation uses the database image's Bash to confirm completion after psql
+exits, even when the host Docker client is killed.
 
 Docker assigns the project-specific ownership name at creation. If startup
 is interrupted before Docker starts the container, a retry after 60 seconds
 starts its expiry timer. A running holder with no initial connection expires
-after 60 seconds. Once the last writer disconnects or startup expires, the
-container exits with status 42 and a subsequent claimant can remove it by ID.
+after 60 seconds. Once all commands have confirmed completion and the last
+writer disconnects, or startup expires without a writer, the container exits
+with status 42 and a subsequent claimant can remove it by ID.
 
-If the ownership container itself stops abnormally, automatic acquisition
-refuses the project. Check the named run, its Playwright workers and any
+If a command loses its connection before confirming completion, or the
+ownership container stops abnormally, automatic acquisition refuses the
+project. Check the named run, its Playwright workers and any
 outstanding Supabase or Docker commands on the clients sharing this engine.
 Once all writers have exited, remove the stopped ownership container with
-`docker rm <container-ID-from-error>` and retry. A normal run or a killed
-verification process with a surviving child needs no operator intervention.
+`docker rm <container-ID-from-error>` and retry.
 
 The same command runs in CI. It bootstraps an empty Supabase project from
 the chain and checks:

@@ -131,12 +131,14 @@ through as with `pnpm e2e`, for example `pnpm e2e:prod e2e/hygiene/`.
 
 To test servers you started yourself, set `PLAYWRIGHT_BASE_URL` and
 `E2E_API_URL`; both must use the local stack. CI does this with a production
-build. Local invocations keep traces, screenshots and video in their own
-subdirectories of `test-results/` and HTML reports in subdirectories of
-`playwright-report/`. Open one with
+build. Every invocation, including one with `CI=1`, keeps traces, screenshots
+and video in its own directory under `test-results/` and an HTML report
+under `playwright-report/`. Open one with
 `pnpm exec playwright show-report playwright-report/<run-id>`. Setting
 `PLAYWRIGHT_HTML_OUTPUT_DIR` changes the parent directory. Playwright's
-`--last-failed` uses the most recent local result for the selected Supabase port.
+`--last-failed` uses the latest completed run for the selected Supabase port
+that started a worker. Contention and startup failures preserve the previous
+selection. Keep that run's directory in `test-results/` until you finish retrying.
 
 Write tests with the fixtures from `e2e/fixtures.ts`. Import `test` and
 `expect` from there:

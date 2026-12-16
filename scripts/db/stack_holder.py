@@ -6,29 +6,40 @@ from pathlib import Path
 import secrets
 
 PORT = 7341
-# Only this exit status certifies that every authenticated writer disconnected.
+# Only this exit status certifies that every guarded command finished.
 DRAINED = 42
 
 
 async def serve(token, port=PORT, startup_timeout=60):
     finished = asyncio.Event()
     writers = set()
+    uncertain = False
 
     async def handle(reader, writer):
+        nonlocal uncertain
+        pending = False
         try:
             greeting = await asyncio.wait_for(reader.readline(), 5)
-            if finished.is_set() or not secrets.compare_digest(greeting, token + b"\n"):
+            command = secrets.compare_digest(greeting, token + b" command\n")
+            if finished.is_set() or uncertain:
                 return
+            if not command and not secrets.compare_digest(greeting, token + b"\n"):
+                return
+            pending = command
             writers.add(writer)
             unused.cancel()
             writer.write(b"claimed\n")
             await writer.drain()
-            # The OS closes the last copy, including descriptors held by CLI children.
-            while await reader.read(1024):
-                pass
+            if command:
+                # EOF can mean the forwarding connection died mid-command.
+                pending = await reader.readline() != b"done\n"
+            else:
+                await reader.read(1)
         except (TimeoutError, ConnectionError, ValueError):
             pass
         finally:
+            if pending:
+                uncertain = True
             if writer in writers:
                 writers.remove(writer)
                 if not writers:
@@ -38,6 +49,8 @@ async def serve(token, port=PORT, startup_timeout=60):
     unused = asyncio.get_running_loop().call_later(startup_timeout, finished.set)
     async with await asyncio.start_server(handle, "0.0.0.0", port, limit=256):
         await finished.wait()
+    if uncertain:
+        raise RuntimeError("Lost a command before it confirmed completion")
 
 
 if __name__ == "__main__":

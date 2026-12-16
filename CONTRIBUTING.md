@@ -113,8 +113,9 @@ root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
 For changes to the stack ownership scripts in `scripts/db/`, run
 `python scripts/db/test_stack_lock.py`
-from the repository root with Docker running. The tests use disposable project
-names and a `bash:5` container for the Docker client cancellation test.
+from the repository root with Docker running and `npm ci` complete. The tests
+use disposable project names, the pinned Supabase CLI for a read-only target
+check and a `bash:5` container for the Docker client cancellation test.
 On Windows, set `PHEME_TEST_WSL_DISTRO` to a WSL distribution name to
 also exercise Windows and WSL on the same Docker Desktop engine.
 The frontend's `pnpm test` covers Playwright startup and worker ownership.
