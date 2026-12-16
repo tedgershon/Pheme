@@ -105,10 +105,32 @@ shell's `SUPABASE_*` settings. Do not pass `--all` or another project ID.
 
 The Playwright runner coordinates the session on a dynamically published
 loopback port. Global fixture setup and each worker open their own writer
-connections. Setup confirms completion after provisioning settles. Workers
-confirm after the last test's cleanup and afterAll hooks. An idle runner can
-disconnect safely. A writer that disappears without confirming completion
-leaves the project unavailable for automatic reuse.
+connections. Each writer tracks every request that may write: all API
+requests except CORS preflights, because `GET /api/auth/me` records a login
+check-in and market, resolution and admin reads apply due lifecycle
+transitions, and every Supabase request except reads. Pages send these
+requests through their worker (`frontend/e2e/support/browser-writes.ts`), so
+a page that aborts a request, navigates away or closes does not end the wait
+for its response. Setup confirms completion after provisioning settles.
+Workers wait for outstanding writes after the last test's cleanup and
+afterAll hooks, for at most the test timeout, and confirm only once each one
+has answered. An idle runner can disconnect safely.
+
+A writer that disappears without confirming completion, or a write that
+loses its response after the server may have accepted it, leaves the project
+unavailable for automatic reuse. A request refused before it was sent, such
+as one to a stopped backend, does not. The holder then answers every later
+writer `uncertain` and tells the runner, which stops the remaining tests as
+Ctrl+C does: Playwright skips them, then runs teardown and writes its
+reports. The run's message names the ownership container, and a worker
+lists the writes it could not confirm.
+
+The browser claim does not see writes that the Next.js server makes while
+rendering a page, such as the root layout's `GET /api/auth/me` and
+server-side market prefetches, or its OAuth callback and session refresh. It
+also does not see requests from a context a test creates with
+`browser.newContext()` or from Playwright's `request` fixture. Send test
+writes through the fixtures in `frontend/e2e/fixtures.ts`.
 
 A separate Python process waits for each Supabase command, even if the
 harness dies. Only successful completion of a mutating CLI command confirms
@@ -127,13 +149,20 @@ with status 42 and a subsequent claimant can remove it by ID.
 
 An interrupted or failed Supabase command can leave a stop, restart or
 removal running in Docker. A killed browser writer or a lost HTTP response
-can leave a fixture update pending. In these cases, or if the ownership
-container stops abnormally, automatic acquisition refuses the project.
-Check the named run and its workers on the clients sharing this engine.
-Confirm that Docker operations have settled and that the local API and
-database have finished processing outstanding requests. Process exit alone
-does not establish this. Once the work has finished, remove only the stopped
-ownership container with
+can leave an API or fixture write pending. In these cases, or if the
+ownership container stops abnormally, automatic acquisition refuses the
+project. Check the named run and its workers on the clients sharing this
+engine. Confirm that Docker operations have settled and that the local API
+and database have finished processing outstanding requests: the backend's
+log shows a response for each request the worker listed, and the
+project's database runs none of the run's statements:
+
+```sh
+docker exec supabase_db_<project> psql -U postgres -c "select pid, state, query from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid()"
+```
+
+Process exit alone does not establish this. Once the work has finished,
+remove only the stopped ownership container with
 `docker rm <container-ID-from-error>` and retry.
 
 The same command runs in CI. It bootstraps an empty Supabase project from

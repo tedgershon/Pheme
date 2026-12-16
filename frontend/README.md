@@ -110,13 +110,20 @@ database predates recent migrations, apply them with
 Playwright claims the Docker project serving the local API port before probing
 servers or provisioning accounts. It rechecks which project serves the API
 port under the claim and refuses a port that changed projects during startup.
-Managed servers report readiness from their own startup logs. Each worker
-confirms completion after fixture cleanup. The runner waits for interrupted
+Managed servers report readiness from their own startup logs. Pages send
+their API requests, and Supabase requests other than reads, through their
+worker, which waits for each response even after the page aborts the request
+or closes. Each worker confirms completion after fixture cleanup, once every
+such request and fixture write has answered; it waits at most the test
+timeout and lists what it is waiting for. The runner waits for interrupted
 fixture setup to settle before releasing its claim. If a writer disappears
-or a fixture mutation loses its response, the claim requires manual recovery
-because the service may still be applying the write. A second run on the same
-project reports the holder and exits. Windows, WSL, other clones and the migration
-harness on port 55321 use the same engine-wide claim. A command-line run
+or a write loses its response, the claim requires manual recovery because
+the service may still be applying the write. The run then stops its
+remaining tests and names the ownership container. A request refused before
+it was sent, such as one to a stopped backend, needs no recovery. A second
+run on the same project reports the holder and exits. Windows, WSL, other
+clones and the migration harness on port 55321 use the same engine-wide
+claim. A command-line run
 releases the project after teardown, before serving its HTML report. In UI
 mode the runner holds it until the session closes. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)
 for the first-use image pull and recovery.
@@ -140,6 +147,20 @@ under `playwright-report/`. Open one with
 `--last-failed` uses the latest completed run for the selected Supabase port
 that started a worker. Contention and startup failures preserve the previous
 selection. Keep that run's directory in `test-results/` until you finish retrying.
+Playwright empties an `--output` directory before the run can claim the
+stack, so the suite refuses `--output` at, above or inside `test-results/`.
+A directory elsewhere belongs to that one run: Playwright empties it at
+startup, and `--last-failed` with it reads only its own `.last-run.json`.
+`--last-failed-file` and `PLAYWRIGHT_LAST_RUN_OUTPUT_FILE` select their file
+as given.
+
+A test's own `page.route()` handler decides first. `route.fulfill()` and
+`route.abort()` never reach the server; `route.continue()` and `route.fetch()`
+send through the worker like any other request. Use the provided `page` and
+`context` and the `apiAs` fixture for API calls: a context from
+`browser.newContext()` and Playwright's `request` fixture are not tracked.
+Writes that the Next.js server makes while rendering a page are not tracked
+either (see [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)).
 
 Write tests with the fixtures from `e2e/fixtures.ts`. Import `test` and
 `expect` from there:

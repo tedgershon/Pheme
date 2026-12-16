@@ -120,6 +120,12 @@ commands.
 On Windows, set `PHEME_TEST_WSL_DISTRO` to a WSL distribution name to
 also exercise Windows and WSL on the same Docker Desktop engine.
 The frontend's `pnpm test` covers Playwright startup and worker ownership.
+For changes to browser-side ownership (`frontend/e2e/support/`,
+`frontend/playwright.config.mts`), also run
+`PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts`
+from `frontend/` with Docker running and Playwright's Chromium installed. It
+drives real Chromium pages against disposable loopback services and Docker
+claims.
 
 For database migration changes, install the root lockfile with `npm ci`, start
 Docker, and run `python scripts/db/test_migrations.py` from the repository root.
@@ -149,8 +155,9 @@ stays in the disposable-database suite above.
 
 The `e2e` job starts a disposable local Supabase stack, points the backend
 and a production frontend build at it, and runs the Playwright suite in
-`frontend/e2e/`. On failure it uploads `playwright-report` (HTML report, traces
-and server logs). It includes the page-gating tests generated from
+`frontend/e2e/`. Before the suite, it runs the browser stack-claim tests. On
+failure it uploads `playwright-report` (HTML report, traces and server logs).
+It includes the page-gating tests generated from
 [AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) section 5. As with the API matrix, add
 a section 5 row and its `describePage()` call together; a coverage test fails
 otherwise (see [frontend/e2e/README.md](frontend/e2e/README.md)). The control
