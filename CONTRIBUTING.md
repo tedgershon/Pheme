@@ -111,6 +111,11 @@ For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
 `scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
 root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
+For changes to `scripts/configure_local_env.py`, `scripts/configure_hosted_env.py`,
+`scripts/app_env.py` or `scripts/env_status.py`, run
+`python scripts/test_configure_env.py` from the repository root. It uses
+temporary checkouts, fake Supabase CLI output and dummy credentials.
+
 For changes to the stack ownership scripts in `scripts/db/`, run
 `python scripts/db/test_stack_lock.py`
 from the repository root with Docker running and `npm ci` complete. The tests
@@ -135,7 +140,8 @@ See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
 
 [ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
 Biome, TypeScript, Vitest and the Next.js build on PRs and pushes to `main`.
-A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts.
+A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts,
+and another runs `scripts/test_configure_env.py` for the environment switch scripts.
 It also runs the stack-claim tests and the fresh-database checks in disposable
 Supabase.
 The database and browser jobs pull Supabase images from `ghcr.io` because

@@ -7,7 +7,7 @@ import { expect } from "@playwright/test";
 import { mailboxUrl } from "./local-stack";
 import { fixtureFetch } from "./stack-lock";
 
-/** Same as CONTACT_TEST_INBOX in scripts/configure_local_env.py. */
+/** Same as CONTACT_TEST_INBOX in scripts/app_env.py. */
 export const CONTACT_TEST_INBOX = "contact-inbox@example.test";
 export const CONTACT_TEST_SENDER =
   "Pheme contact form <contact-form@example.test>";
