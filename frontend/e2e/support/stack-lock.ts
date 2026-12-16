@@ -82,8 +82,22 @@ export async function ownBrowserStack(apiUrl: string) {
   }
 }
 
-export function releaseBrowserStack() {
+let fixtureSetup: Promise<void> | undefined;
+
+export function runFixtureSetup(setup: () => Promise<void>) {
+  if (!heldSocket || heldSocket.destroyed)
+    throw new Error("Playwright fixture setup requires a local stack claim.");
+  fixtureSetup = setup().finally(() => {
+    fixtureSetup = undefined;
+  });
+  return fixtureSetup;
+}
+
+export async function releaseBrowserStack() {
   if (process.argv.some((arg) => /^--ui($|[=-])/.test(arg))) return;
+  // Playwright may start teardown while a cancelled global setup is still
+  // awaiting a response. Keep the claim until all its requests have settled.
+  await fixtureSetup?.catch(() => {});
   const socket = heldSocket;
   heldSocket = undefined;
   heldUrl = undefined;
@@ -91,8 +105,39 @@ export function releaseBrowserStack() {
   socket?.destroy();
 }
 
-// Server startup can fail before Playwright registers global teardown.
-// onEnd still runs before the HTML reporter starts serving in onExit.
-export default class ReleaseStackReporter {
-  onEnd = releaseBrowserStack;
+async function rejectOccupiedPort(url: URL) {
+  await new Promise<void>((resolve, reject) => {
+    const socket = createConnection({
+      host: url.hostname,
+      port: Number(url.port),
+    });
+    socket.once("connect", () => {
+      socket.destroy();
+      reject(
+        new Error(
+          `${url.origin} is already used. Stop the server or set PLAYWRIGHT_BASE_URL to use your own servers.`,
+        ),
+      );
+    });
+    socket.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "ECONNREFUSED") resolve();
+      else reject(error);
+    });
+  });
+}
+
+export function browserStackPlugin(apiUrl: string, managedUrls: URL[]) {
+  let startup: Promise<void> | undefined;
+  return {
+    name: "Pheme browser stack ownership",
+    async setup() {
+      startup = ownBrowserStack(apiUrl);
+      await startup;
+      await Promise.all(managedUrls.map(rejectOccupiedPort));
+    },
+    async teardown() {
+      await startup?.catch(() => {});
+      await releaseBrowserStack();
+    },
+  };
 }

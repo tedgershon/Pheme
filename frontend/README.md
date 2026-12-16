@@ -95,31 +95,34 @@ pnpm e2e:debug                    # headed, with the inspector
 
 `pnpm e2e` reads the local stack's keys from `supabase status`, then starts its
 own backend on port 8100 and frontend (`next dev`) on port 3100 with those
-keys, and stops them when the run ends. It reuses servers that are already
-listening on those ports. Before any test, it checks that the backend accepts a
-local session and allows the frontend's origin (CORS), and stops with a message
-naming the port if a leftover server does not. Your usual dev servers on
-3000/8000 can keep running against the hosted project. The frontend server
-builds into `.next-e2e/` so it does not collide with `pnpm dev`. It uses
+keys, and stops them when the run ends. An occupied managed port causes
+startup to fail. To run against a second local stack concurrently, give it
+different app ports via `E2E_FRONTEND_PORT` and `E2E_API_URL`. Before any test,
+the suite checks that the backend accepts a local session and allows the
+frontend's origin (CORS). Your usual dev servers on 3000/8000 can keep running
+against the hosted project. The frontend server
+builds into a stack-specific directory under `.next-e2e/` so it can run
+alongside a different test stack or `pnpm dev`. It uses
 `../.venv` for Python; set `E2E_PYTHON` to use another interpreter. If a local
 database predates recent migrations, apply them with
 `npx --no-install supabase migration up --local`.
 
-Playwright claims the Docker project serving the local API port while loading
-its configuration, before clearing test results, probing servers or provisioning
-accounts. It rechecks which project serves the API port under the claim and
-refuses a port that changed projects during startup. Managed servers use the
-static favicon for their frontend readiness check. Each worker holds its own
-connection to the project's ownership container
-until it exits, including during fixture cleanup. A second run on this project
-reports the holder and exits. Windows, WSL, other clones and the migration
+Playwright claims the Docker project serving the local API port before probing
+servers or provisioning accounts. It rechecks which project serves the API
+port under the claim and refuses a port that changed projects during startup.
+Managed servers report readiness from their own startup logs. Each worker
+holds its own connection to the project's ownership container until it
+exits, including during fixture cleanup. The runner waits for interrupted
+fixture setup to settle before releasing its claim. A second run on the same
+project reports the holder and exits. Windows, WSL, other clones and the migration
 harness on port 55321 use the same engine-wide claim. A command-line run
 releases the project after teardown, before serving its HTML report. In UI
 mode the runner holds it until the session closes. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)
 for the first-use image pull and recovery.
 
 `pnpm e2e:prod` does the same with a production build: it runs `next build`
-into `.next-e2e/` with the local stack's keys, then `next start` on port 3100.
+into the stack's directory under `.next-e2e/` with local keys, then starts
+the production server on port 3100 by default.
 The build takes a few minutes. Run it before opening a PR that touches what
 pages render; the session-token checks in `e2e/hygiene/` skip on `next dev`
 and run only here and in CI. It never reuses a frontend on port 3100, since
@@ -128,8 +131,12 @@ through as with `pnpm e2e`, for example `pnpm e2e:prod e2e/hygiene/`.
 
 To test servers you started yourself, set `PLAYWRIGHT_BASE_URL` and
 `E2E_API_URL`; both must use the local stack. CI does this with a production
-build. Failed runs keep traces, screenshots and video in `test-results/` and
-the HTML report in `playwright-report/` (`pnpm exec playwright show-report`).
+build. Local invocations keep traces, screenshots and video in their own
+subdirectories of `test-results/` and HTML reports in subdirectories of
+`playwright-report/`. Open one with
+`pnpm exec playwright show-report playwright-report/<run-id>`. Setting
+`PLAYWRIGHT_HTML_OUTPUT_DIR` changes the parent directory. Playwright's
+`--last-failed` uses the most recent local result for the selected Supabase port.
 
 Write tests with the fixtures from `e2e/fixtures.ts`. Import `test` and
 `expect` from there:

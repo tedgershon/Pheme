@@ -3,11 +3,17 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer as httpServer } from "node:http";
-import { createServer, type Server, type Socket } from "node:net";
+import {
+  createConnection,
+  createServer,
+  type Server,
+  type Socket,
+} from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -32,8 +38,8 @@ async function listen(server: Server) {
 
 beforeEach(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), "pheme-browser-claim-"));
-  sentinel = path.join(tmp, "results", "first-run.trace");
-  mkdirSync(path.dirname(sentinel));
+  sentinel = path.join(tmp, "results", "first-run", "first-run.trace");
+  mkdirSync(path.dirname(sentinel), { recursive: true });
   writeFileSync(sentinel, "first run");
   probes = [];
   http = httpServer((req, res) => {
@@ -48,12 +54,12 @@ beforeEach(async () => {
     path.join(tmp, "playwright.config.mts"),
     `
 import base from ${JSON.stringify(base)};
-export default { ...base, testDir: ".", outputDir: "./results", globalSetup: undefined,
-  timeout: 15000, retries: 0,
-  reporter: [...(process.env.OVERRIDE_REPORTERS ? [] : [base.reporter[0]]), ["list"],
-    ...(process.env.TEST_REPORTER ? [[process.env.TEST_REPORTER]] : [])],
-  webServer: { url: ${JSON.stringify(serverUrl)}, command: "unused",
-    reuseExistingServer: !process.env.FAIL_SERVER_START } };
+import path from "node:path";
+export default { ...base, testDir: ".", outputDir: path.join("results", path.basename(base.outputDir)),
+  globalSetup: process.env.TEST_GLOBAL_SETUP, timeout: 15000, retries: 0, reporter: "list",
+  webServer: process.env.TEST_MANAGED_SERVER ? [base.webServer[0]] :
+    process.env.TEST_STARTUP_FAILURE ? { command: "exit 7", wait: { stdout: /ready/ } } :
+    { url: ${JSON.stringify(serverUrl)}, command: "unused", reuseExistingServer: true } };
 `,
   );
   writeFileSync(
@@ -70,15 +76,32 @@ test("fixture writer", async () => {
   );
 });
 
-it.each(["test failure", "server startup failure"])(
+it.each([
+  ["test failure", "fixture failure"],
+  ["taken development port", "is already used"],
+  ["taken production port", "is already used"],
+  ["child startup failure", "was not able to start"],
+])(
   "releases the runner before serving the report after %s",
-  async (failure) => {
+  async (failure, errorMessage) => {
     const { broker, port, sockets } = await startBroker();
     const reporter = path.join(tmp, "reporter.cjs");
     writeFileSync(
       reporter,
       `const fs = require("node:fs"), path = require("node:path");
      module.exports = class {
+       onTestEnd(test, result) {
+         const attachment = result.attachments.find(a => a.name === "evidence");
+         if (attachment) fs.writeFileSync(path.join(__dirname, "attachment-path"), attachment.path);
+       }
+       async onEnd() {
+         if (!fs.existsSync(path.join(__dirname, "attachment-path"))) return;
+         fs.writeFileSync(path.join(__dirname, "building-report"), "");
+         while (!fs.existsSync(path.join(__dirname, "build-report")))
+           await new Promise(r => setTimeout(r, 25));
+         const attachment = fs.readFileSync(path.join(__dirname, "attachment-path"), "utf8");
+         fs.writeFileSync(path.join(__dirname, "report-evidence"), fs.readFileSync(attachment));
+       }
        async onExit() {
          fs.writeFileSync(path.join(__dirname, "report-open"), "");
          while (!fs.existsSync(path.join(__dirname, "close-report")))
@@ -89,20 +112,43 @@ it.each(["test failure", "server startup failure"])(
     writeFileSync(
       path.join(tmp, "worker.spec.cjs"),
       `const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
-     test("failure", () => { throw new Error("fixture failure"); });`,
+     const fs = require("node:fs");
+     test("failure", async ({}, info) => {
+       const evidence = info.outputPath("evidence.txt");
+       fs.mkdirSync(require("node:path").dirname(evidence), { recursive: true });
+       fs.writeFileSync(evidence, process.env.SUCCESSOR ? "successor" : "first run");
+       await info.attach("evidence", { path: evidence });
+       if (!process.env.SUCCESSOR) throw new Error("fixture failure");
+     });`,
     );
-    const completion = run({
-      ...(failure === "test failure"
-        ? { OVERRIDE_REPORTERS: "1" }
-        : { FAIL_SERVER_START: "1" }),
-      TEST_REPORTER: reporter,
-      PHEME_BROWSER_CLAIM: JSON.stringify({
-        apiUrl,
-        port,
-        token: "test-token",
-      }),
-    });
+    const completion = run(
+      {
+        ...(failure.startsWith("taken") ? { TEST_MANAGED_SERVER: "1" } : {}),
+        ...(failure === "child startup failure"
+          ? { TEST_STARTUP_FAILURE: "1" }
+          : {}),
+        npm_lifecycle_event:
+          failure === "taken production port" ? "e2e:prod" : "e2e",
+        PHEME_BROWSER_CLAIM: reservation(port),
+      },
+      undefined,
+      [`--reporter=list,${reporter}`],
+    );
     try {
+      if (failure === "test failure") {
+        await expect
+          .poll(() => existsSync(path.join(tmp, "building-report")), {
+            timeout: 60_000,
+          })
+          .toBe(true);
+        await expect.poll(() => checkContention(port)).toBe("available");
+        const successor = await run({
+          PHEME_BROWSER_CLAIM: reservation(port),
+          SUCCESSOR: "1",
+        });
+        expect(successor.code, successor.output).toBe(0);
+        writeFileSync(path.join(tmp, "build-report"), "");
+      }
       await Promise.race([
         expect
           .poll(() => existsSync(path.join(tmp, "report-open")), {
@@ -119,12 +165,19 @@ it.each(["test failure", "server startup failure"])(
           timeout: 10_000,
         })
         .toBe(true);
+      if (failure === "test failure") {
+        expect(readFileSync(path.join(tmp, "report-evidence"), "utf8")).toBe(
+          "first run",
+        );
+      }
     } finally {
+      writeFileSync(path.join(tmp, "build-report"), "");
       writeFileSync(path.join(tmp, "close-report"), "");
       const result = await completion;
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => broker.close(() => resolve()));
       expect(result.code).toBe(1);
+      expect(result.output).toContain(errorMessage);
     }
   },
   120_000,
@@ -135,15 +188,27 @@ afterEach(async () => {
   rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 });
 
-function run(env: Record<string, string>, preload?: string) {
+function reservation(port: number) {
+  return JSON.stringify({ apiUrl, port, token: "test-token" });
+}
+
+function run(
+  env: Record<string, string>,
+  preload?: string,
+  args: string[] = [],
+) {
   const child = spawn(
     process.execPath,
-    [...(preload ? ["--require", preload] : []), cli, "test"],
+    [...(preload ? ["--require", preload] : []), cli, "test", ...args],
     {
       cwd: tmp,
       env: {
         ...process.env,
-        CI: "1",
+        CI: "",
+        PLAYWRIGHT_BASE_URL: env.TEST_MANAGED_SERVER ? "" : serverUrl,
+        E2E_FRONTEND_PORT: new URL(serverUrl).port,
+        PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(tmp, "reports"),
+        PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: path.join(tmp, ".last-run.json"),
         E2E_SUPABASE_URL: apiUrl,
         E2E_SUPABASE_ANON_KEY: "test",
         E2E_SUPABASE_SERVICE_ROLE_KEY: "test",
@@ -198,6 +263,12 @@ async function startBroker() {
       if (error.code !== "ECONNRESET") throw error;
     });
     socket.once("data", (data) => {
+      if (data.toString() === "contender\n") {
+        socket.end(
+          sockets.some((held) => !held.destroyed) ? "busy\n" : "available\n",
+        );
+        return;
+      }
       if (data.toString() !== "test-token\n") return socket.destroy();
       sockets.push(socket);
       socket.write("claimed\n");
@@ -206,10 +277,87 @@ async function startBroker() {
   return { sockets, broker, port: await listen(broker) };
 }
 
+async function checkContention(port: number) {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  return new Promise<string>((resolve, reject) => {
+    socket.once("error", reject);
+    socket.once("connect", () => socket.write("contender\n"));
+    socket.once("data", (data) => resolve(data.toString().trim()));
+  });
+}
+
+it("holds ownership while cancelled fixture provisioning finishes", async () => {
+  const { broker, port, sockets } = await startBroker();
+  const preload = path.join(tmp, "interrupt.cjs");
+  writeFileSync(
+    preload,
+    `
+const fs = require("node:fs"), path = require("node:path");
+const sleep = require("node:timers/promises").setTimeout;
+const marker = (name) => path.join(__dirname, name);
+let firstLookup = true;
+const original = global.fetch;
+global.fetch = async (input, init) => {
+  const url = new URL(input);
+  if (url.origin !== ${JSON.stringify(apiUrl)}) return original(input, init);
+  if (url.pathname.startsWith("/auth/v1/admin/users/")) {
+    if (firstLookup) {
+      firstLookup = false;
+      process.emit("SIGINT");
+      await sleep(0);
+      fs.writeFileSync(marker("interrupted"), "");
+      while (!fs.existsSync(marker("resume-lookup"))) await sleep(25);
+    }
+    if (init.method !== "GET") fs.appendFileSync(marker("fixture-writes"), "auth\\n");
+    return Response.json({ id: url.pathname.split("/").pop() });
+  }
+  if (url.pathname === "/rest/v1/profiles") {
+    fs.appendFileSync(marker("fixture-writes"), "profile\\n");
+    return new Response(null, { status: 204 });
+  }
+  return Response.json({ message: "test sign-in ends setup" }, { status: 400 });
+};
+`,
+  );
+  const completion = run(
+    {
+      PHEME_BROWSER_CLAIM: reservation(port),
+      TEST_GLOBAL_SETUP: path.join(frontend, "e2e/global-setup.ts"),
+    },
+    preload,
+  );
+  try {
+    await Promise.race([
+      expect
+        .poll(() => existsSync(path.join(tmp, "interrupted")), {
+          timeout: 60_000,
+        })
+        .toBe(true),
+      completion.then(({ output }) => {
+        throw new Error(output);
+      }),
+    ]);
+    expect(await checkContention(port)).toBe("busy");
+    expect(existsSync(path.join(tmp, "fixture-writes"))).toBe(false);
+    writeFileSync(path.join(tmp, "resume-lookup"), "");
+    const result = await completion;
+    expect(result.code).toBe(130);
+    expect(readFileSync(path.join(tmp, "fixture-writes"), "utf8")).toBe(
+      "auth\nprofile\n".repeat(3),
+    );
+    expect(await checkContention(port)).toBe("available");
+  } finally {
+    writeFileSync(path.join(tmp, "resume-lookup"), "");
+    for (const socket of sockets) socket.destroy();
+    await completion;
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 90_000);
+
 it("keeps a connection in the active worker and stops on ownership loss", async () => {
   const { broker, port, sockets } = await startBroker();
   const completion = run({
-    PHEME_BROWSER_CLAIM: JSON.stringify({ apiUrl, port, token: "test-token" }),
+    PHEME_BROWSER_CLAIM: reservation(port),
   });
   try {
     await Promise.race([
@@ -224,7 +372,7 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
       sockets.filter((socket) => !socket.destroyed).length,
     ).toBeGreaterThanOrEqual(2);
     expect(probes.length).toBeGreaterThan(0);
-    expect(existsSync(sentinel)).toBe(false);
+    expect(existsSync(sentinel)).toBe(true);
     // The runner connected first, before it could launch a worker. Leave it
     // alive so a worker must detect the loss itself and report a failed run.
     for (const worker of sockets.slice(1)) worker.destroy();

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { localStack, pythonPath, REPO_ROOT } from "./e2e/support/local-stack";
@@ -6,21 +7,59 @@ import {
   CONTACT_TEST_SENDER,
   mailboxSmtpPort,
 } from "./e2e/support/mailbox";
-import { ownBrowserStack } from "./e2e/support/stack-lock";
+import { browserStackPlugin, ownBrowserStack } from "./e2e/support/stack-lock";
 
 // Separate ports from the usual dev servers (3000/8000), which may point at the
 // hosted project. Override both URLs to test servers you started yourself.
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100";
+const baseURL =
+  process.env.PLAYWRIGHT_BASE_URL ||
+  `http://localhost:${process.env.E2E_FRONTEND_PORT ?? "3100"}`;
 const apiURL = process.env.E2E_API_URL ?? "http://localhost:8100";
 process.env.E2E_API_URL = apiURL;
 process.env.E2E_BASE_URL = baseURL;
 
 const stack = localStack();
-await ownBrowserStack(stack.supabaseUrl);
+const stackPort = new URL(stack.supabaseUrl).port;
+if (process.env.TEST_WORKER_INDEX !== undefined) {
+  if (!process.env.PHEME_BROWSER_CLAIM)
+    throw new Error("Playwright worker started without a local stack claim.");
+  await ownBrowserStack(stack.supabaseUrl);
+}
+
+const resultsDir = path.join(REPO_ROOT, "frontend/test-results");
+if (!process.env.CI && !process.env.PHEME_BROWSER_RUN_ID) {
+  const id = randomUUID();
+  process.env.PHEME_BROWSER_RUN_ID = id;
+  // The environment also sets the output for a CLI-selected HTML reporter.
+  process.env.PLAYWRIGHT_HTML_OUTPUT_DIR = path.join(
+    process.env.PLAYWRIGHT_HTML_OUTPUT_DIR ??
+      process.env.PLAYWRIGHT_HTML_REPORT ??
+      path.join(REPO_ROOT, "frontend/playwright-report"),
+    id,
+  );
+  process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE ??= path.join(
+    resultsDir,
+    `.last-run-${stackPort}.json`,
+  );
+}
+const runId = process.env.PHEME_BROWSER_RUN_ID;
 
 // CI and custom URLs bring their own servers; local runs start them here with
 // the local stack in the environment, which overrides the apps' .env files.
 const managedServers = !process.env.CI && !process.env.PLAYWRIGHT_BASE_URL;
+// Playwright registers this private plugin before its webServer plugins and
+// tears it down after them, independently of the selected reporters.
+const ownership = {
+  "@playwright/test": {
+    plugins: [
+      () =>
+        browserStackPlugin(
+          stack.supabaseUrl,
+          managedServers ? [new URL(baseURL), new URL(apiURL)] : [],
+        ),
+    ],
+  },
+};
 
 // `pnpm e2e:prod` serves a production build instead of `next dev`, as CI does.
 // The session-token checks in hygiene/ only run on a production build.
@@ -29,8 +68,8 @@ const productionBuild =
 const frontendPort = new URL(baseURL).port;
 
 const frontendEnv = {
-  // Its own build directory, so it can run beside `pnpm dev`.
-  NEXT_DIST_DIR: ".next-e2e",
+  // Separate builds for the harness stack, the dev stack, and `pnpm dev`.
+  NEXT_DIST_DIR: `.next-e2e/${stackPort}`,
   NEXT_PUBLIC_SUPABASE_URL: stack.supabaseUrl,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: stack.anonKey,
   NEXT_PUBLIC_API_URL: apiURL,
@@ -41,17 +80,16 @@ const frontendEnv = {
 };
 
 export default defineConfig({
+  ...ownership,
   testDir: "./e2e",
-  outputDir: "./test-results",
+  outputDir: runId ? path.join(resultsDir, runId) : resultsDir,
   globalSetup: "./e2e/global-setup.ts",
-  globalTeardown: path.join(REPO_ROOT, "frontend/e2e/global-teardown.ts"),
   // The fixture accounts are shared, so tests run one at a time.
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: [
-    [path.join(REPO_ROOT, "frontend/e2e/support/stack-lock.ts")],
     ["list"],
     ["html", { open: process.env.CI ? "never" : "on-failure" }],
   ],
@@ -64,15 +102,10 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: managedServers
     ? [
-        // Frontend first: Playwright starts these in order and does not stop
-        // the earlier ones when a later one cannot start (such as a taken port).
         productionBuild
           ? {
               command: `pnpm exec next build && pnpm exec next start --hostname localhost --port ${frontendPort}`,
-              url: new URL("/favicon.ico", baseURL).href,
-              // A server already on this port is a dev server or an older
-              // build, so stop with Playwright's "already used" error instead.
-              reuseExistingServer: false,
+              wait: { stdout: /Ready in / },
               timeout: 600_000,
               // Show the build's progress; it takes a few minutes.
               stdout: "pipe",
@@ -80,16 +113,14 @@ export default defineConfig({
             }
           : {
               command: `pnpm exec next dev --hostname localhost --port ${frontendPort}`,
-              url: new URL("/favicon.ico", baseURL).href,
-              reuseExistingServer: true,
+              wait: { stdout: /Ready in / },
               timeout: 180_000,
               env: frontendEnv,
             },
         {
           command: `"${pythonPath()}" -m uvicorn main:app --host 127.0.0.1 --port ${new URL(apiURL).port}`,
           cwd: path.join(REPO_ROOT, "backend"),
-          url: `${apiURL}/`,
-          reuseExistingServer: true,
+          wait: { stderr: /Uvicorn running on / },
           timeout: 60_000,
           env: {
             SUPABASE_URL: stack.supabaseUrl,

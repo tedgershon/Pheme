@@ -10,6 +10,7 @@ import {
   type Role,
   roleEmail,
 } from "./support/local-stack";
+import { runFixtureSetup } from "./support/stack-lock";
 import { serviceClient, signInSession } from "./support/supabase";
 
 async function provision(role: Role) {
@@ -51,7 +52,11 @@ async function provision(role: Role) {
   }
 }
 
-export default async function globalSetup() {
+export default function globalSetup() {
+  return runFixtureSetup(setupFixtures);
+}
+
+async function setupFixtures() {
   for (const role of ROLES) await provision(role);
 
   // A backend pointed at another project rejects local tokens; fail once here
