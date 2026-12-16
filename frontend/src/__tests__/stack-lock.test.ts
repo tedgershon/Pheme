@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { REPO_ROOT } from "../../e2e/support/local-stack";
+import { REPO_ROOT, ROLE_IDS } from "../../e2e/support/local-stack";
 
 const frontend = path.join(REPO_ROOT, "frontend");
 const cli = path.join(frontend, "node_modules/@playwright/test/cli.js");
@@ -453,7 +453,9 @@ test("restore the original balance", async () => {
       const result = await completion;
       expect(result.code).not.toBe(0);
       if (phase === "lost response")
-        expect(result.output).toContain("Cannot confirm fixture writes");
+        expect(result.output).toContain(
+          "Cannot confirm that writes to the local stack finished:\nPATCH",
+        );
       await expect.poll(() => checkContention(port)).toBe("uncertain");
       expect(committed).toBe(false);
       commit();
@@ -580,6 +582,191 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
     await new Promise<void>((resolve) => broker.close(() => resolve()));
   }
 }, 30_000);
+
+/**
+ * Stands in for local Supabase below the fixtures' request tracking, in the
+ * runner and in workers: account provisioning, sign-in and fixture rows.
+ * Requests named in `forward` ("GET /auth/v1/admin/users/:id") go to `endpoint`.
+ */
+function stubSupabase(endpoint: string, forward: string[] = []) {
+  const preload = path.join(tmp, "supabase.cjs");
+  writeFileSync(
+    preload,
+    `
+const original = global.fetch;
+const user = { id: ${JSON.stringify(ROLE_IDS.user)}, aud: "authenticated", role: "authenticated",
+  email: "user@example.test", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+const session = { access_token: "token", token_type: "bearer", expires_in: 3600,
+  expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "refresh", user };
+global.fetch = async (input, init = {}) => {
+  const url = new URL(input);
+  if (url.origin !== ${JSON.stringify(apiUrl)}) return original(input, init);
+  const method = init.method ?? "GET";
+  const route = method + " " + url.pathname.replace(/[0-9a-f-]{36}$/, ":id");
+  if (${JSON.stringify(forward)}.includes(route))
+    return original(${JSON.stringify(endpoint)} + url.pathname + url.search, init);
+  if (url.pathname.startsWith("/auth/v1/admin/users"))
+    return Response.json({ id: url.pathname.split("/").pop() });
+  if (url.pathname === "/auth/v1/token") return Response.json(session);
+  if (url.pathname === "/auth/v1/user") return Response.json(user);
+  if (url.pathname === "/rest/v1/profiles" && method === "GET")
+    return Response.json([{ id: user.id, tartan_coin_balance: 1000 }]);
+  return new Response(null, { status: 204 });
+};
+`,
+  );
+  return preload;
+}
+
+/** An HTTP service whose `held` route accepts a request, drops the connection
+ * and applies its write only once the test calls `commit()`. */
+async function startDroppingService(held: string) {
+  const state = { accepted: false, committed: false };
+  let commit: () => void = () => {};
+  const pending = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  const service = httpServer(async (req, res) => {
+    if (`${req.method} ${req.url}` === held) {
+      state.accepted = true;
+      res.destroy();
+      await pending;
+      state.committed = true;
+      return;
+    }
+    res.end();
+  });
+  const endpoint = `http://127.0.0.1:${await listen(service)}`;
+  return { service, endpoint, state, commit };
+}
+
+it.each([
+  ["global setup's account check", "setup"],
+  ["a fixture's market read", "fixture"],
+])(
+  "refuses a successor after %s loses its response",
+  async (_name, phase) => {
+    const { broker, port, sockets } = await startBroker();
+    const held =
+      phase === "setup" ? "GET /api/auth/me" : "GET /api/markets?limit=1";
+    const { service, endpoint, state, commit } =
+      await startDroppingService(held);
+    const preload = stubSupabase(endpoint);
+    if (phase === "fixture") {
+      writeFileSync(
+        path.join(tmp, "worker.spec.cjs"),
+        `require(${JSON.stringify(preload)});
+const { test } = require(${JSON.stringify(path.join(frontend, "e2e/fixtures.ts"))});
+test.use({ quietClaimPopup: async ({}, use) => use(undefined) });
+test("reads markets", async ({ apiAs }) => {
+  await apiAs("user", "GET", "/api/markets?limit=1").catch(() => {});
+});`,
+      );
+    }
+    const completion = run(
+      {
+        PHEME_BROWSER_CLAIM: reservation(port),
+        E2E_API_URL: endpoint,
+        ...(phase === "setup" && {
+          TEST_GLOBAL_SETUP: path.join(frontend, "e2e/global-setup.ts"),
+        }),
+      },
+      preload,
+    );
+    try {
+      const result = await completion;
+      // GET /api/auth/me records a login check-in; market reads apply due
+      // lifecycle transitions. The service accepted the request.
+      expect(state.accepted, result.output).toBe(true);
+      expect(result.code).not.toBe(0);
+      if (phase === "setup")
+        expect(result.output).toContain("backend is not reachable");
+      expect(result.output).toContain("Cannot confirm");
+      expect(state.committed).toBe(false);
+      expect(await checkContention(port)).toBe("uncertain");
+      commit();
+      await expect.poll(() => state.committed).toBe(true);
+      expect(await checkContention(port)).toBe("uncertain");
+    } finally {
+      commit();
+      for (const socket of sockets) socket.destroy();
+      await Promise.all(
+        [broker, service].map(
+          (server) =>
+            new Promise<void>((resolve) => server.close(() => resolve())),
+        ),
+      );
+    }
+  },
+  60_000,
+);
+
+it.each([
+  ["the backend is down", "refused"],
+  ["a read-only fixture lookup loses its response", "read"],
+  ["the backend accepts the fixture session", "verified"],
+])(
+  "releases normally when %s during setup",
+  async (_name, kind) => {
+    const { broker, port, sockets } = await startBroker();
+    let lookups = 0;
+    const service = httpServer((req, res) => {
+      if (kind === "read" && req.url?.startsWith("/auth/v1/admin/users/")) {
+        lookups++;
+        return res.destroy();
+      }
+      if (req.url === "/api/auth/me") {
+        // The account check, then the CORS preflight global setup sends.
+        res.setHeader(
+          "Access-Control-Allow-Origin",
+          req.headers.origin ?? "none",
+        );
+        return res.end(
+          req.method === "GET" ? JSON.stringify({ id: ROLE_IDS.user }) : "",
+        );
+      }
+      res.end();
+    });
+    const endpoint = `http://127.0.0.1:${await listen(service)}`;
+    const preload = stubSupabase(
+      endpoint,
+      kind === "read" ? ["GET /auth/v1/admin/users/:id"] : [],
+    );
+    // A closed port: the request is refused before it is sent.
+    const down = createServer();
+    const closed = `http://127.0.0.1:${await listen(down)}`;
+    await new Promise<void>((resolve) => down.close(() => resolve()));
+    writeFileSync(
+      path.join(tmp, "worker.spec.cjs"),
+      `const { test } = require(${JSON.stringify(worker)});
+       test("passes", () => {});`,
+    );
+    try {
+      const result = await run(
+        {
+          PHEME_BROWSER_CLAIM: reservation(port),
+          TEST_GLOBAL_SETUP: path.join(frontend, "e2e/global-setup.ts"),
+          E2E_API_URL: kind === "refused" ? closed : endpoint,
+        },
+        preload,
+      );
+      expect(result.output).not.toContain("Cannot confirm");
+      if (kind === "refused") {
+        expect(result.code).not.toBe(0);
+        expect(result.output).toContain("backend is not reachable");
+      } else expect(result.code, result.output).toBe(0);
+      // Auth reports a dropped lookup as a missing account, so setup goes on
+      // to provision it. The read cannot have left a write pending.
+      if (kind === "read") expect(lookups).toBeGreaterThan(0);
+      expect(await checkContention(port)).toBe("available");
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => broker.close(() => resolve()));
+      await new Promise<void>((resolve) => service.close(() => resolve()));
+    }
+  },
+  60_000,
+);
 
 it("stops the remaining files after a worker dies without confirming", async () => {
   const { broker, port, sockets, state } = await startBroker();

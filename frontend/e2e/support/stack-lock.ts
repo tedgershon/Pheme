@@ -6,6 +6,7 @@ import { createConnection, type Socket } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pythonPath, REPO_ROOT } from "./local-stack";
+import { mayWrite, neverSent } from "./request-effects";
 
 interface Reservation {
   port: number;
@@ -71,8 +72,6 @@ async function connect(
 let heldUrl: string | undefined;
 let heldSocket: Socket | undefined;
 let writer: Socket | undefined;
-let pendingWrites = 0;
-let uncertain = false;
 
 let stopping = false;
 // The holder sends "uncertain" once a writer has disappeared without
@@ -94,7 +93,8 @@ function watchOwnership(
   if (isWriter) writer = socket;
   socket.on("data", (data) => {
     if (!data.toString().includes("uncertain")) return;
-    if (isWriter) uncertain = true;
+    if (isWriter)
+      uncertain.push("another writer under this claim stopped early");
     else stopRun(container);
   });
   socket.once("close", () => {
@@ -106,32 +106,72 @@ function watchOwnership(
   });
 }
 
-// A timeout can end a test before cleanup finishes, and a rejected fetch
-// cannot tell us whether the service committed an accepted mutation.
-export const fixtureFetch: typeof fetch = async (input, init) => {
-  const method =
-    init?.method ?? (input instanceof Request ? input.method : "GET");
-  if (/^(GET|HEAD|OPTIONS)$/i.test(method)) return fetch(input, init);
+// Writes that may still be running on the API or the stack. A test can end,
+// a page can abort and a browser context can close while the server keeps
+// processing, so the worker confirms completion only when every write it
+// sent has a response. One without a response stays uncertain.
+const pendingWrites = new Set<{ label: string }>();
+const uncertain: string[] = [];
+const settled: (() => void)[] = [];
+
+/** Runs a request that may write, under this process's stack writer. */
+export async function trackWrite<T>(
+  label: string,
+  request: () => Promise<T>,
+): Promise<T> {
   if (!writer || writer.destroyed)
-    throw new Error("Fixture mutation requires an active stack writer.");
-  pendingWrites++;
+    throw new Error(`${label} requires an active stack writer.`);
+  const write = { label };
+  pendingWrites.add(write);
   try {
-    return await fetch(input, init);
+    return await request();
   } catch (error) {
-    uncertain = true;
+    if (!neverSent(error))
+      uncertain.push(`${label}: ${(error as Error).message}`);
     throw error;
   } finally {
-    pendingWrites--;
+    pendingWrites.delete(write);
+    if (!pendingWrites.size) for (const resolve of settled.splice(0)) resolve();
   }
+}
+
+/** Resolves once no tracked write is waiting for its response. */
+export function writesSettled(): Promise<void> {
+  if (!pendingWrites.size) return Promise.resolve();
+  return new Promise((resolve) => settled.push(resolve));
+}
+
+function requestTarget(input: Parameters<typeof fetch>[0], init?: RequestInit) {
+  const request = input instanceof Request ? input : undefined;
+  return {
+    method: init?.method ?? request?.method ?? "GET",
+    url: request?.url ?? String(input),
+  };
+}
+
+// Fixture helpers and global setup send their requests through this.
+export const fixtureFetch: typeof fetch = (input, init) => {
+  const { method, url } = requestTarget(input, init);
+  if (!mayWrite(method, url)) return fetch(input, init);
+  return trackWrite(`${method} ${url}`, () => fetch(input, init));
 };
 
 export async function finishBrowserWriter() {
   const socket = writer;
+  // Playwright bounds this wait with the test timeout. A write that never
+  // answers keeps the writer from confirming; the worker then exits without
+  // "done" and the holder refuses automatic reuse.
+  if (pendingWrites.size)
+    console.error(
+      `Waiting for writes to the local stack to finish:\n${[...pendingWrites].map(({ label }) => label).join("\n")}`,
+    );
+  // Refuse new writes in the same turn that finds none pending.
+  while (pendingWrites.size) await writesSettled();
   writer = undefined;
-  if (!socket || socket.destroyed || pendingWrites || uncertain) {
-    const message = `Cannot confirm fixture writes finished. ${RECOVERY}`;
+  if (!socket || socket.destroyed || uncertain.length) {
+    const message = `Cannot confirm that writes to the local stack finished${uncertain.length ? `:\n${uncertain.join("\n")}` : "."}\n${RECOVERY}`;
     // Closing without "done" stops the run, and Playwright does not report a
-    // worker's teardown error after an interruption.
+    // worker's teardown error after an interruption. Name the writes here.
     if (process.env.TEST_WORKER_INDEX !== undefined) console.error(message);
     socket?.destroy();
     throw new Error(message);
@@ -195,11 +235,23 @@ export function runFixtureSetup(setup: () => Promise<void>) {
   const provision = async () => {
     const reservation = JSON.parse(process.env.PHEME_BROWSER_CLAIM as string);
     watchOwnership(await connect(reservation, true), true, reservation);
+    let failure: Error | undefined;
     try {
       await setup();
-    } finally {
-      await finishBrowserWriter();
+    } catch (error) {
+      failure = error as Error;
     }
+    try {
+      await finishBrowserWriter();
+    } catch (error) {
+      // Report why setup failed as well as why the claim stays uncertain.
+      if (failure)
+        throw new Error(`${failure.message}\n${(error as Error).message}`, {
+          cause: failure,
+        });
+      throw error;
+    }
+    if (failure) throw failure;
   };
   fixtureSetup = provision().finally(() => {
     fixtureSetup = undefined;

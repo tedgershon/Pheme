@@ -231,6 +231,14 @@ jobs:
         working-directory: frontend
         run: pnpm exec playwright install-deps chromium
 
+      # Real Chromium and Docker stack claims against disposable loopback
+      # services, on their own project names; the Supabase stack is not used.
+      - name: Browser stack-claim tests
+        working-directory: frontend
+        env:
+          PHEME_TEST_BROWSER_OWNERSHIP: "1"
+        run: pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts
+
       - name: Build frontend
         working-directory: frontend
         run: pnpm build

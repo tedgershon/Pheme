@@ -10,7 +10,7 @@ import {
   type Role,
   roleEmail,
 } from "./support/local-stack";
-import { runFixtureSetup } from "./support/stack-lock";
+import { fixtureFetch, runFixtureSetup } from "./support/stack-lock";
 import { serviceClient, signInSession } from "./support/supabase";
 
 async function provision(role: Role) {
@@ -60,12 +60,13 @@ async function setupFixtures() {
   for (const role of ROLES) await provision(role);
 
   // A backend pointed at another project rejects local tokens; fail once here
-  // with a clear message instead of in every test.
+  // with a clear message instead of in every test. The check records a login,
+  // so it is a tracked write like any other API request.
   const apiURL = process.env.E2E_API_URL as string;
   const { accessToken } = await signInSession("user");
   let response: Response;
   try {
-    response = await fetch(`${apiURL}/api/auth/me`, {
+    response = await fixtureFetch(`${apiURL}/api/auth/me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   } catch {
@@ -83,7 +84,7 @@ async function setupFixtures() {
   // the frontend's origin; the browser then fails every API call with
   // net::ERR_FAILED. Send the preflight the browser would send.
   const origin = new URL(process.env.E2E_BASE_URL as string).origin;
-  const preflight = await fetch(`${apiURL}/api/auth/me`, {
+  const preflight = await fixtureFetch(`${apiURL}/api/auth/me`, {
     method: "OPTIONS",
     headers: {
       Origin: origin,

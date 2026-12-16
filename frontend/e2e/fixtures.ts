@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import { ROLE_IDS, type Role } from "./support/local-stack";
-import { fixtureFetch } from "./support/stack-lock";
+import { fixtureFetch, writesSettled } from "./support/stack-lock";
 import {
   type FixtureSession,
   serviceClient,
@@ -134,6 +134,9 @@ class TestData {
   }
 
   async cleanup() {
+    // The page's writes are sent by this worker and can outlive its context.
+    // Restore fixtures after they have answered.
+    await writesSettled();
     const db = serviceClient();
     const failures: string[] = [];
     if (this.marketIds.length) {
