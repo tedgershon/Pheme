@@ -150,6 +150,11 @@ Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with
 dependency changes. Backend requirements are installed directly; frontend CI
 uses `pnpm install --frozen-lockfile`.
 
+A new revision of a PR cancels the CI run still in progress for that PR. Runs
+for other PRs, pushes to `main` and manual runs are left alone. Re-running an
+older run of a PR counts as a newer run, so it cancels the latest revision's
+run; re-run only the latest one.
+
 `pytest` includes the matrix-driven endpoint tests: every cell of
 [AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) section 7 is a test in
 `backend/tests/_matrix_cells.py`, and `test_route_coverage.py` fails when a
