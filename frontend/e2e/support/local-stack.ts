@@ -87,6 +87,22 @@ export function localStack(): LocalStack {
   return stack;
 }
 
+export function mailboxUrl(): string {
+  const endpoint = new URL(localStack().supabaseUrl);
+  endpoint.port = String(Number(endpoint.port) + 3);
+  return endpoint.origin;
+}
+
+/** The backend's interpreter, which also runs the stack-claim helper. */
+export function pythonPath(): string {
+  if (process.env.E2E_PYTHON) return process.env.E2E_PYTHON;
+  for (const candidate of [".venv/Scripts/python.exe", ".venv/bin/python"]) {
+    const found = path.join(REPO_ROOT, candidate);
+    if (existsSync(found)) return found;
+  }
+  return "python";
+}
+
 export type Role = "user" | "admin" | "super_admin";
 
 export const ROLES: readonly Role[] = ["user", "admin", "super_admin"];

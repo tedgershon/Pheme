@@ -95,18 +95,42 @@ pnpm e2e:debug                    # headed, with the inspector
 
 `pnpm e2e` reads the local stack's keys from `supabase status`, then starts its
 own backend on port 8100 and frontend (`next dev`) on port 3100 with those
-keys, and stops them when the run ends. It reuses servers that are already
-listening on those ports. Before any test, it checks that the backend accepts a
-local session and allows the frontend's origin (CORS), and stops with a message
-naming the port if a leftover server does not. Your usual dev servers on
-3000/8000 can keep running against the hosted project. The frontend server
-builds into `.next-e2e/` so it does not collide with `pnpm dev`. It uses
+keys, and stops them when the run ends. An occupied managed port causes
+startup to fail. To run against a second local stack concurrently, give it
+different app ports via `E2E_FRONTEND_PORT` and `E2E_API_URL`. Before any test,
+the suite checks that the backend accepts a local session and allows the
+frontend's origin (CORS). Your usual dev servers on 3000/8000 can keep running
+against the hosted project. The frontend server
+builds into a stack-specific directory under `.next-e2e/` so it can run
+alongside a different test stack or `pnpm dev`. It uses
 `../.venv` for Python; set `E2E_PYTHON` to use another interpreter. If a local
 database predates recent migrations, apply them with
 `npx --no-install supabase migration up --local`.
 
+Playwright claims the Docker project serving the local API port before probing
+servers or provisioning accounts. It rechecks which project serves the API
+port under the claim and refuses a port that changed projects during startup.
+Managed servers report readiness from their own startup logs. Pages send
+their API requests, and Supabase requests other than reads, through their
+worker, which waits for each response even after the page aborts the request
+or closes. Each worker confirms completion after fixture cleanup, once every
+such request and fixture write has answered; it waits at most the test
+timeout and lists what it is waiting for. The runner waits for interrupted
+fixture setup to settle before releasing its claim. If a writer disappears
+or a write loses its response, the claim requires manual recovery because
+the service may still be applying the write. The run then stops its
+remaining tests and names the ownership container. A request refused before
+it was sent, such as one to a stopped backend, needs no recovery. A second
+run on the same project reports the holder and exits. Windows, WSL, other
+clones and the migration harness on port 55321 use the same engine-wide
+claim. A command-line run
+releases the project after teardown, before serving its HTML report. In UI
+mode the runner holds it until the session closes. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)
+for the first-use image pull and recovery.
+
 `pnpm e2e:prod` does the same with a production build: it runs `next build`
-into `.next-e2e/` with the local stack's keys, then `next start` on port 3100.
+into the stack's directory under `.next-e2e/` with local keys, then starts
+the production server on port 3100 by default.
 The build takes a few minutes. Run it before opening a PR that touches what
 pages render; the session-token checks in `e2e/hygiene/` skip on `next dev`
 and run only here and in CI. It never reuses a frontend on port 3100, since
@@ -115,8 +139,35 @@ through as with `pnpm e2e`, for example `pnpm e2e:prod e2e/hygiene/`.
 
 To test servers you started yourself, set `PLAYWRIGHT_BASE_URL` and
 `E2E_API_URL`; both must use the local stack. CI does this with a production
-build. Failed runs keep traces, screenshots and video in `test-results/` and
-the HTML report in `playwright-report/` (`pnpm exec playwright show-report`).
+build. Every invocation, including one with `CI=1`, keeps traces, screenshots
+and video in its own directory under `test-results/` and an HTML report
+under `playwright-report/`. Open one with
+`pnpm exec playwright show-report playwright-report/<run-id>`. Setting
+`PLAYWRIGHT_HTML_OUTPUT_DIR` changes the parent directory. Playwright's
+`--last-failed` uses the latest completed run for the selected Supabase port
+that started a worker. Contention and startup failures preserve the previous
+selection. Keep that run's directory in `test-results/` until you finish retrying.
+Playwright empties an `--output` directory before the run can claim the
+stack. The suite refuses output paths that overlap `test-results/` or the
+HTML report directory, including paths through symlinks and junctions.
+A directory elsewhere belongs to that one run: Playwright empties it at
+startup, and `--last-failed` with it reads only its own `.last-run.json`.
+Playwright also writes to the file selected by `--last-failed-file` or
+`PLAYWRIGHT_LAST_RUN_OUTPUT_FILE`. Choose a private file outside those
+protected directories.
+
+A test's own `page.route()` handler decides first. `route.fulfill()` and
+`route.abort()` never reach the server; `route.continue()` and `route.fetch()`
+send through the worker like any other request. The worker also tracks
+contexts created by the `browser` fixture, `context.request`, Playwright's
+`request` fixture and Mailpit cleanup. Use `apiAs` for fixture API calls.
+Playwright can answer CORS preflights for routed requests. Global setup
+therefore checks the backend directly with OPTIONS for the API methods,
+authorization header and JSON content type used by the app.
+Playwright also guards the managed Next.js server's own fetches, including
+account checks and market prefetches. A server you start yourself does not
+inherit this guard. Use managed servers when sharing a Docker engine with
+other verification clients. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification).
 
 Write tests with the fixtures from `e2e/fixtures.ts`. Import `test` and
 `expect` from there:
@@ -144,9 +195,9 @@ Global setup creates or repairs the three fixture accounts. They use the same
 UUIDs as the backend API fixtures (`backend/tests/fixture_identities.json`).
 After each test, the fixtures delete the markets it seeded and their dependent
 rows, and restore the fixture balances. Tests run one at a time because they
-share these accounts. `seedMarket`, `setBalance` and the role setup are direct
-service-role writes for test setup only. Assert balance effects through
-`seedBet` or the UI.
+share these accounts, and the claim above keeps other runs off them.
+`seedMarket`, `setBalance` and the role setup are direct service-role writes
+for test setup only. Assert balance effects through `seedBet` or the UI.
 
 Render safe messages from `parseApiError(error, fallback)`; do not expose
 raw backend response bodies. See [OBSERVABILITY.md](../docs/OBSERVABILITY.md)

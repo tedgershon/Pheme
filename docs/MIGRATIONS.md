@@ -81,7 +81,7 @@ From the repository root, with Docker running, Python 3.12+ and `npm ci` complet
 
 ```sh
 python scripts/db/test_migrations.py
-npx --no-install supabase stop --workdir .migration-test --no-backup
+python scripts/db/stack_lock.py run --project pheme-issue36 -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
 ```
 
 The harness uses fixed disposable project `pheme-issue36`, a generated config
@@ -90,6 +90,88 @@ inbox 55324 and its SMTP port 55325). It
 never reads application environment files or accepts a remote database URL.
 It resets **only that project**, leaving the normal development project alone.
 A failed run leaves the project available for inspection.
+
+The harness, browser suite and local stop command reserve the actual Docker
+project before they run. All clients of one engine, including Windows, WSL and
+other clones, contend for the same container name. Docker pulls
+`python:3.12-alpine` on first use. A busy project reports the holder's purpose,
+PID and checkout. Each CI runner has its own engine and performs its usual
+teardown.
+
+The wrapper sets `SUPABASE_PROJECT_ID` from the claim and passes the same
+`--project-id` to `supabase stop`. The local CLI uses the generated configuration
+for ports. Only `SUPABASE_INTERNAL_IMAGE_REGISTRY` is carried over from the
+shell's `SUPABASE_*` settings. Do not pass `--all` or another project ID.
+
+The Playwright runner coordinates the session on a dynamically published
+loopback port. Global fixture setup and each worker open their own writer
+connections. Each writer tracks every request that may write: all API
+requests except CORS preflights, because `GET /api/auth/me` records a login
+check-in and market, resolution and admin reads apply due lifecycle
+transitions, and every Supabase request except reads. Pages send these
+requests through their worker (`frontend/e2e/support/browser-writes.ts`), so
+a page that aborts a request, navigates away or closes does not end the wait
+for its response. Setup confirms completion after provisioning settles.
+Workers wait for outstanding writes after the last test's cleanup and
+afterAll hooks, for at most the test timeout, and confirm only once each one
+has answered. An idle runner can disconnect safely.
+
+A writer that disappears without confirming completion, or a write that
+loses its response after the server may have accepted it, leaves the project
+unavailable for automatic reuse. A request refused before it was sent, such
+as one to a stopped backend, does not. The holder then answers every later
+writer `uncertain` and tells the runner, which stops the remaining tests as
+Ctrl+C does: Playwright skips them, then runs teardown and writes its
+reports. The run's message names the ownership container, and a worker
+lists the writes it could not confirm.
+
+The worker also covers contexts created through the `browser` fixture,
+the `request` fixture, `context.request` and Mailpit cleanup. Send test
+writes through the fixtures in `frontend/e2e/fixtures.ts`.
+
+Playwright preloads `frontend/e2e/support/next-writes.cjs` in the managed
+Next.js process. Each potentially mutating server-side fetch opens a writer
+before dispatch and confirms after the full response. This includes the
+root layout's `GET /api/auth/me`, market prefetches and Auth token exchanges.
+If teardown kills the server during a write, the holder requires manual
+recovery. The preload shares the worker's HTTP policy and claim protocol.
+It only covers Node fetches in processes launched with that preload.
+Externally started servers, including those on CI's dedicated runner,
+manage their own server-side requests. Use managed servers for local runs
+that share a Docker engine with other verification clients.
+
+A separate Python process waits for each Supabase command, even if the
+harness dies. Only successful completion of a mutating CLI command confirms
+that writer. A failure before launch or a failed read-only status probe can
+release normally. The harness also joins the ownership container to the
+disposable Supabase network. Each SQL
+invocation uses the database image's Bash to confirm completion after psql
+exits, even when the host Docker client is killed.
+
+Docker assigns the project-specific ownership name at creation. If startup
+is interrupted before Docker starts the container, a retry after 60 seconds
+starts its expiry timer. A running holder with no initial connection expires
+after 60 seconds. Once all commands have confirmed completion and the last
+writer disconnects, or startup expires without a writer, the container exits
+with status 42 and a subsequent claimant can remove it by ID.
+
+An interrupted or failed Supabase command can leave a stop, restart or
+removal running in Docker. A killed browser writer or a lost HTTP response
+can leave an API or fixture write pending. In these cases, or if the
+ownership container stops abnormally, automatic acquisition refuses the
+project. Check the named run and its workers on the clients sharing this
+engine. Confirm that Docker operations have settled and that the local API
+and database have finished processing outstanding requests: the backend's
+log shows a response for each request the worker listed, and the
+project's database runs none of the run's statements:
+
+```sh
+docker exec supabase_db_<project> psql -U postgres -c "select pid, state, query from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid()"
+```
+
+Process exit alone does not establish this. Once the work has finished,
+remove only the stopped ownership container with
+`docker rm <container-ID-from-error>` and retry.
 
 The same command runs in CI. It bootstraps an empty Supabase project from
 the chain and checks:

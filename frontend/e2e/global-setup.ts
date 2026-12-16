@@ -10,6 +10,7 @@ import {
   type Role,
   roleEmail,
 } from "./support/local-stack";
+import { fixtureFetch, runFixtureSetup } from "./support/stack-lock";
 import { serviceClient, signInSession } from "./support/supabase";
 
 async function provision(role: Role) {
@@ -51,16 +52,21 @@ async function provision(role: Role) {
   }
 }
 
-export default async function globalSetup() {
+export default function globalSetup() {
+  return runFixtureSetup(setupFixtures);
+}
+
+async function setupFixtures() {
   for (const role of ROLES) await provision(role);
 
   // A backend pointed at another project rejects local tokens; fail once here
-  // with a clear message instead of in every test.
+  // with a clear message instead of in every test. The check records a login,
+  // so it is a tracked write like any other API request.
   const apiURL = process.env.E2E_API_URL as string;
   const { accessToken } = await signInSession("user");
   let response: Response;
   try {
-    response = await fetch(`${apiURL}/api/auth/me`, {
+    response = await fixtureFetch(`${apiURL}/api/auth/me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   } catch {
@@ -74,23 +80,43 @@ export default async function globalSetup() {
     );
   }
 
-  // A backend left running from another setup can accept the session but not
-  // the frontend's origin; the browser then fails every API call with
-  // net::ERR_FAILED. Send the preflight the browser would send.
+  // Playwright can answer preflights itself for routed browser requests.
+  // Exercise the real backend policy for the methods and headers api.ts uses.
   const origin = new URL(process.env.E2E_BASE_URL as string).origin;
-  const preflight = await fetch(`${apiURL}/api/auth/me`, {
-    method: "OPTIONS",
-    headers: {
-      Origin: origin,
-      "Access-Control-Request-Method": "GET",
-      "Access-Control-Request-Headers": "authorization",
-    },
-  });
-  if (preflight.headers.get("access-control-allow-origin") !== origin) {
-    throw new Error(
-      `The backend at ${apiURL} does not allow requests from ${origin} (CORS preflight HTTP ${preflight.status}). ` +
-        `It is probably a server left running with other settings: stop whatever listens on port ${new URL(apiURL).port} ` +
-        "so the suite starts its own, or set its CORS_ORIGINS to include that origin.",
-    );
+  if (new URL(apiURL).origin === origin) return;
+  for (const [method, path] of [
+    ["GET", "/api/auth/me"],
+    ["POST", "/api/auth/claim-daily"],
+    ["PATCH", "/api/auth/profile"],
+    ["PUT", `/api/admin/users/${ROLE_IDS.user}/role`],
+    ["DELETE", `/api/notifications/${ROLE_IDS.user}`],
+  ]) {
+    const preflight = await fixtureFetch(apiURL + path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    });
+    const allowed = (field: string) =>
+      preflight.headers
+        .get(`access-control-allow-${field}`)
+        ?.toLowerCase()
+        .split(/\s*,\s*/) ?? [];
+    const methods = allowed("methods");
+    const headers = allowed("headers");
+    if (
+      !preflight.ok ||
+      preflight.headers.get("access-control-allow-origin") !== origin ||
+      (!methods.includes(method.toLowerCase()) && !methods.includes("*")) ||
+      !headers.includes("authorization") ||
+      (!headers.includes("content-type") && !headers.includes("*"))
+    ) {
+      throw new Error(
+        `The backend at ${apiURL} does not allow ${method} ${path} from ${origin} (CORS preflight HTTP ${preflight.status}). ` +
+          "Check the backend's allowed origins, methods and headers.",
+      );
+    }
   }
 }

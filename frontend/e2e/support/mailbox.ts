@@ -4,23 +4,18 @@
 // (45321 → web 45324, SMTP 45325; the migration harness adds 10000).
 
 import { expect } from "@playwright/test";
-import { localStack } from "./local-stack";
+import { mailboxUrl } from "./local-stack";
+import { fixtureFetch } from "./stack-lock";
 
 /** Same as CONTACT_TEST_INBOX in scripts/configure_local_env.py. */
 export const CONTACT_TEST_INBOX = "contact-inbox@example.test";
 export const CONTACT_TEST_SENDER =
   "Pheme contact form <contact-form@example.test>";
 
-function apiPort(): number {
-  return Number(new URL(localStack().supabaseUrl).port);
-}
-
-export function mailboxUrl(): string {
-  return `http://127.0.0.1:${apiPort() + 3}`;
-}
+export { mailboxUrl };
 
 export function mailboxSmtpPort(): number {
-  return apiPort() + 4;
+  return Number(new URL(mailboxUrl()).port) + 1;
 }
 
 interface Address {
@@ -68,7 +63,7 @@ export async function countMessages(token: string): Promise<number> {
 
 export async function deleteMessages(ids: string[]) {
   if (ids.length === 0) return;
-  await fetch(`${mailboxUrl()}/api/v1/messages`, {
+  await fixtureFetch(`${mailboxUrl()}/api/v1/messages`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ IDs: ids }),

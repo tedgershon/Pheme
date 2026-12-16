@@ -3,14 +3,16 @@
 // deleted and fixture balances restored after each test.
 
 import { randomUUID } from "node:crypto";
-import { test as base, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { ROLE_IDS, type Role } from "./support/local-stack";
+import { fixtureFetch, writesSettled } from "./support/stack-lock";
 import {
   type FixtureSession,
   serviceClient,
   sessionIsValid,
   signInSession,
 } from "./support/supabase";
+import { test as base } from "./support/worker";
 
 export { expect };
 export type { Role };
@@ -66,7 +68,7 @@ async function callApi(
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(`${process.env.E2E_API_URL}${path}`, {
+  const response = await fixtureFetch(`${process.env.E2E_API_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -132,6 +134,9 @@ class TestData {
   }
 
   async cleanup() {
+    // The page's writes are sent by this worker and can outlive its context.
+    // Restore fixtures after they have answered.
+    await writesSettled();
     const db = serviceClient();
     const failures: string[] = [];
     if (this.marketIds.length) {

@@ -111,6 +111,22 @@ For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
 `scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
 root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
+For changes to the stack ownership scripts in `scripts/db/`, run
+`python scripts/db/test_stack_lock.py`
+from the repository root with Docker running and `npm ci` complete. The tests
+use disposable project names, the pinned Supabase CLI for a read-only target
+check and disposable `bash:5` containers for interrupted Docker exec and stop
+commands.
+On Windows, set `PHEME_TEST_WSL_DISTRO` to a WSL distribution name to
+also exercise Windows and WSL on the same Docker Desktop engine.
+The frontend's `pnpm test` covers Playwright startup and worker ownership.
+For changes to browser-side ownership (`frontend/e2e/support/`,
+`frontend/playwright.config.mts`), also run
+`PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts`
+from `frontend/` with Docker running and Playwright's Chromium installed. It
+drives real Chromium pages against disposable loopback services and Docker
+claims.
+
 For database migration changes, install the root lockfile with `npm ci`, start
 Docker, and run `python scripts/db/test_migrations.py` from the repository root.
 See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
@@ -120,7 +136,8 @@ See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
 [ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
 Biome, TypeScript, Vitest and the Next.js build on PRs and pushes to `main`.
 A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts.
-It also runs the fresh-database checks in disposable Supabase.
+It also runs the stack-claim tests and the fresh-database checks in disposable
+Supabase.
 The database and browser jobs pull Supabase images from `ghcr.io` because
 Public ECR has rejected pulls from GitHub-hosted runners with `Data limit exceeded`.
 Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with
@@ -138,8 +155,9 @@ stays in the disposable-database suite above.
 
 The `e2e` job starts a disposable local Supabase stack, points the backend
 and a production frontend build at it, and runs the Playwright suite in
-`frontend/e2e/`. On failure it uploads `playwright-report` (HTML report, traces
-and server logs). It includes the page-gating tests generated from
+`frontend/e2e/`. Before the suite, it runs the browser stack-claim tests. On
+failure it uploads `playwright-report` (HTML report, traces and server logs).
+It includes the page-gating tests generated from
 [AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) section 5. As with the API matrix, add
 a section 5 row and its `describePage()` call together; a coverage test fails
 otherwise (see [frontend/e2e/README.md](frontend/e2e/README.md)). The control

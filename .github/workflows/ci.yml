@@ -29,6 +29,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - name: Test stack ownership claims
+        run: python scripts/db/test_stack_lock.py
       # The harness's ports (config.toml's plus 10,000) lie in Linux's ephemeral
       # range (32768-60999), so an outbound connection, such as one of the
       # parallel image pulls, can hold one just before its container binds it.
@@ -228,6 +230,14 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         working-directory: frontend
         run: pnpm exec playwright install-deps chromium
+
+      # Real Chromium and Docker stack claims against disposable loopback
+      # services, on their own project names; the Supabase stack is not used.
+      - name: Browser stack-claim tests
+        working-directory: frontend
+        env:
+          PHEME_TEST_BROWSER_OWNERSHIP: "1"
+        run: pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts
 
       - name: Build frontend
         working-directory: frontend

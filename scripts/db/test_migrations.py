@@ -2,37 +2,31 @@
 
 Requires Docker, Python 3.12+, and `npm ci` at the repository root. Never reads
 application .env files or accepts a remote database URL. The only reset target
-is the harness-owned project `pheme-issue36` in `.migration-test/`.
+is the harness-owned project `pheme-issue36` in `.migration-test/`. The run
+claims that project first (stack_lock.py) and stops, changing nothing, while
+another worktree's harness or a browser run holds it.
 """
 
 import ast
 import re
 import shutil
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import stack_lock
 from governance_concurrency import verify as verify_governance_concurrency
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".migration-test"
-CONTAINER = "supabase_db_pheme-issue36"
+PROJECT = "pheme-issue36"
+CONTAINER = f"supabase_db_{PROJECT}"
 CLI = ROOT / "node_modules/supabase/bin/supabase"
 if not CLI.exists():
     CLI = CLI.with_suffix(".exe")
 MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
 
 
-def run(args, *, sql=None, fail=False):
-    result = subprocess.run(
-        [str(arg) for arg in args],
-        input=sql,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        cwd=ROOT,
-        check=False,
-    )
+def output(result, fail):
     if fail:
         if result.returncode == 0:
             raise AssertionError("Expected command to fail")
@@ -43,29 +37,18 @@ def run(args, *, sql=None, fail=False):
 
 
 def cli(*args, fail=False):
-    return run([CLI, *args, "--workdir", WORK], fail=fail)
+    return output(lease.run([str(CLI), *args, "--workdir", str(WORK)], text=True,
+                            encoding="utf-8", capture_output=True, cwd=ROOT), fail)
+
+
+def psql_result(sql):
+    args = ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
+            "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
+    return lease.run(args, input=sql, text=True, encoding="utf-8", capture_output=True, cwd=ROOT)
 
 
 def psql(sql, *, fail=False):
-    return run(
-        [
-            "docker",
-            "exec",
-            "-i",
-            CONTAINER,
-            "psql",
-            "-X",
-            "-qAt",
-            "-U",
-            "postgres",
-            "-d",
-            "postgres",
-            "-v",
-            "ON_ERROR_STOP=1",
-        ],
-        sql=sql,
-        fail=fail,
-    )
+    return output(psql_result(sql), fail)
 
 
 def read_sql(path):
@@ -130,25 +113,7 @@ def verify():
     )
 
     def claim(_):
-        result = subprocess.run(
-            [
-                "docker",
-                "exec",
-                "-i",
-                CONTAINER,
-                "psql",
-                "-X",
-                "-qAt",
-                "-U",
-                "postgres",
-                "-v",
-                "ON_ERROR_STOP=1",
-            ],
-            input=f"SELECT claim_daily_tartan_coins('{user}');",
-            text=True,
-            capture_output=True,
-            check=False,
-        )
+        result = psql_result(f"SELECT claim_daily_tartan_coins('{user}');")
         if result.returncode:
             assert "Already claimed today" in result.stderr, result.stderr
         return result.returncode == 0
@@ -638,16 +603,11 @@ def verify_concurrent_usernames():
     ) == str(len(users))
 
     def claim(user):
-        result = subprocess.run(
-            ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
-             "-v", "ON_ERROR_STOP=1"],
-            input=f"""BEGIN;
+        result = psql_result(f"""BEGIN;
                 UPDATE profiles SET username = 'racedname', username_confirmed_at = now()
                 WHERE id = '{user}';
                 SELECT pg_sleep(0.2);
-                COMMIT;""",
-            text=True, capture_output=True, check=False,
-        )
+                COMMIT;""")
         if result.returncode:
             assert "profiles_username_key" in result.stderr, result.stderr
         return result.returncode == 0
@@ -708,12 +668,28 @@ def verify_operator_bootstrap():
     print("  explicit super-admin bootstrap and refusal checks passed", flush=True)
 
 
+lease: stack_lock.StackLease
+
+
 def main():
+    global lease
     if not CLI.exists():
         raise SystemExit("Run npm ci first (allow Supabase's binary-install script).")
+    # Every worktree's harness uses this one Docker project, and the browser
+    # suite may target it too. Claim it before changing anything, here or in
+    # .migration-test/, or stop and change nothing.
+    try:
+        lease = stack_lock.claim(PROJECT, "the migration harness")
+    except stack_lock.ClaimError as error:
+        raise SystemExit(str(error)) from None
+    with lease:
+        bootstrap()
+
+
+def bootstrap():
     config = (ROOT / "supabase/config.toml").read_text(encoding="utf-8")
     config, replaced = re.subn(
-        r"(?m)^project_id = .*$", 'project_id = "pheme-issue36"', config
+        r"(?m)^project_id = .*$", f'project_id = "{PROJECT}"', config
     )
     assert replaced == 1, "Could not isolate the test project; refusing to start/reset"
     # Browser OAuth credentials must never be required by the disposable SQL tests.
