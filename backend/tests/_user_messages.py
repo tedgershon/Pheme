@@ -2,8 +2,8 @@
 
 Source of truth is the routers: every constant message passed to ``AppError`` must
 appear here, which test_endpoint_matrix.py enforces by scanning the source. When
-you add or reword an error, update this file and the table in
-docs/OBSERVABILITY.md in the same change.
+you add or reword an error, update this file and, from backend/, regenerate the
+table in docs/OBSERVABILITY.md with ``python tests/_error_table.py``.
 
 * ``USER_FACING_MESSAGES``: codes with exactly one wording; matrix cells assert it
   verbatim. Every domain code belongs here (#87).
