@@ -5,6 +5,7 @@
 
 import { expect } from "@playwright/test";
 import { localStack } from "./local-stack";
+import { fixtureFetch } from "./stack-lock";
 
 /** Same as CONTACT_TEST_INBOX in scripts/configure_local_env.py. */
 export const CONTACT_TEST_INBOX = "contact-inbox@example.test";
@@ -68,7 +69,7 @@ export async function countMessages(token: string): Promise<number> {
 
 export async function deleteMessages(ids: string[]) {
   if (ids.length === 0) return;
-  await fetch(`${mailboxUrl()}/api/v1/messages`, {
+  await fixtureFetch(`${mailboxUrl()}/api/v1/messages`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ IDs: ids }),

@@ -103,10 +103,18 @@ The wrapper sets `SUPABASE_PROJECT_ID` from the claim and passes the same
 for ports. Only `SUPABASE_INTERNAL_IMAGE_REGISTRY` is carried over from the
 shell's `SUPABASE_*` settings. Do not pass `--all` or another project ID.
 
-The runner and browser workers connect on a dynamically published loopback
-port. A separate Python process waits for each Supabase command to exit and
-confirms completion to the holder, even if the harness dies. The harness also
-joins the ownership container to the disposable Supabase network. Each SQL
+The Playwright runner coordinates the session on a dynamically published
+loopback port. Global fixture setup and each worker open their own writer
+connections. Setup confirms completion after provisioning settles. Workers
+confirm after the last test's cleanup and afterAll hooks. An idle runner can
+disconnect safely. A writer that disappears without confirming completion
+leaves the project unavailable for automatic reuse.
+
+A separate Python process waits for each Supabase command, even if the
+harness dies. Only successful completion of a mutating CLI command confirms
+that writer. A failure before launch or a failed read-only status probe can
+release normally. The harness also joins the ownership container to the
+disposable Supabase network. Each SQL
 invocation uses the database image's Bash to confirm completion after psql
 exits, even when the host Docker client is killed.
 
@@ -117,11 +125,15 @@ after 60 seconds. Once all commands have confirmed completion and the last
 writer disconnects, or startup expires without a writer, the container exits
 with status 42 and a subsequent claimant can remove it by ID.
 
-If a command loses its connection before confirming completion, or the
-ownership container stops abnormally, automatic acquisition refuses the
-project. Check the named run, its Playwright workers and any
-outstanding Supabase or Docker commands on the clients sharing this engine.
-Once all writers have exited, remove the stopped ownership container with
+An interrupted or failed Supabase command can leave a stop, restart or
+removal running in Docker. A killed browser writer or a lost HTTP response
+can leave a fixture update pending. In these cases, or if the ownership
+container stops abnormally, automatic acquisition refuses the project.
+Check the named run and its workers on the clients sharing this engine.
+Confirm that Docker operations have settled and that the local API and
+database have finished processing outstanding requests. Process exit alone
+does not establish this. Once the work has finished, remove only the stopped
+ownership container with
 `docker rm <container-ID-from-error>` and retry.
 
 The same command runs in CI. It bootstraps an empty Supabase project from

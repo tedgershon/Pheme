@@ -111,9 +111,10 @@ Playwright claims the Docker project serving the local API port before probing
 servers or provisioning accounts. It rechecks which project serves the API
 port under the claim and refuses a port that changed projects during startup.
 Managed servers report readiness from their own startup logs. Each worker
-holds its own connection to the project's ownership container until it
-exits, including during fixture cleanup. The runner waits for interrupted
-fixture setup to settle before releasing its claim. A second run on the same
+confirms completion after fixture cleanup. The runner waits for interrupted
+fixture setup to settle before releasing its claim. If a writer disappears
+or a fixture mutation loses its response, the claim requires manual recovery
+because the service may still be applying the write. A second run on the same
 project reports the holder and exits. Windows, WSL, other clones and the migration
 harness on port 55321 use the same engine-wide claim. A command-line run
 releases the project after teardown, before serving its HTML report. In UI

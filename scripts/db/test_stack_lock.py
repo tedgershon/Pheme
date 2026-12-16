@@ -1,6 +1,7 @@
 """Exercise real ownership on disposable project names. Requires a local Docker engine."""
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import signal
@@ -184,6 +185,59 @@ with tempfile.TemporaryDirectory() as d:
         self.assertEqual(result.returncode, 7)
         self.assertEqual(self.contender().returncode, 0)
 
+    def test_interrupted_exit_requires_recovery_but_spawn_failure_releases(self):
+        with stack_lock.claim(self.project, "failed spawn") as lease:
+            result = lease.run([str(self.work / "missing-command")], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+        with self.assertRaisesRegex(stack_lock.ClaimError, "confirm clean release"):
+            with stack_lock.claim(self.project, "interrupted") as lease:
+                self.addCleanup(stack_lock.docker, "rm", lease.container)
+                result = lease.run([sys.executable, "-c", "raise SystemExit(130)"], capture_output=True)
+        self.assertEqual(result.returncode, 130)
+        with self.assertRaisesRegex(stack_lock.ClaimError, "Cannot confirm"):
+            stack_lock.reserve(self.project, "later run")
+
+    def test_interrupted_docker_stop_cannot_release_while_shutdown_continues(self):
+        # Keep PID 1 alive after Docker accepts the stop, long enough to try
+        # a successor. Only this test's disposable container receives a signal.
+        script = "trap 'echo stopping; sleep 30; exit 0' TERM; echo ready; while :; do sleep .1; done"
+        target = stack_lock.docker("run", "--detach", "bash:5", "bash", "-c", script)
+        target.check_returncode()
+        target_id = target.stdout.strip()
+        self.addCleanup(stack_lock.docker, "rm", "--force", target_id)
+        wait_for(lambda: "ready" in stack_lock.docker("logs", target_id).stdout)
+        original = subprocess.Popen
+
+        def interrupt_client(args, *pos, **kwargs):
+            child = original(args, *pos, **kwargs)
+            if args[:2] == ["docker", "stop"]:
+                try:
+                    wait_for(lambda: "stopping" in stack_lock.docker("logs", target_id).stdout, 15)
+                    self.assertIsNone(child.poll())
+                finally:
+                    child.kill()
+                    child.wait(10)
+            return child
+
+        with self.assertRaisesRegex(stack_lock.ClaimError, "confirm clean release"):
+            with stack_lock.claim(self.project, "slow shutdown") as lease:
+                self.addCleanup(stack_lock.docker, "rm", lease.container)
+                self.addCleanup(signal.signal, signal.SIGINT, signal.getsignal(signal.SIGINT))
+                with (mock.patch.dict(os.environ, PHEME_COMMAND_CLAIM=json.dumps(lease.reservation)),
+                      mock.patch.object(subprocess, "Popen", interrupt_client)):
+                    code = stack_lock.supervise(["docker", "stop", "--timeout", "45", target_id])
+                    self.assertNotEqual(code, 0)
+        with self.assertRaisesRegex(stack_lock.ClaimError, "Cannot confirm"):
+            stack_lock.reserve(self.project, "successor")
+        self.assertEqual(stack_lock.docker("inspect", "--format", "{{.State.Running}}",
+                                           target_id).stdout.strip(), "true")
+        # Explicit recovery is safe only once the pending operation is over.
+        stack_lock.docker("kill", target_id).check_returncode()
+        stack_lock.docker("wait", target_id).check_returncode()
+        stack_lock.docker("rm", lease.container).check_returncode()
+        with stack_lock.claim(self.project, "after recovery"):
+            pass
+
     def test_pinned_cli_looks_up_only_the_claimed_project(self):
         # Use status on a nonexistent database. Neither the generated config
         # nor the shell should be able to redirect it to a different project.
@@ -341,6 +395,23 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
 
 
 class Targets(unittest.TestCase):
+    def test_supabase_failure_or_interrupt_does_not_confirm_completion(self):
+        for command, code, interrupted in [(["db", "reset", "--local"], 1, False),
+                                           (["stop", "--no-backup"], 0, True)]:
+            with (self.subTest(command=command),
+                  mock.patch.dict(os.environ, PHEME_COMMAND_CLAIM="{}"),
+                  mock.patch.object(signal, "signal") as install,
+                  mock.patch.object(stack_lock, "connect") as connect,
+                  mock.patch.object(subprocess, "Popen") as launch):
+                def wait():
+                    if interrupted:
+                        install.call_args.args[1](signal.SIGINT, None)
+                    return code
+
+                launch.return_value.wait.side_effect = wait
+                self.assertNotEqual(stack_lock.supervise([str(test_migrations.CLI), *command]), 0)
+                connect.return_value.__enter__.return_value.sendall.assert_not_called()
+
     def test_interrupt_propagates_after_supervisor_returns(self):
         completed = []
 

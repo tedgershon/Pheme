@@ -1,6 +1,7 @@
-// Each Playwright process, including workers that perform fixture cleanup, holds
-// its own connection. Process exit closes it even when global teardown cannot run.
+// An idle runner only coordinates the session. Provisioning and every worker
+// must explicitly finish, since HTTP writes can outlive the sending process.
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { createConnection, type Socket } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,13 +12,18 @@ interface Reservation {
   token: string;
 }
 
-async function connect({ port, token }: Reservation): Promise<Socket> {
+async function connect(
+  { port, token }: Reservation,
+  writer: boolean,
+): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const socket = createConnection({ host: "127.0.0.1", port });
     let reply = "";
     socket.setTimeout(3000, () => socket.destroy(new Error("claim timed out")));
     socket.once("error", reject);
-    socket.once("connect", () => socket.write(`${token}\n`));
+    socket.once("connect", () =>
+      socket.write(`${token}${writer ? " command" : ""}\n`),
+    );
     socket.once("close", () => reject(new Error("claim connection closed")));
     socket.on("data", (data) => {
       reply += data.toString();
@@ -34,6 +40,57 @@ async function connect({ port, token }: Reservation): Promise<Socket> {
 
 let heldUrl: string | undefined;
 let heldSocket: Socket | undefined;
+let writer: Socket | undefined;
+let pendingWrites = 0;
+let uncertain = false;
+
+function watchOwnership(socket: Socket, isWriter: boolean) {
+  if (isWriter) writer = socket;
+  socket.once("close", () => {
+    if ((isWriter ? writer : heldSocket) !== socket) return;
+    console.error(
+      "Lost ownership of the local Supabase project. Stopping Playwright.",
+    );
+    process.exit(1);
+  });
+}
+
+// A timeout can end a test before cleanup finishes, and a rejected fetch
+// cannot tell us whether the service committed an accepted mutation.
+export const fixtureFetch: typeof fetch = async (input, init) => {
+  const method =
+    init?.method ?? (input instanceof Request ? input.method : "GET");
+  if (/^(GET|HEAD|OPTIONS)$/i.test(method)) return fetch(input, init);
+  if (!writer || writer.destroyed)
+    throw new Error("Fixture mutation requires an active stack writer.");
+  pendingWrites++;
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    uncertain = true;
+    throw error;
+  } finally {
+    pendingWrites--;
+  }
+};
+
+export async function finishBrowserWriter() {
+  const socket = writer;
+  writer = undefined;
+  if (!socket || socket.destroyed || pendingWrites || uncertain) {
+    socket?.destroy();
+    throw new Error(
+      "Cannot confirm fixture writes finished. See docs/MIGRATIONS.md.",
+    );
+  }
+  socket.ref();
+  socket.setTimeout(5000, () =>
+    socket.destroy(new Error("Stack writer release timed out")),
+  );
+  const closed = once(socket, "close");
+  socket.end("done\n");
+  await closed;
+}
 
 export async function ownBrowserStack(apiUrl: string) {
   if (heldUrl === apiUrl) return;
@@ -59,14 +116,9 @@ export async function ownBrowserStack(apiUrl: string) {
   const deadline = Date.now() + 15_000;
   for (;;) {
     try {
-      const socket = await connect(reservation);
-      socket.once("close", () => {
-        if (heldSocket !== socket) return;
-        console.error(
-          "Lost ownership of the local Supabase project. Stopping Playwright.",
-        );
-        process.exit(1);
-      });
+      const worker = process.env.TEST_WORKER_INDEX !== undefined;
+      const socket = await connect(reservation, worker);
+      watchOwnership(socket, worker);
       socket.unref();
       heldSocket = socket;
       heldUrl = apiUrl;
@@ -87,7 +139,16 @@ let fixtureSetup: Promise<void> | undefined;
 export function runFixtureSetup(setup: () => Promise<void>) {
   if (!heldSocket || heldSocket.destroyed)
     throw new Error("Playwright fixture setup requires a local stack claim.");
-  fixtureSetup = setup().finally(() => {
+  const provision = async () => {
+    const reservation = JSON.parse(process.env.PHEME_BROWSER_CLAIM as string);
+    watchOwnership(await connect(reservation, true), true);
+    try {
+      await setup();
+    } finally {
+      await finishBrowserWriter();
+    }
+  };
+  fixtureSetup = provision().finally(() => {
     fixtureSetup = undefined;
   });
   return fixtureSetup;

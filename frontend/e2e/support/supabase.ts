@@ -9,6 +9,7 @@ import {
   type Role,
   roleEmail,
 } from "./local-stack";
+import { fixtureFetch } from "./stack-lock";
 
 let service: SupabaseClient | undefined;
 
@@ -16,6 +17,7 @@ export function serviceClient(): SupabaseClient {
   if (!service) {
     const { supabaseUrl, serviceRoleKey } = localStack();
     service = createClient(supabaseUrl, serviceRoleKey, {
+      global: { fetch: fixtureFetch },
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
@@ -45,6 +47,7 @@ export async function signInEmailSession(
   const { supabaseUrl, anonKey } = localStack();
   const jar = new Map<string, string>();
   const client = createServerClient(supabaseUrl, anonKey, {
+    global: { fetch: fixtureFetch },
     cookies: {
       getAll: () => [...jar].map(([name, value]) => ({ name, value })),
       setAll: (cookies: { name: string; value: string }[]) => {

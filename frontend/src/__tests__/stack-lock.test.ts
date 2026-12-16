@@ -22,6 +22,7 @@ import { REPO_ROOT } from "../../e2e/support/local-stack";
 
 const frontend = path.join(REPO_ROOT, "frontend");
 const cli = path.join(frontend, "node_modules/@playwright/test/cli.js");
+const worker = path.join(frontend, "e2e/support/worker.ts");
 const apiUrl = "http://127.0.0.1:55321";
 let tmp: string;
 let sentinel: string;
@@ -64,7 +65,7 @@ export default { ...base, testDir: ".",
   writeFileSync(
     path.join(tmp, "worker.spec.cjs"),
     `
-const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
+const { test } = require(${JSON.stringify(worker)});
 const fs = require("node:fs"), path = require("node:path");
 test("fixture writer", async () => {
   fs.writeFileSync(path.join(__dirname, "ready"), "");
@@ -110,7 +111,7 @@ it.each([
     );
     writeFileSync(
       path.join(tmp, "worker.spec.cjs"),
-      `const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
+      `const { test } = require(${JSON.stringify(worker)});
      const fs = require("node:fs");
      test("failure", async ({}, info) => {
        const evidence = info.outputPath("evidence.txt");
@@ -224,12 +225,13 @@ function run(
     stream.on("data", (chunk) => {
       output += chunk;
     });
-  return new Promise<{ code: number | null; output: string }>(
+  const result = new Promise<{ code: number | null; output: string }>(
     (resolve, reject) => {
       child.once("error", reject);
       child.once("close", (code) => resolve({ code, output }));
     },
   );
+  return Object.assign(result, { child });
 }
 
 function refuseReservation() {
@@ -277,7 +279,7 @@ it("retries only the original failure after contention and failed startup", asyn
   writeFileSync(
     path.join(tmp, "worker.spec.cjs"),
     `
-const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
+const { test } = require(${JSON.stringify(worker)});
 test("passes first time", () => {
   if (process.env.RETRY) throw new Error("unexpected retry");
 });
@@ -311,6 +313,7 @@ test("needs retry", () => {
 
 async function startBroker() {
   const sockets: Socket[] = [];
+  let uncertain = false;
   const broker = createServer((socket) => {
     socket.on("error", (error: NodeJS.ErrnoException) => {
       // Windows can reset the remaining socket when Playwright exits.
@@ -319,11 +322,23 @@ async function startBroker() {
     socket.once("data", (data) => {
       if (data.toString() === "contender\n") {
         socket.end(
-          sockets.some((held) => !held.destroyed) ? "busy\n" : "available\n",
+          uncertain
+            ? "uncertain\n"
+            : sockets.some((held) => !held.destroyed)
+              ? "busy\n"
+              : "available\n",
         );
         return;
       }
-      if (data.toString() !== "test-token\n") return socket.destroy();
+      if (data.toString() === "test-token command\n") {
+        let completed = false;
+        socket.once("data", (message) => {
+          completed = message.toString() === "done\n";
+        });
+        socket.once("close", () => {
+          if (!completed) uncertain = true;
+        });
+      } else if (data.toString() !== "test-token\n") return socket.destroy();
       sockets.push(socket);
       socket.write("claimed\n");
     });
@@ -339,6 +354,106 @@ async function checkContention(port: number) {
     socket.once("data", (data) => resolve(data.toString().trim()));
   });
 }
+
+it.each(["setup", "worker cleanup", "lost response"])(
+  "refuses a successor during an unconfirmed profile write (%s)",
+  async (phase) => {
+    const { broker, port, sockets } = await startBroker();
+    let accept: () => void = () => {};
+    const accepted = new Promise<void>((resolve) => {
+      accept = resolve;
+    });
+    let committed = false;
+    let commit: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    const service = httpServer(async (req, res) => {
+      if (req.method === "PATCH" && req.url === "/rest/v1/profiles") {
+        accept();
+        if (phase === "lost response") res.destroy();
+        await pending;
+        committed = true;
+      }
+      res.end();
+    });
+    const endpoint = `http://127.0.0.1:${await listen(service)}`;
+    const preload = path.join(tmp, "pending.cjs");
+    writeFileSync(
+      preload,
+      `
+const original = global.fetch;
+let balance = 1000;
+global.fetch = async (input, init) => {
+  const url = new URL(input);
+  if (url.origin !== ${JSON.stringify(apiUrl)}) return original(input, init);
+  if (url.pathname.startsWith("/auth/v1/admin/users/"))
+    return Response.json({ id: url.pathname.split("/").pop() });
+  if (url.pathname === "/rest/v1/profiles" && init.method === "GET")
+    return Response.json([{id: "example", tartan_coin_balance: balance--}]);
+  return original(${JSON.stringify(endpoint)} + url.pathname, init);
+};
+`,
+    );
+    const cleanup = phase === "worker cleanup";
+    if (cleanup) {
+      writeFileSync(
+        path.join(tmp, "worker.spec.cjs"),
+        `
+require("./pending.cjs");
+const { test } = require(${JSON.stringify(path.join(frontend, "e2e/fixtures.ts"))});
+test.use({ quietClaimPopup: async ({}, use) => use(undefined) });
+test("restore the original balance", async () => {
+  setInterval(() => {
+    if (require("node:fs").existsSync("interrupt-worker")) process.kill(process.pid, "SIGKILL");
+  }, 25).unref();
+});
+`,
+      );
+    }
+    const completion = run(
+      {
+        PHEME_BROWSER_CLAIM: reservation(port),
+        ...(!cleanup && {
+          TEST_GLOBAL_SETUP: path.join(frontend, "e2e/global-setup.ts"),
+        }),
+      },
+      preload,
+    );
+    try {
+      await Promise.race([
+        accepted,
+        completion.then(({ output }) => {
+          throw new Error(output);
+        }),
+      ]);
+      if (cleanup) writeFileSync(path.join(tmp, "interrupt-worker"), "");
+      if (phase === "setup") completion.child.kill("SIGKILL");
+      const result = await completion;
+      expect(result.code).not.toBe(0);
+      if (phase === "lost response")
+        expect(result.output).toContain("Cannot confirm fixture writes");
+      await expect.poll(() => checkContention(port)).toBe("uncertain");
+      expect(committed).toBe(false);
+      commit();
+      await expect.poll(() => committed).toBe(true);
+      expect(await checkContention(port)).toBe("uncertain");
+    } finally {
+      commit();
+      if (completion.child.exitCode === null && !completion.child.killed)
+        completion.child.kill();
+      await completion;
+      for (const socket of sockets) socket.destroy();
+      await Promise.all(
+        [broker, service].map(
+          (server) =>
+            new Promise<void>((resolve) => server.close(() => resolve())),
+        ),
+      );
+    }
+  },
+  60_000,
+);
 
 it("holds ownership while cancelled fixture provisioning finishes", async () => {
   const { broker, port, sockets } = await startBroker();
@@ -434,6 +549,7 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
     expect(result.code).toBe(1);
     expect(result.output).toContain("Lost ownership");
     expect(existsSync(path.join(tmp, "wrote"))).toBe(false);
+    await expect.poll(() => checkContention(port)).toBe("uncertain");
   } finally {
     writeFileSync(path.join(tmp, "continue"), "");
     for (const socket of sockets) socket.destroy();

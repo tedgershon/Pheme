@@ -6,7 +6,7 @@ from pathlib import Path
 import secrets
 
 PORT = 7341
-# Only this exit status certifies that every guarded command finished.
+# Only this exit status certifies that every writer confirmed completion.
 DRAINED = 42
 
 
@@ -31,7 +31,8 @@ async def serve(token, port=PORT, startup_timeout=60):
             writer.write(b"claimed\n")
             await writer.drain()
             if command:
-                # EOF can mean the forwarding connection died mid-command.
+                # A client can disappear after the engine or HTTP service
+                # accepted work. EOF alone only releases a coordinator.
                 pending = await reader.readline() != b"done\n"
             else:
                 await reader.read(1)
@@ -50,7 +51,7 @@ async def serve(token, port=PORT, startup_timeout=60):
     async with await asyncio.start_server(handle, "0.0.0.0", port, limit=256):
         await finished.wait()
     if uncertain:
-        raise RuntimeError("Lost a command before it confirmed completion")
+        raise RuntimeError("Lost a writer before it confirmed completion")
 
 
 if __name__ == "__main__":

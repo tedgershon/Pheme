@@ -167,19 +167,37 @@ def connect(reservation, *, command=False):
 
 
 def supervise(args):
-    """Outlive a killed harness and confirm completion only after reaping its CLI."""
+    """A failed Docker client can leave work running on the engine."""
     reservation = json.loads(os.environ.pop("PHEME_COMMAND_CLAIM"))
-    # A console interrupt also reaches the foreground child. Keep waiting for
-    # its exit so that a normal Ctrl+C does not leave an uncertain claim.
-    signal.signal(signal.SIGINT, lambda *_: None)
+    interrupted = False
+
+    def interrupt(*_):
+        nonlocal interrupted
+        interrupted = True
+
+    signal.signal(signal.SIGINT, interrupt)
     with connect(reservation, command=True) as conn:
+        if interrupted:
+            conn.sendall(b"done\n")
+            return 130
         try:
             child = subprocess.Popen(args)
         except OSError:
             conn.sendall(b"done\n")  # Could not start a writer.
             raise
         code = child.wait()
-        conn.sendall(b"done\n")
+        # Docker stop/restart can continue after the CLI has exited. Even a
+        # plain exit 1 can be cancellation or a lost daemon response. Only the
+        # read-only status probe can fail without leaving engine work behind.
+        tool = Path(args[0]).stem.lower()
+        engine_client = tool == "docker" or (tool == "supabase" and args[1:2] != ["status"])
+        if not interrupted and (code == 0 or (not engine_client and 0 < code < 128)):
+            conn.sendall(b"done\n")
+        else:
+            print("Cannot confirm that the interrupted or failed command finished. "
+                  "See docs/MIGRATIONS.md before retrying.", file=sys.stderr)
+            if code == 0:
+                return 130
         return code
 
 

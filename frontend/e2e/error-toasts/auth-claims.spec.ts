@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "../fixtures";
 import { FIXTURE_PASSWORD, localStack } from "../support/local-stack";
+import { fixtureFetch } from "../support/stack-lock";
 import { serviceClient } from "../support/supabase";
 import {
   actAndAwaitResponse,
@@ -180,6 +181,7 @@ test("AUTH_PROFILE_INCOMPLETE → 'User profile not found. Please complete onboa
     expect(removed.error).toBeNull();
 
     const signedIn = await createClient(supabaseUrl, anonKey, {
+      global: { fetch: fixtureFetch },
       auth: { persistSession: false, autoRefreshToken: false },
     }).auth.signInWithPassword({ email, password: FIXTURE_PASSWORD });
     const token = signedIn.data.session?.access_token;
