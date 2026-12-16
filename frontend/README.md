@@ -148,11 +148,13 @@ under `playwright-report/`. Open one with
 that started a worker. Contention and startup failures preserve the previous
 selection. Keep that run's directory in `test-results/` until you finish retrying.
 Playwright empties an `--output` directory before the run can claim the
-stack, so the suite refuses `--output` at, above or inside `test-results/`.
+stack. The suite refuses output paths that overlap `test-results/` or the
+HTML report directory, including paths through symlinks and junctions.
 A directory elsewhere belongs to that one run: Playwright empties it at
 startup, and `--last-failed` with it reads only its own `.last-run.json`.
-`--last-failed-file` and `PLAYWRIGHT_LAST_RUN_OUTPUT_FILE` select their file
-as given.
+Playwright also writes to the file selected by `--last-failed-file` or
+`PLAYWRIGHT_LAST_RUN_OUTPUT_FILE`. Choose a private file outside those
+protected directories.
 
 A test's own `page.route()` handler decides first. `route.fulfill()` and
 `route.abort()` never reach the server; `route.continue()` and `route.fetch()`

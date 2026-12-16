@@ -3,19 +3,35 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 
 /** The value of a `--name <value>` or `--name=<value>` option, as commander reads it. */
-export function cliOption(argv: string[], name: string): string | undefined {
-  for (const [index, arg] of argv.entries()) {
-    if (arg === "--") return undefined;
-    if (arg === name) return argv[index + 1];
-    if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
+function cliOption(argv: string[], name: string): string | undefined {
+  let value: string | undefined;
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === "--") break;
+    // Commander uses the final occurrence of a repeated option.
+    if (arg === name) value = argv[++index];
+    else if (arg.startsWith(`${name}=`)) value = arg.slice(name.length + 1);
   }
-  return undefined;
+  return value;
+}
+
+// Resolve junctions and symlinks even if the run directory is new.
+function canonical(value: string): string {
+  const target = path.resolve(value);
+  let parent = target;
+  while (!existsSync(parent) && path.dirname(parent) !== parent)
+    parent = path.dirname(parent);
+  return path.resolve(
+    realpathSync.native(parent),
+    path.relative(parent, target),
+  );
 }
 
 function within(parent: string, child: string) {
@@ -32,15 +48,26 @@ function within(parent: string, child: string) {
  * stack, even when another run holds it. Refuse a directory that is, holds or
  * sits inside the shared results directory.
  */
-export function rejectSharedOutput(argv: string[], resultsDir: string) {
-  const value = cliOption(argv, "--output");
-  if (value === undefined) return;
-  const output = path.resolve(value);
-  if (!within(output, resultsDir) && !within(resultsDir, output)) return;
-  throw new Error(
-    `--output ${value} would let Playwright empty ${resultsDir}, which keeps other runs' traces and --last-failed selections, before this run claims the local stack. ` +
-      "Each run already writes to its own test-results/<port>-<run-id>/ directory. Omit --output, or choose a directory outside test-results/; Playwright empties it when the run starts.",
-  );
+export function rejectSharedOutput(argv: string[], protectedDirs: string[]) {
+  const output = cliOption(argv, "--output");
+  const lastRun =
+    cliOption(argv, "--last-failed-file") ??
+    process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
+  for (const [option, value] of [
+    ["--output", output],
+    ["--last-failed-file", lastRun],
+  ]) {
+    if (value === undefined) continue;
+    const target = canonical(value);
+    for (const dir of protectedDirs) {
+      const root = canonical(dir);
+      if (within(root, target) || within(target, root))
+        throw new Error(
+          `${option} ${value} could overwrite another run's evidence in ${dir}. Omit the override or choose a private path outside test-results/ and the report directory.`,
+        );
+    }
+  }
+  return lastRun;
 }
 
 // Playwright reads the selection before clearing output, then writes its

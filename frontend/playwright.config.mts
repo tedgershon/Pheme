@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import {
-  cliOption,
-  rejectSharedOutput,
-  seedLastFailed,
-} from "./e2e/support/last-failed";
+import { rejectSharedOutput, seedLastFailed } from "./e2e/support/last-failed";
 import { localStack, pythonPath, REPO_ROOT } from "./e2e/support/local-stack";
 import {
   CONTACT_TEST_INBOX,
@@ -28,23 +24,23 @@ const stack = localStack();
 const stackPort = new URL(stack.supabaseUrl).port;
 // Playwright clears output before plugin setup, even on a busy project.
 const resultsDir = path.resolve("test-results");
-rejectSharedOutput(process.argv, resultsDir);
 if (!process.env.PHEME_BROWSER_RUN_ID) {
+  const defaultReports = path.join(REPO_ROOT, "frontend/playwright-report");
+  const reports =
+    process.env.PLAYWRIGHT_HTML_OUTPUT_DIR ??
+    process.env.PLAYWRIGHT_HTML_REPORT ??
+    defaultReports;
+  const lastRun = rejectSharedOutput(process.argv, [
+    resultsDir,
+    defaultReports,
+    reports,
+  ]);
   const id = `${stackPort}-${randomUUID()}`;
   process.env.PHEME_BROWSER_RUN_ID = id;
   // The environment also sets the output for a CLI-selected HTML reporter.
-  process.env.PLAYWRIGHT_HTML_OUTPUT_DIR = path.join(
-    process.env.PLAYWRIGHT_HTML_OUTPUT_DIR ??
-      process.env.PLAYWRIGHT_HTML_REPORT ??
-      path.join(REPO_ROOT, "frontend/playwright-report"),
-    id,
-  );
+  process.env.PLAYWRIGHT_HTML_OUTPUT_DIR = path.join(reports, id);
   // An explicit last-run file is the user's own selection.
-  if (
-    process.argv.includes("--last-failed") &&
-    !process.env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE &&
-    cliOption(process.argv, "--last-failed-file") === undefined
-  )
+  if (process.argv.includes("--last-failed") && !lastRun)
     seedLastFailed(resultsDir, stackPort, id);
 }
 const outputDir = path.join(resultsDir, process.env.PHEME_BROWSER_RUN_ID);

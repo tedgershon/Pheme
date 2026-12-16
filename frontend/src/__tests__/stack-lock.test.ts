@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer as httpServer } from "node:http";
@@ -292,10 +293,29 @@ it.each([
   ["an absolute path", (dir: string) => [`--output=${dir}`]],
   ["a run directory", () => ["--output=test-results/55321-existing"]],
   ["a parent directory", () => ["--output", "."]],
+  [
+    "the last of two options",
+    () => ["--output", "safe", "--output=test-results"],
+  ],
+  ["the HTML report directory", () => ["--output", "reports"]],
+  [
+    "a directory alias",
+    (dir: string) => {
+      symlinkSync(dir, path.join(tmp, "alias"), "junction");
+      return ["--output", "alias/55321-existing"];
+    },
+  ],
+  [
+    "a previous retry file",
+    () => ["--last-failed-file", "test-results/55321-existing/.last-run.json"],
+  ],
 ])(
   "rejects an output override that shares earlier evidence (%s)",
   async (_name, output) => {
     const evidence = earlierRun();
+    const report = path.join(tmp, "reports", "first-run", "index.html");
+    mkdirSync(path.dirname(report), { recursive: true });
+    writeFileSync(report, "first report");
     const result = await run({}, refuseReservation(), [
       ...output(path.join(tmp, "test-results")),
       "--last-failed",
@@ -303,7 +323,11 @@ it.each([
     for (const file of [sentinel, ...evidence])
       expect(existsSync(file), file).toBe(true);
     expect(result.code).toBe(1);
-    expect(result.output).toContain("--output");
+    expect(readFileSync(report, "utf8")).toBe("first report");
+    expect(readFileSync(evidence[1], "utf8")).toBe(
+      JSON.stringify({ failedTests: ["earlier"] }),
+    );
+    expect(result.output).toMatch(/--output|--last-failed-file/);
     expect(result.output).toContain("test-results");
     expect(result.output).not.toContain("project is in use");
     expect(probes).toEqual([]);
