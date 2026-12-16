@@ -365,7 +365,7 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
         # A writer disappears before confirming completion.
         stack_lock.connect(reservation, command=True).close()
         wait_for(lambda: select.select([lease.connection], [], [], 0)[0], 15)
-        for _ in range(2):  # The notice is read once; the lease keeps refusing.
+        for _ in range(2):  # Every caller can still see the notice.
             with self.assertRaisesRegex(stack_lock.ClaimError, "before confirming completion"):
                 lease.run([sys.executable, "-c", "pass"])
         with (mock.patch.object(socket, "create_connection",
@@ -434,6 +434,23 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
 
 
 class Targets(unittest.TestCase):
+    def test_concurrent_sql_callers_can_all_observe_a_terminal_notice(self):
+        # Both the handshake and part of a notice can arrive in the same
+        # packet. The lease is shared by the harness's SQL thread pool.
+        client, server = socket.socketpair()
+        with client, server, mock.patch.object(socket, "create_connection", return_value=client):
+            server.sendall(b"claimed\nunc")
+            lease = stack_lock.StackLease({"container": "test", "token": "token", "port": 1})
+            client.settimeout(1)
+            with mock.patch.object(stack_lock, "run_supervisor") as launch:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    attempts = [pool.submit(lease.run, ["stand-in"]) for _ in range(4)]
+                    for attempt in attempts:
+                        with self.assertRaisesRegex(stack_lock.ClaimError, "before confirming completion"):
+                            attempt.result(timeout=2)
+                launch.assert_not_called()
+            self.assertTrue(select.select([client], [], [], 0)[0])
+
     def test_connect_retries_connections_closed_during_startup(self):
         # Docker Desktop can accept on a published port before the holder listens.
         with socket.create_server(("127.0.0.1", 0)) as server:

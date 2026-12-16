@@ -59,11 +59,12 @@ async function connect(
         return;
       }
       socket.off("data", onData);
+      socket.pause();
       socket.setTimeout(0);
-      resolve(socket);
-      // A notice sent right behind the handshake.
+      // Hand a coalesced notice to the owner only after its listener exists.
       const rest = reply.slice(answer.length + 1);
-      if (rest) queueMicrotask(() => socket.emit("data", Buffer.from(rest)));
+      if (rest) socket.unshift(Buffer.from(rest));
+      resolve(socket);
     };
     socket.on("data", onData);
   });
@@ -91,12 +92,14 @@ function watchOwnership(
   { container }: Reservation,
 ) {
   if (isWriter) writer = socket;
-  socket.on("data", (data) => {
-    if (!data.toString().includes("uncertain")) return;
+  // "uncertain" is the only post-handshake message. Its first byte is
+  // sufficient even when TCP splits the line across packets.
+  socket.once("data", () => {
     if (isWriter)
       uncertain.push("another writer under this claim stopped early");
     else stopRun(container);
   });
+  socket.resume();
   socket.once("close", () => {
     if ((isWriter ? writer : heldSocket) !== socket) return;
     console.error(

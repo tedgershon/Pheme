@@ -444,8 +444,14 @@ async function startBroker({ dropFirst = 0 } = {}) {
         socket.once("close", () => {
           if (completed || state.uncertain) return;
           state.uncertain = true;
-          for (const held of sockets)
-            if (!held.destroyed) held.write("uncertain\n");
+          for (const held of sockets) {
+            if (held.destroyed) continue;
+            // TCP can split one notification across arbitrary chunks.
+            held.write("unc");
+            setTimeout(() => {
+              if (!held.destroyed) held.write("ertain\n");
+            }, 10);
+          }
         });
       }
       sockets.push(socket);
@@ -862,6 +868,27 @@ it.each([
   },
   60_000,
 );
+
+it("stops a live session on a fragmented terminal notice", async () => {
+  const { broker, port, sockets } = await startBroker();
+  const completion = run({ PHEME_BROWSER_CLAIM: reservation(port) });
+  try {
+    await expect
+      .poll(() => existsSync(path.join(tmp, "ready")), { timeout: 20_000 })
+      .toBe(true);
+    sockets[0].write("unc");
+    // Hold the remainder until the runner has acted on the first fragment.
+    const result = await completion;
+    expect(result.output).toContain("Stopping the remaining tests");
+    expect(result.code).not.toBe(0);
+    expect(existsSync(path.join(tmp, "wrote"))).toBe(false);
+  } finally {
+    writeFileSync(path.join(tmp, "continue"), "");
+    for (const socket of sockets) socket.destroy();
+    await completion;
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 45_000);
 
 it("stops the remaining files after a worker dies without confirming", async () => {
   const { broker, port, sockets, state } = await startBroker();

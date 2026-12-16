@@ -158,7 +158,8 @@ def connect(reservation, *, command=False):
             try:
                 greeting = reservation["token"] + (" command" if command else "")
                 conn.sendall(greeting.encode("ascii") + b"\n")
-                with conn.makefile("rb") as stream:
+                # Do not read ahead into a notice following the handshake.
+                with conn.makefile("rb", buffering=0) as stream:
                     reply = stream.readline(16)
                 if reply == b"uncertain\n":
                     raise ClaimError(UNCERTAIN)
@@ -245,7 +246,6 @@ class StackLease:
         self.connection = connect(reservation)
         self.exec_hosts = {}
         self.network_lock = threading.Lock()
-        self.uncertain = False
 
     def exec_host(self, target):
         def networks(container):
@@ -304,11 +304,10 @@ exit "$status"
                 host, str(stack_holder.PORT), self.token, *args[index + 1:]]
 
     def run(self, args, **kwargs):
-        if self.uncertain:
-            raise ClaimError(UNCERTAIN)
         if select.select([self.connection], [], [], 0)[0]:
-            if self.connection.recv(16).startswith(b"uncertain"):
-                self.uncertain = True
+            # The only message after "claimed" is terminal. Leave it visible
+            # to every SQL thread, including peers already past select().
+            if self.connection.recv(1, socket.MSG_PEEK):
                 raise ClaimError(UNCERTAIN)
             raise ClaimError("Lost ownership of the local Supabase project.")
         if len(args) > 1 and Path(args[0]).stem.lower() == "docker" and args[1] == "exec":
