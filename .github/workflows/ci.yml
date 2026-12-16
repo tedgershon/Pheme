@@ -12,6 +12,13 @@ on:
         type: boolean
         default: false
 
+# A new revision of a pull request cancels that PR's older run. Pushes to main
+# and manual runs each get a group of their own: sharing one would let a newer
+# run replace a pending one even without cancel-in-progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
 
