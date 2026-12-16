@@ -132,9 +132,12 @@ from `frontend/` with Docker running and Playwright's Chromium installed. It
 drives real Chromium pages against disposable loopback services and Docker
 claims.
 
-For database migration changes, install the root lockfile with `npm ci`, start
-Docker, and run `python scripts/db/test_migrations.py` from the repository root.
-See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
+For database migration or SQL test changes, install the root lockfile with
+`npm ci`, start Docker, and run `python scripts/db/test_migrations.py` from the
+repository root. For changes to that harness, also run
+`python scripts/db/test_sql_harness.py`, which needs no Docker.
+See [MIGRATIONS.md](docs/MIGRATIONS.md) for how SQL tests are found, the
+disposable project and cleanup.
 
 ## 6. CI
 
@@ -142,8 +145,8 @@ See [MIGRATIONS.md](docs/MIGRATIONS.md) for the disposable project and cleanup.
 Biome, TypeScript, Vitest and the Next.js build on PRs and pushes to `main`.
 A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts,
 and another runs `scripts/test_configure_env.py` for the environment switch scripts.
-It also runs the stack-claim tests and the fresh-database checks in disposable
-Supabase.
+It also runs the migration harness's safeguard tests, the stack-claim tests and
+the fresh-database checks in disposable Supabase.
 The database and browser jobs pull Supabase images from `ghcr.io` because
 Public ECR has rejected pulls from GitHub-hosted runners with `Data limit exceeded`.
 Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with

@@ -173,8 +173,30 @@ Process exit alone does not establish this. Once the work has finished,
 remove only the stopped ownership container with
 `docker rm <container-ID-from-error>` and retry.
 
-The same command runs in CI. It bootstraps an empty Supabase project from
-the chain and checks:
+### Adding a SQL test
+
+Put it anywhere under `supabase/tests/` with a `.sql` extension; the harness
+finds it and runs it, in name order, on the fully migrated database. End it
+with `ROLLBACK` so that later checks see none of its rows. The only scripts not
+run on their own are those listed in
+[test_migrations.py](../scripts/db/test_migrations.py):
+
+- `FIXTURES`: included by a test with `\ir`, never run alone.
+- `UPGRADE_SCRIPTS`: need a partly migrated schema, so an upgrade check runs
+  each one with `run_sql_test()`. There are none today.
+
+The harness prints each test as it passes, then the file counts, and fails if
+any SQL file there never reached the database.
+
+The checks are partly Python `assert` statements, so the harness refuses `-O`
+and `PYTHONOPTIMIZE`. It also refuses to start unless the generated
+configuration names `pheme-issue36`. After changing these safeguards, run
+`python scripts/db/test_sql_harness.py`, which needs no Docker.
+
+### What the harness checks
+
+CI runs `python scripts/db/test_migrations.py` too. It bootstraps an empty
+Supabase project from the chain and checks:
 
 - the recorded versions match the files and a repeat `migration up` is a no-op;
 - the category constraint matches the API list, upgrading from the baseline
