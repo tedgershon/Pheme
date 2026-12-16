@@ -6,6 +6,7 @@ import {
   CONTACT_TEST_SENDER,
   mailboxSmtpPort,
 } from "./e2e/support/mailbox";
+import { ownBrowserStack } from "./e2e/support/stack-lock";
 
 // Separate ports from the usual dev servers (3000/8000), which may point at the
 // hosted project. Override both URLs to test servers you started yourself.
@@ -15,6 +16,7 @@ process.env.E2E_API_URL = apiURL;
 process.env.E2E_BASE_URL = baseURL;
 
 const stack = localStack();
+await ownBrowserStack(stack.supabaseUrl);
 
 // CI and custom URLs bring their own servers; local runs start them here with
 // the local stack in the environment, which overrides the apps' .env files.
@@ -64,7 +66,7 @@ export default defineConfig({
         productionBuild
           ? {
               command: `pnpm exec next build && pnpm exec next start --hostname localhost --port ${frontendPort}`,
-              url: baseURL,
+              url: new URL("/favicon.ico", baseURL).href,
               // A server already on this port is a dev server or an older
               // build, so stop with Playwright's "already used" error instead.
               reuseExistingServer: false,
@@ -75,7 +77,7 @@ export default defineConfig({
             }
           : {
               command: `pnpm exec next dev --hostname localhost --port ${frontendPort}`,
-              url: baseURL,
+              url: new URL("/favicon.ico", baseURL).href,
               reuseExistingServer: true,
               timeout: 180_000,
               env: frontendEnv,

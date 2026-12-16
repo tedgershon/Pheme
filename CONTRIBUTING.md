@@ -111,9 +111,12 @@ For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
 `scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
 root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
-For changes to `scripts/db/stack_lock.py`, which keeps two verification runs
-off the same local Supabase project, run `python scripts/db/test_stack_lock.py`
-from the repository root; `pnpm test` covers the browser suite's side.
+For changes to the stack ownership scripts in `scripts/db/`, run
+`python scripts/db/test_stack_lock.py`
+from the repository root with Docker running. The tests use disposable project
+names. On Windows, set `PHEME_TEST_WSL_DISTRO` to a WSL distribution name to
+also exercise Windows and WSL on the same Docker Desktop engine.
+The frontend's `pnpm test` covers Playwright startup and worker ownership.
 
 For database migration changes, install the root lockfile with `npm ci`, start
 Docker, and run `python scripts/db/test_migrations.py` from the repository root.

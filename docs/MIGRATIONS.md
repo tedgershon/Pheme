@@ -81,7 +81,7 @@ From the repository root, with Docker running, Python 3.12+ and `npm ci` complet
 
 ```sh
 python scripts/db/test_migrations.py
-python scripts/db/stack_lock.py run --project pheme-issue36 -- npx --no-install supabase stop --workdir .migration-test --no-backup
+python scripts/db/stack_lock.py run --project pheme-issue36 -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
 ```
 
 The harness uses fixed disposable project `pheme-issue36`, a generated config
@@ -91,16 +91,25 @@ never reads application environment files or accepts a remote database URL.
 It resets **only that project**, leaving the normal development project alone.
 A failed run leaves the project available for inspection.
 
-Every worktree's harness uses this one Docker project, and a browser run can
-target it on port 55321. So the harness first claims `pheme-issue36` through
-[`scripts/db/stack_lock.py`](../scripts/db/stack_lock.py). While a harness in
-another worktree of this clone, or a browser run, holds the project, the
-harness stops with a message naming that run and changes nothing; run it again
-once the other has finished. The claim is an operating-system lock in the
-clone's shared git directory, so it ends when its holder exits, however it
-exits, and a crashed run leaves nothing to clean up. The stop command above
-takes the same claim and is refused while a run is using the project. CI
-stops the project directly, since each runner has its own.
+The harness, browser suite and local stop command reserve the actual Docker
+project before they run. All clients of one engine, including Windows, WSL and
+other clones, contend for the same container name. Docker pulls
+`python:3.12-alpine` on first use. A busy project reports the holder's purpose,
+PID and checkout. Each CI runner has its own engine and performs its usual
+teardown.
+
+The container accepts connections on a dynamically published loopback port.
+The runner, browser workers and database commands keep connections open through
+cleanup. After the last writer exits, the container exits with status 42. A
+subsequent claimant can remove that drained container by ID. An interrupted
+startup with no writer expires after 60 seconds.
+
+If the ownership container itself stops abnormally, automatic acquisition
+refuses the project. Check the named run, its Playwright workers and any
+outstanding Supabase or Docker commands on the clients sharing this engine.
+Once all writers have exited, remove the stopped ownership container with
+`docker rm <container-ID-from-error>` and retry. A normal run or a killed
+verification process with a surviving child needs no operator intervention.
 
 The same command runs in CI. It bootstraps an empty Supabase project from
 the chain and checks:

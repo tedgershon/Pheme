@@ -1,110 +1,80 @@
-// Claims the local Supabase project a browser run writes to, so a run from
-// another worktree, or the migration harness on the same project, is refused
-// instead of changing this run's fixtures. scripts/db/stack_lock.py holds the
-// claim until its stdin closes, which also happens when this process exits,
-// however it exits. Node has no file locks of its own.
-
-import { type ChildProcess, spawn } from "node:child_process";
-import type { Socket } from "node:net";
+// Each Playwright process, including workers that perform fixture cleanup, holds
+// its own connection. Process exit closes it even when global teardown cannot run.
+import { execFileSync } from "node:child_process";
+import { createConnection, type Socket } from "node:net";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pythonPath, REPO_ROOT } from "./local-stack";
 
-const HELPER = path.join(REPO_ROOT, "scripts/db/stack_lock.py");
-
-export interface ClaimOptions {
-  /** Claim this project by name instead of finding the one serving apiUrl. */
-  project?: string;
-  /** Keep claims here instead of the clone's shared git directory (tests). */
-  lockDir?: string;
-  python?: string;
+interface Reservation {
+  port: number;
+  token: string;
 }
 
-/** Resolves to a release function once the project is claimed. */
-export function claimStack(
-  apiUrl: string,
-  purpose: string,
-  options: ClaimOptions = {},
-): Promise<() => Promise<void>> {
-  const python = options.python ?? pythonPath();
-  const args = [
-    HELPER,
-    "hold",
-    ...(options.project
-      ? ["--project", options.project]
-      : ["--api-url", apiUrl]),
-    "--purpose",
-    purpose,
-    ...(options.lockDir ? ["--lock-dir", options.lockDir] : []),
-  ];
-  const helper = spawn(python, args, {
-    stdio: ["pipe", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  let stdout = "";
-  let stderr = "";
-  helper.stdout.setEncoding("utf-8");
-  helper.stderr.setEncoding("utf-8");
-  helper.stderr.on("data", (chunk: string) => {
-    stderr += chunk;
-  });
-
+async function connect({ port, token }: Reservation): Promise<Socket> {
   return new Promise((resolve, reject) => {
-    let claimed = false;
-    let released = false;
-    helper.on("error", (error) => {
-      reject(
-        new Error(
-          `Could not start ${python} to claim the local Supabase project: ${error.message}`,
-        ),
-      );
-    });
-    helper.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
-      if (claimed || !stdout.startsWith("claimed ") || !stdout.includes("\n")) {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    let reply = "";
+    socket.setTimeout(3000, () => socket.destroy(new Error("claim timed out")));
+    socket.once("error", reject);
+    socket.once("connect", () => socket.write(`${token}\n`));
+    socket.once("close", () => reject(new Error("claim connection closed")));
+    socket.on("data", (data) => {
+      reply += data.toString();
+      if (!reply.includes("\n")) return;
+      if (reply !== "claimed\n") {
+        socket.destroy(new Error("invalid claim response"));
         return;
       }
-      claimed = true;
-      // A note that an earlier run's claim lapsed when it exited.
-      if (stderr.trim()) console.warn(stderr.trim());
-      // Never keep the runner alive for the helper's sake.
-      helper.unref();
-      for (const stream of [helper.stdin, helper.stdout, helper.stderr]) {
-        (stream as unknown as Socket).unref();
-      }
-      resolve(() => {
-        released = true;
-        return release(helper);
-      });
-    });
-    helper.on("close", (code) => {
-      if (!claimed) {
-        reject(
-          new Error(
-            stderr.trim() ||
-              `${python} ${HELPER} exited with code ${code} before claiming the local Supabase project.`,
-          ),
-        );
-      } else if (!released) {
-        console.error(
-          `The claim on the local Supabase project ended early (helper exit code ${code}); ` +
-            "another run may now change this run's fixtures.",
-        );
-      }
+      socket.setTimeout(0);
+      resolve(socket);
     });
   });
 }
 
-function release(helper: ChildProcess): Promise<void> {
-  if (helper.exitCode !== null || helper.signalCode !== null) {
-    return Promise.resolve();
+let heldUrl: string | undefined;
+
+export async function ownBrowserStack(apiUrl: string) {
+  if (heldUrl === apiUrl) return;
+  const inherited = process.env.PHEME_BROWSER_CLAIM;
+  const reservation = inherited
+    ? JSON.parse(inherited)
+    : JSON.parse(
+        execFileSync(
+          pythonPath(),
+          [
+            path.join(REPO_ROOT, "scripts/db/stack_lock.py"),
+            "reserve",
+            "--api-url",
+            apiUrl,
+          ],
+          { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+        ),
+      );
+  if (inherited && reservation.apiUrl !== apiUrl) {
+    throw new Error("The inherited claim belongs to a different Supabase URL.");
   }
-  return new Promise((resolve) => {
-    // Our own helper only; ending it drops the claim.
-    const timer = setTimeout(() => helper.kill(), 10_000);
-    helper.once("close", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-    helper.stdin?.end();
-  });
+  // Docker Desktop can publish the port just before the container starts listening.
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    try {
+      const socket = await connect(reservation);
+      socket.once("close", () => {
+        console.error(
+          "Lost ownership of the local Supabase project. Stopping Playwright.",
+        );
+        process.exit(1);
+      });
+      socket.unref();
+      heldUrl = apiUrl;
+      process.env.PHEME_BROWSER_CLAIM = JSON.stringify({
+        ...reservation,
+        apiUrl,
+      });
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await delay(100);
+    }
+  }
 }

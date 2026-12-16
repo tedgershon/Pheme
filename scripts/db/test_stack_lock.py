@@ -1,250 +1,201 @@
-"""Contention tests for stack_lock.py with disposable claims and fixtures.
+"""Exercise real ownership on disposable project names. Requires a local Docker engine."""
 
-Run from the repository root: python scripts/db/test_stack_lock.py
-
-Contenders are real processes. Claims live in a temporary directory and the
-projects are made-up names, so no Docker stack or shared claim is touched.
-"""
-
+from concurrent.futures import ThreadPoolExecutor
 import os
-import signal
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
-from pathlib import Path
 from unittest import mock
+from uuid import uuid4
 
+import stack_holder
 import stack_lock
 import test_migrations
 
 HELPER = str(Path(stack_lock.__file__).resolve())
 
 
+def wait_for(predicate, seconds=30):
+    deadline = time.monotonic() + seconds
+    while not predicate():
+        if time.monotonic() >= deadline:
+            raise AssertionError("Timed out waiting for the disposable contender")
+        time.sleep(0.05)
+
+
 class Contenders(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="stack-lock-test-"))
-        self.locks = str(self.tmp / "locks")
-        self.project = f"lock-test-{os.getpid()}"
-        self.running = []
+        self.project = "test-" + uuid4().hex
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
 
-    def tearDown(self):
-        for process in self.running:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-            for stream in (process.stdin, process.stdout, process.stderr):
-                if stream:
-                    stream.close()
+    def command(self, code, *args):
+        return [sys.executable, HELPER, "run", "--project", self.project, "--",
+                sys.executable, "-c", code, *map(str, args)]
 
-    def cli(self, *args, stdin=subprocess.DEVNULL):
-        return subprocess.run(
-            [sys.executable, HELPER, *args],
-            stdin=stdin,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+    def contender(self):
+        return subprocess.run(self.command("pass"), cwd=self.work,
+                              capture_output=True, text=True, timeout=30)
 
-    def hold(self, project=None, purpose="the browser suite"):
-        """Start the helper the browser suite uses and wait for its claim."""
-        project = project or self.project
-        process = subprocess.Popen(
-            [sys.executable, HELPER, "hold", "--project", project,
-             "--purpose", purpose, "--lock-dir", self.locks],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        self.running.append(process)
-        line = process.stdout.readline()
-        if line != f"claimed {project}\n":
-            process.wait(10)
-            self.fail(f"hold did not claim {project}: {line!r} {process.stderr.read()}")
-        return process
-
-    def release(self, process):
-        process.stdin.close()
-        self.assertEqual(process.wait(10), 0)
-
-    def assert_busy(self, owner_purpose, project=None, *, recorded=True):
-        result = self.cli("hold", "--project", project or self.project,
-                          "--purpose", "a contender", "--lock-dir", self.locks)
-        self.assertEqual(result.returncode, stack_lock.BUSY, result.stderr)
-        owner = f"is in use by {owner_purpose}" + (" (pid " if recorded else ". ")
-        self.assertIn(owner, result.stderr)
-        self.assertIn("Nothing was changed.", result.stderr)
-        self.assertEqual(result.stdout, "")
-
-    def claim_eventually(self, project=None, seconds=10):
-        """Claim once the kernel has dropped a dead holder's lock."""
-        deadline = time.monotonic() + seconds
-        while True:
-            try:
-                return stack_lock.claim(project or self.project, "a later run",
-                                        lock_dir=self.locks)
-            except stack_lock.StackBusy:
-                if time.monotonic() > deadline:
-                    raise
-                time.sleep(0.1)
-
-    def write_fixture(self, text):
-        """A `run` contender that overwrites the disposable fixture file."""
-        return self.cli(
-            "run", "--project", self.project, "--lock-dir", self.locks, "--",
-            sys.executable, "-c",
-            f"open({str(self.fixture)!r}, 'w').write({text!r})",
-        )
-
-    # ---- two contenders on one project ------------------------------------
-
-    def test_second_contender_cannot_alter_the_first_runs_fixture(self):
-        self.fixture = self.tmp / "fixture.txt"
-        self.fixture.write_text("first run")
-        first = self.hold()
-
-        second = self.write_fixture("second run")
-        self.assertEqual(second.returncode, stack_lock.BUSY, second.stderr)
-        self.assertIn("is in use by the browser suite", second.stderr)
-        self.assertEqual(self.fixture.read_text(), "first run")
-        # The first run continues and still holds the project.
-        self.assertIsNone(first.poll())
-        self.assert_busy("the browser suite")
-
-        self.release(first)
-        later = self.write_fixture("later run")
-        self.assertEqual(later.returncode, 0, later.stderr)
-        self.assertEqual(self.fixture.read_text(), "later run")
-
-    def test_independent_projects_proceed_together(self):
-        first = self.hold(f"{self.project}-a")
-        second = self.hold(f"{self.project}-b")
-        self.assertIsNone(first.poll())
-        self.release(first)
-        self.release(second)
-
-    def test_release_keeps_the_file_and_clears_the_owner(self):
-        self.release(self.hold())
-        path = Path(self.locks) / f"{self.project}.lock"
-        self.assertTrue(path.exists())
-        self.assertEqual(path.read_text(), "")
-
-    # ---- browser suite versus migration harness ---------------------------
-
-    def harness_patches(self, work):
-        return [
-            mock.patch.object(stack_lock, "default_lock_dir", return_value=Path(self.locks)),
-            mock.patch.object(test_migrations, "CLI", Path(sys.executable)),
-            mock.patch.object(test_migrations, "WORK", work),
-        ]
-
-    def test_harness_changes_nothing_while_a_browser_run_holds_its_project(self):
-        browser = self.hold(test_migrations.PROJECT)
-        work = self.tmp / "migration-test"
-        patches = self.harness_patches(work) + [
-            mock.patch.object(test_migrations, "run",
-                              side_effect=AssertionError("harness ran a command")),
-        ]
-        for patch in patches:
-            patch.start()
-            self.addCleanup(patch.stop)
-
-        with self.assertRaises(SystemExit) as refused:
+    def test_browser_refuses_harness_before_writes_and_later_harness_succeeds(self):
+        work = self.work / ".migration-test"
+        with (mock.patch.object(test_migrations, "CLI", Path(sys.executable)),
+              mock.patch.object(test_migrations, "PROJECT", self.project),
+              mock.patch.object(test_migrations, "WORK", work),
+              mock.patch.object(test_migrations, "bootstrap", side_effect=work.mkdir)):
+            with stack_lock.claim(self.project, "the browser suite"):
+                with self.assertRaisesRegex(SystemExit, "in use by the browser suite"):
+                    test_migrations.main()
+                self.assertFalse(work.exists())
+                with stack_lock.claim(self.project + "-independent", "another stack"):
+                    self.assertEqual(self.contender().returncode, stack_lock.BUSY)
             test_migrations.main()
-        self.assertIn("Supabase project 'pheme-issue36' is in use by the browser suite",
-                      str(refused.exception.code))
-        self.assertFalse(work.exists())
-        self.assertIsNone(browser.poll())
-        self.release(browser)
+            self.assertTrue(work.is_dir())
 
-    def test_browser_run_is_refused_while_the_harness_runs(self):
-        started, finish = threading.Event(), threading.Event()
-
+    def test_browser_reservation_is_refused_during_bootstrap(self):
         def bootstrap():
-            started.set()
-            finish.wait(30)
+            with self.assertRaisesRegex(stack_lock.StackBusy, "the migration harness"):
+                stack_lock.reserve(self.project, "the browser suite")
+        with (mock.patch.object(test_migrations, "CLI", Path(sys.executable)),
+              mock.patch.object(test_migrations, "PROJECT", self.project),
+              mock.patch.object(test_migrations, "bootstrap", side_effect=bootstrap)):
+            test_migrations.main()
+        with stack_lock.claim(self.project, "a later browser"):
+            pass
 
-        for patch in self.harness_patches(self.tmp / "migration-test") + [
-            mock.patch.object(test_migrations, "bootstrap", side_effect=bootstrap),
-        ]:
-            patch.start()
-            self.addCleanup(patch.stop)
-        harness = threading.Thread(target=test_migrations.main)
-        harness.start()
+    def test_live_child_keeps_claim_after_wrapper_death(self):
+        ready, finish, fixture = (self.work / n for n in ("ready", "finish", "fixture"))
+        fixture.write_text("first")
+        child = """
+from pathlib import Path
+import sys, time
+ready, finish, fixture = map(Path, sys.argv[1:])
+ready.touch()
+deadline = time.monotonic() + 30
+while not finish.exists() and time.monotonic() < deadline:
+    time.sleep(.05)
+fixture.write_text('original child finished')
+"""
+        wrapper = subprocess.Popen(self.command(child, ready, finish, fixture))
         try:
-            self.assertTrue(started.wait(10))
-            self.assert_busy("the migration harness", test_migrations.PROJECT)
+            wait_for(ready.exists)
+            wrapper.kill()
+            wrapper.wait(10)
+            write = self.command("from pathlib import Path; import sys; Path(sys.argv[1]).write_text('second')", fixture)
+            second = subprocess.run(write, cwd=self.work, capture_output=True, timeout=30)
+            self.assertEqual(second.returncode, stack_lock.BUSY, second.stderr)
+            self.assertEqual(fixture.read_text(), "first")
         finally:
-            finish.set()
-            harness.join(10)
-        # A browser run after the harness finishes succeeds.
-        self.release(self.hold(test_migrations.PROJECT))
+            finish.touch()
+            if wrapper.poll() is None:
+                wrapper.wait(35)
+        wait_for(lambda: fixture.read_text() == "original child finished")
+        def later():
+            result = self.contender()
+            self.assertIn(result.returncode, (0, stack_lock.BUSY), result.stderr)
+            return result.returncode == 0
+        wait_for(later)
 
-    # ---- startup failure, cancellation and stale ownership ----------------
+    @unittest.skipUnless(os.name == "nt" and os.getenv("PHEME_TEST_WSL_DISTRO"),
+                         "set PHEME_TEST_WSL_DISTRO on a Windows Docker Desktop host")
+    def test_windows_and_wsl_contend_in_both_directions(self):
+        def mounted(path):
+            path = path.resolve()
+            return "/mnt/" + path.drive[0].lower() + path.as_posix()[2:]
 
-    def test_failed_startup_releases(self):
-        with self.assertRaises(RuntimeError):
-            with stack_lock.claim(self.project, "a run", lock_dir=self.locks):
-                raise RuntimeError("supabase start failed")
-        failing = self.cli("run", "--project", self.project, "--lock-dir", self.locks,
-                           "--", sys.executable, "-c", "raise SystemExit(7)")
-        self.assertEqual(failing.returncode, 7)
-        stack_lock.claim(self.project, "a later run", lock_dir=self.locks).release()
+        # Use the Windows Docker CLI through WSL interop when this distro has no
+        # native Docker integration. Both Python processes still own native sockets.
+        script = self.work / "contender.py"
+        script.write_text("""
+import os, pathlib, shutil, subprocess, sys, tempfile, time
+sys.path.insert(0, sys.argv[1])
+import stack_lock
+work = pathlib.Path(__file__).parent
+with tempfile.TemporaryDirectory() as d:
+    if subprocess.run(["docker", "info"], capture_output=True).returncode:
+        pathlib.Path(d, "docker").symlink_to(shutil.which("docker.exe"))
+        os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
+    try:
+        stack_lock.reserve(sys.argv[2], "WSL contender")
+    except stack_lock.StackBusy:
+        (work / "refused").touch()
+    else:
+        raise AssertionError("WSL acquired the Windows holder's project")
+    for signal in ["start", "finish"]:
+        deadline = time.monotonic() + 40
+        while not (work / signal).exists():
+            if time.monotonic() > deadline:
+                raise TimeoutError(signal)
+            time.sleep(.05)
+        if signal == "start":
+            lease = stack_lock.claim(sys.argv[2], "WSL holder")
+            (work / "held").touch()
+    lease.__exit__(None, None, None)
+""", encoding="utf-8")
+        with stack_lock.claim(self.project, "Windows holder"):
+            child = subprocess.Popen(["wsl", "-d", os.environ["PHEME_TEST_WSL_DISTRO"],
+                                      "--exec", "python3", "-B", mounted(script),
+                                      mounted(Path(HELPER).parent), self.project])
+            self.addCleanup(child.wait, 45)
+            wait_for((self.work / "refused").exists)
+        (self.work / "start").touch()
+        try:
+            wait_for((self.work / "held").exists)
+            self.assertEqual(self.contender().returncode, stack_lock.BUSY)
+        finally:
+            (self.work / "finish").touch()
+        self.assertEqual(child.wait(45), 0)
+        self.assertEqual(self.contender().returncode, 0)
 
-    def test_killed_holder_leaves_no_owner_behind(self):
-        first = self.hold()
-        first.kill()
-        first.wait()
-        # Windows may drop a terminated process's locks a moment after it exits.
-        deadline = time.monotonic() + 10
-        while True:
-            later = self.cli("run", "--project", self.project, "--lock-dir", self.locks,
-                             "--", sys.executable, "-c", "pass")
-            if later.returncode != stack_lock.BUSY or time.monotonic() > deadline:
-                break
-            time.sleep(0.1)
-        self.assertEqual(later.returncode, 0, later.stderr)
-        self.assertIn("Note: the browser suite (pid ", later.stderr)
-        self.assertIn("ended without releasing", later.stderr)
+    def test_simultaneous_reservations_have_one_winner(self):
+        # Synchronize immediately after both observed an unused project name.
+        barrier = threading.Barrier(2, timeout=15)
+        check = stack_lock.check_existing
+        def simultaneous_check(name, project):
+            check(name, project)
+            barrier.wait()
 
-    def test_claim_ends_when_the_runner_that_started_the_helper_dies(self):
-        runner = subprocess.Popen(
-            [sys.executable, "-c", (
-                "import subprocess, sys, time\n"
-                f"helper = subprocess.Popen([sys.executable, {HELPER!r}, 'hold', "
-                f"'--project', {self.project!r}, '--purpose', 'the browser suite', "
-                f"'--lock-dir', {self.locks!r}], stdin=subprocess.PIPE, stdout=subprocess.PIPE)\n"
-                "sys.stdout.write(helper.stdout.readline().decode())\n"
-                "sys.stdout.flush()\n"
-                "time.sleep(600)\n"
-            )],
-            stdout=subprocess.PIPE,
-            text=True,
-        )
-        self.running.append(runner)
-        self.assertEqual(runner.stdout.readline(), f"claimed {self.project}\n")
-        self.assert_busy("the browser suite")
-        runner.kill()
-        runner.wait()
-        # The helper reads end-of-file on stdin, releases and exits.
-        self.claim_eventually().release()
+        def contender():
+            try:
+                return stack_lock.reserve(self.project, "simultaneous contender")
+            except stack_lock.StackBusy:
+                return None
 
-    @unittest.skipIf(os.name == "nt", "Ctrl+C cannot target one process on Windows")
-    def test_helper_outlasts_an_interrupt_until_its_runner_releases(self):
-        first = self.hold()
-        first.send_signal(signal.SIGINT)
-        time.sleep(0.5)
-        self.assertIsNone(first.poll())
-        self.assert_busy("the browser suite")
-        self.release(first)
+        with mock.patch.object(stack_lock, "check_existing", simultaneous_check):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: contender(), range(2)))
+        winners = [reservation for reservation in results if reservation]
+        self.assertEqual(len(winners), 1)
+        with stack_lock.StackLease(winners[0]):
+            self.assertEqual(self.contender().returncode, stack_lock.BUSY)
 
-    def test_unreadable_owner_record_is_still_refused(self):
-        with stack_lock.claim(self.project, "a run", lock_dir=self.locks) as lease:
-            lease.path.write_text("not json")
-            self.assert_busy("another verification run", recorded=False)
+    def test_failed_command_releases(self):
+        result = subprocess.run(self.command("raise SystemExit(7)"), timeout=30)
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(self.contender().returncode, 0)
+
+    def test_unexpected_engine_holder_death_fails_closed(self):
+        reservation = stack_lock.reserve(self.project, "interrupted run")
+        container = reservation["container"]
+        self.addCleanup(stack_lock.docker, "rm", container)
+        with stack_lock.connect(reservation):
+            self.assertEqual(stack_lock.docker("kill", container).returncode, 0)
+            with self.assertRaisesRegex(stack_lock.ClaimError, "Cannot confirm"):
+                stack_lock.reserve(self.project, "contender")
+
+    def test_abandoned_reservation_expires_before_first_writer(self):
+        source = Path(stack_holder.__file__).read_text()
+        # Shorten just the initial handshake window in our disposable container.
+        with mock.patch.object(Path, "read_text", return_value=source.replace("startup_timeout=60", "startup_timeout=1")):
+            abandoned = stack_lock.reserve(self.project, "interrupted startup")
+        self.assertEqual(stack_lock.docker("wait", abandoned["container"]).stdout.strip(),
+                         str(stack_holder.DRAINED))
+        self.assertEqual(self.contender().returncode, 0)
 
 
 class Targets(unittest.TestCase):
@@ -257,36 +208,19 @@ class Targets(unittest.TestCase):
         )
         return (sys.executable, "-c", script)
 
-    def test_project_comes_from_the_container_publishing_the_port(self):
-        docker = self.fake_docker("pheme-issue36\n\npheme-issue36\n")
-        self.assertEqual(
-            stack_lock.project_for_api_url("http://127.0.0.1:55321", docker), "pheme-issue36"
-        )
-
-    def test_unknown_or_ambiguous_port_is_refused(self):
-        for output in ("", "\n", "one\ntwo\n"):
-            with self.assertRaises(stack_lock.ClaimError) as error:
-                stack_lock.project_for_api_url("http://127.0.0.1:55321", self.fake_docker(output))
-            self.assertIn("publish port 55321", str(error.exception))
-        with self.assertRaises(stack_lock.ClaimError):
-            stack_lock.project_for_api_url("http://127.0.0.1:55321", self.fake_docker("", 1))
-
-    def test_only_loopback_urls_are_looked_up(self):
-        never = ("docker-must-not-run",)
-        for url in ("https://example.supabase.co", "http://10.0.0.5:55321", "http://127.0.0.1"):
+    def test_project_lookup(self):
+        url = "http://127.0.0.1:55321"
+        self.assertEqual(stack_lock.project_for_api_url(url, self.fake_docker("one\n\none\n")), "one")
+        for output, code in (("", 0), ("one\ntwo\n", 0), ("", 1)):
             with self.assertRaises(stack_lock.ClaimError):
-                stack_lock.project_for_api_url(url, never)
+                stack_lock.project_for_api_url(url, self.fake_docker(output, code))
 
-    def test_project_names_cannot_leave_the_claim_directory(self):
+    def test_only_local_urls_and_valid_names(self):
+        for url in ("https://example.supabase.co", "http://10.0.0.5:55321", "http://127.0.0.1"):
+            with self.assertRaisesRegex(stack_lock.ClaimError, "loopback"):
+                stack_lock.project_for_api_url(url, ("docker-must-not-run",))
         with self.assertRaises(stack_lock.ClaimError):
-            stack_lock.claim("../escape", "a run", lock_dir=tempfile.gettempdir())
-
-    def test_default_directory_is_shared_by_the_clones_worktrees(self):
-        common = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            cwd=stack_lock.ROOT, capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        self.assertEqual(stack_lock.default_lock_dir(), Path(common) / "pheme-stack-locks")
+            stack_lock.check_project("../escape")
 
 
 if __name__ == "__main__":

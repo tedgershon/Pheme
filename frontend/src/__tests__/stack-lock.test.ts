@@ -1,139 +1,173 @@
-// The browser suite's claim on its Supabase project (e2e/support/stack-lock.ts)
-// against real contender processes. Claims live in a temporary directory under
-// a made-up project name, so no Docker stack or shared claim is touched.
-
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer as httpServer } from "node:http";
+import { createServer, type Server, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { pathToFileURL } from "node:url";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { REPO_ROOT } from "../../e2e/support/local-stack";
-import { claimStack } from "../../e2e/support/stack-lock";
 
-const python =
-  process.env.E2E_PYTHON ??
-  (process.platform === "win32" ? "python" : "python3");
+const frontend = path.join(REPO_ROOT, "frontend");
+const cli = path.join(frontend, "node_modules/@playwright/test/cli.js");
+const apiUrl = "http://127.0.0.1:55321";
+let tmp: string;
+let sentinel: string;
+let serverUrl: string;
+let probes: string[];
+let http: Server;
 
-let lockDir: string;
-let project: string;
-const contenders: ChildProcess[] = [];
-
-beforeEach(() => {
-  lockDir = mkdtempSync(path.join(os.tmpdir(), "stack-lock-vitest-"));
-  project = `lock-vitest-${process.pid}`;
-});
-
-afterEach(() => {
-  for (const child of contenders.splice(0)) child.kill();
-  rmSync(lockDir, { recursive: true, force: true });
-});
-
-function claim(purpose = "the browser suite") {
-  return claimStack("http://127.0.0.1:1", purpose, {
-    project,
-    lockDir,
-    python,
-  });
+async function listen(server: Server) {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing port");
+  return address.port;
 }
 
-/** Claims the project the way the migration harness does, in Python. */
-async function harness(): Promise<ChildProcess> {
+beforeEach(async () => {
+  tmp = mkdtempSync(path.join(os.tmpdir(), "pheme-browser-claim-"));
+  sentinel = path.join(tmp, "results", "first-run.trace");
+  mkdirSync(path.dirname(sentinel));
+  writeFileSync(sentinel, "first run");
+  probes = [];
+  http = httpServer((req, res) => {
+    probes.push(req.url ?? "");
+    res.end("ready");
+  });
+  serverUrl = `http://127.0.0.1:${await listen(http)}`;
+  // Exercise the repository config loader. All servers, results and fixture
+  // actions in this derived config belong exclusively to this test.
+  const base = pathToFileURL(path.join(frontend, "playwright.config.mts")).href;
+  writeFileSync(
+    path.join(tmp, "playwright.config.mts"),
+    `
+import base from ${JSON.stringify(base)};
+export default { ...base, testDir: ".", outputDir: "./results", globalSetup: undefined,
+  timeout: 15000, retries: 0, reporter: "list",
+  webServer: { url: ${JSON.stringify(serverUrl)}, command: "unused", reuseExistingServer: true } };
+`,
+  );
+  writeFileSync(
+    path.join(tmp, "worker.spec.cjs"),
+    `
+const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
+const fs = require("node:fs"), path = require("node:path");
+test("fixture writer", async () => {
+  fs.writeFileSync(path.join(__dirname, "ready"), "");
+  while (!fs.existsSync(path.join(__dirname, "continue"))) await new Promise(r => setTimeout(r, 25));
+  fs.writeFileSync(path.join(__dirname, "wrote"), "");
+});
+`,
+  );
+});
+
+afterEach(async () => {
+  await new Promise<void>((resolve) => http.close(() => resolve()));
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+});
+
+function run(env: Record<string, string>, preload?: string) {
   const child = spawn(
-    python,
-    [
-      "-c",
-      [
-        "import sys",
-        "sys.path.insert(0, sys.argv[1])",
-        "import stack_lock",
-        "lease = stack_lock.claim(sys.argv[2], 'the migration harness', lock_dir=sys.argv[3])",
-        "print('claimed', flush=True)",
-        "sys.stdin.read()",
-      ].join("\n"),
-      path.join(REPO_ROOT, "scripts/db"),
-      project,
-      lockDir,
-    ],
-    { stdio: ["pipe", "pipe", "inherit"] },
+    process.execPath,
+    [...(preload ? ["--require", preload] : []), cli, "test"],
+    {
+      cwd: tmp,
+      env: {
+        ...process.env,
+        CI: "1",
+        E2E_SUPABASE_URL: apiUrl,
+        E2E_SUPABASE_ANON_KEY: "test",
+        E2E_SUPABASE_SERVICE_ROLE_KEY: "test",
+        E2E_SUPABASE_JWT_SECRET: "test",
+        PHEME_BROWSER_CLAIM: "",
+        ...env,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
   );
-  contenders.push(child);
-  const line = await new Promise<string>((resolve) =>
-    child.stdout?.once("data", (chunk) => resolve(String(chunk))),
-  );
-  expect(line.trim()).toBe("claimed");
-  return child;
-}
-
-describe("claimStack", () => {
-  it("refuses a second browser run until the first releases", async () => {
-    const release = await claim();
-    await expect(claim("another browser run")).rejects.toThrow(
-      new RegExp(
-        `Supabase project '${project}' is in use by the browser suite \\(pid \\d+.*Nothing was changed`,
-      ),
-    );
-    await release();
-    const later = await claim();
-    await later();
-  });
-
-  it("is refused while the migration harness holds the project", async () => {
-    const child = await harness();
-    await expect(claim()).rejects.toThrow(
-      /is in use by the migration harness \(pid \d+/,
-    );
-    child.stdin?.end();
-    await new Promise((resolve) => child.once("close", resolve));
-    const release = await claim();
-    await release();
-  });
-
-  it("keeps the migration harness out while it holds the project", async () => {
-    const release = await claim();
-    const refused = spawn(
-      python,
-      [
-        "-c",
-        [
-          "import sys",
-          "sys.path.insert(0, sys.argv[1])",
-          "import stack_lock",
-          "try:",
-          "    stack_lock.claim(sys.argv[2], 'the migration harness', lock_dir=sys.argv[3])",
-          "except stack_lock.StackBusy as error:",
-          "    print(error)",
-        ].join("\n"),
-        path.join(REPO_ROOT, "scripts/db"),
-        project,
-        lockDir,
-      ],
-      { stdio: ["ignore", "pipe", "inherit"] },
-    );
-    let output = "";
-    refused.stdout?.on("data", (chunk) => {
+  let output = "";
+  for (const stream of [child.stdout, child.stderr])
+    stream.on("data", (chunk) => {
       output += chunk;
     });
-    await new Promise((resolve) => refused.once("close", resolve));
-    expect(output).toMatch(/is in use by the browser suite \(pid \d+/);
-    await release();
-  });
+  return new Promise<{ code: number | null; output: string }>(
+    (resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", (code) => resolve({ code, output }));
+    },
+  );
+}
 
-  it("names an interpreter it cannot start", async () => {
-    await expect(
-      claimStack("http://127.0.0.1:1", "the browser suite", {
-        project,
-        lockDir,
-        python: "pheme-no-such-python",
-      }),
-    ).rejects.toThrow(/Could not start pheme-no-such-python/);
-  });
+it("refuses a busy stack before probing a server or cleaning the first run's output", async () => {
+  // Only replace the Docker reservation subprocess. The Python suite tests its
+  // real contention result; Playwright controls all startup ordering here.
+  const preload = path.join(tmp, "busy.cjs");
+  writeFileSync(
+    preload,
+    `
+const cp = require("node:child_process"), original = cp.execFileSync;
+cp.execFileSync = function(bin, args, ...rest) {
+  if (args?.includes("reserve") && args.includes(${JSON.stringify(apiUrl)}))
+    throw new Error("project is in use by the first run");
+  return original.call(this, bin, args, ...rest);
+};
+require("node:module").syncBuiltinESMExports();
+`,
+  );
+  const result = await run({}, preload);
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("project is in use by the first run");
+  expect(probes).toEqual([]);
+  expect(existsSync(sentinel)).toBe(true);
+}, 30_000);
 
-  it("passes on the helper's refusal to look up a remote URL", async () => {
-    await expect(
-      claimStack("https://example.supabase.co", "the browser suite", {
-        lockDir,
-        python,
-      }),
-    ).rejects.toThrow(/only for a local stack on a loopback port/);
+it("keeps a connection in the active worker and stops on ownership loss", async () => {
+  const sockets = new Set<Socket>();
+  const broker = createServer((socket) => {
+    socket.on("error", (error: NodeJS.ErrnoException) => {
+      // Windows can reset the remaining socket when Playwright exits.
+      if (error.code !== "ECONNRESET") throw error;
+    });
+    socket.once("data", (data) => {
+      if (data.toString() !== "test-token\n") return socket.destroy();
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+      socket.write("claimed\n");
+    });
   });
-});
+  const port = await listen(broker);
+  const completion = run({
+    PHEME_BROWSER_CLAIM: JSON.stringify({ apiUrl, port, token: "test-token" }),
+  });
+  try {
+    await Promise.race([
+      expect
+        .poll(() => existsSync(path.join(tmp, "ready")), { timeout: 20_000 })
+        .toBe(true),
+      completion.then(({ output }) => {
+        throw new Error(output);
+      }),
+    ]);
+    expect(sockets.size).toBeGreaterThanOrEqual(2);
+    expect(probes.length).toBeGreaterThan(0);
+    expect(existsSync(sentinel)).toBe(false);
+    // The runner connected first, before it could launch a worker. Leave it
+    // alive so a worker must detect the loss itself and report a failed run.
+    for (const worker of [...sockets].slice(1)) worker.destroy();
+    const result = await completion;
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("Lost ownership");
+    expect(existsSync(path.join(tmp, "wrote"))).toBe(false);
+  } finally {
+    writeFileSync(path.join(tmp, "continue"), "");
+    for (const socket of sockets) socket.destroy();
+    await completion;
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 30_000);

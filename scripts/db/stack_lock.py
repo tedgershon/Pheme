@@ -1,57 +1,29 @@
-"""Exclusive ownership of a local Supabase project for one verification run.
-
-The browser suite and the migration harness write to Docker projects that
-every worktree of this clone can reach: fixture accounts, balances and markets,
-or a whole `db reset`. Each run claims the project it targets before its first
-write and keeps the claim until it ends. A second run against the same
-project, from any worktree, stops with a message naming the owner and changes
-nothing. Runs against other projects, and CI runners, are unaffected.
-
-A claim is an operating-system lock on `<git common dir>/pheme-stack-locks/
-<project>.lock`, which all worktrees of the clone share. The kernel drops it
-when the holder exits, however it exits, so a crashed run leaves no owner to
-clean up, and nothing here signals or waits for another run. Never delete a
-lock file: a run holding the old file would not notice. Separate clones keep
-separate claims.
-
-  python scripts/db/stack_lock.py hold (--project NAME | --api-url URL) --purpose TEXT
-      Claim, print "claimed NAME", and keep the claim until stdin closes. The
-      browser suite runs this from its global setup.
-  python scripts/db/stack_lock.py run (--project NAME | --api-url URL) -- COMMAND...
-      Run COMMAND while holding the claim, for manual resets and cleanup.
-
-Exit status 3 means another run holds the project; 2 means the claim could not
-be attempted.
-"""
-
+"""Reserve a local Supabase project on its Docker engine before verification writes."""
 from __future__ import annotations
 
 import argparse
-import errno
 import json
 import os
+from pathlib import Path
 import re
+import secrets
+import select
 import shutil
-import signal
+import socket
 import subprocess
 import sys
-from datetime import datetime, timezone
-from pathlib import Path
+import time
 from urllib.parse import urlsplit
 
-if os.name == "nt":
-    import msvcrt
-else:
-    import fcntl
+import stack_holder
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT_LABEL = "com.supabase.cli.project"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+OWNER_LABEL = "org.pheme.verification.owner"
+IMAGE = "python:3.12-alpine"
 BUSY = 3
 FAILED = 2
-# Windows locks byte ranges and refuses reads inside a locked range, so the
-# lock covers one byte far past the owner record, which others can still read.
-WINDOWS_LOCK_OFFSET = 1 << 20
 
 
 class ClaimError(RuntimeError):
@@ -66,24 +38,6 @@ def check_project(name: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name or ""):
         raise ClaimError(f"Not a Supabase project name: {name!r}.")
     return name
-
-
-def default_lock_dir() -> Path:
-    """The directory every worktree of this clone shares."""
-    try:
-        common = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise ClaimError(
-            "Could not find the git directory this checkout shares with its "
-            "worktrees, where stack claims are kept. Run from a git checkout."
-        ) from error
-    return Path(common) / "pheme-stack-locks"
 
 
 def project_for_api_url(url: str, docker: tuple[str, ...] = ("docker",)) -> str:
@@ -121,167 +75,154 @@ def project_for_api_url(url: str, docker: tuple[str, ...] = ("docker",)) -> str:
     return check_project(projects[0])
 
 
-def _try_lock(fd: int) -> bool:
+def docker(*args):
     try:
-        if os.name == "nt":
-            os.lseek(fd, WINDOWS_LOCK_OFFSET, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        else:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return subprocess.run(["docker", *args], capture_output=True, text=True)
     except OSError as error:
-        if error.errno in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK):
-            return False
-        raise
-    return True
+        raise ClaimError(f"Cannot contact Docker: {error}") from error
 
 
-def _unlock(fd: int) -> None:
-    if os.name == "nt":
-        os.lseek(fd, WINDOWS_LOCK_OFFSET, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-    else:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+def check_existing(name, project):
+    existing = docker("container", "inspect", name)
+    if existing.returncode:
+        if "no such" in existing.stderr.lower():
+            return
+        raise ClaimError(f"Could not inspect {project}: {existing.stderr.strip()}")
+    info = json.loads(existing.stdout)[0]
+    owner = (info["Config"].get("Labels") or {}).get(OWNER_LABEL)
+    state = info["State"]
+    if owner and state["Status"] == "exited" and state["ExitCode"] == stack_holder.DRAINED:
+        # Another claimant can remove this ID at the same time. Its replacement
+        # will have a different ID and will still win the atomic rename below.
+        docker("rm", info["Id"])
+        return
+    if not owner or state["Status"] != "running":
+        raise ClaimError(f"Cannot confirm the end of the claim for {project} "
+                         f"(container {info['Id']}); see docs/MIGRATIONS.md.")
+    raise StackBusy(f"Supabase project '{project}' is in use by {owner}. Nothing was changed.")
 
 
-def _parse_owner(text: str) -> dict | None:
+def reserve(project, purpose, *, owner_pid=None):
+    """Reserve the engine-local container name before exposing the token to writers."""
+    name = "pheme-verification-" + check_project(project)
+    check_existing(name, project)
+    token = secrets.token_hex(32)
+    owner = f"{purpose} (pid {owner_pid or os.getpid()}, checkout {ROOT})"
+    source = Path(stack_holder.__file__).read_text(encoding="utf-8")
+    # Start under a disposable name: interruption between Docker's create and
+    # start must never strand an unstarted container at the project's lock name.
+    started = docker("run", "--detach", "--label", f"{OWNER_LABEL}={owner}",
+                     "--publish", f"127.0.0.1::{stack_holder.PORT}/tcp",
+                     "--env", f"PHEME_CLAIM_TOKEN={token}", IMAGE, "python", "-c", source)
+    if started.returncode:
+        raise ClaimError(f"Could not start the claim for {project}: {started.stderr.strip()}")
+    container = started.stdout.strip()
     try:
-        owner = json.loads(text)
-    except ValueError:
-        return None
-    return owner if isinstance(owner, dict) else None
+        port = docker("port", container, f"{stack_holder.PORT}/tcp")
+        if port.returncode or not port.stdout.strip().startswith("127.0.0.1:"):
+            raise ClaimError(f"Could not find the loopback claim port for {project}.")
+        reservation = {"port": int(port.stdout.strip().split(":")[-1]), "token": token,
+                       "container": container}
+        for _ in range(3):
+            renamed = docker("rename", container, name)
+            if not renamed.returncode:
+                return reservation
+            if "already in use" not in renamed.stderr:
+                raise ClaimError(f"Could not reserve {project}: {renamed.stderr.strip()}")
+            check_existing(name, project)
+        raise ClaimError(f"Ownership of {project} changed during acquisition; retry.")
+    except BaseException:
+        # No writer has received this token. Only dispose of our own immutable ID.
+        docker("rm", "--force", container)
+        raise
 
 
-def _describe(owner: dict | None) -> str:
-    if not owner:
-        return "another verification run"
-    return (
-        f"{owner.get('purpose', 'another verification run')} "
-        f"(pid {owner.get('pid', '?')}, since {owner.get('since', '?')}, "
-        f"checkout {owner.get('checkout', '?')})"
-    )
+def connect(reservation):
+    deadline = time.monotonic() + 15
+    while True:
+        try:
+            conn = socket.create_connection(("127.0.0.1", reservation["port"]), timeout=3)
+            try:
+                conn.sendall(reservation["token"].encode("ascii") + b"\n")
+                with conn.makefile("rb") as stream:
+                    if stream.readline(16) != b"claimed\n":
+                        raise ConnectionError("claim handshake was refused")
+                conn.settimeout(None)
+                return conn
+            except BaseException:
+                conn.close()
+                raise
+        except OSError as error:
+            if time.monotonic() >= deadline:
+                raise ClaimError(f"Could not connect to the project's claim: {error}") from error
+            time.sleep(0.1)
 
 
 class StackLease:
-    """A held claim. Release it, or leave a `with` block, when the run ends."""
+    def __init__(self, reservation):
+        self.container = reservation["container"]
+        self.connection = connect(reservation)
 
-    def __init__(self, project: str, path: Path, fd: int):
-        self.project = project
-        self.path = path
-        self._fd: int | None = fd
+    def run(self, args, **kwargs):
+        # Give the actual CLI its own OS reference before it can run. A killed
+        # parent cannot drop the last reference while a reset or stop is alive.
+        if select.select([self.connection], [], [], 0)[0]:
+            raise ClaimError("Lost ownership of the local Supabase project.")
+        with self.connection.dup() as child:
+            fd = child.fileno()
+            if os.name == "nt":
+                child.set_inheritable(True)
+                startup = subprocess.STARTUPINFO()
+                startup.lpAttributeList = {"handle_list": [fd]}
+                kwargs["startupinfo"] = startup
+            else:
+                kwargs["pass_fds"] = (fd,)
+            return subprocess.run(args, **kwargs)
 
-    def release(self) -> None:
-        if self._fd is None:
-            return
-        fd, self._fd = self._fd, None
-        try:
-            # Clear the record while still holding, so it never names a past run.
-            os.ftruncate(fd, 0)
-            _unlock(fd)
-        finally:
-            os.close(fd)
-
-    def __enter__(self) -> StackLease:
+    def __enter__(self):
         return self
 
-    def __exit__(self, *_exc) -> None:
-        self.release()
+    def __exit__(self, *_exc):
+        self.connection.close()
+        # On a normal return the command has finished. Wait for the engine to
+        # observe EOF before reporting success to a caller that may immediately retry.
+        result = docker("wait", self.container)
+        if result.stdout.strip() == str(stack_holder.DRAINED):
+            docker("rm", self.container)
+        elif "no such" not in result.stderr.lower():
+            raise ClaimError(f"Could not confirm clean release of {self.container}: "
+                             f"{result.stderr.strip() or result.stdout.strip()}")
 
 
-def claim(project: str, purpose: str, *, lock_dir: Path | str | None = None) -> StackLease:
-    """Claim `project` for this process, or raise StackBusy without waiting."""
-    check_project(project)
-    directory = Path(lock_dir) if lock_dir else default_lock_dir()
-    try:
-        directory.mkdir(parents=True, exist_ok=True)
-        path = directory / f"{project}.lock"
-        # Opened without truncating; the file is never deleted (see the module notes).
-        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
-    except OSError as error:
-        raise ClaimError(f"Could not open the claim file in {directory}: {error}") from error
-    try:
-        if not _try_lock(fd):
-            try:
-                owner = _parse_owner(path.read_text(encoding="utf-8"))
-            except OSError:
-                owner = None
-            raise StackBusy(
-                f"Supabase project '{project}' is in use by {_describe(owner)}. "
-                "Nothing was changed. Wait for that run to finish, or point this "
-                "run at another stack."
-            )
-        os.lseek(fd, 0, os.SEEK_SET)
-        previous = _parse_owner(os.read(fd, 65536).decode("utf-8", "replace"))
-        record = {
-            "purpose": purpose,
-            "pid": os.getpid(),
-            "since": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
-            "checkout": str(ROOT),
-        }
-        os.ftruncate(fd, 0)
-        os.lseek(fd, 0, os.SEEK_SET)
-        os.write(fd, (json.dumps(record) + "\n").encode("utf-8"))
-    except BaseException:
-        os.close(fd)
-        raise
-    if previous:
-        # Its claim lapsed when it exited; only the record was left behind.
-        print(
-            f"Note: {_describe(previous)} ended without releasing Supabase "
-            f"project '{project}'; its claim lapsed when it exited.",
-            file=sys.stderr,
-            flush=True,
-        )
-    return StackLease(project, path, fd)
+def claim(project, purpose):
+    return StackLease(reserve(project, purpose))
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Claim a local Supabase project for one verification run."
-    )
-    actions = parser.add_subparsers(dest="action", required=True)
-    hold_parser = actions.add_parser("hold", help="claim until stdin closes")
-    run_parser = actions.add_parser("run", help="run a command while holding the claim")
-    for sub in (hold_parser, run_parser):
-        target = sub.add_mutually_exclusive_group(required=True)
-        target.add_argument("--project", help="Docker project name")
-        target.add_argument("--api-url", help="loopback API URL of the stack")
-        sub.add_argument("--lock-dir", help="claim directory (tests only)")
-    hold_parser.add_argument("--purpose", required=True, help="named to a refused run")
-    run_parser.add_argument("--purpose", help="named to a refused run")
-    run_parser.add_argument("command", nargs=argparse.REMAINDER)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    browser = sub.add_parser("reserve", help="reserve a project for the Playwright runner")
+    browser.add_argument("--api-url", required=True)
+    run = sub.add_parser("run", help="run a command under project ownership")
+    run.add_argument("--project", required=True)
+    run.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
-
-    command = getattr(args, "command", None) or []
-    if command[:1] == ["--"]:
-        command = command[1:]
-    if args.action == "run" and not command:
-        parser.error("run needs a command after --")
     try:
-        project = args.project or project_for_api_url(args.api_url)
-        purpose = args.purpose or f"`{' '.join(command)}`"
-        if args.action == "hold":
-            # Ctrl+C reaches the whole terminal group, but the runner that
-            # started this helper may still be cleaning up; it ends the claim by
-            # closing stdin, which also happens when it exits.
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
-        lease = claim(check_project(project), purpose, lock_dir=args.lock_dir)
+        if args.action == "reserve":
+            project = project_for_api_url(args.api_url)
+            print(json.dumps(reserve(project, "the browser suite", owner_pid=os.getppid())))
+            return 0
+        command = args.command[1:] if args.command[:1] == ["--"] else args.command
+        if not command:
+            parser.error("run needs a command after --")
+        with claim(args.project, command[0]) as lease:
+            return lease.run([shutil.which(command[0]) or command[0], *command[1:]]).returncode
     except StackBusy as error:
         print(error, file=sys.stderr)
         return BUSY
-    except ClaimError as error:
+    except (ClaimError, OSError) as error:
         print(error, file=sys.stderr)
         return FAILED
-    with lease:
-        if args.action == "hold":
-            print(f"claimed {project}", flush=True)
-            sys.stdin.buffer.read()
-            return 0
-        executable = shutil.which(command[0]) or command[0]
-        try:
-            return subprocess.call([executable, *command[1:]])
-        except OSError as error:
-            print(f"Could not run {command[0]}: {error}", file=sys.stderr)
-            return FAILED
 
 
 if __name__ == "__main__":

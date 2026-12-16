@@ -5,13 +5,11 @@ import {
   FIXTURE_BALANCE,
   FIXTURE_PASSWORD,
   fixtureUsername,
-  localStack,
   ROLE_IDS,
   ROLES,
   type Role,
   roleEmail,
 } from "./support/local-stack";
-import { claimStack } from "./support/stack-lock";
 import { serviceClient, signInSession } from "./support/supabase";
 
 async function provision(role: Role) {
@@ -54,23 +52,6 @@ async function provision(role: Role) {
 }
 
 export default async function globalSetup() {
-  // Claim the stack's Docker project before the first write. A run from
-  // another worktree, or the migration harness, on the same project is refused
-  // here and changes nothing. The returned release runs as global teardown.
-  const release = await claimStack(
-    localStack().supabaseUrl,
-    "the browser suite",
-  );
-  try {
-    await prepare();
-  } catch (error) {
-    await release();
-    throw error;
-  }
-  return release;
-}
-
-async function prepare() {
   for (const role of ROLES) await provision(role);
 
   // A backend pointed at another project rejects local tokens; fail once here

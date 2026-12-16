@@ -105,14 +105,15 @@ builds into `.next-e2e/` so it does not collide with `pnpm dev`. It uses
 database predates recent migrations, apply them with
 `npx --no-install supabase migration up --local`.
 
-Before writing anything, global setup asks Docker which project serves the
-stack's API port and claims that project with
-[`scripts/db/stack_lock.py`](../scripts/db/stack_lock.py), run by that same
-Python. Another browser run against the same project, from any worktree of
-this clone, or the migration harness on its port 55321, then stops with a
-message naming the run that holds it, and changes nothing. Runs against other
-stacks are unaffected. The claim ends with the run (in UI mode, when you close
-it), and a crashed run leaves nothing to clean up.
+Playwright claims the Docker project serving the local API port while loading
+its configuration, before clearing test results, probing servers or provisioning
+accounts. Managed servers use the static favicon for their frontend readiness
+check. Each worker holds its own connection to the project's ownership container
+until it exits, including during fixture cleanup. A second run on this project
+reports the holder and exits. Windows, WSL, other clones and the migration
+harness on port 55321 use the same engine-wide claim. In UI mode the runner
+holds it until the session closes. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)
+for the first-use image pull and recovery.
 
 `pnpm e2e:prod` does the same with a production build: it runs `next build`
 into `.next-e2e/` with the local stack's keys, then `next start` on port 3100.

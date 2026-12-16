@@ -10,7 +10,6 @@ another worktree's harness or a browser run holds it.
 import ast
 import re
 import shutil
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -28,7 +27,7 @@ MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
 
 
 def run(args, *, sql=None, fail=False):
-    result = subprocess.run(
+    result = lease.run(
         [str(arg) for arg in args],
         input=sql,
         text=True,
@@ -134,7 +133,7 @@ def verify():
     )
 
     def claim(_):
-        result = subprocess.run(
+        result = lease.run(
             [
                 "docker",
                 "exec",
@@ -642,7 +641,7 @@ def verify_concurrent_usernames():
     ) == str(len(users))
 
     def claim(user):
-        result = subprocess.run(
+        result = lease.run(
             ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
              "-v", "ON_ERROR_STOP=1"],
             input=f"""BEGIN;
@@ -712,7 +711,11 @@ def verify_operator_bootstrap():
     print("  explicit super-admin bootstrap and refusal checks passed", flush=True)
 
 
+lease: stack_lock.StackLease
+
+
 def main():
+    global lease
     if not CLI.exists():
         raise SystemExit("Run npm ci first (allow Supabase's binary-install script).")
     # Every worktree's harness uses this one Docker project, and the browser
