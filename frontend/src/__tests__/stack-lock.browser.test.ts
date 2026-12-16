@@ -192,14 +192,15 @@ ${body}`,
   );
 }
 
-function run(reservation: Reservation, api: string) {
+function run(reservation: Reservation, api: string, managedPort?: string) {
   const child = spawn(process.execPath, [cli, "test"], {
     cwd: tmp,
     env: {
       ...process.env,
       CI: "",
-      PLAYWRIGHT_BASE_URL: api,
-      E2E_API_URL: api,
+      PLAYWRIGHT_BASE_URL: managedPort ? "" : api,
+      E2E_FRONTEND_PORT: managedPort,
+      E2E_API_URL: managedPort ? `http://127.0.0.1:${managedPort}` : api,
       PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(tmp, "reports"),
       PLAYWRIGHT_HTML_OPEN: "never",
       PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: undefined,
@@ -298,6 +299,56 @@ export default { ...base, testDir: ".", globalSetup: undefined, timeout: 15000, 
     containers.push(reservation.container);
     return reservation;
   }
+
+  it.each([true, false])(
+    "guards server-side account checks through managed frontend teardown (pending=%s)",
+    async (pending) => {
+      const route = "GET /api/auth/me";
+      const api = await startApi(pending ? [route] : []);
+      // Exercise the managed frontend's environment and actual Playwright
+      // process teardown, without starting the real app or any database.
+      const probe = createServer();
+      const port = new URL(await listen(probe)).port;
+      await new Promise<void>((resolve) => probe.close(() => resolve()));
+      const base = pathToFileURL(
+        path.join(frontend, "playwright.config.mts"),
+      ).href;
+      writeFileSync(
+        path.join(tmp, "playwright.config.mts"),
+        `
+import base from ${JSON.stringify(base)};
+const server = base.webServer[0];
+export default { ...base, testDir: ".", globalSetup: undefined, retries: 0, reporter: "list",
+  webServer: { ...server, command: "node render.cjs", timeout: 15000,
+    env: { ...server.env, E2E_API_URL: "${api}", NEXT_PUBLIC_API_URL: "${api}" } } };
+`,
+      );
+      writeFileSync(
+        path.join(tmp, "render.cjs"),
+        `
+setInterval(() => {}, 1000);
+const request = fetch(process.env.NEXT_PUBLIC_API_URL + "/api/auth/me").then(r => r.json());
+${pending ? 'console.log("Ready in 1ms")' : 'request.then(() => console.log("Ready in 1ms"))'};
+`,
+      );
+      writeSpec(
+        "render.spec.cjs",
+        `test("render", async () => {
+  await expect.poll(() => fetch("${api}/control/accepted?route=GET%20/api/auth/me").then(r => r.text())).toBe("true");
+});`,
+      );
+      const reservation = claim();
+      const result = await run(reservation, api, port);
+      expect(log, result.output).toContain(`accepted ${route}`);
+      expect(log.includes(`committed ${route}`)).toBe(!pending);
+      expect(holderExit(reservation.container) === DRAINED, result.output).toBe(
+        !pending,
+      );
+      expect((await successor(api)).code).toBe(pending ? 2 : 0);
+      if (!pending) expect(result.code, result.output).toBe(0);
+    },
+    120_000,
+  );
 
   it("keeps the claim while a write the page sent is still pending", async () => {
     const api = await startApi(["POST /api/auth/claim-daily"]);

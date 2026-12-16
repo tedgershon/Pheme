@@ -161,8 +161,13 @@ A test's own `page.route()` handler decides first. `route.fulfill()` and
 send through the worker like any other request. The worker also tracks
 contexts created by the `browser` fixture, `context.request`, Playwright's
 `request` fixture and Mailpit cleanup. Use `apiAs` for fixture API calls.
-Writes that the Next.js server makes while rendering a page are not tracked
-either (see [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)).
+Playwright can answer CORS preflights for routed requests. Global setup
+therefore checks the backend directly with OPTIONS for the API methods,
+authorization header and JSON content type used by the app.
+Playwright also guards the managed Next.js server's own fetches, including
+account checks and market prefetches. A server you start yourself does not
+inherit this guard. Use managed servers when sharing a Docker engine with
+other verification clients. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification).
 
 Write tests with the fixtures from `e2e/fixtures.ts`. Import `test` and
 `expect` from there:

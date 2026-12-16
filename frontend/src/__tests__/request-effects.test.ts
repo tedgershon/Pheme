@@ -79,6 +79,9 @@ it("separates requests never sent from ones the server may have accepted", async
   }
   expect(neverSent(dropped)).toBe(false);
   expect(
+    neverSent(new Error("socket hang up\nGET /search?q=ECONNREFUSED")),
+  ).toBe(false);
+  expect(
     neverSent(new Error("apiRequestContext.fetch: connect ECONNREFUSED ::1")),
   ).toBe(true);
   expect(neverSent(new Error("apiRequestContext.fetch: socket hang up"))).toBe(

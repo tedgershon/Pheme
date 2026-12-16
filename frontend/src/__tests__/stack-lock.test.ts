@@ -806,6 +806,7 @@ it.each([
   ["the backend is down", "refused"],
   ["a read-only fixture lookup loses its response", "read"],
   ["the backend accepts the fixture session", "verified"],
+  ["the backend refuses a mutation preflight", "cors"],
 ])(
   "releases normally when %s during setup",
   async (_name, kind) => {
@@ -816,12 +817,20 @@ it.each([
         lookups++;
         return res.destroy();
       }
-      if (req.url === "/api/auth/me") {
-        // The account check, then the CORS preflight global setup sends.
+      if (req.url === "/api/auth/me" || req.method === "OPTIONS") {
         res.setHeader(
           "Access-Control-Allow-Origin",
           req.headers.origin ?? "none",
         );
+        if (req.method === "OPTIONS") {
+          const method = req.headers["access-control-request-method"];
+          res.setHeader("Access-Control-Allow-Methods", method ?? "");
+          res.setHeader(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type",
+          );
+          if (kind === "cors" && method === "PATCH") res.statusCode = 400;
+        }
         return res.end(
           req.method === "GET" ? JSON.stringify({ id: ROLE_IDS.user }) : "",
         );
@@ -855,6 +864,10 @@ it.each([
       if (kind === "refused") {
         expect(result.code).not.toBe(0);
         expect(result.output).toContain("backend is not reachable");
+      } else if (kind === "cors") {
+        expect(result.code).not.toBe(0);
+        expect(result.output).toContain("PATCH");
+        expect(result.output).toContain("CORS preflight HTTP 400");
       } else expect(result.code, result.output).toBe(0);
       // Auth reports a dropped lookup as a missing account, so setup goes on
       // to provision it. The read cannot have left a write pending.

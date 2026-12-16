@@ -80,23 +80,43 @@ async function setupFixtures() {
     );
   }
 
-  // A backend left running from another setup can accept the session but not
-  // the frontend's origin; the browser then fails every API call with
-  // net::ERR_FAILED. Send the preflight the browser would send.
+  // Playwright can answer preflights itself for routed browser requests.
+  // Exercise the real backend policy for the methods and headers api.ts uses.
   const origin = new URL(process.env.E2E_BASE_URL as string).origin;
-  const preflight = await fixtureFetch(`${apiURL}/api/auth/me`, {
-    method: "OPTIONS",
-    headers: {
-      Origin: origin,
-      "Access-Control-Request-Method": "GET",
-      "Access-Control-Request-Headers": "authorization",
-    },
-  });
-  if (preflight.headers.get("access-control-allow-origin") !== origin) {
-    throw new Error(
-      `The backend at ${apiURL} does not allow requests from ${origin} (CORS preflight HTTP ${preflight.status}). ` +
-        `It is probably a server left running with other settings: stop whatever listens on port ${new URL(apiURL).port} ` +
-        "so the suite starts its own, or set its CORS_ORIGINS to include that origin.",
-    );
+  if (new URL(apiURL).origin === origin) return;
+  for (const [method, path] of [
+    ["GET", "/api/auth/me"],
+    ["POST", "/api/auth/claim-daily"],
+    ["PATCH", "/api/auth/profile"],
+    ["PUT", `/api/admin/users/${ROLE_IDS.user}/role`],
+    ["DELETE", `/api/notifications/${ROLE_IDS.user}`],
+  ]) {
+    const preflight = await fixtureFetch(apiURL + path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    });
+    const allowed = (field: string) =>
+      preflight.headers
+        .get(`access-control-allow-${field}`)
+        ?.toLowerCase()
+        .split(/\s*,\s*/) ?? [];
+    const methods = allowed("methods");
+    const headers = allowed("headers");
+    if (
+      !preflight.ok ||
+      preflight.headers.get("access-control-allow-origin") !== origin ||
+      (!methods.includes(method.toLowerCase()) && !methods.includes("*")) ||
+      !headers.includes("authorization") ||
+      (!headers.includes("content-type") && !headers.includes("*"))
+    ) {
+      throw new Error(
+        `The backend at ${apiURL} does not allow ${method} ${path} from ${origin} (CORS preflight HTTP ${preflight.status}). ` +
+          "Check the backend's allowed origins, methods and headers.",
+      );
+    }
   }
 }

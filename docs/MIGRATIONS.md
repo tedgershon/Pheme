@@ -125,12 +125,20 @@ Ctrl+C does: Playwright skips them, then runs teardown and writes its
 reports. The run's message names the ownership container, and a worker
 lists the writes it could not confirm.
 
-The browser claim does not see writes that the Next.js server makes while
-rendering a page, such as the root layout's `GET /api/auth/me` and
-server-side market prefetches, or its OAuth callback and session refresh. It
-does cover contexts created through the `browser` fixture, the `request`
-fixture, `context.request` and Mailpit cleanup. Send test writes through
-the fixtures in `frontend/e2e/fixtures.ts`.
+The worker also covers contexts created through the `browser` fixture,
+the `request` fixture, `context.request` and Mailpit cleanup. Send test
+writes through the fixtures in `frontend/e2e/fixtures.ts`.
+
+Playwright preloads `frontend/e2e/support/next-writes.cjs` in the managed
+Next.js process. Each potentially mutating server-side fetch opens a writer
+before dispatch and confirms after the full response. This includes the
+root layout's `GET /api/auth/me`, market prefetches and Auth token exchanges.
+If teardown kills the server during a write, the holder requires manual
+recovery. The preload shares the worker's HTTP policy and claim protocol.
+It only covers Node fetches in processes launched with that preload.
+Externally started servers, including those on CI's dedicated runner,
+manage their own server-side requests. Use managed servers for local runs
+that share a Docker engine with other verification clients.
 
 A separate Python process waits for each Supabase command, even if the
 harness dies. Only successful completion of a mutating CLI command confirms

@@ -78,6 +78,13 @@ const productionBuild =
 const frontendPort = new URL(baseURL).port;
 
 const frontendEnv = {
+  // Cover server-side fetches, including the dev server's child process.
+  NODE_OPTIONS: [
+    process.env.NODE_OPTIONS,
+    `--require="${path.join(REPO_ROOT, "frontend/e2e/support/next-writes.cjs").replaceAll("\\", "/")}"`,
+  ]
+    .filter(Boolean)
+    .join(" "),
   // Separate builds for the harness stack, the dev stack, and `pnpm dev`.
   NEXT_DIST_DIR: `.next-e2e/${stackPort}`,
   NEXT_PUBLIC_SUPABASE_URL: stack.supabaseUrl,

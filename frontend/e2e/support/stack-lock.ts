@@ -2,9 +2,16 @@
 // must explicitly finish, since HTTP writes can outlive the sending process.
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { writeSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  ClaimRefused,
+  connect,
+  RECOVERY,
+  uncertainClaim,
+} from "./claim-client.cjs";
 import { pythonPath, REPO_ROOT } from "./local-stack";
 import { mayWrite, neverSent } from "./request-effects";
 
@@ -14,67 +21,12 @@ interface Reservation {
   container?: string;
 }
 
-const RECOVERY = "See docs/MIGRATIONS.md#reproducible-verification.";
-
-/** The holder's final answer: no later connection to this claim can succeed. */
-class ClaimRefused extends Error {}
-
-function uncertainClaim(container?: string) {
-  return (
-    `A writer under this run's claim on the local Supabase project${container ? ` (container ${container.slice(0, 12)})` : ""} ` +
-    `could not confirm that its writes finished. ${RECOVERY}`
-  );
-}
-
-async function connect(
-  { port, token, container }: Reservation,
-  writer: boolean,
-): Promise<Socket> {
-  return new Promise((resolve, reject) => {
-    const socket = createConnection({ host: "127.0.0.1", port });
-    let reply = "";
-    socket.setTimeout(3000, () => socket.destroy(new Error("claim timed out")));
-    socket.once("error", reject);
-    socket.once("connect", () =>
-      socket.write(`${token}${writer ? " command" : ""}\n`),
-    );
-    socket.once("close", () => reject(new Error("claim connection closed")));
-    const onData = (data: Buffer) => {
-      reply += data.toString();
-      if (!reply.includes("\n")) return;
-      const answer = reply.slice(0, reply.indexOf("\n"));
-      if (answer === "uncertain" || answer === "released") {
-        reject(
-          new ClaimRefused(
-            answer === "uncertain"
-              ? uncertainClaim(container)
-              : "This run's claim on the local Supabase project has already ended.",
-          ),
-        );
-        socket.destroy();
-        return;
-      }
-      if (answer !== "claimed") {
-        socket.destroy(new Error("invalid claim response"));
-        return;
-      }
-      socket.off("data", onData);
-      socket.pause();
-      socket.setTimeout(0);
-      // Hand a coalesced notice to the owner only after its listener exists.
-      const rest = reply.slice(answer.length + 1);
-      if (rest) socket.unshift(Buffer.from(rest));
-      resolve(socket);
-    };
-    socket.on("data", onData);
-  });
-}
-
 let heldUrl: string | undefined;
 let heldSocket: Socket | undefined;
 let writer: Socket | undefined;
 
 let stopping = false;
+const uiMode = process.argv.some((arg) => /^--ui($|[=-])/.test(arg));
 // The holder sends "uncertain" once a writer has disappeared without
 // confirming completion. It refuses every later writer, so stop the run the
 // way Ctrl+C does: Playwright skips the remaining tests, then runs teardown
@@ -82,7 +34,16 @@ let stopping = false;
 function stopRun(container?: string) {
   if (stopping) return;
   stopping = true;
-  console.error(`${uncertainClaim(container)} Stopping the remaining tests.`);
+  const message = `${uncertainClaim(container)} Stopping the remaining tests.`;
+  // UI mode redirects console output into the window SIGINT is about to
+  // close. Leave the recovery instructions in the launching terminal.
+  if (uiMode) {
+    try {
+      writeSync(2, `${message}\n`);
+    } catch {
+      // The terminal may have disconnected. Still stop the session.
+    }
+  } else console.error(message);
   process.emit("SIGINT");
 }
 
@@ -273,7 +234,7 @@ export function runFixtureSetup(setup: () => Promise<void>) {
 }
 
 export async function releaseBrowserStack() {
-  if (process.argv.some((arg) => /^--ui($|[=-])/.test(arg))) return;
+  if (uiMode) return;
   // Playwright may start teardown while a cancelled global setup is still
   // awaiting a response. Keep the claim until all its requests have settled.
   await fixtureSetup?.catch(() => {});
