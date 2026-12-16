@@ -87,6 +87,12 @@ export function localStack(): LocalStack {
   return stack;
 }
 
+export function mailboxUrl(): string {
+  const endpoint = new URL(localStack().supabaseUrl);
+  endpoint.port = String(Number(endpoint.port) + 3);
+  return endpoint.origin;
+}
+
 /** The backend's interpreter, which also runs the stack-claim helper. */
 export function pythonPath(): string {
   if (process.env.E2E_PYTHON) return process.env.E2E_PYTHON;

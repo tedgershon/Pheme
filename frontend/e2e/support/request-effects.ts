@@ -2,7 +2,7 @@
 // stack claim stays open until each such request has a response; one whose
 // response is lost leaves the claim for manual recovery (docs/MIGRATIONS.md).
 
-import { localStack } from "./local-stack";
+import { localStack, mailboxUrl } from "./local-stack";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -22,7 +22,8 @@ export function isServiceUnderTest(url: string | URL): boolean {
   const target = new URL(url);
   return (
     sameService(target, process.env.E2E_API_URL) ||
-    sameService(target, localStack().supabaseUrl)
+    sameService(target, localStack().supabaseUrl) ||
+    sameService(target, mailboxUrl())
   );
 }
 
@@ -40,6 +41,8 @@ export function mayWrite(method: string, url: string | URL): boolean {
   const verb = method.toUpperCase();
   if (verb === "OPTIONS") return false;
   if (sameService(target, process.env.E2E_API_URL)) return true;
+  if (sameService(target, mailboxUrl()))
+    return verb !== "GET" && verb !== "HEAD";
   if (!sameService(target, localStack().supabaseUrl)) return false;
   if (verb !== "GET" && verb !== "HEAD") return true;
   return /^\/(auth\/v1\/(verify|authorize|callback)|functions\/v1\/)/.test(

@@ -708,7 +708,7 @@ global.fetch = async (input, init = {}) => {
 
 /** An HTTP service whose `held` route accepts a request, drops the connection
  * and applies its write only once the test calls `commit()`. */
-async function startDroppingService(held: string) {
+async function startDroppingService(held: string, truncate = false) {
   const state = { accepted: false, committed: false };
   let commit: () => void = () => {};
   const pending = new Promise<void>((resolve) => {
@@ -717,6 +717,10 @@ async function startDroppingService(held: string) {
   const service = httpServer(async (req, res) => {
     if (`${req.method} ${req.url}` === held) {
       state.accepted = true;
+      if (truncate) {
+        res.writeHead(200, { "Content-Length": "100" });
+        await new Promise<void>((resolve) => res.write("{", () => resolve()));
+      }
       res.destroy();
       await pending;
       state.committed = true;
@@ -731,16 +735,19 @@ async function startDroppingService(held: string) {
 it.each([
   ["global setup's account check", "setup"],
   ["a fixture's market read", "fixture"],
+  ["a fixture's partially received market read", "truncated"],
 ])(
   "refuses a successor after %s loses its response",
   async (_name, phase) => {
     const { broker, port, sockets } = await startBroker();
     const held =
       phase === "setup" ? "GET /api/auth/me" : "GET /api/markets?limit=1";
-    const { service, endpoint, state, commit } =
-      await startDroppingService(held);
+    const { service, endpoint, state, commit } = await startDroppingService(
+      held,
+      phase === "truncated",
+    );
     const preload = stubSupabase(endpoint);
-    if (phase === "fixture") {
+    if (phase !== "setup") {
       writeFileSync(
         path.join(tmp, "worker.spec.cjs"),
         `require(${JSON.stringify(preload)});

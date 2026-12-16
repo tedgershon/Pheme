@@ -6,9 +6,14 @@
 //
 // A route handler in a test still decides first. fulfill() and abort() never
 // reach the server. continue() and fetch() do, so they go through the worker
-// too. Requests from a context the test creates itself are not covered.
+// too. The browser fixture also installs these hooks on custom contexts.
 
-import type { BrowserContext, Page, Route } from "@playwright/test";
+import type {
+  APIRequestContext,
+  BrowserContext,
+  Page,
+  Route,
+} from "@playwright/test";
 import { isServiceUnderTest, mayWrite, neverSent } from "./request-effects";
 import { trackWrite } from "./stack-lock";
 
@@ -64,7 +69,7 @@ async function send(
       : Buffer.from(overrides.postData);
   let result: { response: Response; body: Buffer };
   try {
-    result = await trackWrite(`${method} ${url}`, async () => {
+    result = await trackWrite(method, url, async () => {
       const response = await fetch(url, {
         method,
         headers,
@@ -129,11 +134,9 @@ function instrument(route: Route): Route {
   route.continue = async (overrides = {}) => {
     const request = route.request();
     const url = overrides.url ?? request.url();
-    if (
-      !mayWrite(overrides.method ?? request.method(), url) ||
-      pageClosed(route)
-    )
+    if (!mayWrite(overrides.method ?? request.method(), url))
       return original.continue(overrides);
+    if (pageClosed(route)) return original.abort().catch(() => {});
     await send(route, original, overrides);
   };
   // Playwright sends this from the driver and buffers the whole response
@@ -142,9 +145,9 @@ function instrument(route: Route): Route {
     const request = route.request();
     const url = options.url ?? request.url();
     const method = options.method ?? request.method();
-    if (!mayWrite(method, url) || pageClosed(route))
-      return original.fetch(options);
-    return trackWrite(`${method} ${url}`, () => original.fetch(options));
+    if (!mayWrite(method, url)) return original.fetch(options);
+    if (pageClosed(route)) throw new Error("Cannot fetch after page close.");
+    return trackWrite(method, url, () => original.fetch(options));
   };
   return route;
 }
@@ -173,13 +176,37 @@ function instrumentRouting(target: Page | BrowserContext) {
     )) as typeof target.unroute;
 }
 
+// Playwright's request.get/post/etc. delegate to fetch, which resolves
+// after receiving the body. These requests bypass browser routing entirely.
+export function trackApiRequests(client: APIRequestContext, baseURL?: string) {
+  const send = client.fetch.bind(client);
+  client.fetch = (target, options) => {
+    const request = typeof target === "string" ? undefined : target;
+    const url = new URL(
+      typeof target === "string" ? target : target.url(),
+      baseURL,
+    );
+    const method = options?.method ?? request?.method() ?? "GET";
+    if (!mayWrite(method, url)) return send(target, options);
+    return trackWrite(method, url, () => send(target, options));
+  };
+}
+
+const tracked = new WeakSet<BrowserContext>();
+
 /**
  * Routes this context's requests to the API and the local stack through the
  * worker. Call before any page opens. The route stays registered until the
  * context closes; Playwright stops dispatching to route handlers then, so no
  * request reaches the network untracked.
  */
-export async function trackBrowserWrites(context: BrowserContext) {
+export async function trackBrowserWrites(
+  context: BrowserContext,
+  baseURL?: string,
+) {
+  if (tracked.has(context)) return;
+  tracked.add(context);
+  trackApiRequests(context.request, baseURL);
   // Registered first, so it runs after every route a test adds.
   await context.route(isServiceUnderTest, (route) =>
     instrument(route).continue(),

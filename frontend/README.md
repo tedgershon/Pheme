@@ -158,9 +158,9 @@ protected directories.
 
 A test's own `page.route()` handler decides first. `route.fulfill()` and
 `route.abort()` never reach the server; `route.continue()` and `route.fetch()`
-send through the worker like any other request. Use the provided `page` and
-`context` and the `apiAs` fixture for API calls: a context from
-`browser.newContext()` and Playwright's `request` fixture are not tracked.
+send through the worker like any other request. The worker also tracks
+contexts created by the `browser` fixture, `context.request`, Playwright's
+`request` fixture and Mailpit cleanup. Use `apiAs` for fixture API calls.
 Writes that the Next.js server makes while rendering a page are not tracked
 either (see [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)).
 

@@ -128,9 +128,9 @@ lists the writes it could not confirm.
 The browser claim does not see writes that the Next.js server makes while
 rendering a page, such as the root layout's `GET /api/auth/me` and
 server-side market prefetches, or its OAuth callback and session refresh. It
-also does not see requests from a context a test creates with
-`browser.newContext()` or from Playwright's `request` fixture. Send test
-writes through the fixtures in `frontend/e2e/fixtures.ts`.
+does cover contexts created through the `browser` fixture, the `request`
+fixture, `context.request` and Mailpit cleanup. Send test writes through
+the fixtures in `frontend/e2e/fixtures.ts`.
 
 A separate Python process waits for each Supabase command, even if the
 harness dies. Only successful completion of a mutating CLI command confirms

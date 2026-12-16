@@ -45,7 +45,8 @@ it.each([
   // Pages, assets, the test mailbox and other ports.
   ["POST", "http://localhost:3100/sign-in", false],
   ["GET", "http://localhost:3100/_next/static/chunk.js", false],
-  ["DELETE", "http://127.0.0.1:55324/api/v1/messages", false],
+  ["DELETE", "http://127.0.0.1:55324/api/v1/messages", true],
+  ["GET", "http://127.0.0.1:55324/api/v1/messages", false],
   ["POST", "http://localhost:8000/api/auth/claim-daily", false],
   ["POST", "https://example.com/api/auth/claim-daily", false],
 ])("%s %s may write: %s", (method, url, expected) => {

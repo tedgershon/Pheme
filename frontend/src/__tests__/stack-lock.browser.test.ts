@@ -370,6 +370,40 @@ export default { ...base, testDir: ".", globalSetup: undefined, timeout: 15000, 
     expect((await successor(api)).code).toBe(2);
   }, 120_000);
 
+  it("tracks writes from a manually created browser context and both request clients", async () => {
+    const api = await startApi(
+      [],
+      ["POST /api/manual", "GET /api/account", "PATCH /api/change"],
+    );
+    const app = await startApp(api);
+    writeSpec(
+      "clients.spec.cjs",
+      `test("other clients", async ({ browser, request }) => {
+  const custom = await browser.newContext({ baseURL: ${JSON.stringify(api)} });
+  const page = await custom.newPage();
+  await page.goto(${JSON.stringify(app)});
+  await page.evaluate((api) => fetch(api + "/api/manual", { method: "POST" }).catch(() => {}), ${JSON.stringify(api)});
+  await custom.request.get("/api/account").catch(() => {});
+  await request.patch("/api/change").catch(() => {});
+  await custom.close();
+});`,
+    );
+    const reservation = claim();
+    const result = await run(reservation, api);
+    for (const route of [
+      "POST /api/manual",
+      "GET /api/account",
+      "PATCH /api/change",
+    ]) {
+      expect(log, result.output).toContain(`accepted ${route}`);
+      expect(log).not.toContain(`committed ${route}`);
+      expect(result.output).toContain(route.replace(" ", ` ${api}`));
+    }
+    expect(result.code).not.toBe(0);
+    expect(holderExit(reservation.container)).not.toBe(DRAINED);
+    expect((await successor(api)).code).toBe(2);
+  }, 120_000);
+
   it("releases after completed, mocked, aborted and closed-context requests", async () => {
     const api = await startApi(["POST /api/held", "GET /api/markets"]);
     const app = await startApp(api);
@@ -382,6 +416,10 @@ export default { ...base, testDir: ".", globalSetup: undefined, timeout: 15000, 
     fetch(api + route, { method }).then((r) => r.status, (e) => e.name),
     [${JSON.stringify(api)}, method, route]);
 
+test("confirmed client requests release normally", async ({ context, request }) => {
+  expect((await context.request.get("/api/account")).status()).toBe(200);
+  expect((await request.patch("/api/change")).status()).toBe(200);
+});
 test("mocked and aborted by a route never reach the API", async ({ page }) => {
   await page.goto(${JSON.stringify(app)});
   await page.route("**/api/mocked", (route) => route.fulfill({ status: 503, json: {} }));

@@ -116,9 +116,14 @@ const settled: (() => void)[] = [];
 
 /** Runs a request that may write, under this process's stack writer. */
 export async function trackWrite<T>(
-  label: string,
+  method: string,
+  url: string | URL,
   request: () => Promise<T>,
 ): Promise<T> {
+  // Auth redirects may include tokens. Playwright errors can also include
+  // the entire request (including Authorization) in their call log.
+  const target = new URL(url);
+  const label = `${method} ${target.origin}${target.pathname}`;
   if (!writer || writer.destroyed)
     throw new Error(`${label} requires an active stack writer.`);
   const write = { label };
@@ -126,8 +131,7 @@ export async function trackWrite<T>(
   try {
     return await request();
   } catch (error) {
-    if (!neverSent(error))
-      uncertain.push(`${label}: ${(error as Error).message}`);
+    if (!neverSent(error)) uncertain.push(label);
     throw error;
   } finally {
     pendingWrites.delete(write);
@@ -153,7 +157,13 @@ function requestTarget(input: Parameters<typeof fetch>[0], init?: RequestInit) {
 export const fixtureFetch: typeof fetch = (input, init) => {
   const { method, url } = requestTarget(input, init);
   if (!mayWrite(method, url)) return fetch(input, init);
-  return trackWrite(`${method} ${url}`, () => fetch(input, init));
+  return trackWrite(method, url, async () => {
+    const response = await fetch(input, init);
+    // fetch resolves on headers. Detect a truncated response even if the
+    // SDK never consumes its body.
+    await response.clone().arrayBuffer();
+    return response;
+  });
 };
 
 export async function finishBrowserWriter() {
