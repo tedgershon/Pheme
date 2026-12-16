@@ -1,15 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { rejectSharedOutput, seedLastFailed } from "./e2e/support/last-failed";
-import { localStack, pythonPath, REPO_ROOT } from "./e2e/support/local-stack";
-import {
+
+// Playwright loads these TypeScript helpers as CommonJS, and Node 20 cannot
+// find their named exports from an ES module import, so require them instead.
+const load = createRequire(import.meta.url);
+const {
+  rejectSharedOutput,
+  seedLastFailed,
+}: typeof import("./e2e/support/last-failed") = load(
+  "./e2e/support/last-failed",
+);
+const {
+  localStack,
+  pythonPath,
+  REPO_ROOT,
+}: typeof import("./e2e/support/local-stack") = load(
+  "./e2e/support/local-stack",
+);
+const {
   CONTACT_TEST_INBOX,
   CONTACT_TEST_SENDER,
   mailboxSmtpPort,
-} from "./e2e/support/mailbox";
-import { browserStackPlugin, ownBrowserStack } from "./e2e/support/stack-lock";
+}: typeof import("./e2e/support/mailbox") = load("./e2e/support/mailbox");
+const {
+  browserStackPlugin,
+  ownBrowserStack,
+}: typeof import("./e2e/support/stack-lock") = load("./e2e/support/stack-lock");
 
 // Separate ports from the usual dev servers (3000/8000), which may point at the
 // hosted project. Override both URLs to test servers you started yourself.
