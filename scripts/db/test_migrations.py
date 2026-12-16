@@ -26,16 +26,7 @@ if not CLI.exists():
 MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
 
 
-def run(args, *, sql=None, fail=False):
-    result = lease.run(
-        [str(arg) for arg in args],
-        input=sql,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        cwd=ROOT,
-        check=False,
-    )
+def output(result, fail):
     if fail:
         if result.returncode == 0:
             raise AssertionError("Expected command to fail")
@@ -46,29 +37,18 @@ def run(args, *, sql=None, fail=False):
 
 
 def cli(*args, fail=False):
-    return run([CLI, *args, "--workdir", WORK], fail=fail)
+    return output(lease.run([str(CLI), *args, "--workdir", str(WORK)], text=True,
+                            encoding="utf-8", capture_output=True, cwd=ROOT), fail)
+
+
+def psql_result(sql):
+    args = ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
+            "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
+    return lease.run(args, input=sql, text=True, encoding="utf-8", capture_output=True, cwd=ROOT)
 
 
 def psql(sql, *, fail=False):
-    return run(
-        [
-            "docker",
-            "exec",
-            "-i",
-            CONTAINER,
-            "psql",
-            "-X",
-            "-qAt",
-            "-U",
-            "postgres",
-            "-d",
-            "postgres",
-            "-v",
-            "ON_ERROR_STOP=1",
-        ],
-        sql=sql,
-        fail=fail,
-    )
+    return output(psql_result(sql), fail)
 
 
 def read_sql(path):
@@ -133,25 +113,7 @@ def verify():
     )
 
     def claim(_):
-        result = lease.run(
-            [
-                "docker",
-                "exec",
-                "-i",
-                CONTAINER,
-                "psql",
-                "-X",
-                "-qAt",
-                "-U",
-                "postgres",
-                "-v",
-                "ON_ERROR_STOP=1",
-            ],
-            input=f"SELECT claim_daily_tartan_coins('{user}');",
-            text=True,
-            capture_output=True,
-            check=False,
-        )
+        result = psql_result(f"SELECT claim_daily_tartan_coins('{user}');")
         if result.returncode:
             assert "Already claimed today" in result.stderr, result.stderr
         return result.returncode == 0
@@ -641,16 +603,11 @@ def verify_concurrent_usernames():
     ) == str(len(users))
 
     def claim(user):
-        result = lease.run(
-            ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
-             "-v", "ON_ERROR_STOP=1"],
-            input=f"""BEGIN;
+        result = psql_result(f"""BEGIN;
                 UPDATE profiles SET username = 'racedname', username_confirmed_at = now()
                 WHERE id = '{user}';
                 SELECT pg_sleep(0.2);
-                COMMIT;""",
-            text=True, capture_output=True, check=False,
-        )
+                COMMIT;""")
         if result.returncode:
             assert "profiles_username_key" in result.stderr, result.stderr
         return result.returncode == 0

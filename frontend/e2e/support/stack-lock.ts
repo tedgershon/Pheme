@@ -33,6 +33,7 @@ async function connect({ port, token }: Reservation): Promise<Socket> {
 }
 
 let heldUrl: string | undefined;
+let heldSocket: Socket | undefined;
 
 export async function ownBrowserStack(apiUrl: string) {
   if (heldUrl === apiUrl) return;
@@ -60,12 +61,14 @@ export async function ownBrowserStack(apiUrl: string) {
     try {
       const socket = await connect(reservation);
       socket.once("close", () => {
+        if (heldSocket !== socket) return;
         console.error(
           "Lost ownership of the local Supabase project. Stopping Playwright.",
         );
         process.exit(1);
       });
       socket.unref();
+      heldSocket = socket;
       heldUrl = apiUrl;
       process.env.PHEME_BROWSER_CLAIM = JSON.stringify({
         ...reservation,
@@ -77,4 +80,19 @@ export async function ownBrowserStack(apiUrl: string) {
       await delay(100);
     }
   }
+}
+
+export function releaseBrowserStack() {
+  if (process.argv.some((arg) => /^--ui($|[=-])/.test(arg))) return;
+  const socket = heldSocket;
+  heldSocket = undefined;
+  heldUrl = undefined;
+  delete process.env.PHEME_BROWSER_CLAIM;
+  socket?.destroy();
+}
+
+// Server startup can fail before Playwright registers global teardown.
+// onEnd still runs before the HTML reporter starts serving in onExit.
+export default class ReleaseStackReporter {
+  onEnd = releaseBrowserStack;
 }

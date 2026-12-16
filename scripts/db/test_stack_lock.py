@@ -17,9 +17,12 @@ import stack_lock
 import test_migrations
 
 HELPER = str(Path(stack_lock.__file__).resolve())
+# Includes cold Docker Desktop/WSL startup. Tests synchronize on observable
+# state; this deadline only bounds a stuck process.
+PROCESS_TIMEOUT = 120
 
 
-def wait_for(predicate, seconds=30):
+def wait_for(predicate, seconds=PROCESS_TIMEOUT):
     deadline = time.monotonic() + seconds
     while not predicate():
         if time.monotonic() >= deadline:
@@ -40,7 +43,7 @@ class Contenders(unittest.TestCase):
 
     def contender(self):
         return subprocess.run(self.command("pass"), cwd=self.work,
-                              capture_output=True, text=True, timeout=30)
+                              capture_output=True, text=True, timeout=PROCESS_TIMEOUT)
 
     def test_browser_refuses_harness_before_writes_and_later_harness_succeeds(self):
         work = self.work / ".migration-test"
@@ -74,26 +77,26 @@ class Contenders(unittest.TestCase):
         child = """
 from pathlib import Path
 import sys, time
-ready, finish, fixture = map(Path, sys.argv[1:])
+ready, finish, fixture = map(Path, sys.argv[1:4])
 ready.touch()
-deadline = time.monotonic() + 30
+deadline = time.monotonic() + int(sys.argv[4])
 while not finish.exists() and time.monotonic() < deadline:
     time.sleep(.05)
 fixture.write_text('original child finished')
 """
-        wrapper = subprocess.Popen(self.command(child, ready, finish, fixture))
+        wrapper = subprocess.Popen(self.command(child, ready, finish, fixture, PROCESS_TIMEOUT))
         try:
             wait_for(ready.exists)
             wrapper.kill()
             wrapper.wait(10)
             write = self.command("from pathlib import Path; import sys; Path(sys.argv[1]).write_text('second')", fixture)
-            second = subprocess.run(write, cwd=self.work, capture_output=True, timeout=30)
+            second = subprocess.run(write, cwd=self.work, capture_output=True, timeout=PROCESS_TIMEOUT)
             self.assertEqual(second.returncode, stack_lock.BUSY, second.stderr)
             self.assertEqual(fixture.read_text(), "first")
         finally:
             finish.touch()
             if wrapper.poll() is None:
-                wrapper.wait(35)
+                wrapper.wait(PROCESS_TIMEOUT)
         wait_for(lambda: fixture.read_text() == "original child finished")
         def later():
             result = self.contender()
@@ -117,7 +120,7 @@ sys.path.insert(0, sys.argv[1])
 import stack_lock
 work = pathlib.Path(__file__).parent
 with tempfile.TemporaryDirectory() as d:
-    if subprocess.run(["docker", "info"], capture_output=True).returncode:
+    if not shutil.which("docker") or subprocess.run(["docker", "info"], capture_output=True).returncode:
         pathlib.Path(d, "docker").symlink_to(shutil.which("docker.exe"))
         os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
     try:
@@ -127,7 +130,7 @@ with tempfile.TemporaryDirectory() as d:
     else:
         raise AssertionError("WSL acquired the Windows holder's project")
     for signal in ["start", "finish"]:
-        deadline = time.monotonic() + 40
+        deadline = time.monotonic() + int(sys.argv[3])
         while not (work / signal).exists():
             if time.monotonic() > deadline:
                 raise TimeoutError(signal)
@@ -140,8 +143,8 @@ with tempfile.TemporaryDirectory() as d:
         with stack_lock.claim(self.project, "Windows holder"):
             child = subprocess.Popen(["wsl", "-d", os.environ["PHEME_TEST_WSL_DISTRO"],
                                       "--exec", "python3", "-B", mounted(script),
-                                      mounted(Path(HELPER).parent), self.project])
-            self.addCleanup(child.wait, 45)
+                                      mounted(Path(HELPER).parent), self.project, str(PROCESS_TIMEOUT)])
+            self.addCleanup(child.wait, PROCESS_TIMEOUT)
             wait_for((self.work / "refused").exists)
         (self.work / "start").touch()
         try:
@@ -149,7 +152,7 @@ with tempfile.TemporaryDirectory() as d:
             self.assertEqual(self.contender().returncode, stack_lock.BUSY)
         finally:
             (self.work / "finish").touch()
-        self.assertEqual(child.wait(45), 0)
+        self.assertEqual(child.wait(PROCESS_TIMEOUT), 0)
         self.assertEqual(self.contender().returncode, 0)
 
     def test_simultaneous_reservations_have_one_winner(self):
@@ -175,9 +178,69 @@ with tempfile.TemporaryDirectory() as d:
             self.assertEqual(self.contender().returncode, stack_lock.BUSY)
 
     def test_failed_command_releases(self):
-        result = subprocess.run(self.command("raise SystemExit(7)"), timeout=30)
+        result = subprocess.run(self.command("raise SystemExit(7)"), timeout=PROCESS_TIMEOUT)
         self.assertEqual(result.returncode, 7)
         self.assertEqual(self.contender().returncode, 0)
+
+    def test_api_port_handover_releases_only_the_original_project(self):
+        replacement = self.project + "-replacement"
+        with stack_lock.claim(replacement, "another suite"):
+            with mock.patch.object(stack_lock, "project_for_api_url",
+                                   side_effect=[self.project, replacement]):
+                self.assertEqual(stack_lock.main(["reserve", "--api-url", "http://127.0.0.1:55321"]),
+                                 stack_lock.FAILED)
+            self.assertEqual(self.contender().returncode, 0)
+            with self.assertRaisesRegex(stack_lock.StackBusy, "another suite"):
+                stack_lock.claim(replacement, "contender")
+
+    def test_exec_payload_keeps_ownership_after_client_death(self):
+        network = stack_lock.docker("network", "create", self.project)
+        network.check_returncode()
+        self.addCleanup(stack_lock.docker, "network", "rm", network.stdout.strip())
+        target = stack_lock.docker("run", "--detach", "--rm", "--network", self.project,
+                                   "bash:5", "sleep", "600")
+        target.check_returncode()
+        target_id = target.stdout.strip()
+        self.addCleanup(stack_lock.docker, "rm", "--force", target_id)
+        # Stand in for psql inside this disposable container, accepting the
+        # harness's SQL on stdin and completing a write after its client dies.
+        setup = stack_lock.docker("exec", target_id, "sh", "-c",
+                                  "printf '#!/bin/sh\\nexec sh\\n' >/usr/local/bin/psql "
+                                  "&& chmod +x /usr/local/bin/psql")
+        setup.check_returncode()
+        with stack_lock.claim(self.project, "harness") as lease:
+            clients = []
+            launched = threading.Event()
+            original = subprocess.Popen
+
+            def capture_client(*args, **kwargs):
+                client = original(*args, **kwargs)
+                if args[0][:2] == ["docker", "exec"]:
+                    clients.append(client)
+                    launched.set()
+                return client
+
+            sql = "touch /ready; while [ ! -f /finish ]; do sleep .1; done; touch /wrote"
+            with (mock.patch.object(test_migrations, "lease", lease, create=True),
+                  mock.patch.object(test_migrations, "CONTAINER", target_id),
+                  ThreadPoolExecutor(max_workers=1) as pool):
+                try:
+                    with mock.patch.object(subprocess, "Popen", capture_client):
+                        result = pool.submit(test_migrations.psql_result, sql)
+                        # The first invocation also attaches the holder to the
+                        # target network before starting the Docker client.
+                        self.assertTrue(launched.wait(60))
+                    wait_for(lambda: stack_lock.docker("exec", target_id, "test", "-f", "/ready").returncode == 0)
+                    clients[0].kill()
+                    self.assertNotEqual(result.result(timeout=10).returncode, 0)
+                    lease.connection.close()
+                    with self.assertRaises(stack_lock.StackBusy):
+                        stack_lock.claim(self.project, "later run")
+                finally:
+                    stack_lock.docker("exec", target_id, "touch", "/finish").check_returncode()
+        stack_lock.docker("exec", target_id, "test", "-f", "/wrote").check_returncode()
+        with stack_lock.claim(self.project, "later run"):
+            pass
 
     def test_unexpected_engine_holder_death_fails_closed(self):
         reservation = stack_lock.reserve(self.project, "interrupted run")
@@ -196,6 +259,30 @@ with tempfile.TemporaryDirectory() as d:
         self.assertEqual(stack_lock.docker("wait", abandoned["container"]).stdout.strip(),
                          str(stack_holder.DRAINED))
         self.assertEqual(self.contender().returncode, 0)
+
+    def test_death_between_container_creation_and_start_is_recoverable(self):
+        source = Path(stack_holder.__file__).read_text().replace("startup_timeout=60", "startup_timeout=1")
+        docker = stack_lock.docker
+        def interrupt_start(*args):
+            if args[0] == "run":
+                created = docker("create", *args[2:])
+                created.check_returncode()
+                self.addCleanup(docker, "rm", "--force", created.stdout.strip())
+                raise InterruptedError("client exited after create")
+            return docker(*args)
+
+        with (mock.patch.object(Path, "read_text", return_value=source),
+              mock.patch.object(stack_lock, "docker", interrupt_start),
+              self.assertRaises(InterruptedError)):
+            stack_lock.reserve(self.project, "interrupted startup")
+        with (mock.patch.object(time, "time", return_value=time.time() + 61),
+              self.assertRaisesRegex(stack_lock.StackBusy, "pending claim")):
+            stack_lock.claim(self.project, "first retry")
+        name = "pheme-verification-" + self.project
+        self.assertEqual(docker("wait", name).stdout.strip(), str(stack_holder.DRAINED))
+        with stack_lock.claim(self.project, "later run"):
+            pass
+        self.assertNotEqual(docker("inspect", name).returncode, 0)
 
 
 class Targets(unittest.TestCase):

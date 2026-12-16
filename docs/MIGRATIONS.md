@@ -98,11 +98,17 @@ other clones, contend for the same container name. Docker pulls
 PID and checkout. Each CI runner has its own engine and performs its usual
 teardown.
 
-The container accepts connections on a dynamically published loopback port.
-The runner, browser workers and database commands keep connections open through
-cleanup. After the last writer exits, the container exits with status 42. A
-subsequent claimant can remove that drained container by ID. An interrupted
-startup with no writer expires after 60 seconds.
+The runner and browser workers connect on a dynamically published loopback
+port. The harness also joins the ownership container to the disposable
+Supabase network. Each SQL invocation uses the database image's Bash to open
+its own connection from inside the container before starting psql and holds it until psql exits,
+including when the host Docker client is killed.
+
+Docker assigns the project-specific ownership name at creation. If startup
+is interrupted before Docker starts the container, a retry after 60 seconds
+starts its expiry timer. A running holder with no initial connection expires
+after 60 seconds. Once the last writer disconnects or startup expires, the
+container exits with status 42 and a subsequent claimant can remove it by ID.
 
 If the ownership container itself stops abnormally, automatic acquisition
 refuses the project. Check the named run, its Playwright workers and any

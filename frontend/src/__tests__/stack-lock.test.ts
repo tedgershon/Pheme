@@ -49,8 +49,11 @@ beforeEach(async () => {
     `
 import base from ${JSON.stringify(base)};
 export default { ...base, testDir: ".", outputDir: "./results", globalSetup: undefined,
-  timeout: 15000, retries: 0, reporter: "list",
-  webServer: { url: ${JSON.stringify(serverUrl)}, command: "unused", reuseExistingServer: true } };
+  timeout: 15000, retries: 0,
+  reporter: [...(process.env.OVERRIDE_REPORTERS ? [] : [base.reporter[0]]), ["list"],
+    ...(process.env.TEST_REPORTER ? [[process.env.TEST_REPORTER]] : [])],
+  webServer: { url: ${JSON.stringify(serverUrl)}, command: "unused",
+    reuseExistingServer: !process.env.FAIL_SERVER_START } };
 `,
   );
   writeFileSync(
@@ -66,6 +69,66 @@ test("fixture writer", async () => {
 `,
   );
 });
+
+it.each(["test failure", "server startup failure"])(
+  "releases the runner before serving the report after %s",
+  async (failure) => {
+    const { broker, port, sockets } = await startBroker();
+    const reporter = path.join(tmp, "reporter.cjs");
+    writeFileSync(
+      reporter,
+      `const fs = require("node:fs"), path = require("node:path");
+     module.exports = class {
+       async onExit() {
+         fs.writeFileSync(path.join(__dirname, "report-open"), "");
+         while (!fs.existsSync(path.join(__dirname, "close-report")))
+           await new Promise(r => setTimeout(r, 25));
+       }
+     }`,
+    );
+    writeFileSync(
+      path.join(tmp, "worker.spec.cjs"),
+      `const { test } = require(${JSON.stringify(path.join(frontend, "node_modules/@playwright/test"))});
+     test("failure", () => { throw new Error("fixture failure"); });`,
+    );
+    const completion = run({
+      ...(failure === "test failure"
+        ? { OVERRIDE_REPORTERS: "1" }
+        : { FAIL_SERVER_START: "1" }),
+      TEST_REPORTER: reporter,
+      PHEME_BROWSER_CLAIM: JSON.stringify({
+        apiUrl,
+        port,
+        token: "test-token",
+      }),
+    });
+    try {
+      await Promise.race([
+        expect
+          .poll(() => existsSync(path.join(tmp, "report-open")), {
+            timeout: 90_000,
+          })
+          .toBe(true),
+        completion.then(({ output }) => {
+          throw new Error(output);
+        }),
+      ]);
+      expect(sockets.length).toBeGreaterThan(0);
+      await expect
+        .poll(() => sockets.every((socket) => socket.destroyed), {
+          timeout: 10_000,
+        })
+        .toBe(true);
+    } finally {
+      writeFileSync(path.join(tmp, "close-report"), "");
+      const result = await completion;
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => broker.close(() => resolve()));
+      expect(result.code).toBe(1);
+    }
+  },
+  120_000,
+);
 
 afterEach(async () => {
   await new Promise<void>((resolve) => http.close(() => resolve()));
@@ -127,8 +190,8 @@ require("node:module").syncBuiltinESMExports();
   expect(existsSync(sentinel)).toBe(true);
 }, 30_000);
 
-it("keeps a connection in the active worker and stops on ownership loss", async () => {
-  const sockets = new Set<Socket>();
+async function startBroker() {
+  const sockets: Socket[] = [];
   const broker = createServer((socket) => {
     socket.on("error", (error: NodeJS.ErrnoException) => {
       // Windows can reset the remaining socket when Playwright exits.
@@ -136,12 +199,15 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
     });
     socket.once("data", (data) => {
       if (data.toString() !== "test-token\n") return socket.destroy();
-      sockets.add(socket);
-      socket.once("close", () => sockets.delete(socket));
+      sockets.push(socket);
       socket.write("claimed\n");
     });
   });
-  const port = await listen(broker);
+  return { sockets, broker, port: await listen(broker) };
+}
+
+it("keeps a connection in the active worker and stops on ownership loss", async () => {
+  const { broker, port, sockets } = await startBroker();
   const completion = run({
     PHEME_BROWSER_CLAIM: JSON.stringify({ apiUrl, port, token: "test-token" }),
   });
@@ -154,12 +220,14 @@ it("keeps a connection in the active worker and stops on ownership loss", async 
         throw new Error(output);
       }),
     ]);
-    expect(sockets.size).toBeGreaterThanOrEqual(2);
+    expect(
+      sockets.filter((socket) => !socket.destroyed).length,
+    ).toBeGreaterThanOrEqual(2);
     expect(probes.length).toBeGreaterThan(0);
     expect(existsSync(sentinel)).toBe(false);
     // The runner connected first, before it could launch a worker. Leave it
     // alive so a worker must detect the loss itself and report a failed run.
-    for (const worker of [...sockets].slice(1)) worker.destroy();
+    for (const worker of sockets.slice(1)) worker.destroy();
     const result = await completion;
     expect(result.code).toBe(1);
     expect(result.output).toContain("Lost ownership");

@@ -107,12 +107,15 @@ database predates recent migrations, apply them with
 
 Playwright claims the Docker project serving the local API port while loading
 its configuration, before clearing test results, probing servers or provisioning
-accounts. Managed servers use the static favicon for their frontend readiness
-check. Each worker holds its own connection to the project's ownership container
+accounts. It rechecks which project serves the API port under the claim and
+refuses a port that changed projects during startup. Managed servers use the
+static favicon for their frontend readiness check. Each worker holds its own
+connection to the project's ownership container
 until it exits, including during fixture cleanup. A second run on this project
 reports the holder and exits. Windows, WSL, other clones and the migration
-harness on port 55321 use the same engine-wide claim. In UI mode the runner
-holds it until the session closes. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)
+harness on port 55321 use the same engine-wide claim. A command-line run
+releases the project after teardown, before serving its HTML report. In UI
+mode the runner holds it until the session closes. See [MIGRATIONS.md](../docs/MIGRATIONS.md#reproducible-verification)
 for the first-use image pull and recovery.
 
 `pnpm e2e:prod` does the same with a production build: it runs `next build`

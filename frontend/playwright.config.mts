@@ -44,14 +44,17 @@ export default defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
   globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: path.join(REPO_ROOT, "frontend/e2e/global-teardown.ts"),
   // The fixture accounts are shared, so tests run one at a time.
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI
-    ? [["list"], ["html", { open: "never" }]]
-    : [["list"], ["html", { open: "on-failure" }]],
+  reporter: [
+    [path.join(REPO_ROOT, "frontend/e2e/support/stack-lock.ts")],
+    ["list"],
+    ["html", { open: process.env.CI ? "never" : "on-failure" }],
+  ],
   use: {
     baseURL,
     trace: "on-first-retry",

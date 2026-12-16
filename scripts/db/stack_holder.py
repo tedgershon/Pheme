@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from pathlib import Path
 import secrets
 
 PORT = 7341
@@ -40,5 +41,13 @@ async def serve(token, port=PORT, startup_timeout=60):
 
 
 if __name__ == "__main__":
+    # A contender helping a "created" container start can race with its
+    # original creator. A delayed Docker start must preserve the previous
+    # outcome even if the first process has already exited.
+    drained = Path("/tmp/claim-drained")
+    if drained.exists():
+        raise SystemExit(DRAINED)
+    Path("/tmp/claim-started").touch(exist_ok=False)
     asyncio.run(serve(os.environ["PHEME_CLAIM_TOKEN"].encode("ascii")))
+    drained.touch()
     raise SystemExit(DRAINED)

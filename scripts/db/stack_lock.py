@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -91,9 +93,17 @@ def check_existing(name, project):
     info = json.loads(existing.stdout)[0]
     owner = (info["Config"].get("Labels") or {}).get(OWNER_LABEL)
     state = info["State"]
+    if owner and state["Status"] == "created":
+        # The creator may have died between Docker's create and start. Start
+        # this exact holder so its unclaimed-startup timer can expire.
+        if time.time() - datetime.fromisoformat(info["Created"]).timestamp() >= 60:
+            started = docker("start", info["Id"])
+            if started.returncode and "no such" not in started.stderr.lower():
+                raise ClaimError(f"Could not start the pending claim: {started.stderr.strip()}")
+        raise StackBusy(f"Supabase project '{project}' has a pending claim by {owner}; retry.")
     if owner and state["Status"] == "exited" and state["ExitCode"] == stack_holder.DRAINED:
         # Another claimant can remove this ID at the same time. Its replacement
-        # will have a different ID and will still win the atomic rename below.
+        # will have a different ID and must claim the same unique name.
         docker("rm", info["Id"])
         return
     if not owner or state["Status"] != "running":
@@ -105,32 +115,28 @@ def check_existing(name, project):
 def reserve(project, purpose, *, owner_pid=None):
     """Reserve the engine-local container name before exposing the token to writers."""
     name = "pheme-verification-" + check_project(project)
-    check_existing(name, project)
     token = secrets.token_hex(32)
     owner = f"{purpose} (pid {owner_pid or os.getpid()}, checkout {ROOT})"
     source = Path(stack_holder.__file__).read_text(encoding="utf-8")
-    # Start under a disposable name: interruption between Docker's create and
-    # start must never strand an unstarted container at the project's lock name.
-    started = docker("run", "--detach", "--label", f"{OWNER_LABEL}={owner}",
-                     "--publish", f"127.0.0.1::{stack_holder.PORT}/tcp",
-                     "--env", f"PHEME_CLAIM_TOKEN={token}", IMAGE, "python", "-c", source)
-    if started.returncode:
+    for _ in range(3):
+        check_existing(name, project)
+        started = docker("run", "--detach", "--name", name, "--label", f"{OWNER_LABEL}={owner}",
+                         "--publish", f"127.0.0.1::{stack_holder.PORT}/tcp",
+                         "--env", f"PHEME_CLAIM_TOKEN={token}", IMAGE, "python", "-c", source)
+        if not started.returncode:
+            break
+        if "already in use" in started.stderr:
+            continue
         raise ClaimError(f"Could not start the claim for {project}: {started.stderr.strip()}")
+    else:
+        raise ClaimError(f"Ownership of {project} changed during acquisition; retry.")
     container = started.stdout.strip()
     try:
         port = docker("port", container, f"{stack_holder.PORT}/tcp")
         if port.returncode or not port.stdout.strip().startswith("127.0.0.1:"):
             raise ClaimError(f"Could not find the loopback claim port for {project}.")
-        reservation = {"port": int(port.stdout.strip().split(":")[-1]), "token": token,
-                       "container": container}
-        for _ in range(3):
-            renamed = docker("rename", container, name)
-            if not renamed.returncode:
-                return reservation
-            if "already in use" not in renamed.stderr:
-                raise ClaimError(f"Could not reserve {project}: {renamed.stderr.strip()}")
-            check_existing(name, project)
-        raise ClaimError(f"Ownership of {project} changed during acquisition; retry.")
+        return {"port": int(port.stdout.strip().split(":")[-1]), "token": token,
+                "container": container}
     except BaseException:
         # No writer has received this token. Only dispose of our own immutable ID.
         docker("rm", "--force", container)
@@ -161,13 +167,72 @@ def connect(reservation):
 class StackLease:
     def __init__(self, reservation):
         self.container = reservation["container"]
+        self.token = reservation["token"]
         self.connection = connect(reservation)
+        self.exec_hosts = {}
+        self.network_lock = threading.Lock()
+
+    def exec_host(self, target):
+        def networks(container):
+            result = docker("inspect", "--type", "container", "--format",
+                            "{{json .NetworkSettings.Networks}}", container)
+            if result.returncode:
+                raise ClaimError(f"Could not inspect the command's network: {result.stderr.strip()}")
+            return json.loads(result.stdout)
+
+        with self.network_lock:
+            if target not in self.exec_hosts:
+                peers = networks(target)
+                holder = networks(self.container)
+                shared = next((net for net in peers if net in holder), None)
+                if shared is None:
+                    shared = next((net for net in peers if net not in {"none", "host"}), None)
+                    if not shared:
+                        raise ClaimError(f"No network for a guarded Docker command in {target}.")
+                    joined = docker("network", "connect", shared, self.container)
+                    if joined.returncode:
+                        raise ClaimError(f"Could not join {shared}: {joined.stderr.strip()}")
+                    holder = networks(self.container)
+                self.exec_hosts[target] = holder[shared]["IPAddress"]
+            return self.exec_hosts[target]
+
+    def guarded_exec(self, args):
+        # Keep Docker's exec options intact and insert the guard immediately
+        # before the container command. Short boolean options can be combined.
+        index = 2
+        while index < len(args) and args[index].startswith("-"):
+            option = args[index]
+            index += 1
+            if option == "--":
+                break
+            if (option in {"--env", "--env-file", "--user", "--workdir", "--detach-keys"}
+                    or re.fullmatch("-[dit]*[euw]", option)):
+                index += 1
+        if index + 1 >= len(args):
+            return args  # Let Docker report a missing target/command.
+        host = self.exec_host(args[index])
+        # The shell in the target container keeps fd 3 through command exit.
+        # Killing the host Docker client cannot close this independent socket.
+        guard = r"""
+set -e
+exec 3<>"/dev/tcp/$1/$2"
+printf '%s\n' "$3" >&3
+IFS= read -r -t 5 reply <&3
+[[ $reply == claimed ]]
+shift 3
+"$@"
+exit $?
+"""
+        return [*args[:index + 1], "bash", "-c", guard, "verification",
+                host, str(stack_holder.PORT), self.token, *args[index + 1:]]
 
     def run(self, args, **kwargs):
-        # Give the actual CLI its own OS reference before it can run. A killed
-        # parent cannot drop the last reference while a reset or stop is alive.
+        # Keep the host CLI under the claim if its parent dies. For a command
+        # inside Docker, also guard the engine-side process before it can write.
         if select.select([self.connection], [], [], 0)[0]:
             raise ClaimError("Lost ownership of the local Supabase project.")
+        if len(args) > 1 and Path(args[0]).stem.lower() == "docker" and args[1] == "exec":
+            args = self.guarded_exec(args)
         with self.connection.dup() as child:
             fd = child.fileno()
             if os.name == "nt":
@@ -210,7 +275,15 @@ def main(argv=None):
     try:
         if args.action == "reserve":
             project = project_for_api_url(args.api_url)
-            print(json.dumps(reserve(project, "the browser suite", owner_pid=os.getppid())))
+            reservation = reserve(project, "the browser suite", owner_pid=os.getppid())
+            try:
+                if project_for_api_url(args.api_url) != project:
+                    raise ClaimError("The project serving the API port changed during startup; retry.")
+            except BaseException:
+                # The browser has not received the token, so there are no writers.
+                docker("rm", "--force", reservation["container"])
+                raise
+            print(json.dumps(reservation))
             return 0
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         if not command:
