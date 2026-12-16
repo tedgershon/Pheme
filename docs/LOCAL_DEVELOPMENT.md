@@ -47,10 +47,12 @@ users, markets, balances or privileged accounts. New signups receive the normal
 Ports 45320–45329 avoid the default range reserved on the development Windows
 machine. Studio is `http://127.0.0.1:45323`, the API is
 `http://127.0.0.1:45321`, and the test inbox is `http://127.0.0.1:45324`.
-The test inbox also accepts SMTP on port 45325. `scripts/configure_local_env.py`
-points the backend's contact form (`/contact`) at it, so a submitted request
-appears there, addressed to `contact-inbox@example.test`, instead of reaching a
-real mailbox ([HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery)).
+The test inbox also accepts SMTP on port 45325. When the backend's contact form
+(`/contact`) is pointed at it, a submitted request appears there, addressed to
+`contact-inbox@example.test`, instead of reaching a real mailbox
+([HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery)). See
+[Database target and contact mail](#database-target-and-contact-mail) for when
+that happens.
 Optional Studio log analytics is disabled; application Sentry can remain unset.
 
 ## Environment files and application servers
@@ -67,6 +69,44 @@ ignored `backend/.env` and `frontend/.env.local`. It never prints credentials.
 The frontend receives only the anon key. Run it again after recreating the stack.
 Running this helper switches both applications back to Docker. Use
 `scripts/configure_hosted_env.py --project-ref PROJECT_REF` for the hosted target.
+
+### Database target and contact mail
+
+The database target and contact-form delivery are separate choices, and both
+helpers accept `--mail` to state the second one:
+
+| Option | Contact delivery |
+| --- | --- |
+| `--mail auto` (default) | Keeps the `contact_*` settings already in `backend/.env`, so your own SMTP settings survive local → hosted → local. The local helper fills in the Mailpit test mailbox only while no `contact_smtp_host` is set (a fresh checkout or CI); the hosted helper leaves an unset host unset, and `/contact` answers 503. |
+| `--mail mailpit` | Points delivery at the local test mailbox for either database target, such as local servers on a hosted database. It replaces the existing `contact_*` values, so keep your own SMTP password somewhere else first; to go back, enter your settings in `backend/.env` again. It needs the local stack running for the inbox. |
+
+Only the `contact_*` keys of `backend/.env` are involved; the frontend never
+receives them. Playwright's managed servers set the test mailbox in their own
+environment, whatever `backend/.env` holds. A backend you start yourself uses
+`backend/.env`, and an exported `CONTACT_*` variable overrides it.
+
+To see the effective database and mail mode without displaying credentials:
+
+```powershell
+.venv/Scripts/python.exe scripts/env_status.py
+```
+
+It names the target of each file (local stack or hosted project reference),
+whether the two agree, and the mail mode (Mailpit, custom SMTP with its port,
+security and whether a password is set, or not configured). It prints no keys,
+passwords, addresses or SMTP hosts, and it exits non-zero when the files are
+missing or disagree. It also lists the names of any `CONTACT_*`, `SUPABASE_URL`, `SUPABASE_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_JWT_SECRET` variables set in the shell
+that would override the file.
+
+A switch validates and stages both files before replacing either, and refuses
+a pair the backend could not load, such as a non-numeric `contact_smtp_port`.
+If a write fails, the first file is put back and the error says so. If even that fails,
+the error names `backend/.env.prev` or `frontend/.env.local.prev`: move that
+file back over its original, then run the helper again. The helpers refuse to
+run while one of those files exists, so a saved copy is never overwritten.
+`python scripts/test_configure_env.py` covers these paths with temporary
+checkouts and fake CLI output.
 
 In one terminal, from the repository root:
 

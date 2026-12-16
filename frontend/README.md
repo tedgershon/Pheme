@@ -139,9 +139,11 @@ through as with `pnpm e2e`, for example `pnpm e2e:prod e2e/hygiene/`.
 
 To test servers you started yourself, set `PLAYWRIGHT_BASE_URL` and
 `E2E_API_URL`; both must use the local stack. CI does this with a production
-build. Every invocation, including one with `CI=1`, keeps traces, screenshots
-and video in its own directory under `test-results/` and an HTML report
-under `playwright-report/`. Open one with
+build. Your backend then reads `backend/.env`, so for the contact tests run
+`python scripts/configure_local_env.py --mail mailpit` first; managed servers
+set the test mailbox themselves. Every invocation, including one with `CI=1`,
+keeps traces, screenshots and video in its own directory under `test-results/`
+and an HTML report under `playwright-report/`. Open one with
 `pnpm exec playwright show-report playwright-report/<run-id>`. Setting
 `PLAYWRIGHT_HTML_OUTPUT_DIR` changes the parent directory. Playwright's
 `--last-failed` uses the latest completed run for the selected Supabase port

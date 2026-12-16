@@ -86,6 +86,18 @@ jobs:
       - name: Check ownership and unwind behavior
         run: bash scripts/test-dev-scripts.sh
 
+  env-scripts:
+    name: Environment switch scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check target switching and contact delivery settings
+        run: python scripts/test_configure_env.py
+
   schemathesis:
     name: Schemathesis (soft gate)
     needs: backend
@@ -204,8 +216,10 @@ jobs:
       - name: Start disposable Supabase
         run: npx --no-install supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy
 
+      # The backend started below reads backend/.env, so ask for the test
+      # mailbox the contact-form tests expect.
       - name: Point both applications at the disposable stack
-        run: python scripts/configure_local_env.py
+        run: python scripts/configure_local_env.py --mail mailpit
 
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt

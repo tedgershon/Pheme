@@ -107,10 +107,15 @@ With the CLI logged in and linked to the intended project:
 
 This reads that project's API keys through the CLI without printing them. It
 writes ignored `backend/.env` and `frontend/.env.local`, preserving unrelated
-settings. Only the anon key reaches the frontend; the service-role key stays
-in the backend. Session validation uses hosted Supabase Auth, so the backend
+settings, including any `CONTACT_*` delivery settings of your own. Only the
+anon key reaches the frontend; the service-role key stays in the backend.
+Session validation uses hosted Supabase Auth, so the backend
 does not need a copied JWT signing secret. The helper changes app environment
-files only; it does not change database data or hosted configuration.
+files only; it does not change database data or hosted configuration. Add
+`--mail mailpit` to send contact requests to the local test mailbox while using
+the hosted database. Run `scripts/env_status.py` to see the database and mail
+mode now in effect, without credentials
+([details](LOCAL_DEVELOPMENT.md#database-target-and-contact-mail)).
 
 Restart both application servers using the commands in
 [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md#environment-files-and-application-servers).
