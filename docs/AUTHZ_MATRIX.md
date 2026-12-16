@@ -95,7 +95,7 @@ These are not standalone roles. They combine with one of the roles in §2 to det
 | Overlay ID | Definition | Used in |
 |---|---|---|
 | `creator(M)` | `current_user.id == markets.creator_id` for market `M` | Resolution proposal, community-resolution start, dispute restrictions |
-| `bettor(M)` | `current_user.id` appears in `bets.user_id` for market `M` | Dispute voting (excluded for fairness); filing a concern is allowed |
+| `bettor(M)` | `current_user.id` appears in `bets.user_id` for market `M` | Dispute voting (excluded for fairness); filing a concern is allowed and never grants a vote |
 | `submitter(D)` | `current_user.id` appears in `dispute_submissions.submitter_id` for dispute `D` | One concern per user per case |
 | `community-voter(M)` | `current_user.id` appears in `community_votes.voter_id` for market `M` | Prevent double voting in community resolution |
 | `dispute-voter(D)` | `current_user.id` appears in `resolution_votes.voter_id` for dispute `D` | Prevent double voting in dispute |
@@ -437,10 +437,11 @@ The creator can file a concern against an admin proposal. The proposing admin ca
 
 *Caller eligibility.* `GET /{id}/dispute/eligibility` (signed in) returns the
 caller's own `is_creator`, `is_bettor` (active or refunded, the same rule as
-`cast_dispute_vote`), `vote` and `can_vote`, so the page can disable the vote
-buttons with a reason instead of letting the server refuse a click. It reports
-nothing about other users and ignores the deadline; `cast_dispute_vote` stays
-the gate.
+`cast_dispute_vote`, which checks current bets and `bet_placement` ledger
+entries, so a refund does not restore a vote), `vote` and `can_vote`, so the
+page can disable the vote buttons with a reason instead of letting the server
+refuse a click. It reports nothing about other users and ignores the deadline;
+`cast_dispute_vote` stays the gate.
 
 *Admin queue.* `GET /markets/disputes?status=disputed|admin_review&limit=1-50&offset=`
 lists cases grouped by market, oldest case first, for markets still in voting
@@ -556,18 +557,6 @@ response, error or Sentry event ([OBSERVABILITY.md](OBSERVABILITY.md#contact-for
 
 ## 8. Known implementation gaps
 
-The [mounted-route inventory](../backend/tests/test_authorization_inventory.py)
-checks every application method/path against its required or optional auth
-dependency (including the development-only Sentry endpoint). HTTP tests reject
-anonymous callers on all protected routes and ordinary users on all admin
-routes before data access.
-
-The [endpoint matrix tests](../backend/tests/test_endpoint_matrix.py) run every
-cell of section 7 (role, creator/bettor/voter/owner overlay, market state)
-against the API and assert the status, stable error code and safe message; the
-[route coverage test](../backend/tests/test_route_coverage.py) fails when a
-mounted `/api` route has no cell. They emulate stored-function preconditions in
-memory, so they verify routing, gating, validation and error mapping, not SQL.
 Request-schema failures return `422 VALIDATION_FAILED`, and `/docs`, `/redoc`
 and `/openapi.json` are `404` in production (`test_docs_lockdown.py`).
 
@@ -607,41 +596,42 @@ Likewise, UI redirect destinations do not conceal the existence of route URLs.
 
 ## 9. Maintenance protocol
 
-1. Add page, control and endpoint rows alongside new behavior.
-2. Update role/context expectations and relevant tests together.
-3. Keep future routes marked as planned until their implementation lands.
-4. Track discrepancies and policy questions in GitHub Issues; link them here
-   when they affect interpretation of the matrix.
-5. API coverage exists ([#11](https://github.com/tedgershon/Pheme/issues/11),
-   [#12](https://github.com/tedgershon/Pheme/issues/12)): add the section 7 row
-   and its cell in `backend/tests/_matrix_cells.py` together. The optional
-   Schemathesis job runs when the repository variable `SCHEMATHESIS` is `1`
-   or the manual workflow input enables it. Failures produce a CI warning.
-   See the [local Schemathesis instructions](../backend/README.md#run-schemathesis-locally).
-6. Page coverage exists ([#15](https://github.com/tedgershon/Pheme/issues/15)):
-   the Playwright page-gating tests read section 5 directly. Add a row and its
-   `describePage()` call in `frontend/e2e/page-gating/` together; the coverage
-   test fails when either is missing. If a page test fails, fix the code; change
-   a cell only as a deliberate policy change.
-7. Control coverage exists ([#16](https://github.com/tedgershon/Pheme/issues/16)):
-   add a 6a, 6b or 6c row and a `describeControl()` call with the same name in
-   `frontend/e2e/controls/` together. The same rule applies: fix the code, or
-   change the cell deliberately.
+Change the page, control or endpoint row together with the behavior, keep
+unimplemented routes marked as planned, and track discrepancies and policy
+questions in GitHub Issues, linked here. When a test fails, fix the code; change
+a cell only as a deliberate policy change. For each section you touch:
+
+- **Section 5:** add or update the row's `describePage()` call in
+  [`page-gating/`](../frontend/e2e/page-gating/). The page suite
+  [reads this table](../frontend/e2e/page-gating/matrix.ts) and takes each
+  expected cell from it, and its
+  [coverage test](../frontend/e2e/page-gating/coverage.spec.ts) fails when rows
+  and calls differ.
+- **Sections 6a–6c:** add or update the `describeControl()` call with the row's
+  name in [`controls/`](../frontend/e2e/controls/). The
+  [coverage test](../frontend/e2e/controls/coverage.spec.ts) checks only that
+  rows and test declarations match
+  ([helpers](../frontend/e2e/controls/matrix.ts)); the expected cells are
+  written in the tests.
+- **Section 7:** add or update the hand-written cells in
+  [`_matrix_cells.py`](../backend/tests/_matrix_cells.py), which the
+  [HTTP suite](../backend/tests/test_endpoint_matrix.py) runs against an
+  in-memory database, so it does not verify SQL. The
+  [route coverage test](../backend/tests/test_route_coverage.py) compares
+  mounted `/api` method and path pairs with those cells and requires at least
+  two roles for each.
+  The [route inventory](../backend/tests/test_authorization_inventory.py)
+  checks each route's auth dependency.
+- **No Python test reads this file.** Compare each role, overlay and outcome in
+  a section 7 row with its cells by hand.
+- **Optional:** [Schemathesis](../backend/README.md#run-schemathesis-locally)
+  checks OpenAPI responses and anonymous access.
 
 ## 10. Related contracts
 
-- [Product lifecycle](PROJECT_SPECS.md)
-- [Data model and RLS boundaries](DATA_MODEL.md)
+- [Product lifecycle, settlement and voter rewards](PROJECT_SPECS.md)
+- [Market statuses and admin queues](MARKET_LIFECYCLE.md)
+- [Wallet, service-role and RLS boundaries](DATA_MODEL.md#access-and-transaction-boundaries)
 - [Error handling and diagnostics](OBSERVABILITY.md)
 - [Home/browse layout work](https://github.com/tedgershon/Pheme/issues/19)
 - [Input-validation work](https://github.com/tedgershon/Pheme/issues/20)
-
-Dispute filing allows active and refunded bettors, excludes the proposer, binds the submitter to the caller's JWT and requires a proposal with an active deadline (or an open case, for additional submissions). The release accepts binary proposals and bets only. Direct Supabase market inserts follow the same scope, and bets must go through the transactional engine.
-
-Active/refunded bettors may submit explanations but remain excluded from dispute voting; filing never grants a vote. Submissions are grouped under the market's case for admin review (#49).
-
-Refunding and deleting a bet does not restore voting neutrality: dispute voting checks both current bets and historical bet-placement ledger entries. Refunded bettors may still file explanations.
-
-Browser database roles can read permitted rows under RLS. Wallet, review and lifecycle functions that take a server-validated actor require the backend service credential. User-bound dispute and admin adjudication functions verify the forwarded identity.
-
-Community voter rewards are paid only inside the settlement transaction, at a fixed 4% of the pool; no API role can call the reward routine. The settlement transaction checks the expired community window, three-vote quorum and majority.

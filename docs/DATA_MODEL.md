@@ -356,6 +356,11 @@ Tracks which badges each user has earned (highest tier per track)
   and database policy before describing any field as admin-only.
 - The ledger records signed wallet changes. Voting never stakes coins; winning
   community voters receive `resolution_vote_reward` entries.
-- Balance and ledger changes must stay together in transactional RPCs. Separate
-  settlement and reward RPC calls are not one transaction; retry/concurrency
-  behavior must be verified when changing the lifecycle engine.
+- Balance and ledger changes must stay together in transactional RPCs; verify
+  retry and concurrency behavior when changing the lifecycle engine. Community
+  voter rewards are paid only inside the settlement transaction, and no API role
+  can call the reward routine.
+- Browser database roles read the rows RLS permits and cannot insert markets or
+  bets. Wallet, review and lifecycle functions that take a server-validated actor
+  require the backend service credential. User-bound dispute and admin
+  adjudication functions verify the forwarded identity.

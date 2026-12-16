@@ -28,9 +28,29 @@ The baseline replaces the earlier chain (`20261114000000` to `20261128000000`).
 For a hosted database with versions from that chain, see
 [Projects created before the baseline](HOSTED_DEVELOPMENT.md#projects-created-before-the-baseline).
 
-Never edit an applied version. Add a new timestamped file for future changes.
+## Immutable migrations
+
+A migration SQL file merged to `main` is immutable: do not edit, delete, rename
+or replace it. New work adds a timestamped file under
+[supabase/migrations/](../supabase/migrations/). A migration first introduced
+in the current PR may be revised before it merges, unless it has already been
+applied to a database: never edit an applied version.
 The baseline contains initial `CREATE TABLE` statements and must **never** be
 replayed on an existing application database.
+
+CI checks this on every PR to `main`, before the fresh-database run. To run the
+same check, commit your work, then from the repository root:
+
+```sh
+git fetch origin main
+python scripts/db/check_migrations_immutable.py --base origin/main
+```
+
+In a fork clone, use `upstream` in both commands. The check reads Git history
+only, so it needs no Docker or database credentials, and it cannot tell whether
+a migration has been applied anywhere. It compares committed `HEAD` with its
+merge base, so uncommitted edits are not checked. CI also tests the check itself
+with `python scripts/db/test_check_migrations_immutable.py`.
 
 ## Fresh local bootstrap
 
@@ -195,35 +215,16 @@ configuration names `pheme-issue36`. After changing these safeguards, run
 
 ### What the harness checks
 
-CI runs `python scripts/db/test_migrations.py` too. It bootstraps an empty
-Supabase project from the chain and checks:
+CI runs `python scripts/db/test_migrations.py` too.
+[test_migrations.py](../scripts/db/test_migrations.py) and the SQL under
+[supabase/tests/](../supabase/tests/) define what it checks:
 
-- the recorded versions match the files and a repeat `migration up` is a no-op;
-- the category constraint matches the API list, upgrading from the baseline
-  maps existing values into the list column, invalid lists are refused, and
-  review edits and the admin notification handle several categories;
-- points rankings against engine-written ledgers: refunds, backrolls, voting
-  rewards, categories, ties, period and DST boundaries, and client privileges;
-- top climbers: ties, new entrants, users who fall, categories and period
-  boundaries;
-- win streaks: wins, losses, both-sides bets, refunds, backrolls, voting
-  rewards, equal resolution times, ranking and privileges;
-- login streaks: consecutive days, gaps, repeats, DST changes, privileges and
-  overlapping check-ins;
-- signup/domain enforcement, initial grant, binary and option bets, creator
-  proposal/dispute window, community vote, atomic settlement, same-outcome automatic retries and conflicting-outcome rejection;
-- capped claims, New York date boundaries, unique-index enforcement and six
-  concurrent claim sessions producing one credit;
-- all literal backend RPC names, leaderboard/badge queries, avatar ownership,
-  public badge RLS, notification ownership, mark-read/delete and event dedup.
-- CMU badge names: the fresh catalog's names and thresholds, and, upgrading
-  from the previous version, a user's earned and equipped badges keeping their
-  IDs while showing the new names, with later awards announcing them.
-- explicit super-admin bootstrap, retry, unconfirmed-user refusal and refusal
-  to replace an existing super-admin.
-- operator-approved external signup and confirmed bootstrap, rejection of
-  metadata-based bypasses and unapproved email changes, and client/service-role
-  denial of access to the exception list.
+- **Bootstrap:** an empty Supabase project built from the whole chain records
+  the expected versions, and applying it again changes nothing.
+- **Upgrades:** selected migrations are applied over data from an earlier
+  version to check how existing rows carry over.
+- **Transactions:** balances, the ledger, settlement, privileges and
+  concurrent requests are exercised in the database itself.
 
 CI runs the harness on Linux with Python 3.12.
 

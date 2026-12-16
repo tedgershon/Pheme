@@ -153,6 +153,12 @@ Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with
 dependency changes. Backend requirements are installed directly; frontend CI
 uses `pnpm install --frozen-lockfile`.
 
+On PRs to `main`, the database job first fails any change to a migration that
+is already merged
+([local command](docs/MIGRATIONS.md#immutable-migrations)).
+`pytest` also fails when the generated error table in
+[OBSERVABILITY.md](docs/OBSERVABILITY.md#user-facing-messages) is stale.
+
 A new revision of a PR cancels the CI run still in progress for that PR. Runs
 for other PRs, pushes to `main` and manual runs are left alone. Re-running an
 older run of a PR counts as a newer run, so it cancels the latest revision's
@@ -202,47 +208,11 @@ parentheses: `Move admin resolution route under admin API (13.9)`. Otherwise
 add no suffix. Do not put the issue number in the title; GitHub appends the PR
 number on merge.
 
-**PR description.** Start from the
-[PR template](.github/PULL_REQUEST_TEMPLATE.md). GitHub pre-fills it in the web
-UI. With `gh pr create`, copy it into a body file, fill in each section, delete
-the guidance comments and pass `--body-file`. Sections, in order: What, Why,
-Verification, Deployment and manual check (only when an operator action is
-needed), and Checklist. Write plain factual prose with exact commands and test
-counts. Add another section only for reference material, such as an audited
-route inventory table. Do not add emoji, summary banners or generated-by
-footers.
-
-Filled-in example (PR #56). Its title was
-`Move admin resolution route under admin API (13.9)`:
-
-````markdown
-## What
-
-Move admin market resolution from `POST /api/markets/admin/{id}/resolve` to `POST /api/admin/markets/{id}/resolve`. Use `require_admin` and safe `AppError` responses while preserving the transactional `admin_resolve_market` RPC. Update route tests and the authorization matrix.
-
-## Why
-
-Closes #10. The old handler checked a legacy `is_admin` field and lived in the markets router. The moved route uses the shared role dependency and is ready for the future admin review queue.
-
-## Verification
-
-- `python -m pytest -q` from `backend/`: 261 passed.
-- `python -m ruff check .` from `backend/`: passed.
-- `git diff --check`: passed.
-- `rg "/api/markets/admin/" frontend/src`: no matches.
-- GitHub CI: database, backend, and frontend jobs passed.
-
-The current schema and SQL accept YES/NO outcomes. Ambiguous outcome and refund support remain in #31.
-
-## Checklist
-
-- [x] CI is green
-- [x] Tested locally (backend and/or frontend, as relevant)
-- [x] No secrets or `.env` values committed
-- [x] Docs updated if behavior changed (`README.md`, `docs/`)
-````
-
-It has no Deployment section because no operator action was needed.
+**PR description.** Fill in the
+[PR template](.github/PULL_REQUEST_TEMPLATE.md), which sets the sections, their
+order and the checklist. GitHub pre-fills it in the web UI. With `gh pr create`,
+copy it into a body file, fill in each section, delete the guidance comments and
+pass `--body-file`.
 
 ## 8. Maintainer review and merge
 
@@ -258,7 +228,7 @@ outside PR and may merge their own PRs once required CI passes.
 
 **Squash merge.** Use the PR title plus ` (#<pr>)` as the subject. The extended
 description is one `* <commit subject>` bullet per branch commit, in order,
-separated by blank lines. For the example above:
+separated by blank lines. For example:
 
 ```text
 Move admin resolution route under admin API (13.9) (#56)
@@ -270,5 +240,3 @@ Move admin resolution route under admin API (13.9) (#56)
 
 GitHub's default squash text includes full commit bodies and trailers. Trim it
 to the subject bullets before merging.
-
-When the template's sections change, update the example above in the same PR.
