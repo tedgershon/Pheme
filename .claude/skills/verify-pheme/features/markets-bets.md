@@ -35,7 +35,7 @@ by `admin`, so the `user` fixture is not its creator.
   side, amount })`, `getBalance(role)`, `apiAs`; `support/market-wizard.ts`
   for the create form and `support/filter-paths.ts`,
   `support/section-filters.ts` for filters.
-- **Fast checks.** From `backend/`: `pytest tests/test_market_errors.py
+- **Fast checks.** From `backend/`: `python -m pytest tests/test_market_errors.py
   tests/test_market_schema_validation.py tests/test_market_slugs.py
   tests/test_market_privacy.py tests/test_market_limit_parity.py
   tests/test_trending_markets.py`. From `frontend/`: `pnpm exec vitest run

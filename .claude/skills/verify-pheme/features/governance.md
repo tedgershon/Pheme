@@ -40,7 +40,7 @@ for which states and viewers apply.
   and `admin_review` markets with real bettors, disputers and voters made
   through the API. `support/resolve-queue.ts` opens cards on
   `/admin/resolve`.
-- **Fast checks.** From `backend/`: `pytest tests/test_market_state_machine.py
+- **Fast checks.** From `backend/`: `python -m pytest tests/test_market_state_machine.py
   tests/test_admin_resolution_route.py tests/test_admin_review_queue.py
   tests/test_dispute_submissions.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/admin-resolution.test.ts

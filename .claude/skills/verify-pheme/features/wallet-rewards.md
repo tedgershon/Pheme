@@ -37,7 +37,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `claimPopup`; `daily-claim/helpers.ts` (`popup`, `countClaimRequests`,
   `refetchAccount`) and the page clock (`page.clock.setFixedTime`) for the
   Eastern-day boundary.
-- **Fast checks.** From `backend/`: `pytest tests/test_rewards_tracks.py
+- **Fast checks.** From `backend/`: `python -m pytest tests/test_rewards_tracks.py
   tests/test_leaderboard_badges.py tests/test_login_streaks.py
   tests/test_win_streaks.py tests/test_points_leaderboard.py
   tests/test_top_climbers.py`. From `frontend/`: `pnpm exec vitest run

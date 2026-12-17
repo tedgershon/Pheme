@@ -31,7 +31,7 @@ SMTP on the API port plus 4 (45324 and 45325 for the repository's stack).
 - **Fixtures.** `support/mailbox.ts`: `receivedMessage(token)`,
   `countMessages(token)` and `deleteMessages(ids)` read and clean the test
   inbox.
-- **Fast checks.** From `backend/`: `pytest tests/test_contact.py`. From
+- **Fast checks.** From `backend/`: `python -m pytest tests/test_contact.py`. From
   `frontend/`: `pnpm exec vitest run src/lib/__tests__/contact.test.ts`.
 - **Browser.** `pnpm e2e e2e/contact/ e2e/error-toasts/contact.spec.ts
   e2e/page-gating/policies.spec.ts`.
@@ -47,7 +47,28 @@ SMTP on the API port plus 4 (45324 and 45325 for the repository's stack).
   An inbox container started before SMTP was configured, as on a long-lived
   `pheme-issue36` project, publishes only its web port. Use your own
   disposable stack, or report the contact tests as blocked.
-- A backend you start yourself reads `backend/.env`. Run
-  `python scripts/configure_local_env.py --mail mailpit` first, or the form
-  answers 503.
+- Prefer the managed servers: they give the backend the test inbox through
+  its environment and change no file.
+- A backend you start yourself reads `backend/.env`, which may hold someone's
+  real SMTP settings. Do not run `configure_local_env.py --mail mailpit` to
+  reach the test inbox. It replaces every `contact_*` value in that file,
+  including a custom SMTP password, and switches both applications'
+  environment files to the local database. Check the current mode without
+  printing secrets with `python scripts/env_status.py`. Then export what the
+  managed backend gets in `frontend/playwright.config.mts`, which overrides
+  the file without changing it:
+
+  ```sh
+  export CONTACT_RECIPIENT=contact-inbox@example.test \
+    CONTACT_SENDER="Pheme contact form <contact-form@example.test>" \
+    CONTACT_SMTP_HOST=127.0.0.1 CONTACT_SMTP_PORT=45325 CONTACT_SMTP_SECURITY=none \
+    CONTACT_SMTP_USERNAME= CONTACT_SMTP_PASSWORD= \
+    CONTACT_CLIENT_LIMIT_PER_HOUR=1000 CONTACT_OVERALL_LIMIT_PER_HOUR=1000
+  ```
+
+  `env_status.py` then lists those names as shell overrides. If you choose
+  to switch the file anyway, first save your SMTP settings outside the
+  repository, as
+  [LOCAL_DEVELOPMENT.md](../../../../docs/LOCAL_DEVELOPMENT.md#database-target-and-contact-mail)
+  explains.
 - Delete the messages a test receives; the next run counts messages by token.

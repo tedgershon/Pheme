@@ -23,7 +23,7 @@ add the browser only when the claim is about what a user sees or does.
 | Change | Check | Where |
 | --- | --- | --- |
 | Docs, comments, Markdown only | `git diff --check`; open every changed link; confirm each claim against the source it describes | root |
-| Backend route, permission or error code | `ruff check .` and `pytest tests/<file>.py`; for a route change, the [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md) section 7 row and its cell in `tests/_matrix_cells.py` | `backend/` |
+| Backend route, permission or error code | `python -m ruff check .` and `python -m pytest tests/<file>.py`, with the root environment active (section 3); for a route change, the [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md) section 7 row and its cell in `tests/_matrix_cells.py` | `backend/` |
 | SQL, migration, RPC, RLS, ledger | `python scripts/db/test_migrations.py` (disposable `pheme-issue36`, [MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
 | Frontend logic: query keys, formatting, proxy gates | `pnpm exec vitest run <file>`, `pnpm lint`, `pnpm exec tsc --noEmit` | `frontend/` |
 | Something a user sees or does | Playwright folder from the feature map, `pnpm e2e` first, `pnpm e2e:prod` when rendering, hydration or `e2e/hygiene/` matters | `frontend/` |
@@ -65,13 +65,28 @@ From the repository root:
 
 ```sh
 npm ci                                    # pinned Supabase CLI 2.84.5
-python -m venv .venv                      # Python 3.12, as CI
-.venv/bin/python -m pip install -r backend/requirements-dev.txt
+python -m venv .venv                      # with a Python 3.12 interpreter, as CI
+. .venv/bin/activate
+python -m pip install -r backend/requirements-dev.txt
 ```
 
-On Windows use `.venv/Scripts/python.exe`. The browser suite starts the
-backend with this root `.venv` (or `E2E_PYTHON` when set), and the backend
-checks use the same environment. From `frontend/`:
+On PowerShell, activate with `.venv\Scripts\Activate.ps1`. The browser suite
+starts the backend with this root `.venv` (or `E2E_PYTHON` when set), and the
+backend checks in this skill and the feature map (`python -m pytest`,
+`python -m ruff`) must use it too. Activation lasts only for its shell: in a
+new terminal, or a tool that starts a fresh shell for each command, activate
+again in the same command line, for example
+`. .venv/bin/activate && cd backend && python -m pytest tests/test_contact.py`.
+Check which interpreter answers before trusting a backend result:
+
+```sh
+python -c "import sys; print(sys.executable, sys.version.split()[0])"
+```
+
+It must print a path inside this checkout's `.venv` and `3.12.x`. Any other
+path means `pytest` and `ruff` would come from a different installation.
+
+From `frontend/`:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -102,8 +117,10 @@ docker ps -a --filter name=pheme-verification- --format "{{.Names}}\t{{.Status}}
 
 1. An error from `docker info` means Docker is unavailable: go to section 8.
 2. `supabase_kong_<project>` on `45321` is the repository's stack (`pheme`, or
-   a disposable name from section 5); on `55321` it is the migration harness
-   (`pheme-issue36`). The browser suite accepts only these two API ports.
+   a `pheme-verify-<suffix>` project from section 5); on `55321` it is the
+   migration harness (`pheme-issue36`). The browser suite accepts only these
+   two API ports. `python scripts/db/verify_stack.py name` prints the project
+   this checkout started, if any.
 3. A running `pheme-verification-<project>` container means another run owns
    that project now. `Exited (42)` means its owner finished cleanly. Any
    other exit status needs the recovery in section 8.
@@ -114,21 +131,30 @@ Never stop, restart or remove a project or container you did not start.
 
 ## 5. Launch a disposable stack
 
-Use a project name of your own on the repository's ports. Nothing else may
-be serving `45321`, including the `pheme` development project:
+Start a project of this checkout's own on the repository's ports, with the
+root environment active. Nothing else may be serving `45321`, including the
+`pheme` development project:
 
 ```sh
-export SUPABASE_PROJECT_ID=pheme-verify
-npx --no-install supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy
+python scripts/db/verify_stack.py start
+export SUPABASE_PROJECT_ID="$(python scripts/db/verify_stack.py name)"
 npx --no-install supabase migration list --local
 ```
 
-PowerShell: `$env:SUPABASE_PROJECT_ID = 'pheme-verify'`. Keep the variable
-set in the shell that runs Playwright: the suite reads the stack's keys from
-`supabase status`. Startup takes about a minute with cached images. The
-project is **ready** when every file in `supabase/migrations/` appears in
-both columns of the migration list. Do not paste `supabase start` or
-`supabase status` output: it contains the stack's keys.
+PowerShell: `$env:SUPABASE_PROJECT_ID = (python scripts/db/verify_stack.py name)`.
+
+`start` picks a new name, `pheme-verify-<random>` (or `--name
+pheme-verify-<yours>`). It refuses a name that already has Docker containers
+or volumes, because they belong to someone else, records the name in
+`.dev/verify-stack.json` and starts the project under the same ownership claim
+as the browser suite. Startup takes about a minute with cached images.
+
+Set `SUPABASE_PROJECT_ID` from `verify_stack.py name` in every shell that runs
+Supabase or Playwright commands; the suite reads the stack's keys from
+`supabase status`. Read it again rather than retyping a name. The project is
+**ready** when every file in `supabase/migrations/` appears in both columns
+of the migration list. Do not paste `supabase start` or `supabase status`
+output: it contains the stack's keys.
 
 `npx --no-install supabase start` without the variable starts the `pheme`
 project. On a new machine that is disposable too; on a machine where it holds
@@ -146,7 +172,7 @@ frontend's origin, and the five smoke tests use every fixture once.
 
 ## 6. Drive the app
 
-From `frontend/`, with the section 5 variable still set:
+From `frontend/`, with `SUPABASE_PROJECT_ID` set as in section 5:
 
 ```sh
 pnpm e2e e2e/<folder>/               # managed next dev + backend
@@ -164,7 +190,10 @@ pnpm e2e:ui e2e/<folder>/            # step through in UI mode
   [frontend/README.md](../../../frontend/README.md#running-e2e-tests)
   describes; they lose the server-side write guard. Give your own Next.js
   server a `NEXT_DIST_DIR` under the ignored `.next-e2e/`, since Tailwind
-  scans unignored build output and the pages then answer 500.
+  scans unignored build output and the pages then answer 500. Give your own
+  backend its settings through environment variables, as the managed one
+  gets them, rather than by rewriting `backend/.env` (see
+  [contact](features/contact.md) for the mail settings).
 - The whole suite (several hundred tests, one at a time) takes more than half
   an hour. Run the folders the feature map names.
 
@@ -191,10 +220,41 @@ A proof has four parts. Record each with the command and working directory.
    records every step of a passing run for you to inspect locally.
 3. **Persisted or API result.** An `apiAs` response, a `getBalance` value or
    a reload that shows the stored state, not only the optimistic update.
-4. **Failure signal.** Show that the check fails without the change. Replace
-   every file the change touched with `git show origin/main:<path> > <path>`,
-   rerun, keep the failing line, then restore your version. A test that
-   cannot fail proves nothing.
+4. **Failure signal.** Show that the check fails when the behavior is wrong.
+   A test that cannot fail proves nothing. Do it in a disposable worktree,
+   never in the checkout that holds your work (step-by-step below).
+
+### Failure signal in a disposable worktree
+
+A worktree starts from a commit, so commit your change first. Then, from your
+checkout, make the worktree beside it (on Windows, a short path; see
+section 3) and break the behavior there:
+
+```sh
+git worktree add --detach ../pheme-failure-signal HEAD
+cd ../pheme-failure-signal
+git checkout origin/main -- <implementation file>
+```
+
+- **A fix:** check out `origin/main`'s version of each implementation file
+  the change touched. `git checkout` refuses a path that `main` lacks and
+  changes nothing; remove a file that is new in your change with
+  `git rm <file>`. Never revert the test files: they are what must fail.
+- **A new test of behavior that already worked:** plant a deliberate bug in
+  the implementation instead, such as sending twice the stake.
+- **Set up only what the check needs:** `npm ci`, and `pnpm install
+  --frozen-lockfile` in `frontend/`. Reuse your checkout's interpreter
+  instead of a second environment: set `E2E_PYTHON` to it for Playwright,
+  and run it from the worktree's `backend/` for pytest. Keep
+  `SUPABASE_PROJECT_ID` set to your project.
+- **Run the same focused command** and record the failing assertion.
+- **Remove the worktree** from your checkout with
+  `git worktree remove --force ../pheme-failure-signal`. On Windows, if
+  that reports `Filename too long`, the worktree is already unregistered:
+  delete its folder with
+  `Remove-Item -LiteralPath '\\?\<full path>' -Recurse -Force`.
+- **Confirm your checkout is untouched:** `git status` shows exactly what it
+  showed before.
 
 Artifacts stay in `frontend/test-results/<port>-<run-id>/` and
 `frontend/playwright-report/<port>-<run-id>/` after teardown; both are
@@ -226,11 +286,12 @@ Report each skipped check with the reason and the command that resumes it.
   [MIGRATIONS.md, Reproducible verification](../../../docs/MIGRATIONS.md#reproducible-verification)
   before removing that stopped container by ID.
 - **Teardown timeout leftovers.** A test whose cleanup timed out can leave
-  its market behind and break later list tests. On your disposable project,
-  stop and start it again (section 9, then 5) rather than editing rows.
+  its market behind and break later list tests. Replace your disposable
+  project (`verify_stack.py stop`, then `start`, sections 9 and 5) rather
+  than editing rows.
 - **App ports taken.** Use the port variables in section 6.
-- **Stack behind the migrations.** For your own disposable project, stop it
-  and start it again; it applies every migration on start.
+- **Stack behind the migrations.** Replace your disposable project the same
+  way; a new project applies every migration on start.
 - **Slow first run.** On `pnpm e2e`, the first test after the servers start
   can hit the 30-second timeout while `next dev` compiles its first pages.
   Rerun once before debugging a timeout.
@@ -242,13 +303,25 @@ by their process ID, and check the ports are free afterwards. From the
 repository root:
 
 ```sh
-.venv/bin/python scripts/db/stack_lock.py run --project pheme-verify -- node_modules/supabase/bin/supabase stop --no-backup
+python scripts/db/verify_stack.py stop
 ```
 
-The wrapper claims the project first, so it refuses while another run holds
-it, and `--no-backup` deletes the disposable data. Stop the `pheme` project
-with `npx --no-install supabase stop` instead, which keeps its data. Never
-reset a hosted database ([CONTRIBUTING.md section 4](../../../CONTRIBUTING.md#4-rules-enforced-in-review)).
+It stops only the project recorded for this checkout in
+`.dev/verify-stack.json`, whatever `SUPABASE_PROJECT_ID` says, and deletes
+that project's containers and volumes under its ownership claim. Then it
+removes the record. It refuses, changing nothing, when no project is
+recorded, when the record came from another checkout, or while another run
+holds the project. Never pass a project name to `supabase stop
+--no-backup` by hand.
+
+Every other stop also goes through the ownership wrapper. To stop the
+`pheme` development project and keep its data:
+
+```sh
+python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase stop
+```
+
+Never reset a hosted database ([CONTRIBUTING.md section 4](../../../CONTRIBUTING.md#4-rules-enforced-in-review)).
 Next.js rewrites `frontend/next-env.d.ts`, and `frontend/tsconfig.json` for a
 build directory of your own; restore them with `git checkout --` before
 committing. Evidence in `test-results/` and `playwright-report/` remains.

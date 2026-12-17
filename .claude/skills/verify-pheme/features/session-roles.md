@@ -34,7 +34,7 @@ Preconditions: baseline from the [index](README.md).
 - **Fixtures.** `signInAs(role)`, `signOut()`, `apiAs(role | "anon", ...)`,
   `accessTokenFor(role)`; `describePage()` and `describeControl()` read the
   matrix tables.
-- **Fast checks.** From `backend/`: `pytest tests/test_endpoint_matrix.py
+- **Fast checks.** From `backend/`: `python -m pytest tests/test_endpoint_matrix.py
   tests/test_route_coverage.py tests/test_authorization_inventory.py
   tests/test_admin_user_directory.py tests/test_username_terms.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts

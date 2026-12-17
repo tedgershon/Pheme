@@ -34,7 +34,7 @@ Preconditions: baseline from the [index](README.md).
   "/api/notifications")`.
 - **Fast checks.** From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/notification-paths.test.ts`. From `backend/`: the
-  notification cells in `pytest tests/test_endpoint_matrix.py`.
+  notification cells in `python -m pytest tests/test_endpoint_matrix.py`.
 - **SQL.** `supabase/tests/review_notifications.sql` and
   `governance_reward_notifications.sql` through the migration harness.
 - **Browser.** `pnpm e2e e2e/notifications/ e2e/error-toasts/notifications.spec.ts`.

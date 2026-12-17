@@ -32,7 +32,7 @@ Preconditions: baseline from the [index](README.md). Make positions with
   `frontend/src/components/section-pager.tsx`.
 - **Fixtures.** `seedMarket`, `seedBet`, `signInAs`, `apiAs`;
   `support/section-filters.ts` to choose filters.
-- **Fast checks.** From `backend/`: `pytest tests/test_transaction_filters.py`
+- **Fast checks.** From `backend/`: `python -m pytest tests/test_transaction_filters.py`
   and the portfolio cells in `tests/test_endpoint_matrix.py`. From
   `frontend/`: `pnpm exec vitest run src/lib/__tests__/portfolio-query.test.ts
   src/lib/__tests__/section-pages.test.ts`.

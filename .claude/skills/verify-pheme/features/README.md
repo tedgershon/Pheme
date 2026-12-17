@@ -25,6 +25,9 @@ This map points at the detailed indexes instead of copying them:
 
 ## Driving conventions
 
+- Run backend fast checks (`python -m pytest ...`) with the root `.venv`
+  active in that same shell, and confirm the interpreter as in
+  [SKILL.md section 3](../SKILL.md#3-set-up-a-checkout-once).
 - Import `test` and `expect` from `frontend/e2e/fixtures.ts` (or from
   `controls/market-states.ts` when a test needs `marketIn`).
 - Prefer roles and accessible names: `getByRole("button", { name: ... })`,
