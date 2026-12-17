@@ -1,0 +1,65 @@
+# Markets and bets
+
+Signed-in users propose markets, browse and filter them by topic and order,
+open a market at `/markets/<slug>` and bet Tartan Coins on YES or NO. A bet
+lowers the bettor's balance and raises the side's pool in one database
+transaction.
+
+## Sub-features
+
+- `markets-create` submits a proposal through the Create Market wizard for admin review.
+- `markets-browse` lists markets by topic, order and shareable filter path, with Trending first.
+- `markets-detail` opens a market by slug and redirects old `/markets/<uuid>` links.
+- `bets-place` places a YES or NO bet from the market page.
+- `bets-refused` shows the backend's message when a bet is refused.
+
+## How to get to it (user POV)
+
+- Open `/markets`, then choose a topic or the sort icon.
+- Choose a market card, or open `/markets/<slug>` directly.
+- On an open market, enter an amount and choose `Yes` or `No`.
+- Choose the `Create Market` link on `/markets` (signed in).
+
+## Driving it with Playwright
+
+Preconditions: baseline from the [index](README.md); an open market seeded
+by `admin`, so the `user` fixture is not its creator.
+
+- **Source.** `backend/routers/markets.py`, `backend/routers/bets.py`,
+  `backend/services/market_slugs.py`, `backend/market_linter.py`;
+  `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
+  `frontend/src/lib/query/mutations/bets.ts`,
+  `frontend/src/lib/query/mutations/markets.ts`; the `place_bet` function in
+  `supabase/migrations/`.
+- **Fixtures.** `seedMarket({ status, creatorRole })`, `seedBet(market, { role,
+  side, amount })`, `getBalance(role)`, `apiAs`; `support/market-wizard.ts`
+  for the create form and `support/filter-paths.ts`,
+  `support/section-filters.ts` for filters.
+- **Fast checks.** From `backend/`: `pytest tests/test_market_errors.py
+  tests/test_market_schema_validation.py tests/test_market_slugs.py
+  tests/test_market_privacy.py tests/test_market_limit_parity.py
+  tests/test_trending_markets.py`. From `frontend/`: `pnpm exec vitest run
+  src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
+  src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts`.
+- **SQL.** `supabase/tests/application.sql`, `market_privacy.sql` and
+  `market_slugs.sql` through the migration harness.
+- **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
+  e2e/market-paths/ e2e/filter-paths/markets.spec.ts
+  e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/
+  e2e/controls/market-detail.spec.ts`.
+- **Observable result.** `e2e/betting/place-bet.spec.ts`: after a 25-coin YES
+  bet the page shows `Placed 25 on YES!`, the navbar link is named
+  `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
+  balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
+  user, and a reload shows the same balance and pool.
+
+## Gotchas
+
+- The bet form updates the balance and pool optimistically. Assert the
+  response status and a reload, not only the first repaint.
+- A creator cannot bet on their own market; seed with `creatorRole: "admin"`
+  when betting as `user`.
+- `BET_INVALID_AMOUNT` in `error-toasts/bets.spec.ts` is a canned response:
+  the backend refuses those amounts before the database function.
+- Market filters live in the path. A test that changes topic or order also
+  changes the URL; assert both.

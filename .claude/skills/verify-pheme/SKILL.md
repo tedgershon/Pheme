@@ -1,0 +1,264 @@
+---
+name: verify-pheme
+description: Verify a Pheme change by choosing the smallest convincing check and, when users would see the difference, driving the real app (Next.js, FastAPI, local Supabase) in Playwright with the fixture accounts. Covers setup, a read-only doctor, disposable stacks, live versus mocked results, production-only checks, evidence, busy or missing Docker, and teardown. Use before opening a PR, when asked to prove UI, API or SQL behavior, or when a browser run will not start.
+---
+
+# Verify Pheme
+
+Read this cold, mid-task. It tells you which check proves a change, how to
+reach a usable signed-in session on disposable data, and what to report.
+Local evidence supports a PR; the required CI checks still decide the merge.
+
+Paths are from the repository root unless a step names `frontend/` or
+`backend/`. Commands use POSIX shell syntax; PowerShell notes follow where
+they differ.
+
+## 1. Pick the smallest convincing check
+
+Find the changed area in the [feature map](features/README.md). It names the
+source, fixtures, fast checks and the browser folder for each area. Then
+run the cheapest row below that would fail if the change were wrong, and
+add the browser only when the claim is about what a user sees or does.
+
+| Change | Check | Where |
+| --- | --- | --- |
+| Docs, comments, Markdown only | `git diff --check`; open every changed link; confirm each claim against the source it describes | root |
+| Backend route, permission or error code | `ruff check .` and `pytest tests/<file>.py`; for a route change, the [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md) section 7 row and its cell in `tests/_matrix_cells.py` | `backend/` |
+| SQL, migration, RPC, RLS, ledger | `python scripts/db/test_migrations.py` (disposable `pheme-issue36`, [MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
+| Frontend logic: query keys, formatting, proxy gates | `pnpm exec vitest run <file>`, `pnpm lint`, `pnpm exec tsc --noEmit` | `frontend/` |
+| Something a user sees or does | Playwright folder from the feature map, `pnpm e2e` first, `pnpm e2e:prod` when rendering, hydration or `e2e/hygiene/` matters | `frontend/` |
+| Dev, environment or stack-claim scripts | their own tests in [CONTRIBUTING.md section 5](../../../CONTRIBUTING.md#5-local-checks) | root |
+
+Page and control visibility follow [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md)
+sections 5 and 6; their browser tests are generated from those tables
+(`frontend/e2e/page-gating/`, `frontend/e2e/controls/`). The existing
+coverage of every browser folder is listed in
+[frontend/e2e/README.md](../../../frontend/e2e/README.md). Read both before
+writing a new test.
+
+## 2. Live, mocked and production-only results
+
+Say which kind of result you have; they prove different things.
+
+- **Live.** Playwright drives Chromium against the real backend and the local
+  Supabase stack (Auth, PostgREST, Storage, the Mailpit test inbox). A bet,
+  claim or vote goes through the same API and SQL functions as in production.
+- **Mocked in the browser.** A spec that calls `mockApi()` or `route.fulfill()`
+  answers that request itself, so the result proves how the page handles a
+  response, not that the backend produces it. Check with
+  `grep -n "mockApi\|route.fulfill" <spec>`.
+- **Mocked below the API.** Backend pytest uses an in-memory Supabase stub
+  (`backend/tests/conftest.py`): it proves routing, validation, authorization
+  and error envelopes, not SQL. Its `seed_bet` moves no balance. The Vitest
+  proxy tests mock Supabase Auth.
+- **SQL only.** The migration harness runs real PostgreSQL with no HTTP or UI.
+- **Production-only.** The six session-token tests in
+  `frontend/e2e/hygiene/no-leaks.spec.ts` skip on `next dev`. A skipped test
+  is not a pass: report it as skipped. `pnpm e2e:prod` (and CI, through
+  `E2E_REQUIRE_PRODUCTION=1`) makes them fail on a dev server instead.
+- **Not covered locally.** Real Google OAuth (fixtures sign in with
+  passwords), the hosted project and Sentry delivery.
+
+## 3. Set up a checkout once
+
+From the repository root:
+
+```sh
+npm ci                                    # pinned Supabase CLI 2.84.5
+python -m venv .venv                      # Python 3.12, as CI
+.venv/bin/python -m pip install -r backend/requirements-dev.txt
+```
+
+On Windows use `.venv/Scripts/python.exe`. The browser suite starts the
+backend with this root `.venv` (or `E2E_PYTHON` when set), and the backend
+checks use the same environment. From `frontend/`:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+```
+
+Confirm `node_modules/supabase/bin/supabase --version` prints `2.84.5`. npm 12
+runs the CLI's postinstall only because `package.json` approves
+`supabase@2.84.5` in `allowScripts`; a CLI bump must update that entry. If the
+binary is still missing, the download failed: run `npm ci` again. The browser
+suite needs no `.env` files: its managed servers receive the stack's keys.
+
+On Windows, keep the checkout path short (the main clone at about 50
+characters works). Under a longer path, such as a worktree in `.worktrees/`,
+the managed Next.js server fails with `Module not found: Can't resolve
+'@sentry/nextjs'` and every page test times out. Report that as a blocked
+browser check and run it from a short-path clone.
+
+## 4. Doctor: is anything worth driving?
+
+Read-only. Run it first, and again whenever a run behaves oddly.
+
+```sh
+docker info --format "{{.ServerVersion}}"
+docker ps --filter name=supabase_kong_ --format "{{.Names}}\t{{.Ports}}"
+docker ps -a --filter name=pheme-verification- --format "{{.Names}}\t{{.Status}}"
+```
+
+1. An error from `docker info` means Docker is unavailable: go to section 8.
+2. `supabase_kong_<project>` on `45321` is the repository's stack (`pheme`, or
+   a disposable name from section 5); on `55321` it is the migration harness
+   (`pheme-issue36`). The browser suite accepts only these two API ports.
+3. A running `pheme-verification-<project>` container means another run owns
+   that project now. `Exited (42)` means its owner finished cleanly. Any
+   other exit status needs the recovery in section 8.
+4. The managed servers use ports 3100 and 8100. If another process holds
+   them, choose others (section 6); Playwright refuses an occupied port.
+
+Never stop, restart or remove a project or container you did not start.
+
+## 5. Launch a disposable stack
+
+Use a project name of your own on the repository's ports. Nothing else may
+be serving `45321`, including the `pheme` development project:
+
+```sh
+export SUPABASE_PROJECT_ID=pheme-verify
+npx --no-install supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy
+npx --no-install supabase migration list --local
+```
+
+PowerShell: `$env:SUPABASE_PROJECT_ID = 'pheme-verify'`. Keep the variable
+set in the shell that runs Playwright: the suite reads the stack's keys from
+`supabase status`. Startup takes about a minute with cached images. The
+project is **ready** when every file in `supabase/migrations/` appears in
+both columns of the migration list. Do not paste `supabase start` or
+`supabase status` output: it contains the stack's keys.
+
+`npx --no-install supabase start` without the variable starts the `pheme`
+project. On a new machine that is disposable too; on a machine where it holds
+your own development data, the suite rewrites its three fixture accounts.
+
+A **usable fixture session** is one where this passes, from `frontend/`:
+
+```sh
+pnpm e2e e2e/smoke/
+```
+
+Global setup creates or repairs the `user`, `admin` and `super_admin`
+accounts, checks that the backend accepts a local session and allows the
+frontend's origin, and the five smoke tests use every fixture once.
+
+## 6. Drive the app
+
+From `frontend/`, with the section 5 variable still set:
+
+```sh
+pnpm e2e e2e/<folder>/               # managed next dev + backend
+pnpm e2e e2e/<folder>/ -g "<title>"  # one test by title
+pnpm e2e:prod e2e/<folder>/          # production build, as CI; adds minutes
+pnpm e2e:ui e2e/<folder>/            # step through in UI mode
+```
+
+- Add `E2E_FRONTEND_PORT=3210 E2E_API_URL=http://localhost:8210` when 3100 or
+  8100 is taken.
+- A path filter matches the whole path. A filter equal to the checkout's
+  folder name selects every test; prefix it, for example `e2e.betting`.
+- Prefer the managed servers. For servers you start yourself, set
+  `PLAYWRIGHT_BASE_URL` and `E2E_API_URL` as
+  [frontend/README.md](../../../frontend/README.md#running-e2e-tests)
+  describes; they lose the server-side write guard. Give your own Next.js
+  server a `NEXT_DIST_DIR` under the ignored `.next-e2e/`, since Tailwind
+  scans unignored build output and the pages then answer 500.
+- The whole suite (several hundred tests, one at a time) takes more than half
+  an hour. Run the folders the feature map names.
+
+To prove a change no test covers yet, write a spec in the area's folder with
+the fixtures from `frontend/e2e/fixtures.ts`.
+`frontend/e2e/betting/place-bet.spec.ts` is the pattern: seed with
+`seedMarket`, act through the page with roles and accessible names, assert
+what the user sees, then confirm the stored result with `apiAs` or
+`getBalance` and a reload. `seedMarket` and `setBalance` are setup writes;
+never assert a balance change you made with them. Keep the spec only if it
+answers the question in [CONTRIBUTING.md section 5](../../../CONTRIBUTING.md#5-local-checks),
+what regression it catches that the existing suite would miss, and add it to
+the e2e README index. Otherwise delete it after recording the evidence.
+
+## 7. Evidence
+
+A proof has four parts. Record each with the command and working directory.
+
+1. **Test count.** The final Playwright line as printed, such as
+   `6 passed (1.2m)`, with every `skipped`, `flaky` or `did not run` and the
+   reason. Name the mode (`pnpm e2e` or `pnpm e2e:prod`) and the project.
+2. **Visible result.** The user-facing assertion that passed: text, role or
+   URL. Screenshots and video are kept only for failures; `--trace on`
+   records every step of a passing run for you to inspect locally.
+3. **Persisted or API result.** An `apiAs` response, a `getBalance` value or
+   a reload that shows the stored state, not only the optimistic update.
+4. **Failure signal.** Show that the check fails without the change. Replace
+   every file the change touched with `git show origin/main:<path> > <path>`,
+   rerun, keep the failing line, then restore your version. A test that
+   cannot fail proves nothing.
+
+Artifacts stay in `frontend/test-results/<port>-<run-id>/` and
+`frontend/playwright-report/<port>-<run-id>/` after teardown; both are
+ignored by Git. Open a report with
+`pnpm exec playwright show-report playwright-report/<run-id>`.
+
+Keep out of PRs, issues and chat: traces and HTML reports (they hold session
+cookies and access tokens), storage state, `supabase status` output, `.env`
+contents, and any real account's email, Andrew ID or UUID from development
+data. Fixture names such as `test-user` are fine. Quote the summary lines
+instead of attaching artifacts.
+
+## 8. When something is unavailable or busy
+
+Report each skipped check with the reason and the command that resumes it.
+
+- **Docker unavailable.** No browser or SQL harness run is possible. Run
+  pytest, Vitest, `pnpm lint`, `pnpm exec tsc --noEmit` and `pnpm build`, and
+  report the browser and SQL checks as not run.
+- **Project busy.** Playwright and the harness claim the Docker project
+  before writing. A second run on the same project exits at once with
+  `Supabase project '<project>' is in use by the browser suite (pid <n>,
+  checkout <path>). Nothing was changed.` Same-project runs are serialized:
+  wait for the holder to finish (its `pheme-verification-<project>`
+  container exits), then rerun. Do not remove a running holder. Another
+  project can run only if it does not need the same API port.
+- **Claim needs recovery.** When a run stops with a message naming an
+  ownership container, writes may still be in flight. Follow
+  [MIGRATIONS.md, Reproducible verification](../../../docs/MIGRATIONS.md#reproducible-verification)
+  before removing that stopped container by ID.
+- **Teardown timeout leftovers.** A test whose cleanup timed out can leave
+  its market behind and break later list tests. On your disposable project,
+  stop and start it again (section 9, then 5) rather than editing rows.
+- **App ports taken.** Use the port variables in section 6.
+- **Stack behind the migrations.** For your own disposable project, stop it
+  and start it again; it applies every migration on start.
+- **Slow first run.** On `pnpm e2e`, the first test after the servers start
+  can hit the 30-second timeout while `next dev` compiles its first pages.
+  Rerun once before debugging a timeout.
+
+## 9. Teardown
+
+Playwright stops the servers it started. Stop only processes you started,
+by their process ID, and check the ports are free afterwards. From the
+repository root:
+
+```sh
+.venv/bin/python scripts/db/stack_lock.py run --project pheme-verify -- node_modules/supabase/bin/supabase stop --no-backup
+```
+
+The wrapper claims the project first, so it refuses while another run holds
+it, and `--no-backup` deletes the disposable data. Stop the `pheme` project
+with `npx --no-install supabase stop` instead, which keeps its data. Never
+reset a hosted database ([CONTRIBUTING.md section 4](../../../CONTRIBUTING.md#4-rules-enforced-in-review)).
+Next.js rewrites `frontend/next-env.d.ts`, and `frontend/tsconfig.json` for a
+build directory of your own; restore them with `git checkout --` before
+committing. Evidence in `test-results/` and `playwright-report/` remains.
+
+## 10. Report
+
+```text
+Verified (<mode>, project <name>, <cwd>):
+- <command>: <summary line>. <visible result>; <persisted or API result>.
+- Failure signal: <command with the change removed>: <failing assertion>.
+Not verified:
+- <check>: <reason>. Resume with <command>.
+```

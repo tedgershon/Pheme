@@ -1,0 +1,63 @@
+# Session, roles and account
+
+A visitor signs in with a CMU account, keeps the session across reloads and
+sees only the pages and controls their role allows: guest, `user`, `admin`
+or `super_admin`. Admins can preview the app as a user, and super admins
+change roles. Signed-in users edit their username, display name and photo.
+
+## Sub-features
+
+- `session-gates` redirects protected pages before rendering (section 5).
+- `session-controls` shows each control per role and state (section 6).
+- `session-preview` hides admin controls while an admin previews as a user.
+- `session-expiry` refreshes a rejected token once, then sends the user to `/sign-in`.
+- `roles-directory` lists accounts and changes roles on `/admin/users`.
+- `account-profile` edits names and the photo with an explicit save.
+
+## How to get to it (user POV)
+
+- Open `/sign-in`, or any protected page such as `/portfolio` while signed out.
+- Open `/admin`, `/admin/review` or `/admin/users` as each role.
+- Choose the eye icon beside the notification bell (admins).
+- Choose `Account menu`, then `Edit profile`.
+
+## Driving it with Playwright
+
+Preconditions: baseline from the [index](README.md).
+
+- **Source.** `frontend/src/proxy.ts` (page gates),
+  `frontend/src/lib/SessionProvider.tsx`, `frontend/src/lib/stores/uiStore.ts`
+  (preview), `frontend/src/app/sign-in/`, `frontend/src/app/profile/`,
+  `frontend/src/app/admin/users/`; `backend/dependencies.py`
+  (`get_current_user`), `backend/routers/auth.py`, `backend/routers/admin.py`
+  (`/users`), `backend/services/username_policy.py`.
+- **Fixtures.** `signInAs(role)`, `signOut()`, `apiAs(role | "anon", ...)`,
+  `accessTokenFor(role)`; `describePage()` and `describeControl()` read the
+  matrix tables.
+- **Fast checks.** From `backend/`: `pytest tests/test_endpoint_matrix.py
+  tests/test_route_coverage.py tests/test_authorization_inventory.py
+  tests/test_admin_user_directory.py tests/test_username_terms.py`. From
+  `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
+  src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
+  src/lib/__tests__/role-preview.test.ts`.
+- **SQL.** `supabase/tests/signup_exceptions.sql`,
+  `supabase/tests/admin_user_directory.sql`,
+  `supabase/tests/private_andrew_ids.sql` through the migration harness.
+- **Browser.** `pnpm e2e e2e/smoke/ e2e/page-gating/ e2e/controls/
+  e2e/admin-users/ e2e/profile/ e2e/error-toasts/auth-claims.spec.ts`.
+- **Permission boundary.** `pnpm e2e e2e/page-gating/admin.spec.ts -g "user → redirect"`:
+  the first response to each admin page is already a redirect to `/`, and
+  the browser shows the home page without the admin heading.
+- **Observable result.** The `Account menu` button appears after `signInAs`
+  and disappears after `signOut` and a reload; `apiAs("admin", "GET",
+  "/api/auth/me")` returns `role: "admin"` and the anonymous call returns 401.
+
+## Gotchas
+
+- `signInAs` sets the session cookies but does not navigate. Call
+  `page.goto` afterwards.
+- The role-preview toggle flips state. Click it only when it is in the
+  opposite state, and remember a reload ends the preview.
+- The matrix is the policy. If a page or control test fails, fix the code;
+  change a cell only as a deliberate policy change with the doc.
+- Real Google OAuth is not exercised; the fixtures sign in with passwords.
