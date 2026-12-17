@@ -185,6 +185,9 @@ pnpm e2e:ui e2e/<folder>/            # step through in UI mode
   8100 is taken.
 - A path filter matches the whole path. A filter equal to the checkout's
   folder name selects every test; prefix it, for example `e2e.betting`.
+- Git Bash on Windows rewrites an argument that starts with `/` into a
+  Windows path, so `-g "/profile/edit"` finds no tests. Prefix the command
+  with `MSYS_NO_PATHCONV=1`.
 - Prefer the managed servers. For servers you start yourself, set
   `PLAYWRIGHT_BASE_URL` and `E2E_API_URL` as
   [frontend/README.md](../../../frontend/README.md#running-e2e-tests)

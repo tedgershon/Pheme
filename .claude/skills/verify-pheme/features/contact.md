@@ -66,7 +66,8 @@ SMTP on the API port plus 4 (45324 and 45325 for the repository's stack).
     CONTACT_CLIENT_LIMIT_PER_HOUR=1000 CONTACT_OVERALL_LIMIT_PER_HOUR=1000
   ```
 
-  `env_status.py` then lists those names as shell overrides. If you choose
+  Run from that shell, `env_status.py` names the non-empty ones as
+  overrides of `backend/.env`, without printing their values. If you choose
   to switch the file anyway, first save your SMTP settings outside the
   repository, as
   [LOCAL_DEVELOPMENT.md](../../../../docs/LOCAL_DEVELOPMENT.md#database-target-and-contact-mail)
