@@ -30,13 +30,15 @@ For local app servers connected to hosted Pheme, use
 remains available for disposable tests.
 
 Use Python 3.12, Node.js 20 and pnpm 9 to match CI. Run the backend and
-frontend in separate terminals.
+frontend in separate terminals. Create one virtual environment at the
+repository root; the backend checks, the browser tests and `npm run dev` all
+use it.
 
 ```sh
-cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r backend/requirements-dev.txt
+cd backend
 cp .env.example .env
 ```
 

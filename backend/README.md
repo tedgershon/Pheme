@@ -6,21 +6,27 @@ coordinates deadline-based transitions.
 
 ## Setup
 
-Use Python 3.12. From this directory:
+Use Python 3.12. Create the virtual environment at the repository root, not
+in this directory: the browser tests and `npm run dev` start the backend with
+`.venv` there. `requirements-dev.txt` adds the pinned Ruff, pytest and
+Schemathesis versions to the runtime requirements, as CI installs them. From
+the repository root:
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
+pip install -r backend/requirements-dev.txt
+cp backend/.env.example backend/.env
 ```
 
 PowerShell equivalents for activation and copying:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-Copy-Item .env.example .env
+Copy-Item backend/.env.example backend/.env
 ```
+
+Run the commands below from this directory with that environment active.
 
 Configure `SUPABASE_URL` and `SUPABASE_KEY` in `.env`. The
 `SUPABASE_SERVICE_ROLE_KEY` is required on the backend for trusted operations including market normalization, reviews, bets, claims and reminder dispatch. Never put it in frontend public variables.
@@ -45,10 +51,12 @@ OpenAPI HTTP routes.
 ## Checks and implementation references
 
 ```sh
-pip install ruff==0.17.1 pytest==9.1.1
 ruff check .
 pytest
 ```
+
+`tests/test_schemathesis.py` skips itself before importing Schemathesis or
+Hypothesis unless `SCHEMATHESIS=1`, so ordinary collection does not need them.
 
 The shared `backend/tests/conftest.py` fixtures provide a session `app_client`,
 `as_role("anon" | "user" | "admin" | "super_admin")`, and `seed_market` /
@@ -67,8 +75,7 @@ python scripts/db/test_migrations.py
 
 That harness resets only its own `pheme-issue36` project. Neither the HTTP
 fixtures nor the database suite read application `.env` files, and neither
-requires hosted project credentials. Install Python test dependencies with
-`pip install -r backend/requirements-dev.txt`.
+requires hosted project credentials.
 
 - [Authorization policy](../docs/AUTHZ_MATRIX.md)
 - [Product lifecycle and architecture](../docs/PROJECT_SPECS.md)
@@ -80,11 +87,10 @@ rather than introducing a separate settlement path.
 
 ## Run Schemathesis locally
 
-From `backend/`, install the development requirements and opt in to the
-OpenAPI response and anonymous access checks:
+From `backend/`, with the development requirements installed as above, opt in
+to the OpenAPI response and anonymous access checks:
 
 ```sh
-pip install -r requirements-dev.txt
 SCHEMATHESIS=1 pytest tests/test_schemathesis.py -v
 ```
 

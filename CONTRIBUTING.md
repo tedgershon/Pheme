@@ -103,10 +103,11 @@ pattern.
 
 ## 5. Local checks
 
-From `backend/` with the virtual environment active:
+From `backend/`, with the repository-root virtual environment from the
+[backend setup](backend/README.md#setup) active (`requirements-dev.txt`, as CI
+installs it):
 
 ```sh
-pip install ruff==0.17.1 pytest==9.1.1
 ruff check .
 pytest
 ```

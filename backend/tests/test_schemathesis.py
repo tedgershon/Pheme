@@ -1,10 +1,17 @@
 """Opt-in OpenAPI and anonymous access checks against the in-process API."""
 
 import os
+
+import pytest
+
+# Skip before importing the optional packages, so that ordinary collection
+# works in an environment without them.
+if os.environ.get("SCHEMATHESIS") != "1":
+    pytest.skip("schemathesis is opt-in via SCHEMATHESIS=1", allow_module_level=True)
+
 from copy import deepcopy
 from urllib.parse import unquote
 
-import pytest
 import schemathesis
 from _matrix_cells import MATRIX_CELLS, UNKNOWN_ID
 from _matrix_rpc import RPC_HANDLERS
@@ -23,10 +30,6 @@ from starlette.routing import Mount, Route
 
 from dependencies import get_supabase_client, get_supabase_service_client
 from services.contact_delivery import get_contact_limiter, get_contact_mailer
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("SCHEMATHESIS") != "1", reason="schemathesis is opt-in via SCHEMATHESIS=1"
-)
 
 # Hand-maintained. Mirror successful anonymous cells in docs/AUTHZ_MATRIX.md
 # section 7. The health check sits outside the matrix.
