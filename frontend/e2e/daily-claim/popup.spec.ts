@@ -2,6 +2,11 @@
 // dismissal holds for the rest of the Eastern day, and the popup returns on
 // the next Eastern day. The browser runs in UTC+14, so its local date is
 // ahead of Eastern for most of the day.
+//
+// The Eastern date arithmetic itself (which date is stored, and when it rolls
+// over) is checked in src/lib/__tests__/first-visit-today.test.ts. This file
+// keeps what needs a browser: the page's own storage and clock, the banner,
+// Escape and the keyboard. The view after a claim is in claim-states.spec.ts.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
@@ -77,17 +82,13 @@ test("a dismissal before claiming holds until the next Eastern day", async ({
     dialog.getByRole("button", { name: /^Claim [\d,]+ Tartan Coins$/ }),
   ).toBeVisible();
   await expectOnlyTheHeaderClose(page);
-  expect(
-    await page.evaluate(() => localStorage.getItem("pheme:claim-popup")),
-  ).toBe(easternDate(lateEvening));
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
-  // Navigate elsewhere, refresh, then close and reopen Pheme.
+  // Navigate elsewhere, then close and reopen Pheme. A new tab starts with no
+  // session storage and no page state, so it also covers a reload.
   await page.goto("/leaderboard");
-  await expectClosedWithClaimAvailable(page);
-  await page.reload();
   await expectClosedWithClaimAvailable(page);
   await page.close();
   const reopened = await context.newPage();
@@ -104,37 +105,9 @@ test("a dismissal before claiming holds until the next Eastern day", async ({
   await context.clock.setFixedTime(midnight + MINUTE);
   await reopened.reload();
   await expect(popup(reopened)).toBeVisible();
-  expect(
-    await reopened.evaluate(() => localStorage.getItem("pheme:claim-popup")),
-  ).toBe(easternDate(midnight + MINUTE));
 
   // The × works from the keyboard.
   await popup(reopened).getByRole("button", { name: "Close" }).focus();
   await reopened.keyboard.press("Enter");
   await expect(popup(reopened)).toHaveCount(0);
-});
-
-test("after a claim the popup keeps its confirmation and the × as its only close", async ({
-  page,
-  signInAs,
-}) => {
-  await signInAs("user");
-  await page.goto("/markets");
-  const dialog = popup(page);
-  await dialog
-    .getByRole("button", { name: /^Claim [\d,]+ Tartan Coins$/ })
-    .click();
-
-  await expect(
-    dialog.getByRole("heading", { name: /^\+[\d,]+ Tartan Coins$/ }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("link", { name: "Make a prediction" }),
-  ).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(1);
-  await expect(dialog.getByRole("button")).toHaveCount(1);
-  await expect(dialog.getByText(/See you tomorrow/)).toHaveCount(0);
-
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toHaveCount(0);
 });

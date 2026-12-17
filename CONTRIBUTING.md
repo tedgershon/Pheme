@@ -125,6 +125,18 @@ Use `pnpm format` for frontend formatting (Biome). For documentation-only
 changes, verify links, source claims and `git diff --check`; no runtime test
 additions are needed.
 
+Before adding a test, ask: **What regression would this new test catch that
+the existing suite would miss?** If the answer is a rule that a function
+computes, extend the unit test beside it. The page boundaries and pin
+distances of the leaderboard are cases in
+`frontend/src/lib/__tests__/points-page.test.ts`, so a new boundary is one more
+case there. Use Playwright for what only a browser does: navigation, focus,
+keyboard and touch input, state kept across pages, and what the user sees, as
+in `frontend/e2e/leaderboard/pagination.spec.ts`. When you merge or remove a
+test, name the check that still covers its regression. Do not remove a test
+that section 6 requires (matrix cells, error messages, no-leak checks) because
+another one looks similar.
+
 For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
 `scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
 root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
