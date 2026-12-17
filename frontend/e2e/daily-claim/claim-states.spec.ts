@@ -1,6 +1,8 @@
 // What the daily claim offers at each balance (#183): a full or partial claim
 // under the 5,000 cap, and a disabled action with the reason once the cap is
-// reached or today's claim is used, including while the popup is open.
+// reached or today's claim is used, including while the popup is open. The
+// first claim also checks the popup's view afterwards (#146): its confirmation,
+// the link onward and the × as the only control left.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
@@ -70,6 +72,16 @@ test("a full 1,000-coin claim from the popup", async ({
     .click();
   await expect(dialog.getByRole("heading")).toHaveText("+1,000 Tartan Coins");
   await expect(dialog.getByText("Balance 1,500.")).toBeVisible();
+
+  await expect(
+    dialog.getByRole("link", { name: "Make a prediction" }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(1);
+  await expect(dialog.getByRole("button")).toHaveCount(1);
+  await expect(dialog.getByText(/See you tomorrow/)).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("a 200-coin claim at 4,800, the room left under the cap", async ({
