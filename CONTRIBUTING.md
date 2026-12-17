@@ -83,6 +83,24 @@ it already covers the work. Keep issue references current when docs move.
    [.claude/settings.json](.claude/settings.json) blocks the reset for Claude
    Code agents and requires a prompt before any push.
 
+**Review comments.** Review the comments that the current change introduces,
+edits, or makes inaccurate. Leave alone comments that explain a non-obvious
+reason or external requirement. For example, the scoped
+`biome-ignore lint/correctness/noEmptyPattern` directives in
+`frontend/e2e/fixtures.ts` explain why Playwright needs the empty destructuring
+pattern.
+
+- When a comment states a durable, checkable requirement, enforce it with the
+  cheapest suitable existing mechanism (type, validation, test or lint rule),
+  then remove the redundant "keep in sync" wording. If that replacement is
+  declined or out of scope, keep any still-accurate warning and record the open
+  question in the issue or PR. An unverified or ambiguous comment does not
+  establish a new requirement on its own.
+- Keep task-specific corrections and rationale on the issue or PR. Promote one
+  to repository policy only after a maintainer confirms its scope, with an
+  example that should fail and a nearby valid change that should pass. Apply the
+  same standard to proposed lint rules.
+
 ## 5. Local checks
 
 From `backend/` with the virtual environment active:

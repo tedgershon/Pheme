@@ -54,7 +54,7 @@ export const TIME_ZONE_OPTIONS = [
   { value: "UTC", label: "UTC" },
 ];
 
-// Keep in sync with backend/schemas/market.py.
+// Mirrored by backend/schemas/market.py; backend/tests/test_market_limit_parity.py checks each value.
 export const MAX_MARKET_TITLE_LENGTH = 120;
 export const MAX_MARKET_DESCRIPTION_LENGTH = 800;
 export const MAX_MARKET_RESOLUTION_LENGTH = 800;
