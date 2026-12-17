@@ -78,22 +78,22 @@ Every error response uses this envelope. Framework routing errors return
 for a wrong method. Any other `HTTPException` that is not an `AppError` is a
 bug: it is reported and answered as `INTERNAL_ERROR` (500).
 
+<!-- BEGIN GENERATED error table: run `python tests/_error_table.py` from backend/ -->
 | Code | Status | Message |
 | --- | --- | --- |
 | `ADMIN_CANNOT_CHANGE_OWN_ROLE` | 400 | Cannot change your own role. |
 | `ADMIN_REQUIRED` | 403 | Admin access required. |
 | `ADMIN_RESOLUTION_CREATOR_RESTRICTED` | 403 | You cannot resolve a market you created. |
-| `PROPOSER_RESTRICTED` | 403 | Another participant must review your proposal. |
-| `CREATOR_FOLLOW_UP_UNAVAILABLE` | 409 | This market is no longer available for creator follow-up. |
 | `AUTH_PROFILE_INCOMPLETE` | 400 | User profile not found. Please complete onboarding. |
 | `BET_CREATOR_RESTRICTED` | 403 | You cannot bet on a market you created. |
 | `BET_INSUFFICIENT_BALANCE` | 409 | Insufficient Tartan Coin balance. |
 | `BET_INVALID_AMOUNT` | 400 | Bet amount must be positive. |
 | `CLAIM_ALREADY_TODAY` | 409 | Already claimed today. |
 | `CLAIM_AT_BALANCE_CAP` | 409 | Balance is at or above the 5,000 coin daily claim cap. |
-| `CONTACT_DELIVERY_FAILED` | 503 | We couldn't send your request. Try again in a few minutes. |
 | `COMMUNITY_VOTE_CREATOR_RESTRICTED` | 403 | Market creators cannot cast community votes on their own market. |
 | `COMMUNITY_VOTE_DUPLICATE` | 409 | You have already voted on this market's resolution. |
+| `CONTACT_DELIVERY_FAILED` | 503 | We couldn't send your request. Try again in a few minutes. |
+| `CREATOR_FOLLOW_UP_UNAVAILABLE` | 409 | This market is no longer available for creator follow-up. |
 | `DISPUTE_ALREADY_FILED` | 409 | You have already submitted a concern for this market. |
 | `DISPUTE_BETTOR_RESTRICTED` | 403 | Bettors cannot vote on disputes for markets they bet on. |
 | `DISPUTE_CREATOR_RESTRICTED` | 403 | Market creators cannot file or vote on disputes for their own market. |
@@ -112,16 +112,26 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `METHOD_NOT_ALLOWED` | 405 | Method not allowed. |
 | `MULTICHOICE_DISABLED` | 400 | Only binary YES/NO markets are supported. |
 | `NOTIFICATION_NOT_FOUND` | 404 | Notification not found. |
+| `PROPOSER_RESTRICTED` | 403 | Another participant must review your proposal. |
 | `RATE_LIMITED` | 429 | Too many requests. Try again later. |
 | `RESOLUTION_NOT_CREATOR` | 403 | Only the market creator can do this. |
 | `RESOLUTION_WINDOW_EXPIRED` | 409 | The resolution window has expired. |
 | `SUPER_ADMIN_REQUIRED` | 403 | Super admin access required. |
 | `USERNAME_TAKEN` | 409 | That username is taken. Choose another. |
+<!-- END GENERATED error table -->
 
 [`backend/tests/_user_messages.py`](../backend/tests/_user_messages.py) mirrors
 these messages. `test_endpoint_matrix.py` fails when an `AppError` message is
 missing from it, or when a domain code has a second message or a second status.
-Change a message or status in the router, that file and this table together.
+The table is generated from that file and the statuses in the backend source.
+After changing a message or status in the router and that file, run this from
+`backend/`:
+
+```sh
+python tests/_error_table.py
+```
+
+`test_error_table.py`, part of `pytest`, fails when the committed table differs.
 
 The frontend shows `userMessage` as the backend wrote it and does not reword it
 for any code. Two documented adjustments apply: field errors drop Pydantic's

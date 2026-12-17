@@ -1,4 +1,7 @@
-<!-- Format rules and a filled-in example: CONTRIBUTING.md section 7.
+<!-- Commit and title rules: CONTRIBUTING.md section 7. Keep the sections in
+     this order. Write plain factual prose with exact commands and test counts.
+     Add another section only for reference material, such as an audited route
+     inventory table. No emoji, summary banners or generated-by footers.
      Delete these comments before submitting. -->
 
 ## What

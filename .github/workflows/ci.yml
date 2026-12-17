@@ -28,6 +28,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The migration check compares the PR head with its merge base.
+          fetch-depth: 0
+      # Git only, so both run before anything is installed or started.
+      - name: Test the migration immutability check
+        run: python3 scripts/db/test_check_migrations_immutable.py
+      - name: Check that merged migrations are unchanged
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          # The PR's own head, not the merge commit GitHub checks out.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/db/check_migrations_immutable.py --base origin/main --head "$HEAD_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
