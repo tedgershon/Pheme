@@ -3,7 +3,7 @@
 // for protected routes is in page-gating/ (#15); the last test here covers
 // what happens when the server fails.
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page, Response } from "@playwright/test";
 import {
   actAndAwaitResponse,
   changeRequest,
@@ -13,6 +13,7 @@ import {
   RAW_ERROR_MARKERS,
 } from "../error-toasts/helpers";
 import { expect, test } from "../fixtures";
+import { MARKERS, marker } from "../page-gating/matrix";
 import { localStack, ROLE_IDS } from "../support/local-stack";
 import { productionOnly, REQUIRE_PRODUCTION } from "../support/production";
 
@@ -43,6 +44,24 @@ function requireProductionBuild(html: string) {
   );
 }
 
+/**
+ * A redirect, an error page or a guest render holds no token either, so a
+ * token check only counts on the requested page itself, rendered signed in.
+ */
+async function expectSignedInPage(
+  page: Page,
+  response: Response | null,
+  path: string,
+  heading: Locator,
+) {
+  expect(response?.status(), `${path} answered`).toBe(200);
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(heading).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Account menu" }),
+  ).toBeVisible();
+}
+
 const SIGNED_IN_PAGES = [
   "/",
   "/portfolio",
@@ -55,13 +74,13 @@ test.describe("no session token in the rendered page", () => {
   for (const path of SIGNED_IN_PAGES) {
     test(`${path}`, async ({ page, signInAs, accessTokenFor }) => {
       await signInAs("user");
-      // An error page or a signed-out render holds no token either, so the
-      // check only counts once the signed-in page has rendered.
       const response = await page.goto(path);
-      expect(response?.status()).toBe(200);
-      await expect(
-        page.getByRole("button", { name: "Account menu" }),
-      ).toBeVisible();
+      await expectSignedInPage(
+        page,
+        response,
+        path,
+        marker(page, MARKERS[path]),
+      );
       await page.waitForLoadState("networkidle");
       const html = await renderedPage(page);
       requireProductionBuild(html);
@@ -81,10 +100,14 @@ test.describe("no session token in the rendered page", () => {
   }) => {
     const market = await seedMarket({ status: "open", creatorRole: "admin" });
     await signInAs("user");
-    await page.goto(`/markets/${market.slug}`);
-    await expect(
+    const path = `/markets/${market.slug}`;
+    const response = await page.goto(path);
+    await expectSignedInPage(
+      page,
+      response,
+      path,
       page.getByRole("heading", { name: market.title }),
-    ).toBeVisible();
+    );
     await page.waitForLoadState("networkidle");
     const html = await renderedPage(page);
     requireProductionBuild(html);
