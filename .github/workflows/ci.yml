@@ -206,6 +206,9 @@ jobs:
       # Servers are started explicitly below; Playwright does not start its own.
       PLAYWRIGHT_BASE_URL: http://localhost:3000
       E2E_API_URL: http://localhost:8000
+      # The frontend below is a production build, so the session-token checks
+      # in e2e/hygiene/ fail instead of skipping if a dev server answers.
+      E2E_REQUIRE_PRODUCTION: "1"
     steps:
       - uses: actions/checkout@v4
 

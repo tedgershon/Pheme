@@ -213,7 +213,9 @@ response so a test can also assert the status.
 cookies, which include the session, into the page's inline debug data, so
 those tests skip themselves on a dev server and run on production builds. Run
 them locally with `pnpm e2e:prod`, which builds and serves the frontend as CI
-does (see [frontend/README.md](../README.md#running-e2e-tests)).
+does (see [frontend/README.md](../README.md#running-e2e-tests)). Under
+`pnpm e2e:prod`, or with `E2E_REQUIRE_PRODUCTION=1` as in CI, the six tests
+fail on a dev server instead of skipping (`support/production.ts`).
 
 `UNAUTHORIZED` is not a message on the page: the client refreshes the session
 and retries once, then sends the user to `/sign-in` and back afterwards

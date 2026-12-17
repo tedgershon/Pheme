@@ -133,7 +133,11 @@ into the stack's directory under `.next-e2e/` with local keys, then starts
 the production server on port 3100 by default.
 The build takes a few minutes. Run it before opening a PR that touches what
 pages render; the session-token checks in `e2e/hygiene/` skip on `next dev`
-and run only here and in CI. It never reuses a frontend on port 3100, since
+and run only here and in CI. Because `pnpm e2e:prod` promises them, they fail
+instead of skipping if a dev server renders the page, for example when
+`PLAYWRIGHT_BASE_URL` points at `pnpm dev`. `E2E_REQUIRE_PRODUCTION=1` does
+the same for any invocation, and CI sets it. `pnpm e2e` still skips them on a
+dev server, managed or your own. It never reuses a frontend on port 3100, since
 that could be a dev server or an older build; stop it first. Arguments pass
 through as with `pnpm e2e`, for example `pnpm e2e:prod e2e/hygiene/`.
 

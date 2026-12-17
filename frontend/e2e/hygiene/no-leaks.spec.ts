@@ -14,6 +14,7 @@ import {
 } from "../error-toasts/helpers";
 import { expect, test } from "../fixtures";
 import { localStack, ROLE_IDS } from "../support/local-stack";
+import { productionOnly, REQUIRE_PRODUCTION } from "../support/production";
 
 /** Rough shape of a JWT: a base64url header, which always starts "eyJ". */
 const JWT_SHAPE = /eyJ[a-zA-Z0-9_-]{20,}/;
@@ -27,10 +28,17 @@ async function renderedPage(page: Page) {
  * `next dev` serializes request cookies, which include the session, into the
  * page's inline debug data. A production build does not (CI and
  * `pnpm e2e:prod` run one), so the token checks only mean something there.
+ * They skip on a dev server, and fail on one when the run promised production.
  */
-function skipOnDevServer(html: string) {
+function requireProductionBuild(html: string) {
+  const outcome = productionOnly(html);
+  if (outcome === "fail") {
+    throw new Error(
+      `${REQUIRE_PRODUCTION}=1 (set by \`pnpm e2e:prod\` and CI) requires a production build, but the page came from a Next dev server. Stop the dev server on the frontend port, or unset PLAYWRIGHT_BASE_URL so the run builds its own.`,
+    );
+  }
   test.skip(
-    /hmr-client|webpack-hmr/.test(html),
+    outcome === "skip",
     "Next dev server puts request cookies in the page's debug data; run `pnpm e2e:prod` to check a production build.",
   );
 }
@@ -47,10 +55,16 @@ test.describe("no session token in the rendered page", () => {
   for (const path of SIGNED_IN_PAGES) {
     test(`${path}`, async ({ page, signInAs, accessTokenFor }) => {
       await signInAs("user");
-      await page.goto(path);
+      // An error page or a signed-out render holds no token either, so the
+      // check only counts once the signed-in page has rendered.
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(
+        page.getByRole("button", { name: "Account menu" }),
+      ).toBeVisible();
       await page.waitForLoadState("networkidle");
       const html = await renderedPage(page);
-      skipOnDevServer(html);
+      requireProductionBuild(html);
 
       // The Supabase anon key is a JWT too, and is public by design.
       const withoutAnonKey = html.replaceAll(localStack().anonKey, "");
@@ -73,7 +87,7 @@ test.describe("no session token in the rendered page", () => {
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
     const html = await renderedPage(page);
-    skipOnDevServer(html);
+    requireProductionBuild(html);
 
     expect(html.replaceAll(localStack().anonKey, "")).not.toMatch(JWT_SHAPE);
     expect(html).not.toContain(await accessTokenFor("user"));
