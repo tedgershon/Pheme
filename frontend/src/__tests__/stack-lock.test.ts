@@ -46,8 +46,12 @@ beforeEach(async () => {
   probes = [];
   http = httpServer((req, res) => {
     probes.push(req.url ?? "");
-    res.setHeader("Content-Type", "text/html");
-    res.end('<script src="/_next/static/chunks/hmr-client.js"></script>');
+    if (req.url === "/api/build-mode") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ mode: "development" }));
+    } else {
+      res.end("ready");
+    }
   });
   serverUrl = `http://127.0.0.1:${await listen(http)}`;
   // Exercise the repository config loader. All servers, results and fixture
@@ -59,7 +63,7 @@ beforeEach(async () => {
 import base from ${JSON.stringify(base)};
 export default { ...base, testDir: ".",
   globalSetup: process.env.TEST_REAL_SETUP ? ${JSON.stringify(path.join(frontend, "e2e/global-setup.ts"))} : process.env.TEST_GLOBAL_SETUP, timeout: 15000, retries: 0, reporter: "list",
-  webServer: process.env.TEST_MANAGED_SERVER ? [base.webServer[0]] :
+  webServer: process.env.TEST_REAL_SETUP ? undefined : process.env.TEST_MANAGED_SERVER ? [base.webServer[0]] :
     process.env.TEST_STARTUP_FAILURE ? { command: "exit 7", wait: { stdout: /ready/ } } :
     { url: ${JSON.stringify(serverUrl)}, command: "unused", reuseExistingServer: true } };
 `,
@@ -199,6 +203,7 @@ it("rejects an external dev server for a focused production run", async () => {
     );
     expect(result.code).toBe(1);
     expect(result.output).toContain("requires a production build");
+    expect(probes).toEqual(["/api/build-mode"]);
     expect(existsSync(path.join(tmp, "ready"))).toBe(false);
   } finally {
     for (const socket of sockets) socket.destroy();

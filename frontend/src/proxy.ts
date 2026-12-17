@@ -11,6 +11,10 @@ import {
 import { supabaseFetch } from "./lib/supabase-fetch";
 
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === "/api/build-mode") {
+    return NextResponse.next();
+  }
+
   const pathname = request.nextUrl.pathname;
   const isWithin = (route: string) =>
     pathname === route || pathname.startsWith(`${route}/`);

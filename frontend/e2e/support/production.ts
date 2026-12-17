@@ -1,50 +1,34 @@
-// Checks that only mean something on a production build. `next dev` copies
-// request cookies, which include the session, into the page's inline debug
-// data, so a session-token check on a dev server proves nothing.
+const BUILD_MODE = "PHEME_E2E_BUILD_MODE";
+const REQUIRE_PRODUCTION = "E2E_REQUIRE_PRODUCTION";
 
-/** Markup only a Next.js dev server renders: its hot-reload client. */
-export const DEV_SERVER_MARKUP = /hmr-client|webpack-hmr/;
+type BuildMode = "production" | "development";
 
-/**
- * Set to "1" when the run promises production coverage. `pnpm e2e:prod` sets
- * it (playwright.config.mts) and CI sets it for its production build.
- */
-export const REQUIRE_PRODUCTION = "E2E_REQUIRE_PRODUCTION";
-
-/**
- * What a production-only check does with a page: run it, skip it on a dev
- * server, or fail when the run promised a production build and got a dev
- * server instead.
- */
-export function productionOnly(
-  html: string,
-  env: Record<string, string | undefined> = process.env,
-): "run" | "skip" | "fail" {
-  if (!DEV_SERVER_MARKUP.test(html)) return "run";
-  return env[REQUIRE_PRODUCTION] === "1" ? "fail" : "skip";
-}
-
-export function productionRequiredError() {
-  return new Error(
-    `${REQUIRE_PRODUCTION}=1 requires a production build, but the page came from a Next dev server. Start an external production build or use the managed production run.`,
-  );
-}
-
-/** Check the actual server even when a test filter excludes the hygiene suite. */
 export async function checkProductionFrontend(baseURL: string) {
-  if (process.env[REQUIRE_PRODUCTION] !== "1") return;
-  const response = await fetch(new URL("/", baseURL), {
+  const response = await fetch(new URL("/api/build-mode", baseURL), {
     redirect: "error",
     signal: AbortSignal.timeout(60_000),
   });
-  if (
-    !response.ok ||
-    !response.headers.get("content-type")?.includes("text/html")
-  ) {
+  const body = response.ok ? await response.json().catch(() => null) : null;
+  const mode = body?.mode;
+  if (mode !== "production" && mode !== "development") {
     throw new Error(
-      `Could not verify the frontend build at ${baseURL} (HTTP ${response.status}).`,
+      `Could not confirm the frontend build mode at ${baseURL} (HTTP ${response.status}). Use a frontend built from this checkout.`,
     );
   }
-  if (productionOnly(await response.text()) === "fail")
-    throw productionRequiredError();
+  if (process.env[REQUIRE_PRODUCTION] === "1" && mode !== "production") {
+    throw new Error(
+      `${REQUIRE_PRODUCTION}=1 requires a production build. Start an external production build or use the managed production run.`,
+    );
+  }
+  process.env[BUILD_MODE] = mode;
+}
+
+export function frontendBuildMode(): BuildMode {
+  const mode = process.env[BUILD_MODE];
+  if (mode !== "production" && mode !== "development") {
+    throw new Error(
+      "Playwright setup did not confirm the frontend build mode.",
+    );
+  }
+  return mode;
 }
