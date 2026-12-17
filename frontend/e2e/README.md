@@ -6,6 +6,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 
 - `fixtures.ts`, `global-setup.ts`, `support/`: harness and fixtures.
 - `smoke/`: one test per fixture.
+- `betting/`: a YES bet from the market page: the success note, navbar
+  balance and Yes Pool update, the stored balance and the public bet list
+  hold it, and a reload shows the same.
 - `page-gating/`: [AUTHZ_MATRIX.md](../../docs/AUTHZ_MATRIX.md) section 5.
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).
@@ -121,7 +124,7 @@ What each cell checks:
 - `render` / `render-readonly`: the page answers 200 with no redirect, its
   marker heading is visible, and the browser stays on the page. The
   read-only control checks belong to the section 6 suite (#16).
-- `redirect→/sign-in` / `redirect→/`: **no flash**. The first response to the
+- `redirectâ†’/sign-in` / `redirectâ†’/`: **no flash**. The first response to the
   requested URL must already be a redirect; for `anon`, every redirect body
   must also lack the protected page's marker. The browser then shows the
   destination's marker and none of the protected page's. A client-side
@@ -144,7 +147,7 @@ as a deliberate policy change, and update AUTHZ_MATRIX.md in the same PR.
 `controls/` checks the section 6 tables: `market-detail.spec.ts` (6a),
 `global-nav.spec.ts` (6b) and `admin-pages.spec.ts` (6c). Each row's tests sit
 in `describeControl(section, rowName, ...)`, where `rowName` is the row's first
-cell without backticks. **Add a 6a–6c row and its `describeControl()` call
+cell without backticks. **Add a 6aâ€“6c row and its `describeControl()` call
 together**: `coverage.spec.ts` fails when a row has no call, and a call whose
 name is not a row fails on its own.
 `role-preview.spec.ts` covers what the admin role-preview toggle hides and
@@ -213,7 +216,10 @@ response so a test can also assert the status.
 cookies, which include the session, into the page's inline debug data, so
 those tests skip themselves on a dev server and run on production builds. Run
 them locally with `pnpm e2e:prod`, which builds and serves the frontend as CI
-does (see [frontend/README.md](../README.md#running-e2e-tests)).
+does (see [frontend/README.md](../README.md#running-e2e-tests)). Under
+`pnpm e2e:prod`, or with `E2E_REQUIRE_PRODUCTION=1` as in CI, setup
+rejects a dev server even if none of the six tests are selected
+(`support/production.ts`).
 
 `UNAUTHORIZED` is not a message on the page: the client refreshes the session
 and retries once, then sends the user to `/sign-in` and back afterwards

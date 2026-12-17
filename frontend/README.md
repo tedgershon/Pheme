@@ -133,15 +133,24 @@ into the stack's directory under `.next-e2e/` with local keys, then starts
 the production server on port 3100 by default.
 The build takes a few minutes. Run it before opening a PR that touches what
 pages render; the session-token checks in `e2e/hygiene/` skip on `next dev`
-and run only here and in CI. It never reuses a frontend on port 3100, since
+and run here and in CI. `pnpm e2e:prod` rejects a dev server during setup,
+including with an external `PLAYWRIGHT_BASE_URL` or a test filter that excludes
+the hygiene suite. `E2E_REQUIRE_PRODUCTION=1` enables the same check and CI
+sets it. Setup reads `/api/build-mode` without rendering an application
+page or contacting the backend. Use a frontend from this checkout when
+supplying your own server. `pnpm e2e` still skips them on a
+dev server, managed or your own. It never reuses a frontend on port 3100, since
 that could be a dev server or an older build; stop it first. Arguments pass
 through as with `pnpm e2e`, for example `pnpm e2e:prod e2e/hygiene/`.
 
 To test servers you started yourself, set `PLAYWRIGHT_BASE_URL` and
 `E2E_API_URL`; both must use the local stack. CI does this with a production
-build. Your backend then reads `backend/.env`, so for the contact tests run
-`python scripts/configure_local_env.py --mail mailpit` first; managed servers
-set the test mailbox themselves. Every invocation, including one with `CI=1`,
+build. Your backend then reads `backend/.env`; managed servers set the test
+mailbox themselves. For the contact tests, export the `CONTACT_*` values that
+`playwright.config.mts` gives the managed backend, which override the file
+without changing it. `python scripts/configure_local_env.py --mail mailpit`
+also works, but it replaces every `contact_*` value in `backend/.env`,
+including a custom SMTP password. Every invocation, including one with `CI=1`,
 keeps traces, screenshots and video in its own directory under `test-results/`
 and an HTML report under `playwright-report/`. Open one with
 `pnpm exec playwright show-report playwright-report/<run-id>`. Setting

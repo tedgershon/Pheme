@@ -103,10 +103,11 @@ pattern.
 
 ## 5. Local checks
 
-From `backend/` with the virtual environment active:
+From `backend/`, with the repository-root virtual environment from the
+[backend setup](backend/README.md#setup) active (`requirements-dev.txt`, as CI
+installs it):
 
 ```sh
-pip install ruff==0.17.1 pytest==9.1.1
 ruff check .
 pytest
 ```
@@ -160,7 +161,9 @@ For changes to browser-side ownership (`frontend/e2e/support/`,
 `PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts`
 from `frontend/` with Docker running and Playwright's Chromium installed. It
 drives real Chromium pages against disposable loopback services and Docker
-claims.
+claims. For changes to `scripts/db/verify_stack.py`, which starts and stops a
+checkout's disposable verification project, run
+`python scripts/db/test_verify_stack.py`; it needs no Docker.
 
 For database migration or SQL test changes, install the root lockfile with
 `npm ci`, start Docker, and run `python scripts/db/test_migrations.py` from the

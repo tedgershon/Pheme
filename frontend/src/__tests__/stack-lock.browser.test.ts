@@ -8,7 +8,7 @@ import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pythonPath, REPO_ROOT } from "../../e2e/support/local-stack";
 
 const enabled = process.env.PHEME_TEST_BROWSER_OWNERSHIP === "1";
@@ -574,3 +574,94 @@ test("the context closes during a write", async ({ page }) => {
     expect((await successor(api)).code).toBe(2);
   }, 120_000);
 });
+
+it.skipIf(!enabled).each(["redirect", "guest"] as const)(
+  "rejects a signed-in page that changes to %s before capture",
+  async (change) => {
+    const { chromium } = await import("@playwright/test");
+    const { captureSignedInPage } = await import(
+      "../../e2e/support/signed-in-page"
+    );
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.route("http://capture.test/**", async (route) => {
+        const signedIn = new URL(route.request().url()).pathname === "/profile";
+        await route.fulfill({
+          contentType: "text/html",
+          body: signedIn
+            ? '<h1>Profile</h1><button aria-label="Account menu">Account</button>'
+            : "<h1>Sign in</h1>",
+        });
+      });
+      const response = await page.goto("http://capture.test/profile");
+      const heading = page.getByRole("heading", { name: "Profile" });
+      const html = await captureSignedInPage(
+        page,
+        response,
+        "/profile",
+        heading,
+      );
+      expect(html).toContain("Account menu");
+      const secondResponse = await page.goto("http://capture.test/profile");
+      await page.evaluate((change) => {
+        setTimeout(() => {
+          if (change === "redirect") location.assign("/sign-in");
+          else document.querySelector("button")?.remove();
+        }, 50);
+      }, change);
+      await expect(
+        captureSignedInPage(page, secondResponse, "/profile", heading),
+      ).rejects.toThrow(change === "redirect" ? "toHaveURL" : "toBeVisible");
+    } finally {
+      await browser.close();
+    }
+  },
+  20_000,
+);
+
+it.skipIf(!enabled)(
+  "rejects a guest transition after visible markers passed",
+  async () => {
+    const { chromium } = await import("@playwright/test");
+    const { captureSignedInPage } = await import(
+      "../../e2e/support/signed-in-page"
+    );
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.route("http://capture.test/profile", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: '<h1>Profile</h1><button aria-label="Account menu">Account</button>',
+        }),
+      );
+      const response = await page.goto("http://capture.test/profile");
+      const evaluate = page.evaluate.bind(page);
+      const capture = vi
+        .spyOn(page, "evaluate")
+        .mockImplementationOnce(async (fn, arg) => {
+          // The helper has found both elements. Detach the menu before its one
+          // document evaluation, leaving the pathname and heading intact.
+          await evaluate(() => document.querySelector("button")?.remove());
+          return evaluate(fn, arg);
+        });
+      try {
+        await expect(
+          captureSignedInPage(
+            page,
+            response,
+            "/profile",
+            page.getByRole("heading"),
+          ),
+        ).rejects.toThrow("/profile was signed in at capture");
+        expect(capture).toHaveBeenCalledTimes(1);
+      } finally {
+        capture.mockRestore();
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+  20_000,
+);

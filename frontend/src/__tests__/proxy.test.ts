@@ -77,6 +77,12 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+it("passes the build-mode probe through without contacting Auth", async () => {
+  const response = await proxy(request("/api/build-mode"));
+  expect(response.headers.get("x-middleware-next")).toBe("1");
+  expect(createServerClient).not.toHaveBeenCalled();
+});
+
 describe("server page gates (AUTHZ_MATRIX section 5)", () => {
   it.each([...memberPages, "/portfolio/", "/profile/nested"])(
     "redirects anonymous %s to /sign-in before rendering, returning to the path",

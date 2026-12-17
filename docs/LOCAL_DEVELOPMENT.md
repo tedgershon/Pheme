@@ -59,10 +59,13 @@ Optional Studio log analytics is disabled; application Sentry can remain unset.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
 .venv/Scripts/python.exe scripts/configure_local_env.py
 pnpm --dir frontend install --frozen-lockfile
 ```
+
+This is the same root environment the backend checks and the browser tests
+use ([backend setup](../backend/README.md#setup)).
 
 The environment helper preserves unrelated settings and writes local keys to
 ignored `backend/.env` and `frontend/.env.local`. It never prints credentials.
@@ -129,7 +132,7 @@ to that origin. Stop the applications with Ctrl+C and Supabase with
 ### One command for both servers (macOS, Linux, WSL)
 
 With a virtual environment at `.venv/` (`python3 -m venv .venv` and
-`.venv/bin/pip install -r backend/requirements.txt`), run from the repository
+`.venv/bin/pip install -r backend/requirements-dev.txt`), run from the repository
 root:
 
 ```sh

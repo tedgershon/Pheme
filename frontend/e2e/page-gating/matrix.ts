@@ -70,7 +70,7 @@ export function readPageMatrix(): Map<string, Record<MatrixRole, PageCell>> {
 }
 
 /** Heading that only the page itself renders (never the shared shell). */
-const MARKERS: Record<string, string> = {
+export const MARKERS: Record<string, string> = {
   "/": "What's happening at CMU?",
   "/markets": "Markets",
   "/markets/[category]": "Markets",
@@ -102,7 +102,7 @@ const SAMPLE_PATHS: Record<string, string> = {
   "/leaderboard/[[...filters]]": "/leaderboard/month/greek-life",
 };
 
-function marker(page: Page, name: string) {
+export function marker(page: Page, name: string) {
   return page.getByRole("heading", { level: 1, name, exact: true });
 }
 

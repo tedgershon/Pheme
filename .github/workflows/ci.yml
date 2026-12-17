@@ -52,6 +52,8 @@ jobs:
         run: python scripts/db/test_sql_harness.py
       - name: Test stack ownership claims
         run: python scripts/db/test_stack_lock.py
+      - name: Check the verification stack's ownership rules
+        run: python scripts/db/test_verify_stack.py
       # The harness's ports (config.toml's plus 10,000) lie in Linux's ephemeral
       # range (32768-60999), so an outbound connection, such as one of the
       # parallel image pulls, can hold one just before its container binds it.
@@ -206,6 +208,9 @@ jobs:
       # Servers are started explicitly below; Playwright does not start its own.
       PLAYWRIGHT_BASE_URL: http://localhost:3000
       E2E_API_URL: http://localhost:8000
+      # The frontend below is a production build, so the session-token checks
+      # in e2e/hygiene/ fail instead of skipping if a dev server answers.
+      E2E_REQUIRE_PRODUCTION: "1"
     steps:
       - uses: actions/checkout@v4
 

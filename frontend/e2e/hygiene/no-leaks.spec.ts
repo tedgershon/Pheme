@@ -13,7 +13,10 @@ import {
   RAW_ERROR_MARKERS,
 } from "../error-toasts/helpers";
 import { expect, test } from "../fixtures";
+import { MARKERS, marker } from "../page-gating/matrix";
 import { localStack, ROLE_IDS } from "../support/local-stack";
+import { frontendBuildMode } from "../support/production";
+import { captureSignedInPage } from "../support/signed-in-page";
 
 /** Rough shape of a JWT: a base64url header, which always starts "eyJ". */
 const JWT_SHAPE = /eyJ[a-zA-Z0-9_-]{20,}/;
@@ -23,15 +26,10 @@ async function renderedPage(page: Page) {
   return page.content();
 }
 
-/**
- * `next dev` serializes request cookies, which include the session, into the
- * page's inline debug data. A production build does not (CI and
- * `pnpm e2e:prod` run one), so the token checks only mean something there.
- */
-function skipOnDevServer(html: string) {
+function skipDevelopmentBuild() {
   test.skip(
-    /hmr-client|webpack-hmr/.test(html),
-    "Next dev server puts request cookies in the page's debug data; run `pnpm e2e:prod` to check a production build.",
+    frontendBuildMode() === "development",
+    "Next dev server puts request cookies in the page's debug data. Use pnpm e2e:prod to check a production build.",
   );
 }
 
@@ -46,11 +44,15 @@ const SIGNED_IN_PAGES = [
 test.describe("no session token in the rendered page", () => {
   for (const path of SIGNED_IN_PAGES) {
     test(`${path}`, async ({ page, signInAs, accessTokenFor }) => {
+      skipDevelopmentBuild();
       await signInAs("user");
-      await page.goto(path);
-      await page.waitForLoadState("networkidle");
-      const html = await renderedPage(page);
-      skipOnDevServer(html);
+      const response = await page.goto(path);
+      const html = await captureSignedInPage(
+        page,
+        response,
+        path,
+        marker(page, MARKERS[path]),
+      );
 
       // The Supabase anon key is a JWT too, and is public by design.
       const withoutAnonKey = html.replaceAll(localStack().anonKey, "");
@@ -65,15 +67,17 @@ test.describe("no session token in the rendered page", () => {
     seedMarket,
     accessTokenFor,
   }) => {
+    skipDevelopmentBuild();
     const market = await seedMarket({ status: "open", creatorRole: "admin" });
     await signInAs("user");
-    await page.goto(`/markets/${market.slug}`);
-    await expect(
+    const path = `/markets/${market.slug}`;
+    const response = await page.goto(path);
+    const html = await captureSignedInPage(
+      page,
+      response,
+      path,
       page.getByRole("heading", { name: market.title }),
-    ).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    const html = await renderedPage(page);
-    skipOnDevServer(html);
+    );
 
     expect(html.replaceAll(localStack().anonKey, "")).not.toMatch(JWT_SHAPE);
     expect(html).not.toContain(await accessTokenFor("user"));

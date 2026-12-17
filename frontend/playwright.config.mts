@@ -91,9 +91,12 @@ const ownership = {
 };
 
 // `pnpm e2e:prod` serves a production build instead of `next dev`, as CI does.
-// The session-token checks in hygiene/ only run on a production build.
-const productionBuild =
-  managedServers && process.env.npm_lifecycle_event === "e2e:prod";
+// The session-token checks in hygiene/ only run on a production build. It
+// promises them even with servers started elsewhere, so they fail on a dev
+// server instead of skipping (e2e/support/production.ts).
+const promisesProduction = process.env.npm_lifecycle_event === "e2e:prod";
+if (promisesProduction) process.env.E2E_REQUIRE_PRODUCTION = "1";
+const productionBuild = managedServers && promisesProduction;
 const frontendPort = new URL(baseURL).port;
 
 const frontendEnv = {
