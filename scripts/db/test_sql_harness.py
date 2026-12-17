@@ -1,5 +1,7 @@
 """Check the migration harness's own safeguards. Needs no Docker, database or npm packages."""
 
+import io
+import json
 import os
 import subprocess
 import sys
@@ -9,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import settlement_replay as replay
 import test_migrations as harness
 
 HERE = Path(__file__).resolve().parent
@@ -111,6 +114,52 @@ class DisposableProject(TemporaryCase):
                     harness.bootstrap()
                 cli.assert_not_called()
                 self.assertFalse(harness.WORK.exists())
+
+
+class ReplaySessions(unittest.TestCase):
+    def test_close_lets_communicate_finish_stdin(self):
+        with subprocess.Popen(
+            [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        ) as process:
+            session = replay.Session("test", lambda: process, None)
+            session.send("hello")
+            self.assertEqual(session.close(), ("hello\n", ""))
+
+    def test_failed_connect_preserves_error_if_termination_also_fails(self):
+        process = mock.Mock(stdin=io.StringIO(), returncode=0)
+        process.poll.return_value = None
+        probe = RuntimeError("failed activity probe")
+        psql = mock.Mock(side_effect=[probe, RuntimeError("failed backend termination")])
+        with self.assertRaises(RuntimeError) as raised, replay.replay_sessions(
+            psql, lambda: process
+        ) as (start, _, _):
+            start("test")
+        self.assertIs(raised.exception, probe)
+        self.assertIn("failed backend termination", raised.exception.__notes__[0])
+        process.communicate.assert_called_once_with(timeout=30)
+
+    def test_close_failure_still_closes_other_sessions(self):
+        first = mock.Mock(stdin=io.StringIO(), returncode=1)
+        first.communicate.return_value = "", "failed subprocess"
+        second = mock.Mock(stdin=io.StringIO(), returncode=0)
+        second.communicate.return_value = "", ""
+        first.poll.return_value = second.poll.return_value = None
+        start_process = mock.Mock(side_effect=[first, second])
+        with self.assertRaises(ExceptionGroup), replay.replay_sessions(
+            lambda *_: "idle||", start_process
+        ) as (start, _, _):
+            start("first")
+            start("second")
+        second.communicate.assert_called_once_with(timeout=30)
+
+    def test_wrong_credit_recipient_is_rejected(self):
+        trace = json.loads(replay.TRACE.read_text(encoding="utf-8"))
+        market = trace["steps"][-1]["market"]
+        market["credits"][0]["user"] = "u1"
+        with self.assertRaisesRegex(AssertionError, "Credit recipient"):
+            replay.expected_rows(trace, market)
 
 
 class OptimizedPython(unittest.TestCase):

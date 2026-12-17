@@ -60,13 +60,13 @@ def cli(*args, fail=False):
 PSQL = ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres"]
 
 
-def psql_result(sql):
+def psql_result(sql, *, timeout=None):
     return lease.run([*PSQL, "-v", "ON_ERROR_STOP=1"], input=sql, text=True, encoding="utf-8",
-                     capture_output=True, cwd=ROOT)
+                     capture_output=True, cwd=ROOT, timeout=timeout)
 
 
-def psql(sql, *, fail=False):
-    return output(psql_result(sql), fail)
+def psql(sql, *, fail=False, timeout=None):
+    return output(psql_result(sql, timeout=timeout), fail)
 
 
 def psql_session():
@@ -75,7 +75,9 @@ def psql_session():
     Errors do not end it, so a failed statement leaves its transaction to roll back.
     """
     psql("SELECT 1")  # refuses to start once the claim is lost
-    return subprocess.Popen(lease.guarded_exec(PSQL), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    options = "-c statement_timeout=60s -c idle_in_transaction_session_timeout=120s"
+    args = [*PSQL[:3], "-e", f"PGOPTIONS={options}", *PSQL[3:]]
+    return subprocess.Popen(lease.guarded_exec(args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT)
 
 

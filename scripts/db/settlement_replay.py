@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import contextmanager
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from pathlib import Path
+from subprocess import TimeoutExpired
 
 ROOT = Path(__file__).resolve().parents[2]
 TRACE = ROOT / "scripts/formal/settlement_trace.json"
@@ -42,6 +44,8 @@ class Session:
         self.name = f"settlement-replay-{name}"
         self.psql = psql
         self.process = start()
+
+    def connect(self):
         self.send(f"SET application_name = '{self.name}';")
         self.wait("connect", lambda row: row and row[0] == "idle")
 
@@ -77,14 +81,54 @@ class Session:
         raise AssertionError(f"{self.name} did not {what} within {timeout} s: {row}")
 
     def close(self):
-        if self.process.poll() is None:
-            self.process.stdin.close()
+        try:
+            out, err = self.process.communicate(timeout=30)
+        except TimeoutExpired:
+            self.process.kill()
+            self.process.communicate(timeout=5)
+            raise
+        if self.process.returncode:
+            raise RuntimeError(f"{self.name} exited with {self.process.returncode}: {err}")
+        return out, err
+
+
+@contextmanager
+def replay_sessions(psql, start):
+    sessions = {}
+    outputs = {}
+
+    def open_session(name):
+        if name not in sessions:
+            # Register the process before the first I/O so a failed probe still closes it.
+            session = sessions[name] = Session(name, start, psql)
+            session.connect()
+        return sessions[name]
+
+    def close_sessions():
+        errors = []
+        for name, session in sessions.items():
             try:
-                return self.process.communicate(timeout=30)
-            except Exception:
-                self.process.kill()
-                raise
-        return self.process.communicate()
+                outputs[name] = session.close()
+            except Exception as exc:  # noqa: BLE001 - close the remaining sessions before reporting failures
+                errors.append(exc)
+        return errors
+
+    try:
+        yield open_session, sessions, outputs
+    except BaseException as original:
+        try:
+            if sessions:
+                psql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                     "WHERE application_name LIKE 'settlement-replay-%'", timeout=10)
+        except Exception as exc:  # noqa: BLE001 - keep the original replay failure
+            original.add_note(f"Could not terminate replay database sessions: {exc}")
+        finally:
+            for exc in close_sessions():
+                original.add_note(f"Could not close a replay session: {exc}")
+        raise
+    else:
+        if errors := close_sessions():
+            raise ExceptionGroup("Could not close replay sessions", errors)
 
 
 def quoted(value):
@@ -119,16 +163,20 @@ def expected_rows(trace, market):
     for credit in market["credits"]:
         kind, covers = credit["kind"], credit["covers"]
         if kind == "vote_reward":
+            assert credit["user"] == "voters" and covers == ["voters"], credit
             winners = trace["voters"][market["resolved_outcome"]]
             each = (total * Decimal("0.04") / len(winners)).quantize(CENT, ROUND_HALF_UP)
             rows += [(SQL_TYPE[kind], voter, each) for voter in winners]
             continue
+        recipient = USERS[credit["user"]]
+        assert covers and all(owner[s] == recipient for s in covers), (
+            f"Credit recipient does not own the covered stakes: {credit}")
         stake = sum(STAKE[s] for s in covers)
         if kind == "payout":
             amount = (stake * (total / winning)).quantize(CENT, ROUND_DOWN)
         else:
             amount = stake
-        rows.append((SQL_TYPE[kind], owner[covers[0]], amount))
+        rows.append((SQL_TYPE[kind], recipient, amount))
     return rows
 
 
@@ -156,7 +204,6 @@ def verify(psql, read_sql, start_session):
     cutoffs = {tuple(order[i:]): created[i - 1] for i in range(1, len(order))}
     cutoffs[tuple(order)] = psql(f"SELECT {quoted(created[0])}::timestamptz - interval '1 microsecond'")
 
-    sessions = {}
     calls = {}
 
     def committed():
@@ -200,7 +247,7 @@ def verify(psql, read_sql, start_session):
             assert balance == before - placed[user] + credited, (
                 f"{where}: {user} balance {balance}, model {before - placed[user] + credited}")
 
-    def check_sessions(number, step):
+    def check_sessions(number, step, sessions):
         for name, session in sessions.items():
             pc = step["sessions"].get(name, "idle")
             state, wait_type, _ = session.activity()
@@ -217,8 +264,7 @@ def verify(psql, read_sql, start_session):
                 assert state == "idle", (number, name, pc, state)
 
     check_market(0, trace["start"])
-    replayed = False
-    try:
+    with replay_sessions(psql, start_session) as (open_session, sessions, outputs):
         for step in trace["steps"]:
             number, actor, action, call = step["number"], step["actor"], step["action"], step["call"]
             if action == "propose_resolution":
@@ -262,9 +308,7 @@ def verify(psql, read_sql, start_session):
                 # confirms it is the row the model's request planned from.
                 pass
             elif action == "call":
-                if actor not in sessions:
-                    sessions[actor] = Session(actor, start_session, psql)
-                session = sessions[actor]
+                session = open_session(actor)
                 sql = statement(number, actor, call, cutoffs)
                 calls.setdefault(actor, []).append((number, step))
                 session.send("BEGIN;")
@@ -286,14 +330,7 @@ def verify(psql, read_sql, start_session):
             else:
                 raise AssertionError(f"The replay has no SQL for {action}; extend scripts/db/settlement_replay.py.")
             check_market(number, step["market"])
-            check_sessions(number, step)
-        replayed = True
-    finally:
-        if not replayed:
-            # A session can be blocked on a lock its open peer holds; end them all.
-            psql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                 "WHERE application_name LIKE 'settlement-replay-%'")
-        outputs = {name: session.close() for name, session in sessions.items()}
+            check_sessions(number, step, sessions)
 
     # Each call returned what the model said: its outcome, or the SQL function's exception.
     for actor, made in calls.items():
