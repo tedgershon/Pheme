@@ -63,6 +63,24 @@ async function expectNoLabel(page: Page) {
   await expect(tooltip(page)).toHaveCount(0);
 }
 
+/**
+ * Starts counting labels added to the page. The click that follows a tap
+ * closes a label that a tap opened, so looking afterwards (`expectNoLabel`)
+ * cannot see a label that flashed. Read the count with the returned function.
+ */
+async function watchLabels(page: Page) {
+  type Watched = Window & { __labelsSeen?: { count: number } };
+  await page.evaluate(() => {
+    const seen = { count: 0 };
+    (window as Watched).__labelsSeen = seen;
+    new MutationObserver(() => {
+      if (document.querySelector('[data-slot="tooltip"]')) seen.count++;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as Watched).__labelsSeen?.count ?? -1);
+}
+
 async function expectNamedOnce(control: Locator, name: string | RegExp) {
   await expect(control).toHaveAccessibleName(name);
   // No native title or description to repeat the label.
@@ -117,39 +135,29 @@ test.describe("navbar icon labels", () => {
     await expect(streak).toBeFocused();
   });
 
-  test("the coin balance, bell and avatar show their labels on hover and keep their names", async ({
+  test("the coin balance, avatar and bell show their labels on hover and keep their names; the bell's stays open under the pointer", async ({
     page,
     signInAs,
   }) => {
     await signInAs("user");
     await page.goto("/");
 
+    // The bell is last, so its label is still open for the pointer test below.
     for (const [control, label, name] of [
       [
         coinBalance(page),
         "Coin balance",
         /^Coin balance: [\d,]+ Tartan Coins$/,
       ],
-      [bell(page), "Notifications", /^Notifications(, \d+ unread)?$/],
       [accountMenu(page), "Account menu", "Account menu"],
+      [bell(page), "Notifications", /^Notifications(, \d+ unread)?$/],
     ] as const) {
       await hoverUntilLabel(page, control, label);
       await expect(tooltip(page)).toHaveCount(1);
       await expectNamedOnce(control, name);
     }
 
-    await movePointerAway(page);
-    await expect(tooltip(page)).toHaveCount(0);
-  });
-
-  test("the bell's label stays open while the pointer moves onto it", async ({
-    page,
-    signInAs,
-  }) => {
-    await signInAs("user");
-    await page.goto("/");
-    await hoverUntilLabel(page, bell(page), "Notifications");
-
+    // The pointer can move from the control onto its label without closing it.
     const box = await tooltip(page).boundingBox();
     if (!box) throw new Error("the label has no box");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
@@ -182,52 +190,38 @@ test.describe("navbar icon labels", () => {
     await expectNoLabel(page);
   });
 
-  test.describe("on a touch screen", () => {
-    test.use({ hasTouch: true });
+  // Which roles see the eye is checked per role in controls/global-nav.spec.ts
+  // (§6b); the label does not depend on the role.
+  test("the eye's label says what a click will do, under one name", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("admin");
+    await page.goto("/");
+    const toggle = previewToggle(page);
 
-    test("one tap on the bell opens the list without a label", async ({
-      page,
-      signInAs,
-    }) => {
-      await signInAs("user");
-      await page.goto("/");
-      await openNotifications(page, () => bell(page).tap());
-      await expectNoLabel(page);
-    });
+    await hoverUntilLabel(page, toggle, "View as user");
+    await expectNamedOnce(toggle, "View as user");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await hoverUntilLabel(page, toggle, "Exit user preview");
+    await expectNamedOnce(toggle, "View as user");
+
+    // A dialog can also have a Close button.
+    const closeBar = page
+      .getByRole("region", { name: "User preview" })
+      .getByRole("button", {
+        name: "Close",
+        exact: true,
+      });
+    await hoverUntilLabel(page, closeBar, "Close");
+    await expectNamedOnce(closeBar, "Close");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
   });
-
-  for (const caller of ["admin", "super_admin"] as const) {
-    test(`${caller}: the eye's label says what a click will do, under one name`, async ({
-      page,
-      signInAs,
-    }) => {
-      await signInAs(caller);
-      await page.goto("/");
-      const toggle = previewToggle(page);
-
-      await hoverUntilLabel(page, toggle, "View as user");
-      await expectNamedOnce(toggle, "View as user");
-      await expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-pressed", "true");
-      await hoverUntilLabel(page, toggle, "Exit user preview");
-      await expectNamedOnce(toggle, "View as user");
-
-      // A dialog can also have a Close button.
-      const closeBar = page
-        .getByRole("region", { name: "User preview" })
-        .getByRole("button", {
-          name: "Close",
-          exact: true,
-        });
-      await hoverUntilLabel(page, closeBar, "Close");
-      await expectNamedOnce(closeBar, "Close");
-
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    });
-  }
 });
 
 test.describe("notification delete label", () => {
@@ -288,7 +282,10 @@ test.describe("notification delete label", () => {
   test.describe("on a touch screen", () => {
     test.use({ hasTouch: true });
 
-    test("one tap deletes without a label", async ({ page, signInAs }) => {
+    test("one tap deletes, and a tap never shows a label", async ({
+      page,
+      signInAs,
+    }) => {
       const title = "E2E notification (tooltip, touch)";
       const id = await seedNotification(title);
       try {
@@ -298,12 +295,22 @@ test.describe("notification delete label", () => {
         const row = notificationRow(page, title);
         await expect(row).toBeVisible();
 
+        // The bell's label is off while its list is open, and the delete
+        // button is gone once tapped, so checking afterwards proves nothing.
+        // Watch for a label during both taps instead.
+        const labelsSeen = await watchLabels(page);
         const url = page.url();
         await deleteButton(row).tap();
         await expect(row).toHaveCount(0);
         expect(page.url()).toBe(url);
         await expect(notificationList(page)).toBeVisible();
+
+        // The streak has no action, so a tap on it only focuses it.
+        await banner(page)
+          .getByRole("img", { name: /^[1-9]\d*-day visit streak$/ })
+          .tap();
         await expectNoLabel(page);
+        expect(await labelsSeen()).toBe(0);
       } finally {
         await deleteNotification(id);
       }
