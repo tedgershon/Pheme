@@ -129,8 +129,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Standard library only and about 20 seconds, so it runs on every pull
-      # request. The database job replays the trace this job checks.
+      # The database job replays the trace this job checks.
       - name: Test the model checker
         run: python scripts/formal/test_check_settlement.py
       - name: Check settlement properties, broken variants and the replay trace

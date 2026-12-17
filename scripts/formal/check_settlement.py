@@ -241,7 +241,7 @@ def bounds():
          f" backroll: 1 request ({len(model.BACKROLL_LATE)} cutoffs, closing or not)."),
         ("  The creator proposes YES/NO or starts community resolution whenever the market is closed;"
          " one user may file the first concern; each deadline passes once per window, ending its vote"
-         " YES, NO or INCONCLUSIVE."),
+         " YES, NO or INCONCLUSIVE, with at most one tally-changing vote still in flight."),
     ])
 
 

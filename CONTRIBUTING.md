@@ -175,7 +175,7 @@ disposable project and cleanup.
 For changes to binary settlement (its SQL functions' guards, locks or writes)
 or to the lifecycle dispatcher in `backend/services/market_state_machine.py`,
 also run `python scripts/formal/check_settlement.py` from the repository root.
-It needs only Python and takes about 20 seconds. The
+It needs only Python and takes about a minute. The
 [verify-settlement skill](.claude/skills/verify-settlement/SKILL.md) lists the
 covered code and how to read a failure.
 

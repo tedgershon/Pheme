@@ -74,16 +74,22 @@ VARIANTS = {
     "admin_resolve_without_row_lock": "single_terminal_outcome",
     "backroll_without_row_lock": "no_mixed_credit",
     "refund_only_when_total_pool_empty": "settlement_matches_outcome",
+    "backroll_skips_first_refund": "settlement_matches_outcome",
+    "community_settles_as_proposal": "settlement_matches_outcome",
 }
 VARIANT_CHANGES = {
     "finalize_without_row_lock":
-        "finalize_resolution reads the market without FOR UPDATE",
+        "finalize_resolution and private.settle_binary_market both omit the market FOR UPDATE",
     "admin_resolve_without_row_lock":
-        "admin_resolve_market reads the market without FOR UPDATE",
+        "admin_resolve_market and its binary settlement helper both omit the market FOR UPDATE",
     "backroll_without_row_lock":
         "admin_backroll_market reads the market without FOR UPDATE",
     "refund_only_when_total_pool_empty":
         "settle_binary_market refunds stakes when v_total_pool = 0 instead of v_winning_pool = 0",
+    "backroll_skips_first_refund":
+        "admin_backroll_market deletes multiple bets but skips the first refund",
+    "community_settles_as_proposal":
+        "settle_binary_market treats a community vote as a proposal and omits rewards",
 }
 
 
@@ -101,7 +107,6 @@ class Effects(NamedTuple):
     credits: tuple = ()
     cancelled: frozenset = frozenset()  # bets deleted by a backroll
     backrolled: bool = False
-    track: str | None = None            # how a settlement was reached
 
 
 class Result(NamedTuple):
@@ -127,6 +132,7 @@ class State(NamedTuple):
     dispute_case: bool = False         # a disputes row exists (unique per market)
     community_tally: str | None = None
     dispute_tally: str | None = None
+    late_vote_tally: str | None = None  # tally after the vote holding the market lock commits
     backrolled: bool = False
     live: frozenset = frozenset(STAKES)  # bets rows that still exist
     resolved_outcome: str | None = None
@@ -174,6 +180,8 @@ def settle_binary_market(state: State, outcome: str, variant: str | None) -> Res
     Runs inside its caller's transaction after the caller locked the market.
     """
     community = state.status == PENDING and state.proposal is None
+    if variant == "community_settles_as_proposal":
+        community = False
     if community:
         if not state.window_over:
             return Result("Community resolution window has not ended or market is not binary")
@@ -196,15 +204,9 @@ def settle_binary_market(state: State, outcome: str, variant: str | None) -> Res
     if community and state.live:
         credits.append(Credit(VOTE_REWARD, VOTERS, frozenset({VOTERS})))
 
-    if state.status == ADMIN_REVIEW:
-        track = "admin decision"
-    elif state.status == DISPUTED:
-        track = "dispute vote"
-    else:
-        track = "community vote" if community else "proposal"
     return Result(None, outcome, Effects(
         status=RESOLVED, resolved_outcome=outcome, resolved_auto=state.status != ADMIN_REVIEW,
-        credits=tuple(credits), track=track,
+        credits=tuple(credits),
     ))
 
 
@@ -246,12 +248,12 @@ def admin_resolve_market(state: State, outcome: str, variant: str | None) -> Res
                                frozenset(s for s in state.live if OWNER[s] == user))
                         for user in users)
         return Result(None, AMBIGUOUS, Effects(
-            status=RESOLVED, resolved_outcome=AMBIGUOUS, credits=credits, track="admin decision",
+            status=RESOLVED, resolved_outcome=AMBIGUOUS, credits=credits,
         ))
     return settle_binary_market(state, outcome, variant)
 
 
-def admin_backroll_market(state: State, late: tuple, close: bool) -> Result:
+def admin_backroll_market(state: State, late: tuple, close: bool, variant: str | None) -> Result:
     """public.admin_backroll_market, 20261130000000_backroll_once_per_market.sql."""
     if state.status == RESOLVED:
         return Result("Cannot backroll a resolved market. Resolve must happen after backroll.")
@@ -259,6 +261,8 @@ def admin_backroll_market(state: State, late: tuple, close: bool) -> Result:
         return Result("Market has already been backrolled")
     cancelled = frozenset(s for s in state.live if s in late)
     credits = tuple(Credit(BACKROLL_REFUND, OWNER[s], frozenset({s})) for s in sorted(cancelled))
+    if variant == "backroll_skips_first_refund" and len(credits) > 1:
+        credits = credits[1:]
     return Result(None, None, Effects(
         status=CLOSED if close else None, credits=credits, cancelled=cancelled, backrolled=True,
     ))
@@ -288,7 +292,7 @@ def evaluate(state: State, call: tuple, variant: str | None) -> Result:
     if function == "admin_resolve_market":
         return admin_resolve_market(state, args[0], variant)
     if function == "admin_backroll_market":
-        return admin_backroll_market(state, args[0], args[1])
+        return admin_backroll_market(state, args[0], args[1], variant)
     raise ValueError(function)
 
 
@@ -326,6 +330,7 @@ def plan_transition(state: State) -> tuple | None:
 def commit(state: State, effects: Effects | None) -> State:
     if effects is None:
         return state
+    before = state
     state = state._replace(
         status=effects.status or state.status,
         resolved_outcome=effects.resolved_outcome or state.resolved_outcome,
@@ -335,7 +340,10 @@ def commit(state: State, effects: Effects | None) -> State:
         backrolled=state.backrolled or effects.backrolled,
     )
     if state.status == RESOLVED and state.settled_as is None:
-        state = state._replace(settled_as=state.resolved_outcome, settled_track=effects.track)
+        track = {ADMIN_REVIEW: "admin decision", DISPUTED: "dispute vote"}.get(before.status)
+        if before.status == PENDING:
+            track = "community vote" if before.proposal is None else "proposal"
+        state = state._replace(settled_as=state.resolved_outcome, settled_track=track)
     return state
 
 
@@ -371,8 +379,9 @@ def successors(state: State, variant: str | None = None) -> Iterator[tuple[Step,
         yield (Step("filer", "file_dispute"),
                state._replace(status=DISPUTED, dispute_case=True, window_over=False, dispute_tally=None))
 
-    # Time passes the current deadline. Votes are cast under the market lock and
-    # refused after their deadline, so the tally is final from this step on.
+    # A vote that changes the tally class can pass its guard just before the
+    # deadline and keep the lock after expiry. A dispatcher can still read the
+    # earlier committed tally. No other call can write until the vote commits.
     if state.status in (PENDING, DISPUTED) and not state.window_over:
         if state.status == PENDING and state.proposal is not None:
             yield (Step("clock", "dispute_window_ends"), state._replace(window_over=True))
@@ -381,6 +390,20 @@ def successors(state: State, variant: str | None = None) -> Iterator[tuple[Step,
             for tally in (YES, NO, INCONCLUSIVE):
                 yield (Step("clock", "vote_window_ends", detail=f"{field.split('_')[0]} vote: {tally}"),
                        state._replace(window_over=True, **{field: tally}))
+                if free:
+                    # 2?1 can become 2?2, and 1?1 can become 2?1 or 1?2.
+                    # Transitions within the same tally class are indistinguishable here.
+                    later = (YES, NO) if tally == INCONCLUSIVE else (INCONCLUSIVE,)
+                    for final_tally in later:
+                        yield (Step("clock", "vote_window_ends_with_pending_vote",
+                                    detail=f"{field}: committed {tally}, after vote {final_tally}"),
+                               state._replace(window_over=True, lock="voter",
+                                              late_vote_tally=final_tally, **{field: tally}))
+
+    if state.lock == "voter":
+        field = "community_tally" if state.status == PENDING else "dispute_tally"
+        yield (Step("voter", "vote_commits", detail=state.late_vote_tally),
+               state._replace(lock=None, late_vote_tally=None, **{field: state.late_vote_tally}))
 
     for name in CALLERS:
         me = caller(state, name)
@@ -466,11 +489,16 @@ def expected_settlement(state: State) -> Counter:
 
 
 def settlement_matches_outcome(state: State) -> bool:
-    """Before resolution nothing is settled; after it, exactly the stored outcome's credits exist."""
-    if state.status != RESOLVED:
-        return all(c.kind == BACKROLL_REFUND for c in state.ledger)
-    settled = Counter(c for c in state.ledger if c.kind != BACKROLL_REFUND)
-    return settled == expected_settlement(state)
+    """Every deleted bet is refunded, and settlement credits match the stored outcome."""
+    return Counter(state.ledger) == expected_credits(state)
+
+
+def expected_credits(state: State) -> Counter:
+    credits = Counter(Credit(BACKROLL_REFUND, OWNER[s], frozenset({s}))
+                      for s in STAKES if s not in state.live)
+    if state.status == RESOLVED:
+        credits.update(expected_settlement(state))
+    return credits
 
 
 PROPERTIES = {
@@ -533,6 +561,10 @@ def describe_step(step: Step, after: State) -> str:
         text = f"{who} the proposal's dispute window ends"
     elif step.action == "vote_window_ends":
         text = f"{who} the voting window ends ({step.detail})"
+    elif step.action == "vote_window_ends_with_pending_vote":
+        text = f"{who} the voting window ends with an uncommitted vote ({step.detail})"
+    elif step.action == "vote_commits":
+        text = f"The vote commits and the tally becomes {step.detail}"
     elif step.action == "read":
         if step.call:
             text = f"{who} reads the market ({step.detail}) and plans {describe_call(step.call)}"
@@ -576,10 +608,8 @@ def describe_violation(name: str, state: State) -> str:
             if len(kinds) > 1:
                 return f"{entitlement} is credited {len(kinds)} times: {', '.join(kinds)}."
     if name == "settlement_matches_outcome":
-        settled = Counter(c for c in state.ledger if c.kind != BACKROLL_REFUND)
-        if state.status != RESOLVED:
-            return "Credits were posted while the market is not resolved."
-        expected = expected_settlement(state)
+        settled = Counter(state.ledger)
+        expected = expected_credits(state)
         missing = expected - settled
         extra = settled - expected
         parts = []
@@ -587,7 +617,7 @@ def describe_violation(name: str, state: State) -> str:
             parts.append("missing " + "; ".join(sorted(map(describe_credit, missing.elements()))))
         if extra:
             parts.append("unexpected " + "; ".join(sorted(map(describe_credit, extra.elements()))))
-        return f"Resolved {state.resolved_outcome}: {', '.join(parts)}."
+        return f"{describe_market(state)}: {', '.join(parts)}."
     return "Violated."
 
 

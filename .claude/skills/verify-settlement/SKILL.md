@@ -29,7 +29,7 @@ Two kinds of evidence come out of it. Label them separately when you report:
 | `single_terminal_outcome` | Once the market is resolved, it stays resolved with the same outcome. | Wallets and the published result disagree. |
 | `no_duplicate_credit` | No stake, and not the voters' reward, is credited twice by the same kind of credit. | A winner is paid twice or a stake refunded twice, minting coins. |
 | `no_mixed_credit` | No stake is credited by two different kinds of credit, such as a payout and a refund. | One stake is both paid out and refunded. |
-| `settlement_matches_outcome` | Before resolution nothing is settled; after it, exactly the stored outcome's credits exist. | A stake is lost, credited early or credited under another outcome. |
+| `settlement_matches_outcome` | Every deleted bet is refunded, and settlement credits match the stored outcome. | A stake is lost, credited early or credited under another outcome. |
 
 An entitlement is one bet (a `bets` row), plus one for the winning community
 voters' rewards, which `private.distribute_voter_rewards` posts in a single
@@ -39,9 +39,9 @@ AMBIGUOUS decision), `backroll_refund` (one per cancelled bet) and
 `vote_reward`. A repeated successful call need not add a ledger row:
 `finalize_resolution` returns the stored outcome to a retry and writes nothing.
 
-Result at the sync revision (section 5): all four properties hold in 434,794
-reachable states (861,668 transitions, 22 steps deep), about 15 seconds on a
-laptop. No finding.
+Result at the sync revision (section 5): all four properties hold in 1,457,146
+reachable states (3,090,884 transitions, 23 steps deep), about a minute on a
+laptop.
 
 ## 2. When to run it
 
@@ -70,11 +70,13 @@ The second command prints the bounds, then one line per check, and exits
 non-zero on any `FAIL`:
 
 ```text
-PASS model: 4 properties hold in all 434,794 reachable states (...) in 14.0 s.
+PASS model: 4 properties hold in all 1,457,146 reachable states (...) in 62.0 s.
 PASS finalize_without_row_lock breaks no_duplicate_credit in 8 steps (...).
 PASS admin_resolve_without_row_lock breaks single_terminal_outcome in 9 steps (...).
 PASS backroll_without_row_lock breaks no_mixed_credit in 7 steps (...).
 PASS refund_only_when_total_pool_empty breaks settlement_matches_outcome in 5 steps (...).
+PASS backroll_skips_first_refund breaks settlement_matches_outcome in 2 steps (...).
+PASS community_settles_as_proposal breaks settlement_matches_outcome in 5 steps (...).
 PASS scripts/formal/settlement_trace.json is the model's witness (11 steps, ...).
 ```
 
@@ -107,8 +109,11 @@ all-YES (so NO has no winning pool). Two concurrent dispatcher requests,
 `s3`, `s2`–`s3` or all bets, closing the market or not). The creator
 proposes YES or NO, or starts community resolution, whenever the market is
 closed; one user may open the dispute; each deadline passes once per window,
-ending its vote YES, NO or INCONCLUSIVE. Admin proposals are modeled as
-proposals: they set the same fields.
+ending its vote YES, NO or INCONCLUSIVE. In each voting window at most one
+tally-changing vote can hold the market lock across expiry. The abstraction
+covers a 2?1 majority becoming a 2?2 tie and a 1?1 tie becoming a 2?1 majority,
+in either direction. Admin proposals use the same modeled fields as creator
+proposals.
 
 Only reachable combinations appear: every state is built from `closed` by the
 modeled functions. A request starts only when the committed state could let it
@@ -138,18 +143,18 @@ rest come from reading the code:
 - Every write to the modeled fields takes the market row lock: the modeled
   functions lock it; the community start is a single guarded `UPDATE`; votes
   (`cast_community_vote`, `cast_dispute_vote`) lock it and are refused after
-  their deadline, so a tally read after the deadline is final; `place_bet`
-  refuses closed markets, so the bets are fixed except for backroll deletion.
+  their deadline. A vote that passed the check may commit after expiry.
+  `place_bet` refuses closed markets, so only a backroll deletes bets.
 - `clock_timestamp()` and the API server's clock agree and only move forward.
 - `yes_pool_total` and `no_pool_total` equal the live bets on each side, so
   "the winning pool is zero" is "no live bet on the outcome".
 
 **Amounts, rounding and rewards.** The model tracks which entitlements each
-credit covers, not its size. The replay checks sizes: a payout is
+credit covers, not its size. The committed replay checks payout and backroll
+refund amounts. A payout is
 `trunc(stake * total / winning, 2)`, a refund equals its stake, a voter reward
 is `round(total * 0.04 / winning voters, 2)` each. Truncation leaves sub-cent
-remainders unpaid; that is outside the properties. The model expects a voter
-reward whenever a community-vote settlement has a positive pool. The SQL skips
+remainders unpaid; that is outside the properties. The model expects a voter reward whenever a community-vote settlement has a positive pool. The SQL skips
 a reward that rounds to 0.00 (below 0.125 coins of pool per winning voter);
 the model assumes pools above that.
 
@@ -160,9 +165,11 @@ leaderboards; betting and closing (`place_bet`, `close_expired_market`);
 concerns after the first; clock skew; more than one market or more requests
 than the bounds; liveness (transitions are lazy, so nothing guarantees a due
 market settles). The dispatcher reads the market row and then the vote counts
-in separate queries; the model reads both at once. The counts can change
-between those reads only after a backroll reopens a window, and the SQL
-re-checks window and tally under the lock.
+and the YES and NO counts in separate queries. The model abstracts this as
+one read of the last committed tally, with a late vote able to commit before
+or after that read. It does not enumerate separate query snapshots or changes
+caused by reopening a window between queries. Finalization and escalation
+recheck the current window and tally under the market lock.
 
 ## 5. Code mapping and sync record
 
@@ -179,7 +186,7 @@ Effective definitions are the last `CREATE OR REPLACE` across
 | `propose_resolution` | `public.propose_resolution`, `20261206000100_creator_follow_up.sql:303`; same fields: `public.admin_propose_resolution` `:16` | `closed` → `pending_resolution` with proposal, new dispute window | `FOR UPDATE` `:316` |
 | `start_community_resolution` | `start_community_resolution`, `backend/routers/markets.py:389` | `UPDATE ... WHERE status = 'closed'` (`:428`) → `pending_resolution`, no proposal, new window | row lock of the `UPDATE` |
 | `file_dispute` | `public.file_dispute`, `20261206000100_creator_follow_up.sql:55` | proposal, window open, no `disputes` row (`disputes_market_id_key`) → `disputed`, 48-hour vote | `FOR UPDATE` `:79` |
-| `dispute_window_ends`, `vote_window_ends` | deadlines `dispute_deadline`, `resolution_window_end`, `disputes.voting_deadline`; votes `cast_community_vote` (`20261129000000_baseline.sql:576`), `cast_dispute_vote` (`20261206000100_creator_follow_up.sql:141`) | the tally is fixed when its window ends | votes lock the market (`baseline.sql:592`, `creator_follow_up.sql:165`) |
+| `dispute_window_ends`, `vote_window_ends` | deadlines `dispute_deadline`, `resolution_window_end`, `disputes.voting_deadline`; votes `cast_community_vote` (`20261129000000_baseline.sql:576`), `cast_dispute_vote` (`20261206000100_creator_follow_up.sql:141`) | a vote admitted before expiry may commit after it, changing the prior committed tally | votes lock the market (`baseline.sql:592`, `creator_follow_up.sql:165`) |
 | dispatcher `read` | `apply_transition_rules` and the `_execute_*` executors, `backend/services/market_state_machine.py:63-211` | expired proposal → `finalize_resolution(proposal)`; ended vote with 3+ votes and no tie → `finalize_resolution(winner)`, else `escalate_to_admin_review` | none |
 | dispatcher error | `normalize_market_state`, `market_state_machine.py:244` | error swallowed when the status moved on, raised otherwise; the client may retry | none |
 | `finalize_resolution` | `public.finalize_resolution`, `20261129000000_baseline.sql:1111` | `admin_review` → error; `resolved` → success without writes if resolved automatically with the same outcome, else error; proposal window ended and outcome matches; dispute window ended and majority matches; then settle | `FOR UPDATE` `:1125` |
@@ -232,15 +239,17 @@ forward to the RPCs), `scripts/formal/`, `scripts/db/settlement_replay.py`.
 
 ## 8. Broken variants
 
-Each removes one guard from the model. `check_settlement.py` fails unless the
+Each changes the model deliberately. `check_settlement.py` fails unless the
 variant breaks its property.
 
 | Variant | Change | Breaks | Counterexample |
 | --- | --- | --- | --- |
-| `finalize_without_row_lock` | `finalize_resolution` reads the market without `FOR UPDATE` | `no_duplicate_credit` | Two requests read the expired proposal and both settle it: u1 is paid twice. |
-| `admin_resolve_without_row_lock` | `admin_resolve_market` reads without `FOR UPDATE` | `single_terminal_outcome` | Two admins decide YES and NO on the same escalated market; the second commit turns YES into NO. |
+| `finalize_without_row_lock` | `finalize_resolution` and `private.settle_binary_market` omit their market `FOR UPDATE` | `no_duplicate_credit` | Two requests read the expired proposal and both settle it: u1 is paid twice. |
+| `admin_resolve_without_row_lock` | `admin_resolve_market` and `private.settle_binary_market` omit their market `FOR UPDATE` | `single_terminal_outcome` | Two admins decide YES and NO on the same escalated market; the second commit turns YES into NO. |
 | `backroll_without_row_lock` | `admin_backroll_market` reads without `FOR UPDATE` | `no_mixed_credit` | A backroll reads the market before a settlement commits and refunds a bet that was just paid out. |
 | `refund_only_when_total_pool_empty` | `settle_binary_market` refunds when `v_total_pool = 0` instead of `v_winning_pool = 0` | `settlement_matches_outcome` | NO wins with no NO bets: every stake disappears with nothing refunded. |
+| `backroll_skips_first_refund` | A backroll deletes multiple bets but skips the first refund | `settlement_matches_outcome` | A cancelled bet disappears with no refund. |
+| `community_settles_as_proposal` | Settlement treats a community vote as a proposal | `settlement_matches_outcome` | A decisive community vote settles without paying voter rewards. |
 
 Removing both market `FOR UPDATE` clauses from the real `finalize_resolution`
 and `private.settle_binary_market` reproduces the first variant in
