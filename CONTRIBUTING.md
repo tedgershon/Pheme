@@ -172,6 +172,13 @@ repository root. For changes to that harness, also run
 See [MIGRATIONS.md](docs/MIGRATIONS.md) for how SQL tests are found, the
 disposable project and cleanup.
 
+For changes to binary settlement (its SQL functions' guards, locks or writes)
+or to the lifecycle dispatcher in `backend/services/market_state_machine.py`,
+also run `python scripts/formal/check_settlement.py` from the repository root.
+It needs only Python and takes about a minute. The
+[verify-settlement skill](.claude/skills/verify-settlement/SKILL.md) lists the
+covered code and how to read a failure.
+
 ## 6. CI
 
 [ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
@@ -179,7 +186,9 @@ Biome, TypeScript, Vitest and the Next.js build on PRs and pushes to `main`.
 A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts,
 and another runs `scripts/test_configure_env.py` for the environment switch scripts.
 It also runs the migration harness's safeguard tests, the stack-claim tests and
-the fresh-database checks in disposable Supabase.
+the fresh-database checks in disposable Supabase, which replay the settlement
+model's trace in PostgreSQL. A settlement-model job runs
+`scripts/formal/check_settlement.py` and its tests.
 The database and browser jobs pull Supabase images from `ghcr.io` because
 Public ECR has rejected pulls from GitHub-hosted runners with `Data limit exceeded`.
 Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with

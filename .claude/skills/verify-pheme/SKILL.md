@@ -25,6 +25,7 @@ add the browser only when the claim is about what a user sees or does.
 | Docs, comments, Markdown only | `git diff --check`; open every changed link; confirm each claim against the source it describes | root |
 | Backend route, permission or error code | `python -m ruff check .` and `python -m pytest tests/<file>.py`, with the root environment active (section 3); for a route change, the [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md) section 7 row and its cell in `tests/_matrix_cells.py` | `backend/` |
 | SQL, migration, RPC, RLS, ledger | `python scripts/db/test_migrations.py` (disposable `pheme-issue36`, [MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
+| Settlement guards, locks or retries; the lifecycle dispatcher | `python scripts/formal/check_settlement.py`, then the SQL harness above ([verify-settlement skill](../verify-settlement/SKILL.md)) | root |
 | Frontend logic: query keys, formatting, proxy gates | `pnpm exec vitest run <file>`, `pnpm lint`, `pnpm exec tsc --noEmit` | `frontend/` |
 | Something a user sees or does | Playwright folder from the feature map, `pnpm e2e` first, `pnpm e2e:prod` when rendering, hydration or `e2e/hygiene/` matters | `frontend/` |
 | Dev, environment or stack-claim scripts | their own tests in [CONTRIBUTING.md section 5](../../../CONTRIBUTING.md#5-local-checks) | root |

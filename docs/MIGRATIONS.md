@@ -231,6 +231,10 @@ CI runs `python scripts/db/test_migrations.py` too.
   version to check how existing rows carry over.
 - **Transactions:** balances, the ledger, settlement, privileges and
   concurrent requests are exercised in the database itself.
+- **Settlement replay:** one settlement from the bounded model
+  (`scripts/formal/settlement_trace.json`) runs step by step in separate
+  sessions with real lock waits, and must match the model after each step
+  ([verify-settlement skill](../.claude/skills/verify-settlement/SKILL.md)).
 
 CI runs the harness on Linux with Python 3.12.
 

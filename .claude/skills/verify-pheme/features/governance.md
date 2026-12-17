@@ -51,7 +51,10 @@ for which states and viewers apply.
   are proven in `supabase/tests/governance_*.sql` through
   `python scripts/db/test_migrations.py`, including real concurrent
   finalizers (`scripts/db/governance_concurrency.py`). The browser cannot
-  show a duplicate payout; the harness can.
+  show a duplicate payout; the harness can. For a change to settlement
+  guards, locks or retries, also run the bounded model in the
+  [verify-settlement skill](../../verify-settlement/SKILL.md), which checks
+  every order of concurrent requests within its bounds.
 - **Browser.** `pnpm e2e e2e/controls/market-detail.spec.ts
   e2e/controls/admin-pages.spec.ts e2e/admin-dashboard/
   e2e/error-toasts/resolution.spec.ts e2e/error-toasts/admin.spec.ts`.

@@ -121,6 +121,20 @@ jobs:
       - name: Check target switching and contact delivery settings
         run: python scripts/test_configure_env.py
 
+  settlement-model:
+    name: Settlement model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The database job replays the trace this job checks.
+      - name: Test the model checker
+        run: python scripts/formal/test_check_settlement.py
+      - name: Check settlement properties, broken variants and the replay trace
+        run: python scripts/formal/check_settlement.py
+
   schemathesis:
     name: Schemathesis (soft gate)
     needs: backend
