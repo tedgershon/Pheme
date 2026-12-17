@@ -57,11 +57,13 @@ def cli(*args, fail=False):
                             encoding="utf-8", capture_output=True, cwd=ROOT), fail)
 
 
-PSQL = ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres"]
+def psql_args():
+    # Read CONTAINER on each call: the stack-claim tests point it at a stand-in.
+    return ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres"]
 
 
 def psql_result(sql, *, timeout=None):
-    return lease.run([*PSQL, "-v", "ON_ERROR_STOP=1"], input=sql, text=True, encoding="utf-8",
+    return lease.run([*psql_args(), "-v", "ON_ERROR_STOP=1"], input=sql, text=True, encoding="utf-8",
                      capture_output=True, cwd=ROOT, timeout=timeout)
 
 
@@ -76,7 +78,8 @@ def psql_session():
     """
     psql("SELECT 1")  # refuses to start once the claim is lost
     options = "-c statement_timeout=60s -c idle_in_transaction_session_timeout=120s"
-    args = [*PSQL[:3], "-e", f"PGOPTIONS={options}", *PSQL[3:]]
+    base = psql_args()
+    args = [*base[:3], "-e", f"PGOPTIONS={options}", *base[3:]]
     return subprocess.Popen(lease.guarded_exec(args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT)
 
