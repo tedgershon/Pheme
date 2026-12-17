@@ -6,6 +6,9 @@
   picks the smallest convincing check and drives the real app on a disposable
   local stack. Its [feature map](.claude/skills/verify-pheme/features/README.md)
   names each area's source, fixtures and checks.
+- **Settlement changes:** the [verify-settlement skill](.claude/skills/verify-settlement/SKILL.md)
+  model-checks that a binary market settles once under retries and competing
+  requests, and replays one such settlement in PostgreSQL.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for the issue lifecycle. Keep feature
   plans in remote issues and durable contracts in `docs/`. Prefix major
   architecture proposals with `[EXTENSION]`.
