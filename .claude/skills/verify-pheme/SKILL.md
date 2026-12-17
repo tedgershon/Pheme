@@ -55,7 +55,8 @@ Say which kind of result you have; they prove different things.
 - **Production-only.** The six session-token tests in
   `frontend/e2e/hygiene/no-leaks.spec.ts` skip on `next dev`. A skipped test
   is not a pass: report it as skipped. `pnpm e2e:prod` (and CI, through
-  `E2E_REQUIRE_PRODUCTION=1`) makes them fail on a dev server instead.
+  `E2E_REQUIRE_PRODUCTION=1`) rejects a dev server at startup, even when a filter excludes the hygiene
+  tests.
 - **Not covered locally.** Real Google OAuth (fixtures sign in with
   passwords), the hosted project and Sentry delivery.
 
@@ -145,9 +146,9 @@ PowerShell: `$env:SUPABASE_PROJECT_ID = (python scripts/db/verify_stack.py name)
 
 `start` picks a new name, `pheme-verify-<random>` (or `--name
 pheme-verify-<yours>`). It refuses a name that already has Docker containers
-or volumes, because they belong to someone else, records the name in
-`.dev/verify-stack.json` and starts the project under the same ownership claim
-as the browser suite. Startup takes about a minute with cached images.
+or volumes, or a reserved name. It records the name and a run ID in
+`.dev/verify-stack.json`, creates a Docker volume labeled with that run ID, and
+starts the project under the same ownership claim as the browser suite. Startup takes about a minute with cached images.
 
 Set `SUPABASE_PROJECT_ID` from `verify_stack.py name` in every shell that runs
 Supabase or Playwright commands; the suite reads the stack's keys from
@@ -229,19 +230,31 @@ A proof has four parts. Record each with the command and working directory.
 
 ### Failure signal in a disposable worktree
 
-A worktree starts from a commit, so commit your change first. Then, from your
-checkout, make the worktree beside it (on Windows, a short path; see
-section 3) and break the behavior there:
+A worktree starts from a commit. From the checkout whose committed change you
+want to verify, create a unique sibling directory and enter the new worktree
+only if Git created it successfully. Keep the original shell open for teardown.
 
 ```sh
-git worktree add --detach ../pheme-failure-signal HEAD
-cd ../pheme-failure-signal
-git checkout origin/main -- <implementation file>
+failure_dir="$(mktemp -d ../pheme-failure-signal.XXXXXXXX)" &&
+  git worktree add --detach "$failure_dir/checkout" HEAD &&
+  failure_checkout="$(cd "$failure_dir/checkout" && pwd)"
 ```
 
+PowerShell equivalent:
+
+```powershell
+$failureDir = New-Item -ItemType Directory -Path "../pheme-failure-signal-$([guid]::NewGuid())" -ErrorAction Stop
+$failureCheckout = Join-Path $failureDir.FullName checkout
+git worktree add --detach $failureCheckout HEAD
+if ($LASTEXITCODE -ne 0) { throw "Could not create the failure-signal worktree" }
+```
+
+If creation failed, stop here. In a second shell, change into the exact
+checkout path created above before making edits.
+
 - **A fix:** check out `origin/main`'s version of each implementation file
-  the change touched. `git checkout` refuses a path that `main` lacks and
-  changes nothing; remove a file that is new in your change with
+  the change touched. `git checkout origin/main -- <implementation file>`
+  refuses a path that `main` lacks and changes nothing; remove a file that is new in your change with
   `git rm <file>`. Never revert the test files: they are what must fail.
 - **A new test of behavior that already worked:** plant a deliberate bug in
   the implementation instead, such as sending twice the stake.
@@ -251,13 +264,15 @@ git checkout origin/main -- <implementation file>
   and run it from the worktree's `backend/` for pytest. Keep
   `SUPABASE_PROJECT_ID` set to your project.
 - **Run the same focused command** and record the failing assertion.
-- **Remove the worktree** from your checkout with
-  `git worktree remove --force ../pheme-failure-signal`. On Windows, if
-  that reports `Filename too long`, the worktree is already unregistered:
-  delete its folder with
-  `Remove-Item -LiteralPath '\\?\<full path>' -Recurse -Force`.
-- **Confirm your checkout is untouched:** `git status` shows exactly what it
-  showed before.
+- **Remove the worktree** in the original shell, using the exact path
+  returned by your successful creation step. Use
+  `git worktree remove --force "$failure_checkout"` (PowerShell:
+  `git worktree remove --force $failureCheckout`). If Git refuses, inspect
+  `git worktree list` and the directory before retrying. Keep any unmatched
+  directory for inspection.
+- **Confirm your checkout is untouched.** Compare any existing edits as
+  well as `git status`. A status listing alone cannot detect overwritten
+  edits to an already-modified file.
 
 Artifacts stay in `frontend/test-results/<port>-<run-id>/` and
 `frontend/playwright-report/<port>-<run-id>/` after teardown; both are
@@ -311,11 +326,20 @@ python scripts/db/verify_stack.py stop
 
 It stops only the project recorded for this checkout in
 `.dev/verify-stack.json`, whatever `SUPABASE_PROJECT_ID` says, and deletes
-that project's containers and volumes under its ownership claim. Then it
-removes the record. It refuses, changing nothing, when no project is
+that project's containers and volumes under its ownership claim. It verifies
+the run ID against the Docker ownership volume before deletion, then removes
+the volume and record. It refuses, changing nothing, when no project is
 recorded, when the record came from another checkout, or while another run
 holds the project. Never pass a project name to `supabase stop
 --no-backup` by hand.
+
+If startup or teardown fails, follow the claim recovery procedure in section 8
+before retrying `stop`. If the record is invalid or the marker is missing or
+mismatched, confirm you are on the original Docker engine and inspect the
+record and Docker resources. A stale record can be moved aside after confirming
+that its original project is gone. Leave unfamiliar containers, volumes,
+and ownership markers in place. Before manually cleaning a partial project,
+establish who created its resources and that their work has finished.
 
 Every other stop also goes through the ownership wrapper. To stop the
 `pheme` development project and keep its data:
@@ -326,8 +350,9 @@ python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin
 
 Never reset a hosted database ([CONTRIBUTING.md section 4](../../../CONTRIBUTING.md#4-rules-enforced-in-review)).
 Next.js rewrites `frontend/next-env.d.ts`, and `frontend/tsconfig.json` for a
-build directory of your own; restore them with `git checkout --` before
-committing. Evidence in `test-results/` and `playwright-report/` remains.
+build directory of your own. Use a disposable worktree for browser runs when
+either file already has local edits. After running in a regular checkout,
+review the diff and remove only confirmed generated changes. Evidence in `test-results/` and `playwright-report/` remains.
 
 ## 10. Report
 
