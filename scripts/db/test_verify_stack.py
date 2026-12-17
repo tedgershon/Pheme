@@ -230,6 +230,47 @@ sys.exit(verify_stack.main(sys.argv[3:]))
                 self.assertEqual(result.returncode, stack_lock.BUSY, result.stderr)
         self.assertEqual(self.main("start")[0], 0)
 
+    def test_name_refuses_a_replaced_owner(self):
+        name = "pheme-verify-mine"
+        self.write_record(name)
+        self.markers[name] = "b" * 32
+        code, out, _ = self.main("name")
+        self.assertEqual(code, stack_lock.FAILED)
+        self.assertEqual(out, "")
+
+    def test_browser_releases_claim_without_handing_it_off_for_wrong_owner(self):
+        name = "pheme-verify-mine"
+        self.write_record(name)
+        self.markers[name] = "b" * 32
+        with (mock.patch.dict("os.environ", {"SUPABASE_PROJECT_ID": name}, clear=True),
+              mock.patch.object(stack_lock, "project_for_api_url", return_value=name),
+              mock.patch.object(stack_lock, "reserve", return_value={"container": "claim-id"}),
+              mock.patch.object(stack_lock, "docker") as docker,
+              contextlib.redirect_stdout(io.StringIO()) as stdout,
+              contextlib.redirect_stderr(io.StringIO()) as stderr):
+            self.assertEqual(stack_lock.main(["reserve", "--api-url", "http://127.0.0.1:45321"]),
+                             stack_lock.FAILED)
+        docker.assert_called_once_with("rm", "--force", "claim-id")
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("Cannot confirm Docker ownership", stderr.getvalue())
+
+    def test_browser_refuses_mismatched_expected_project(self):
+        with mock.patch.dict("os.environ", {"SUPABASE_PROJECT_ID": "pheme-verify-mine"}, clear=True):
+            with self.assertRaisesRegex(verify_stack.VerifyStackError, "API port serves"):
+                verify_stack.validate_browser_target("pheme")
+
+    def test_browser_can_explicitly_reuse_original_checkout_from_worktree(self):
+        name = "pheme-verify-mine"
+        self.write_record(name)
+        with (mock.patch.dict("os.environ", {"PHEME_VERIFY_STACK_CHECKOUT": str(self.root)}, clear=True),
+              mock.patch.object(verify_stack, "ROOT", self.root / "failure-signal")):
+            verify_stack.validate_browser_target(name)
+
+    def test_browser_preserves_ci_and_harness_workflows(self):
+        with mock.patch.dict("os.environ", {}, clear=True):
+            for project in ("pheme", "pheme-issue36"):
+                verify_stack.validate_browser_target(project)
+
     def test_name_prints_the_recorded_project(self):
         self.write_record("pheme-verify-mine")
         self.assertEqual(self.main("name")[:2], (0, "pheme-verify-mine\n"))

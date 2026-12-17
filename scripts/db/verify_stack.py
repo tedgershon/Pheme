@@ -42,8 +42,8 @@ def check_name(name):
     return name
 
 
-def same_checkout(path):
-    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.realpath(ROOT))
+def same_checkout(path, root):
+    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.realpath(root))
 
 
 def cli():
@@ -94,25 +94,27 @@ def checkout_lock():
         yield
 
 
-def read_record():
-    if not RECORD.exists():
+def read_record(root=None):
+    path = RECORD if root is None else root / ".dev" / RECORD.name
+    root = ROOT if root is None else root
+    if not path.exists():
         raise VerifyStackError(
-            f"No verification project is recorded for this checkout ({RECORD} is missing). Nothing was changed."
+            f"No verification project is recorded for this checkout ({path} is missing). Nothing was changed."
         )
     try:
-        record = json.loads(RECORD.read_text(encoding="utf-8"))
+        record = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
-        raise VerifyStackError(f"Cannot read {RECORD}. See the skill's teardown recovery instructions.") from error
+        raise VerifyStackError(f"Cannot read {path}. See the skill's teardown recovery instructions.") from error
     if not isinstance(record, dict) or not isinstance(record.get("checkout"), str) or not record["checkout"]:
-        raise VerifyStackError(f"{RECORD} has no valid checkout. See the skill's teardown recovery instructions.")
-    if not same_checkout(record["checkout"]):
+        raise VerifyStackError(f"{path} has no valid checkout. See the skill's teardown recovery instructions.")
+    if not same_checkout(record["checkout"], root):
         raise VerifyStackError(
-            f"{RECORD} was written by another checkout ({record['checkout']}). Nothing was changed."
+            f"{path} was written by another checkout ({record['checkout']}). Nothing was changed."
         )
     name = check_name(record.get("project"))
     run_id = record.get("run_id")
     if not isinstance(run_id, str) or not re.fullmatch(r"[0-9a-f]{32}", run_id):
-        raise VerifyStackError(f"{RECORD} has no valid run ID. See the skill's teardown recovery instructions.")
+        raise VerifyStackError(f"{path} has no valid run ID. See the skill's teardown recovery instructions.")
     return name, run_id
 
 
@@ -144,6 +146,27 @@ def marker_exists(name, run_id=None):
     if result.returncode:
         raise VerifyStackError(f"Could not list Docker ownership volumes: {result.stderr.strip()}")
     return owner_volume(name) in result.stdout.splitlines()
+
+
+def require_owner(name, run_id):
+    if not marker_exists(name, run_id):
+        raise VerifyStackError(
+            f"Cannot confirm Docker ownership of {name}. See the skill's teardown recovery instructions."
+        )
+
+
+def validate_browser_target(project):
+    """Called under the Docker claim, before handing it to Playwright."""
+    expected = os.environ.get("SUPABASE_PROJECT_ID")
+    owner_checkout = os.environ.get("PHEME_VERIFY_STACK_CHECKOUT")
+    if expected is not None and expected != project:
+        raise VerifyStackError(f"Expected Supabase project {expected!r}, but the API port serves {project!r}.")
+    if owner_checkout or NAME.fullmatch(project) or (expected is None and RECORD.exists()):
+        root = Path(owner_checkout).resolve() if owner_checkout else None
+        name, run_id = read_record(root)
+        if name != project:
+            raise VerifyStackError(f"Recorded verification project {name!r} does not match {project!r} on the API port.")
+        require_owner(name, run_id)
 
 
 def change_marker(lease, *args):
@@ -184,10 +207,7 @@ def stop():
         name, run_id = read_record()
         binary = cli()
         with stack_lock.claim(name, "verification stack stop") as lease:
-            if not marker_exists(name, run_id):
-                raise VerifyStackError(
-                    f"Cannot confirm Docker ownership of {name}. See the skill's teardown recovery instructions."
-                )
+            require_owner(name, run_id)
             if lease.run([binary, "stop", "--no-backup"], cwd=ROOT).returncode:
                 raise VerifyStackError(f"supabase stop failed for {name}; the record stays for recovery.")
             if project_resources(name):
@@ -209,7 +229,9 @@ def main(argv=None):
         if args.action == "start":
             start(args.name)
         elif args.action == "name":
-            print(read_record()[0])
+            name, run_id = read_record()
+            require_owner(name, run_id)
+            print(name)
         else:
             stop()
     except stack_lock.StackBusy as error:

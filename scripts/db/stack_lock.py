@@ -357,11 +357,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == "reserve":
+            from verify_stack import VerifyStackError, validate_browser_target
+
             project = project_for_api_url(args.api_url)
             reservation = reserve(project, "the browser suite", owner_pid=os.getppid())
             try:
                 if project_for_api_url(args.api_url) != project:
                     raise ClaimError("The project serving the API port changed during startup; retry.")
+                try:
+                    validate_browser_target(project)
+                except VerifyStackError as error:
+                    raise ClaimError(str(error)) from error
             except BaseException:
                 # The browser has not received the token, so there are no writers.
                 docker("rm", "--force", reservation["container"])

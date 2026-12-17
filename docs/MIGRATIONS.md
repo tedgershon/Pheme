@@ -123,6 +123,12 @@ The wrapper sets `SUPABASE_PROJECT_ID` from the claim and passes the same
 for ports. Only `SUPABASE_INTERNAL_IMAGE_REGISTRY` is carried over from the
 shell's `SUPABASE_*` settings. Do not pass `--all` or another project ID.
 
+For disposable verification stacks, the browser reservation also checks the
+checkout's recorded run ID against the Docker ownership volume. A mismatched
+project name or ownership record aborts before fixture provisioning. The
+verification skill describes how to reuse the original checkout's stack from
+a failure-signal worktree.
+
 The Playwright runner coordinates the session on a dynamically published
 loopback port. Global fixture setup and each worker open their own writer
 connections. Each writer tracks every request that may write: all API

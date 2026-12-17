@@ -137,12 +137,24 @@ root environment active. Nothing else may be serving `45321`, including the
 `pheme` development project:
 
 ```sh
-python scripts/db/verify_stack.py start
-export SUPABASE_PROJECT_ID="$(python scripts/db/verify_stack.py name)"
-npx --no-install supabase migration list --local
+unset SUPABASE_PROJECT_ID
+python scripts/db/verify_stack.py start &&
+  SUPABASE_PROJECT_ID="$(python scripts/db/verify_stack.py name)" &&
+  export SUPABASE_PROJECT_ID &&
+  npx --no-install supabase migration list --local
 ```
 
-PowerShell: `$env:SUPABASE_PROJECT_ID = (python scripts/db/verify_stack.py name)`.
+In PowerShell, from the repository root:
+
+```powershell
+python scripts/db/verify_stack.py start
+if ($LASTEXITCODE -ne 0) { throw "Verification stack failed to start" }
+$env:SUPABASE_PROJECT_ID = $null
+$verificationProject = python scripts/db/verify_stack.py name
+if ($LASTEXITCODE -ne 0) { throw "Could not confirm Docker ownership of the verification project" }
+$env:SUPABASE_PROJECT_ID = $verificationProject
+npx --no-install supabase migration list --local
+```
 
 `start` picks a new name, `pheme-verify-<random>` (or `--name
 pheme-verify-<yours>`). It refuses a name that already has Docker containers
@@ -151,8 +163,9 @@ or volumes, or a reserved name. It records the name and a run ID in
 starts the project under the same ownership claim as the browser suite. Startup takes about a minute with cached images.
 
 Set `SUPABASE_PROJECT_ID` from `verify_stack.py name` in every shell that runs
-Supabase or Playwright commands; the suite reads the stack's keys from
-`supabase status`. Read it again rather than retyping a name. The project is
+Supabase or Playwright commands. Stop if lookup fails. The suite reads keys
+from `supabase status` and confirms the expected project and its run ID under
+the Docker claim before allowing fixture writes. The project is
 **ready** when every file in `supabase/migrations/` appears in both columns
 of the migration list. Do not paste `supabase start` or `supabase status`
 output: it contains the stack's keys.
@@ -262,7 +275,10 @@ checkout path created above before making edits.
   --frozen-lockfile` in `frontend/`. Reuse your checkout's interpreter
   instead of a second environment: set `E2E_PYTHON` to it for Playwright,
   and run it from the worktree's `backend/` for pytest. Keep
-  `SUPABASE_PROJECT_ID` set to your project.
+  `SUPABASE_PROJECT_ID` set to your verified project. To reuse that project,
+  set `PHEME_VERIFY_STACK_CHECKOUT` in the failure-signal shell to the absolute
+  path of the original checkout that owns it. The browser validates the
+  original checkout's ownership record under the claim.
 - **Run the same focused command** and record the failing assertion.
 - **Remove the worktree** in the original shell, using the exact path
   returned by your successful creation step. Use
