@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +33,12 @@ class FakeLease:
     def run(self, args, **_kwargs):
         # What exists on disk when the CLI runs is part of the contract.
         self.test.commands.append((self.project, args[1:], verify_stack.RECORD.exists()))
+        if args[0] == "docker":
+            if args[2] == "create":
+                self.test.markers[self.project] = args[4].split("=", 1)[1]
+            else:
+                self.test.markers.pop(self.project)
+            return subprocess.CompletedProcess(args, 0)
         return subprocess.CompletedProcess(args, self.returncode)
 
 
@@ -44,6 +51,7 @@ class VerifyStackTests(unittest.TestCase):
         self.commands = []
         self.claims = []
         self.resources = []
+        self.markers = {}
         self.returncode = 0
 
         def claim(project, purpose):
@@ -56,6 +64,9 @@ class VerifyStackTests(unittest.TestCase):
             mock.patch.object(verify_stack, "cli", return_value="supabase"),
             mock.patch.object(verify_stack, "project_resources", side_effect=lambda _p: self.resources),
             mock.patch.object(stack_lock, "claim", side_effect=claim),
+            mock.patch.object(verify_stack, "marker_exists", side_effect=lambda name, run=None: (
+                name in self.markers and (run is None or run == self.markers[name])
+            )),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -68,13 +79,16 @@ class VerifyStackTests(unittest.TestCase):
 
     def write_record(self, project, checkout=None):
         self.record.parent.mkdir(exist_ok=True)
-        self.record.write_text(json.dumps({"project": project, "checkout": str(checkout or self.root)}))
+        self.markers[project] = "a" * 32
+        self.record.write_text(json.dumps({
+            "project": project, "checkout": str(checkout or self.root), "run_id": self.markers[project],
+        }))
 
     def test_start_records_the_name_before_creating_the_project(self):
         code, out, _ = self.main("start", "--name", "pheme-verify-run1")
         self.assertEqual(code, 0)
         self.assertEqual(self.claims, ["pheme-verify-run1"])
-        project, args, recorded = self.commands[0]
+        project, args, recorded = self.commands[1]
         self.assertEqual((project, args[0]), ("pheme-verify-run1", "start"))
         self.assertTrue(recorded)
         self.assertEqual(json.loads(self.record.read_text())["project"], "pheme-verify-run1")
@@ -113,7 +127,7 @@ class VerifyStackTests(unittest.TestCase):
         self.assertTrue(self.record.exists())
         self.returncode = 0
         self.assertEqual(self.main("stop")[0], 0)
-        self.assertEqual(self.commands[-1][:2], ("pheme-verify-half", ["stop", "--no-backup"]))
+        self.assertEqual(self.commands[-2][:2], ("pheme-verify-half", ["stop", "--no-backup"]))
 
     def test_stop_deletes_only_the_recorded_project_and_forgets_it(self):
         self.write_record("pheme-verify-mine")
@@ -121,7 +135,10 @@ class VerifyStackTests(unittest.TestCase):
             code, out, _ = self.main("stop")
         self.assertEqual(code, 0)
         self.assertEqual(self.claims, ["pheme-verify-mine"])
-        self.assertEqual(self.commands, [("pheme-verify-mine", ["stop", "--no-backup"], True)])
+        self.assertEqual(self.commands, [
+            ("pheme-verify-mine", ["stop", "--no-backup"], True),
+            ("pheme-verify-mine", ["volume", "rm", "pheme-verify-owner-pheme-verify-mine"], True),
+        ])
         self.assertFalse(self.record.exists())
         self.assertIn("pheme-verify-mine", out)
 
@@ -130,6 +147,15 @@ class VerifyStackTests(unittest.TestCase):
         self.returncode = 1
         self.assertEqual(self.main("stop")[0], stack_lock.FAILED)
         self.assertTrue(self.record.exists())
+
+    def test_stop_retains_ownership_when_supabase_leaves_resources(self):
+        name = "pheme-verify-mine"
+        self.write_record(name)
+        self.resources = ["leftover-volume"]
+        self.assertEqual(self.main("stop")[0], stack_lock.FAILED)
+        self.assertTrue(self.record.exists())
+        self.assertIn(name, self.markers)
+        self.assertEqual(self.commands, [(name, ["stop", "--no-backup"], True)])
 
     def test_stop_refuses_without_a_record(self):
         code, _, err = self.main("stop")
@@ -150,6 +176,59 @@ class VerifyStackTests(unittest.TestCase):
                 self.write_record(name)
                 self.assertEqual(self.main("stop")[0], stack_lock.FAILED)
         self.assertEqual(self.claims, [])
+
+    def test_stop_refuses_missing_or_replacement_owner(self):
+        name = "pheme-verify-reused"
+        for replacement in (None, "b" * 32):
+            with self.subTest(replacement=replacement):
+                self.write_record(name)
+                if replacement is None:
+                    del self.markers[name]
+                else:
+                    self.markers[name] = replacement
+                self.assertEqual(self.main("stop")[0], stack_lock.FAILED)
+                self.assertTrue(self.record.exists())
+                self.assertEqual(self.commands, [])
+
+    def test_start_refuses_reserved_name_even_without_supabase_resources(self):
+        name = "pheme-verify-reserved"
+        self.markers[name] = "b" * 32
+        self.assertEqual(self.main("start", "--name", name)[0], stack_lock.FAILED)
+        self.assertEqual(self.commands, [])
+        self.assertFalse(self.record.exists())
+
+    def test_stop_refuses_incomplete_or_invalid_record(self):
+        self.record.parent.mkdir()
+        for value in ('{"project":"pheme-verify-mine"}', '[]', '{'):
+            with self.subTest(value=value):
+                self.record.write_text(value)
+                with mock.patch.object(verify_stack, "ROOT", Path.cwd()):
+                    self.assertEqual(self.main("stop")[0], stack_lock.FAILED)
+                self.assertEqual(self.commands, [])
+
+    def test_checkout_lock_blocks_other_process_before_docker_claim(self):
+        # A distinct process uses a different project name but the same record.
+        program = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import verify_stack
+verify_stack.RECORD = Path(sys.argv[2])
+verify_stack.cli = lambda: 'supabase'
+def unexpected(*args):
+    raise AssertionError('reached Docker before acquiring the checkout lock')
+verify_stack.stack_lock.claim = unexpected
+sys.exit(verify_stack.main(sys.argv[3:]))
+"""
+        with verify_stack.checkout_lock():
+            for command in (["start", "--name", "pheme-verify-other"], ["stop"]):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c", program, str(Path(verify_stack.__file__).parent),
+                     str(self.record), *command],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, stack_lock.BUSY, result.stderr)
+        self.assertEqual(self.main("start")[0], 0)
 
     def test_name_prints_the_recorded_project(self):
         self.write_record("pheme-verify-mine")

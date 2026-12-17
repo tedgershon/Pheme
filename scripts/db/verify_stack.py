@@ -3,10 +3,10 @@
 `start` creates a project named pheme-verify-<suffix> on the repository's
 ports, under the same Docker ownership claim as the browser suite and the
 migration harness. It refuses a name that already has containers or volumes,
-because those belong to someone else, and records the name in
-.dev/verify-stack.json before creating anything. `name` prints the recorded
-name for SUPABASE_PROJECT_ID. `stop` deletes only the recorded project's
-containers and volumes, under its claim, and then removes the record.
+and records a run ID in .dev/verify-stack.json before creating an ownership
+volume on that engine. `name` prints the recorded name for SUPABASE_PROJECT_ID.
+`stop` verifies the ownership volume under the project claim before deleting
+Supabase resources, then removes the ownership volume and record.
 """
 
 import argparse
@@ -16,12 +16,15 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import stack_lock
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = ROOT / ".dev" / "verify-stack.json"
+OWNER_LABEL = "org.pheme.verify-stack.run"
 NAME = re.compile(r"pheme-verify-[a-z0-9]+(?:-[a-z0-9]+)*")
 # As in CI: services the app and its tests do not use.
 EXCLUDE = "studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy"
@@ -32,7 +35,7 @@ class VerifyStackError(Exception):
 
 
 def check_name(name):
-    if not NAME.fullmatch(name or ""):
+    if not isinstance(name, str) or not NAME.fullmatch(name):
         raise VerifyStackError(
             f"{name!r} is not a verification project name: use pheme-verify-<lowercase letters, digits, hyphens>."
         )
@@ -70,50 +73,127 @@ def project_resources(project):
     return found
 
 
+@contextmanager
+def checkout_lock():
+    """Serialize record changes across processes, including different project names."""
+    RECORD.parent.mkdir(exist_ok=True)
+    # Keep this file: unlinking it could let contenders lock different inodes.
+    with RECORD.with_suffix(".lock").open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise stack_lock.StackBusy("Cannot lock this checkout's verification record. Retry after the other operation finishes.") from error
+        yield
+
+
 def read_record():
     if not RECORD.exists():
         raise VerifyStackError(
             f"No verification project is recorded for this checkout ({RECORD} is missing). Nothing was changed."
         )
-    record = json.loads(RECORD.read_text(encoding="utf-8"))
-    if not same_checkout(record.get("checkout", "")):
+    try:
+        record = json.loads(RECORD.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise VerifyStackError(f"Cannot read {RECORD}. See the skill's teardown recovery instructions.") from error
+    if not isinstance(record, dict) or not isinstance(record.get("checkout"), str) or not record["checkout"]:
+        raise VerifyStackError(f"{RECORD} has no valid checkout. See the skill's teardown recovery instructions.")
+    if not same_checkout(record["checkout"]):
         raise VerifyStackError(
-            f"{RECORD} was written by another checkout ({record.get('checkout')}). Nothing was changed."
+            f"{RECORD} was written by another checkout ({record['checkout']}). Nothing was changed."
         )
-    return check_name(record.get("project"))
+    name = check_name(record.get("project"))
+    run_id = record.get("run_id")
+    if not isinstance(run_id, str) or not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise VerifyStackError(f"{RECORD} has no valid run ID. See the skill's teardown recovery instructions.")
+    return name, run_id
+
+
+def write_record(name, run_id):
+    draft = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=RECORD.parent, delete=False
+        ) as temp:
+            draft = Path(temp.name)
+            json.dump({"project": name, "checkout": str(ROOT), "run_id": run_id}, temp)
+            temp.write("\n")
+        draft.replace(RECORD)
+    finally:
+        if draft is not None:
+            draft.unlink(missing_ok=True)
+
+
+def owner_volume(name):
+    # Separate from Supabase's labeled volumes, so its stop leaves this intact.
+    return f"pheme-verify-owner-{name}"
+
+
+def marker_exists(name, run_id=None):
+    args = ["volume", "ls", "--quiet"]
+    if run_id is not None:
+        args.extend(["--filter", f"label={OWNER_LABEL}={run_id}"])
+    result = stack_lock.docker(*args)
+    if result.returncode:
+        raise VerifyStackError(f"Could not list Docker ownership volumes: {result.stderr.strip()}")
+    return owner_volume(name) in result.stdout.splitlines()
+
+
+def change_marker(lease, *args):
+    if lease.run(["docker", "volume", *args], cwd=ROOT).returncode:
+        raise VerifyStackError("Could not update the Docker ownership volume. See the skill's teardown recovery instructions.")
 
 
 def start(name):
-    if RECORD.exists():
-        raise VerifyStackError(
-            f"This checkout already has a verification project, {read_record()}. "
-            "Use it, or remove it with `stop` first. Nothing was changed."
-        )
-    check_name(name)
-    binary = cli()
-    with stack_lock.claim(name, "verification stack start") as lease:
-        if project_resources(name):
+    with checkout_lock():
+        if RECORD.exists():
+            existing, _ = read_record()
             raise VerifyStackError(
-                f"Docker already has containers or volumes for {name}; they are not this run's. "
-                "Choose another name. Nothing was changed."
+                f"This checkout already has a verification project, {existing}. "
+                "Use it, or remove it with `stop` first. Nothing was changed."
             )
-        # Recorded first, so that `stop` can remove whatever a failed start leaves behind.
-        RECORD.parent.mkdir(exist_ok=True)
-        RECORD.write_text(json.dumps({"project": name, "checkout": str(ROOT)}) + "\n", encoding="utf-8")
-        if lease.run([binary, "start", "--exclude", EXCLUDE], cwd=ROOT).returncode:
-            raise VerifyStackError(
-                f"supabase start failed for {name}. The record stays; run `stop` to remove what was created."
-            )
+        check_name(name)
+        binary = cli()
+        with stack_lock.claim(name, "verification stack start") as lease:
+            if project_resources(name) or marker_exists(name):
+                raise VerifyStackError(
+                    f"Docker already has resources or an ownership volume for {name}; they are not this run's. "
+                    "Choose another name. Nothing was changed."
+                )
+            run_id = secrets.token_hex(16)
+            write_record(name, run_id)
+            change_marker(lease, "create", "--label", f"{OWNER_LABEL}={run_id}", owner_volume(name))
+            if not marker_exists(name, run_id):
+                raise VerifyStackError(f"Could not confirm ownership of {name}. See the skill's teardown recovery instructions.")
+            if lease.run([binary, "start", "--exclude", EXCLUDE], cwd=ROOT).returncode:
+                raise VerifyStackError(
+                    f"supabase start failed for {name}. The record stays; see the skill's teardown recovery instructions."
+                )
     print(f"Started {name}. Set SUPABASE_PROJECT_ID to the output of `verify_stack.py name`.")
 
 
 def stop():
-    name = read_record()
-    binary = cli()
-    with stack_lock.claim(name, "verification stack stop") as lease:
-        if lease.run([binary, "stop", "--no-backup"], cwd=ROOT).returncode:
-            raise VerifyStackError(f"supabase stop failed for {name}; the record stays so you can retry.")
-    RECORD.unlink()
+    with checkout_lock():
+        name, run_id = read_record()
+        binary = cli()
+        with stack_lock.claim(name, "verification stack stop") as lease:
+            if not marker_exists(name, run_id):
+                raise VerifyStackError(
+                    f"Cannot confirm Docker ownership of {name}. See the skill's teardown recovery instructions."
+                )
+            if lease.run([binary, "stop", "--no-backup"], cwd=ROOT).returncode:
+                raise VerifyStackError(f"supabase stop failed for {name}; the record stays for recovery.")
+            if project_resources(name):
+                raise VerifyStackError(f"Docker still has resources for {name}; the record stays for recovery.")
+            change_marker(lease, "rm", owner_volume(name))
+            RECORD.unlink()
     print(f"Stopped {name} and deleted its data.")
 
 
@@ -129,7 +209,7 @@ def main(argv=None):
         if args.action == "start":
             start(args.name)
         elif args.action == "name":
-            print(read_record())
+            print(read_record()[0])
         else:
             stop()
     except stack_lock.StackBusy as error:
