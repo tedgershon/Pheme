@@ -9,9 +9,14 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `page-gating/`: [AUTHZ_MATRIX.md](../../docs/AUTHZ_MATRIX.md) section 5.
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).
-- `daily-claim/`: the daily claim popup (#146): its single close control, a
-  dismissal that lasts the Eastern day, and its return after Eastern midnight
-  in a browser outside Eastern time.
+- `daily-claim/`: the daily claim popup (#146, #183). `popup.spec.ts`: its
+  single close control, a dismissal that lasts the Eastern day across
+  navigation and a reopened tab, the banner's manual reopen, and its return
+  after Eastern midnight in a browser outside Eastern time. `claim-states.spec.ts`:
+  what each balance offers, the view after a claim and the disabled states.
+  `profile-save.spec.ts`: a profile save never opens it. Which Eastern date is
+  stored, and when it rolls over, is checked in
+  `src/lib/__tests__/first-visit-today.test.ts`.
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
@@ -55,8 +60,12 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   menu itself is covered in `controls/navbar-menu.spec.ts`.
 - `tooltips/`: hover and keyboard-focus labels on icon-only controls (#149):
   the navbar visit streak, coin balance, bell, avatar and eye, the preview bar's Close
-  button and the notification delete button, with a mouse, the keyboard
-  (Escape hides the label without activating the control) and a touch tap.
+  button and the notification delete button, with a mouse (the label stays
+  open under the pointer and a press on it does nothing), the keyboard
+  (Escape hides the label without activating the control) and a touch tap (it
+  performs the action and shows no label, checked on a control that stays on
+  the page). The eye is checked as an admin; which roles see it is in
+  `controls/global-nav.spec.ts`.
 - `admin-users/`: Manage User Roles (#161): every account by Andrew ID A to Z
   on open, more than 20 accounts seeded out of order through the last row,
   filtering, Clear, promotion and demotion under a filter, and the list API's
