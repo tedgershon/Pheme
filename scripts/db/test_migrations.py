@@ -5,11 +5,15 @@ application .env files or accepts a remote database URL. The only reset target
 is the harness-owned project `pheme-issue36` in `.migration-test/`. The run
 claims that project first (stack_lock.py) and stops, changing nothing, while
 another worktree's harness or a browser run holds it.
+
+Runs every SQL file under supabase/tests (see FIXTURES and UPGRADE_SCRIPTS for
+the only exceptions) and refuses optimized Python, which would drop the checks.
 """
 
 import ast
 import re
 import shutil
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -24,6 +28,16 @@ CLI = ROOT / "node_modules/supabase/bin/supabase"
 if not CLI.exists():
     CLI = CLI.with_suffix(".exe")
 MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
+TESTS = ROOT / "supabase/tests"
+# Every SQL file under TESTS is a standalone test, run on the fully migrated
+# database, unless it is named here by its path relative to TESTS.
+# Include-only: reached through \ir from a test, never run on its own.
+FIXTURES = {"governance_fixture.sql"}
+# Needs a partly migrated schema, so an upgrade check must run it with
+# run_sql_test(). None today: the upgrade checks below are all Python.
+UPGRADE_SCRIPTS: set[str] = set()
+# Every file read_sql() has expanded to send to PostgreSQL.
+SENT: set[Path] = set()
 
 
 def output(result, fail):
@@ -54,11 +68,47 @@ def psql(sql, *, fail=False):
 def read_sql(path):
     """Expand psql relative includes so the same scripts work over docker stdin."""
     path = ROOT / path
+    SENT.add(path.resolve())
     return re.sub(
         r"^\\ir (.+)$",
         lambda m: read_sql(path.parent / m[1]),
         path.read_text(encoding="utf-8"),
         flags=re.MULTILINE,
+    )
+
+
+def sql_files():
+    """Every SQL file under TESTS, in the same order on every platform."""
+    return sorted(
+        path.relative_to(TESTS).as_posix()
+        for path in TESTS.rglob("*")
+        if path.suffix.lower() == ".sql"
+    )
+
+
+def standalone_sql_tests():
+    return [name for name in sql_files() if name not in FIXTURES | UPGRADE_SCRIPTS]
+
+
+def run_sql_test(name):
+    try:
+        psql(read_sql(TESTS / name))
+    except RuntimeError as error:
+        raise RuntimeError(f"supabase/tests/{name} failed:\n{error}") from None
+    print(f"  passed supabase/tests/{name}", flush=True)
+
+
+def report_sql_tests():
+    """Refuse to pass while any SQL file was never sent to the database."""
+    files = sql_files()
+    unsent = [name for name in files if (TESTS / name).resolve() not in SENT]
+    if unsent:
+        raise SystemExit(f"SQL files under supabase/tests never ran: {', '.join(unsent)}")
+    print(
+        f"SQL files: {len(files)} of {len(files)} executed "
+        f"({len(standalone_sql_tests())} standalone, {len(FIXTURES)} include-only, "
+        f"{len(UPGRADE_SCRIPTS)} upgrade-specific).",
+        flush=True,
     )
 
 
@@ -75,21 +125,9 @@ def reset(files):
 
 def verify():
     verify_governance_concurrency(psql, read_sql)
-    for test in sorted((ROOT / 'supabase/tests').glob('governance_*.sql')):
-        if test.name != 'governance_fixture.sql':
-            psql(read_sql(test))
-    psql(read_sql("supabase/tests/application.sql"))
-    psql(read_sql("supabase/tests/signup_exceptions.sql"))
-    psql(read_sql("supabase/tests/market_privacy.sql"))
-    psql(read_sql("supabase/tests/points_leaderboard.sql"))
-    psql(read_sql("supabase/tests/top_climbers.sql"))
-    psql(read_sql("supabase/tests/login_streaks.sql"))
-    psql(read_sql("supabase/tests/win_streaks.sql"))
-    psql(read_sql("supabase/tests/market_slugs.sql"))
-    psql(read_sql("supabase/tests/review_notifications.sql"))
-    psql(read_sql("supabase/tests/admin_dashboard.sql"))
-    psql(read_sql("supabase/tests/private_andrew_ids.sql"))
-    psql(read_sql("supabase/tests/admin_user_directory.sql"))
+    # Each test rolls its fixtures back, so they run in name order.
+    for name in standalone_sql_tests():
+        run_sql_test(name)
     # Check every literal app RPC exists in the database, including service calls.
     rpc_names = set()
     for path in (ROOT / "backend").rglob("*.py"):
@@ -673,6 +711,10 @@ lease: stack_lock.StackLease
 
 def main():
     global lease
+    # -O and PYTHONOPTIMIZE remove assert statements, and with them both the
+    # checks and the calls made inside them. Stop before changing anything.
+    if not __debug__:
+        raise SystemExit("Refusing to verify with optimized Python: unset PYTHONOPTIMIZE and drop -O.")
     if not CLI.exists():
         raise SystemExit("Run npm ci first (allow Supabase's binary-install script).")
     # Every worktree's harness uses this one Docker project, and the browser
@@ -686,12 +728,9 @@ def main():
         bootstrap()
 
 
-def bootstrap():
-    config = (ROOT / "supabase/config.toml").read_text(encoding="utf-8")
-    config, replaced = re.subn(
-        r"(?m)^project_id = .*$", f'project_id = "{PROJECT}"', config
-    )
-    assert replaced == 1, "Could not isolate the test project; refusing to start/reset"
+def disposable_config(source):
+    """The harness's config.toml, refused unless it names the disposable project."""
+    config = re.sub(r"(?m)^project_id = .*$", f'project_id = "{PROJECT}"', source)
     # Browser OAuth credentials must never be required by the disposable SQL tests.
     config = re.sub(
         r"(\[auth.external.google\]\s*\n)enabled = true",
@@ -703,6 +742,21 @@ def bootstrap():
         lambda m: f"{m[1]} = {int(m[2]) + 10000}",
         config,
     )
+    # Parse what the CLI will read: a matching line inside a table, or none at
+    # all, does not name the project.
+    try:
+        project = tomllib.loads(config).get("project_id")
+    except tomllib.TOMLDecodeError as error:
+        raise SystemExit(f"Refusing to start or reset: config.toml is not valid TOML ({error}).") from None
+    if project != PROJECT:
+        raise SystemExit(
+            f"Refusing to start or reset: config.toml names project {project!r}, not {PROJECT!r}."
+        )
+    return config
+
+
+def bootstrap():
+    config = disposable_config((ROOT / "supabase/config.toml").read_text(encoding="utf-8"))
     (WORK / "supabase").mkdir(parents=True, exist_ok=True)
     (WORK / "supabase/config.toml").write_text(config, encoding="utf-8")
     cli(
@@ -725,6 +779,7 @@ def bootstrap():
     verify_market_slug_upgrade()
     verify_concise_market_slug_upgrade()
     verify_private_andrew_id_upgrade()
+    report_sql_tests()
     print("Fresh bootstrap passed.", flush=True)
 
 
