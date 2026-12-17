@@ -3,7 +3,7 @@
 // for protected routes is in page-gating/ (#15); the last test here covers
 // what happens when the server fails.
 
-import type { Locator, Page, Response } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   actAndAwaitResponse,
   changeRequest,
@@ -15,7 +15,8 @@ import {
 import { expect, test } from "../fixtures";
 import { MARKERS, marker } from "../page-gating/matrix";
 import { localStack, ROLE_IDS } from "../support/local-stack";
-import { productionOnly, REQUIRE_PRODUCTION } from "../support/production";
+import { productionOnly, productionRequiredError } from "../support/production";
+import { captureSignedInPage } from "../support/signed-in-page";
 
 /** Rough shape of a JWT: a base64url header, which always starts "eyJ". */
 const JWT_SHAPE = /eyJ[a-zA-Z0-9_-]{20,}/;
@@ -33,33 +34,11 @@ async function renderedPage(page: Page) {
  */
 function requireProductionBuild(html: string) {
   const outcome = productionOnly(html);
-  if (outcome === "fail") {
-    throw new Error(
-      `${REQUIRE_PRODUCTION}=1 (set by \`pnpm e2e:prod\` and CI) requires a production build, but the page came from a Next dev server. Stop the dev server on the frontend port, or unset PLAYWRIGHT_BASE_URL so the run builds its own.`,
-    );
-  }
+  if (outcome === "fail") throw productionRequiredError();
   test.skip(
     outcome === "skip",
     "Next dev server puts request cookies in the page's debug data; run `pnpm e2e:prod` to check a production build.",
   );
-}
-
-/**
- * A redirect, an error page or a guest render holds no token either, so a
- * token check only counts on the requested page itself, rendered signed in.
- */
-async function expectSignedInPage(
-  page: Page,
-  response: Response | null,
-  path: string,
-  heading: Locator,
-) {
-  expect(response?.status(), `${path} answered`).toBe(200);
-  await expect(page).toHaveURL((url) => url.pathname === path);
-  await expect(heading).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Account menu" }),
-  ).toBeVisible();
 }
 
 const SIGNED_IN_PAGES = [
@@ -75,14 +54,12 @@ test.describe("no session token in the rendered page", () => {
     test(`${path}`, async ({ page, signInAs, accessTokenFor }) => {
       await signInAs("user");
       const response = await page.goto(path);
-      await expectSignedInPage(
+      const html = await captureSignedInPage(
         page,
         response,
         path,
         marker(page, MARKERS[path]),
       );
-      await page.waitForLoadState("networkidle");
-      const html = await renderedPage(page);
       requireProductionBuild(html);
 
       // The Supabase anon key is a JWT too, and is public by design.
@@ -102,14 +79,12 @@ test.describe("no session token in the rendered page", () => {
     await signInAs("user");
     const path = `/markets/${market.slug}`;
     const response = await page.goto(path);
-    await expectSignedInPage(
+    const html = await captureSignedInPage(
       page,
       response,
       path,
       page.getByRole("heading", { name: market.title }),
     );
-    await page.waitForLoadState("networkidle");
-    const html = await renderedPage(page);
     requireProductionBuild(html);
 
     expect(html.replaceAll(localStack().anonKey, "")).not.toMatch(JWT_SHAPE);

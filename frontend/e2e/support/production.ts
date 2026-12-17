@@ -23,3 +23,28 @@ export function productionOnly(
   if (!DEV_SERVER_MARKUP.test(html)) return "run";
   return env[REQUIRE_PRODUCTION] === "1" ? "fail" : "skip";
 }
+
+export function productionRequiredError() {
+  return new Error(
+    `${REQUIRE_PRODUCTION}=1 requires a production build, but the page came from a Next dev server. Start an external production build or use the managed production run.`,
+  );
+}
+
+/** Check the actual server even when a test filter excludes the hygiene suite. */
+export async function checkProductionFrontend(baseURL: string) {
+  if (process.env[REQUIRE_PRODUCTION] !== "1") return;
+  const response = await fetch(new URL("/", baseURL), {
+    redirect: "error",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (
+    !response.ok ||
+    !response.headers.get("content-type")?.includes("text/html")
+  ) {
+    throw new Error(
+      `Could not verify the frontend build at ${baseURL} (HTTP ${response.status}).`,
+    );
+  }
+  if (productionOnly(await response.text()) === "fail")
+    throw productionRequiredError();
+}

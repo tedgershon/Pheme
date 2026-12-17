@@ -46,7 +46,8 @@ beforeEach(async () => {
   probes = [];
   http = httpServer((req, res) => {
     probes.push(req.url ?? "");
-    res.end("ready");
+    res.setHeader("Content-Type", "text/html");
+    res.end('<script src="/_next/static/chunks/hmr-client.js"></script>');
   });
   serverUrl = `http://127.0.0.1:${await listen(http)}`;
   // Exercise the repository config loader. All servers, results and fixture
@@ -57,7 +58,7 @@ beforeEach(async () => {
     `
 import base from ${JSON.stringify(base)};
 export default { ...base, testDir: ".",
-  globalSetup: process.env.TEST_GLOBAL_SETUP, timeout: 15000, retries: 0, reporter: "list",
+  globalSetup: process.env.TEST_REAL_SETUP ? ${JSON.stringify(path.join(frontend, "e2e/global-setup.ts"))} : process.env.TEST_GLOBAL_SETUP, timeout: 15000, retries: 0, reporter: "list",
   webServer: process.env.TEST_MANAGED_SERVER ? [base.webServer[0]] :
     process.env.TEST_STARTUP_FAILURE ? { command: "exit 7", wait: { stdout: /ready/ } } :
     { url: ${JSON.stringify(serverUrl)}, command: "unused", reuseExistingServer: true } };
@@ -183,6 +184,27 @@ it.each([
   },
   120_000,
 );
+
+it("rejects an external dev server for a focused production run", async () => {
+  const { broker, port, sockets } = await startBroker();
+  try {
+    const result = await run(
+      {
+        TEST_REAL_SETUP: "1",
+        PHEME_BROWSER_CLAIM: reservation(port),
+        npm_lifecycle_event: "e2e:prod",
+      },
+      undefined,
+      ["-g", "fixture writer"],
+    );
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("requires a production build");
+    expect(existsSync(path.join(tmp, "ready"))).toBe(false);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => broker.close(() => resolve()));
+  }
+}, 30_000);
 
 afterEach(async () => {
   await new Promise<void>((resolve) => http.close(() => resolve()));

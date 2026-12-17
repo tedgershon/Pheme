@@ -10,6 +10,7 @@ import {
   type Role,
   roleEmail,
 } from "./support/local-stack";
+import { checkProductionFrontend } from "./support/production";
 import { fixtureFetch, runFixtureSetup } from "./support/stack-lock";
 import { serviceClient, signInSession } from "./support/supabase";
 
@@ -57,6 +58,7 @@ export default function globalSetup() {
 }
 
 async function setupFixtures() {
+  await checkProductionFrontend(process.env.E2E_BASE_URL as string);
   for (const role of ROLES) await provision(role);
 
   // A backend pointed at another project rejects local tokens; fail once here

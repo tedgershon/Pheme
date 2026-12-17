@@ -574,3 +574,48 @@ test("the context closes during a write", async ({ page }) => {
     expect((await successor(api)).code).toBe(2);
   }, 120_000);
 });
+
+it.skipIf(!enabled).each(["redirect", "guest"] as const)(
+  "rejects a signed-in page that changes to %s before capture",
+  async (change) => {
+    const { chromium } = await import("@playwright/test");
+    const { captureSignedInPage } = await import(
+      "../../e2e/support/signed-in-page"
+    );
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.route("http://capture.test/**", async (route) => {
+        const signedIn = new URL(route.request().url()).pathname === "/profile";
+        await route.fulfill({
+          contentType: "text/html",
+          body: signedIn
+            ? '<h1>Profile</h1><button aria-label="Account menu">Account</button>'
+            : "<h1>Sign in</h1>",
+        });
+      });
+      const response = await page.goto("http://capture.test/profile");
+      const heading = page.getByRole("heading", { name: "Profile" });
+      const html = await captureSignedInPage(
+        page,
+        response,
+        "/profile",
+        heading,
+      );
+      expect(html).toContain("Account menu");
+      const secondResponse = await page.goto("http://capture.test/profile");
+      await page.evaluate((change) => {
+        setTimeout(() => {
+          if (change === "redirect") location.assign("/sign-in");
+          else document.querySelector("button")?.remove();
+        }, 50);
+      }, change);
+      await expect(
+        captureSignedInPage(page, secondResponse, "/profile", heading),
+      ).rejects.toThrow(change === "redirect" ? "toHaveURL" : "toBeVisible");
+    } finally {
+      await browser.close();
+    }
+  },
+  20_000,
+);
