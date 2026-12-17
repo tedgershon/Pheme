@@ -13,12 +13,14 @@ the only exceptions) and refuses optimized Python, which would drop the checks.
 import ast
 import re
 import shutil
+import subprocess
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import stack_lock
 from governance_concurrency import verify as verify_governance_concurrency
+from settlement_replay import verify as verify_settlement_replay
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".migration-test"
@@ -55,14 +57,26 @@ def cli(*args, fail=False):
                             encoding="utf-8", capture_output=True, cwd=ROOT), fail)
 
 
+PSQL = ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres"]
+
+
 def psql_result(sql):
-    args = ["docker", "exec", "-i", CONTAINER, "psql", "-X", "-qAt", "-U", "postgres",
-            "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
-    return lease.run(args, input=sql, text=True, encoding="utf-8", capture_output=True, cwd=ROOT)
+    return lease.run([*PSQL, "-v", "ON_ERROR_STOP=1"], input=sql, text=True, encoding="utf-8",
+                     capture_output=True, cwd=ROOT)
 
 
 def psql(sql, *, fail=False):
     return output(psql_result(sql), fail)
+
+
+def psql_session():
+    """An open psql session fed line by line, under the same claim guard as psql().
+
+    Errors do not end it, so a failed statement leaves its transaction to roll back.
+    """
+    psql("SELECT 1")  # refuses to start once the claim is lost
+    return subprocess.Popen(lease.guarded_exec(PSQL), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT)
 
 
 def read_sql(path):
@@ -767,6 +781,7 @@ def bootstrap():
     print("Fresh bootstrap via supabase db reset", flush=True)
     reset(MIGRATIONS)
     verify()
+    verify_settlement_replay(psql, read_sql, psql_session)
     verify_category_constraint()
     verify_concurrent_check_ins()
     verify_market_slug_reservations()
