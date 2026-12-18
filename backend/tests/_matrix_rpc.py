@@ -72,7 +72,11 @@ def propose_resolution(db, p):
 
 def file_dispute(db, p):
     market = _market(db, p["p_market_id"])
-    if p["p_submitter_id"] == market["creator_id"]:
+    # Same order as public.file_dispute: the proposing admin is refused first, and the creator
+    # only when no admin proposed on their behalf (creator follow-up, 20261206000100).
+    if p["p_submitter_id"] == market.get("admin_proposer_id"):
+        raise sql_error("Cannot dispute your own admin proposal")
+    if market.get("admin_proposer_id") is None and p["p_submitter_id"] == market["creator_id"]:
         raise sql_error("Market creator cannot file disputes")
     if market["status"] == "pending_resolution":
         if not market.get("proposed_outcome") or not market.get("dispute_deadline"):
