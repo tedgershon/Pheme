@@ -36,6 +36,9 @@ for which states and viewers apply.
   `frontend/src/app/resolutions/`, `frontend/src/app/admin/`,
   `frontend/src/components/dispute-concern-form.tsx`,
   `frontend/src/components/pending-resolution-list.tsx`,
+  `frontend/src/components/resolution-card.tsx`,
+  `frontend/src/lib/resolution-stage.ts` (the one reading of a market's
+  stage and deadline, shared by Home, `/resolutions` and the market page),
   `frontend/src/components/admin-dispute-submissions.tsx`,
   `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
   `frontend/src/lib/query/queries/markets.ts` (resolution reads),
@@ -56,6 +59,8 @@ for which states and viewers apply.
   src/lib/__tests__/admin-resolution.test.ts
   src/lib/__tests__/admin-dashboard.test.ts
   src/lib/__tests__/dispute-submissions.test.ts
+  src/lib/__tests__/resolution-stage.test.ts
+  src/__tests__/resolution-card.test.tsx
   src/__tests__/market-backroll.test.ts`.
 - **SQL first.** Settlement, payouts, refunds, eligibility and concurrency
   are proven in `supabase/tests/governance_*.sql` through
@@ -66,13 +71,18 @@ for which states and viewers apply.
   [verify-settlement skill](../../verify-settlement/SKILL.md), which checks
   every order of concurrent requests within its bounds.
 - **Browser.** `pnpm e2e e2e/controls/market-detail.spec.ts
-  e2e/controls/admin-pages.spec.ts e2e/admin-dashboard/
+  e2e/resolutions/ e2e/controls/admin-pages.spec.ts e2e/admin-dashboard/
   e2e/error-toasts/resolution.spec.ts e2e/error-toasts/admin.spec.ts`.
 - **Observable result.** In each state the market page shows exactly the
   controls AUTHZ_MATRIX.md section 6a lists for the viewer, and a refused
   action returns the status section 6d names through `apiAs`.
 
 ## Gotchas
+
+- Closing a market fills `resolution_window_end` in SQL, so a proposal carries
+  an old community window beside its later `dispute_deadline`. A card reads the
+  stage from `status` and `proposed_outcome` (`resolutionStage`), never from
+  which timestamp is set; `e2e/resolutions/` ages that window on purpose.
 
 - Closing, resolving and escalating in `marketIn` are direct writes, because
   no user API does them. Assert the next step through the UI or API.

@@ -58,6 +58,25 @@ dispute are separate permissions. For the market's creator:
 The creator never votes on a dispute, including one they were eligible to file.
 Each person submits at most one concern per case.
 
+## What the resolution screens show
+
+Home (Pending Resolution), `/resolutions` and the market page read the stage
+from `status` and `proposed_outcome` with `resolutionStage`
+(`frontend/src/lib/resolution-stage.ts`), not from which timestamp is filled.
+Closing a market sets `resolution_window_end` in SQL, so a proposal can carry
+that old value beside its later `dispute_deadline`.
+
+| Stage | Fields | Deadline shown | Action | Voter reward |
+| --- | --- | --- | --- | --- |
+| Closed, awaiting a decision | `status = closed` | None | The creator proposes or starts community resolution; after 72 hours an admin may propose on a binary market | No |
+| Proposal awaiting concerns (creator or admin) | `pending_resolution` with `proposed_outcome` | `dispute_deadline` | A link to the market page's concern form; no community-vote request. The proposer sees why they cannot file | No |
+| Community vote | `pending_resolution`, no `proposed_outcome` | `resolution_window_end` | `POST /community-vote`, with the vote feed read from `/community-votes` | Yes: 4% of the pool shared among the winning voters |
+| Disputed proposal | `disputed` | `voting_ends_at` (the dispute's `voting_deadline`) | `POST /dispute/vote`, shown only when the caller's dispute eligibility allows it | No |
+
+The close notification to the creator names the first row's choices: propose
+YES or NO (a 24-hour concern window), or start community resolution (a 24-hour
+vote). Closing starts neither.
+
 ## Where each status appears for admins
 
 The admin dashboard (`/admin`) opens with the market queues. **Review proposals**
