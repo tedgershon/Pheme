@@ -476,7 +476,7 @@ async def file_dispute(
             if "own admin proposal" in msg:
                 raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
             if "creator cannot" in msg:
-                raise AppError(403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot file or vote on disputes for their own market.", original=exc, extras=extras) from exc
+                raise AppError(403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot vote on disputes for their own market, and can file a concern only against an admin's proposal.", original=exc, extras=extras) from exc
             if "signed-in user" in msg:
                 raise AppError(403, ErrorCode.FORBIDDEN, "Disputes can only be filed as yourself.", original=exc, extras=extras) from exc
             if "explanation must be" in msg:
@@ -635,7 +635,7 @@ async def cast_vote(
             raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
         if "creator" in msg:
             raise AppError(
-                403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot file or vote on disputes for their own market.",
+                403, ErrorCode.DISPUTE_CREATOR_RESTRICTED, "Market creators cannot vote on disputes for their own market, and can file a concern only against an admin's proposal.",
                 original=exc, extras=extras,
             ) from exc
         if "bets" in msg or "bettor" in msg:

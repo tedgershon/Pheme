@@ -105,11 +105,30 @@ def community(creator="other") -> Setup:
     return market("pending_resolution", creator, resolution_window_end=FAR)
 
 
-def disputed(creator="other", *, bettor=False, voted=False, submitted=False) -> Setup:
-    """A market in dispute voting, with its single case and optional overlays."""
+def admin_proposed(creator="other", proposer="other", status="pending_resolution") -> Setup:
+    """An admin's YES proposal through creator follow-up, not the creator's own (#164, #210).
+
+    ``proposer`` is the admin who made it; ``creator="self", proposer="other"`` is the creator
+    the proposal was made for, and ``creator="other", proposer="self"`` the proposing admin.
+    """
 
     def setup(w: World) -> dict:
-        m = w.market("disputed", creator, proposed_outcome="YES")
+        m = w.market(status, creator, proposed_outcome="YES", dispute_deadline=FAR,
+                     admin_proposer_id=w.uid(w._role(proposer)))
+        return {"market_id": m["id"], "actor_id": w.uid(w._role("self"))}
+
+    return setup
+
+
+def disputed(creator="other", *, bettor=False, voted=False, submitted=False, proposer=None) -> Setup:
+    """A market in dispute voting, with its single case and optional overlays.
+
+    ``proposer`` makes the disputed proposal an admin's rather than the creator's.
+    """
+
+    def setup(w: World) -> dict:
+        extra = {"admin_proposer_id": w.uid(w._role(proposer))} if proposer else {}
+        m = w.market("disputed", creator, proposed_outcome="YES", **extra)
         case = w.row(
             "disputes", market_id=m["id"], voting_deadline=FAR, resolved_by_admin=False,
         )
@@ -121,7 +140,7 @@ def disputed(creator="other", *, bettor=False, voted=False, submitted=False) -> 
         if submitted:
             w.row("dispute_submissions", dispute_id=case["id"], market_id=m["id"],
                   submitter_id=w.uid(w._role("self")), explanation="Already said my piece.")
-        return {"market_id": m["id"]}
+        return {"market_id": m["id"], "actor_id": w.uid(w._role("self"))}
 
     return setup
 
@@ -346,8 +365,33 @@ MATRIX_CELLS += [
           check=json_is({"opened_case": True}), note="first concern opens the case"),
     *each(MEMBERS, "POST", _D, 200, body=_EXPLAIN, setup=disputed("other"),
           check=json_is({"opened_case": False}), note="later concern joins the case"),
-    *each(MEMBERS, "POST", _D, 403, "DISPUTE_CREATOR_RESTRICTED", body=_EXPLAIN, setup=proposed("self")),
     *each(MEMBERS, "POST", _D, 409, "DISPUTE_ALREADY_FILED", body=_EXPLAIN, setup=disputed("other", submitted=True)),
+    # Creator eligibility (#210): only an admin proposal made through creator follow-up is challengeable by the
+    # creator. The SQL function checks the proposer, then the creator, then the market's state.
+    *each(MEMBERS, "POST", _D, 403, "DISPUTE_CREATOR_RESTRICTED", body=_EXPLAIN, setup=proposed("self"),
+          note="creator on their own proposal"),
+    *each(MEMBERS, "POST", _D, 403, "DISPUTE_CREATOR_RESTRICTED", body=_EXPLAIN, setup=disputed("self"),
+          note="creator on their own proposal after another participant opened the case"),
+    *each(MEMBERS, "POST", _D, 403, "DISPUTE_CREATOR_RESTRICTED", body=_EXPLAIN, setup=community("self"),
+          note="creator on community delegation"),
+    *each(MEMBERS, "POST", _D, 200, body=_EXPLAIN, setup=admin_proposed("self"),
+          check=expect(lambda r, c: r.json()["opened_case"] is True and r.json()["submitter_id"] == c["actor_id"]),
+          note="creator on a different admin's proposal opens the case"),
+    *each(MEMBERS, "POST", _D, 200, body=_EXPLAIN, setup=disputed("self", proposer="other"),
+          check=expect(lambda r, c: r.json()["opened_case"] is False and r.json()["submitter_id"] == c["actor_id"]),
+          note="creator adds a concern to an open admin-proposal case"),
+    *each(MEMBERS, "POST", _D, 409, "DISPUTE_ALREADY_FILED", body=_EXPLAIN,
+          setup=disputed("self", proposer="other", submitted=True), note="creator already filed on an admin proposal"),
+    *each(["admin", "super_admin"], "POST", _D, 403, "PROPOSER_RESTRICTED", body=_EXPLAIN,
+          setup=admin_proposed("other", "self"), note="admin on their own proposal"),
+    *each(["admin", "super_admin"], "POST", _D, 403, "PROPOSER_RESTRICTED", body=_EXPLAIN,
+          setup=disputed("other", proposer="self"), note="admin on their own proposal's open case"),
+    *each(MEMBERS, "POST", _D, 400, "MARKET_NOT_PENDING_RESOLUTION", body=_EXPLAIN,
+          setup=admin_proposed("self", status="admin_review"), note="creator cannot reopen a final adjudication"),
+    *each(MEMBERS, "POST", _D, 400, "MARKET_NOT_PENDING_RESOLUTION", body=_EXPLAIN,
+          setup=admin_proposed("self", status="resolved"), note="creator cannot reopen a settled market"),
+    *each(["user"], "POST", _D, 400, "MARKET_NOT_PENDING_RESOLUTION", body=_EXPLAIN,
+          setup=admin_proposed("other", status="resolved"), note="nobody can reopen a settled market"),
     *each(["user"], "POST", _D, 400, "MARKET_NOT_PENDING_RESOLUTION", body=_EXPLAIN, setup=market("open")),
     *each(["user"], "POST", _D, 400, "MARKET_NOT_PENDING_RESOLUTION", body=_EXPLAIN,
           setup=market("pending_resolution", "other"), note="no creator proposal"),
@@ -367,6 +411,8 @@ MATRIX_CELLS += [
           note="neutral caller"),
     *each(MEMBERS, "GET", f"{_D}/eligibility", 200, setup=disputed("self"),
           check=json_is({"is_creator": True, "can_vote": False}), note="creator(M)"),
+    *each(MEMBERS, "GET", f"{_D}/eligibility", 200, setup=disputed("self", proposer="other"),
+          check=json_is({"is_creator": True, "can_vote": False}), note="creator(M) of an admin proposal"),
     *each(MEMBERS, "GET", f"{_D}/eligibility", 200, setup=disputed("other", bettor=True),
           check=json_is({"is_bettor": True, "can_vote": False}), note="bettor(M)"),
     *each(MEMBERS, "GET", f"{_D}/eligibility", 200, setup=disputed("other", voted=True),
@@ -378,6 +424,8 @@ MATRIX_CELLS += [
           check=json_is({"selected_outcome": "YES"})),
     *each(MEMBERS, "POST", f"{_D}/vote", 403, "DISPUTE_CREATOR_RESTRICTED", body={"vote": "YES"},
           setup=disputed("self")),
+    *each(MEMBERS, "POST", f"{_D}/vote", 403, "DISPUTE_CREATOR_RESTRICTED", body={"vote": "YES"},
+          setup=disputed("self", proposer="other"), note="creator may file on an admin proposal but never votes"),
     *each(MEMBERS, "POST", f"{_D}/vote", 403, "DISPUTE_BETTOR_RESTRICTED", body={"vote": "YES"},
           setup=disputed("other", bettor=True)),
     *each(MEMBERS, "POST", f"{_D}/vote", 409, "DISPUTE_VOTE_DUPLICATE", body={"vote": "YES"},

@@ -46,7 +46,9 @@ for which states and viewers apply.
 - **Fixtures.** `marketIn` from `frontend/e2e/controls/market-states.ts`
   builds `open`, `closed`, `resolved`, `proposed`, `disputed`, `community`
   and `admin_review` markets with real bettors, disputers and voters made
-  through the API. `support/resolve-queue.ts` opens cards on
+  through the API. `adminProposer` makes the `proposed` or `disputed` proposal
+  an admin's through creator follow-up (the creator may then file a concern but
+  still cannot vote). `support/resolve-queue.ts` opens cards on
   `/admin/resolve`.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_market_state_machine.py
   tests/test_admin_resolution_route.py tests/test_admin_review_queue.py

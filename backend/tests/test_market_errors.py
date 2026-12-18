@@ -111,7 +111,7 @@ def test_community_resolution_start_is_a_guarded_server_write(market_api, monkey
 @pytest.mark.parametrize("message,status,code,safe_message", [
     ("Market not found", 404, "MARKET_NOT_FOUND", "Market not found."),
     ("Market is not in pending_resolution status", 400, "MARKET_NOT_PENDING_RESOLUTION", "Market is not in its resolution period."),
-    ("Market creator cannot file disputes", 403, "DISPUTE_CREATOR_RESTRICTED", "Market creators cannot file or vote on disputes for their own market."),
+    ("Market creator cannot file disputes", 403, "DISPUTE_CREATOR_RESTRICTED", "Market creators cannot vote on disputes for their own market, and can file a concern only against an admin's proposal."),
     ("A creator proposal and dispute deadline are required", 400, "MARKET_NOT_PENDING_RESOLUTION", "Market is not in its resolution period."),
     ("Dispute window has expired", 409, "RESOLUTION_WINDOW_EXPIRED", "The resolution window has expired."),
     ("duplicate key violates unique constraint", 409, "DISPUTE_ALREADY_FILED", "You have already submitted a concern for this market."),

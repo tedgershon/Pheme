@@ -24,6 +24,14 @@ RETURNS uuid LANGUAGE sql AS $$
     VALUES (label, 'Fixture', pg_temp.person(1), close_at, 'Fixture', status, 'binary', created_at)
     RETURNING id
 $$;
+-- Run a statement that must be refused with exactly this message.
+CREATE FUNCTION pg_temp.refuses(stmt text, expected text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE stmt;
+    RAISE EXCEPTION 'accepted: %', stmt;
+EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> expected THEN RAISE; END IF;
+END $$;
 CREATE FUNCTION pg_temp.id(label text) RETURNS uuid LANGUAGE sql AS
 $$ SELECT id FROM markets WHERE title = label $$;
 
@@ -273,6 +281,8 @@ DECLARE
     young uuid := pg_temp.market('recent close', 'closed', now() - interval '71 hours');
     proposal jsonb;
     did uuid;
+    joined uuid := pg_temp.market('creator joins', 'closed', now() - interval '72 hours');
+    late uuid := pg_temp.market('window closes', 'closed', now() - interval '72 hours');
 BEGIN
     PERFORM pg_temp.check_true(EXISTS (SELECT FROM creator_follow_up_markets WHERE id = mid)
         AND NOT EXISTS (SELECT FROM creator_follow_up_markets WHERE id = young), '72-hour eligibility');
@@ -299,6 +309,13 @@ BEGIN
     PERFORM pg_temp.check_true(NOT EXISTS (SELECT FROM creator_follow_up_markets WHERE id = mid), 'leaves queue');
     PERFORM file_dispute(mid, pg_temp.person(1), 'The official result differs.');
     SELECT id INTO did FROM disputes WHERE market_id = mid;
+    -- The creator may file against the admin proposal, once; the proposer may not file, and the creator may not vote.
+    PERFORM pg_temp.refuses(format('SELECT file_dispute(%L, %L, %L)', mid, pg_temp.person(1), 'Again'),
+        'You have already submitted a concern for this market');
+    PERFORM pg_temp.refuses(format('SELECT file_dispute(%L, %L, %L)', mid, pg_temp.person(5), 'Mine'),
+        'Cannot dispute your own admin proposal');
+    PERFORM pg_temp.refuses(format('SELECT cast_dispute_vote(%L, %L, %L)', did, pg_temp.person(1), 'YES'),
+        'Market creator cannot vote on disputes');
     BEGIN
         PERFORM cast_dispute_vote(did, pg_temp.person(5), 'YES');
         RAISE EXCEPTION 'proposer voted';
@@ -314,9 +331,29 @@ BEGIN
         IF SQLERRM <> 'Cannot adjudicate your own admin proposal' THEN RAISE; END IF;
     END;
     PERFORM admin_resolve_market(mid, 'NO', pg_temp.person(6));
+    -- A final adjudication cannot be reopened by anyone, including the creator.
+    PERFORM pg_temp.refuses(format('SELECT file_dispute(%L, %L, %L)', mid, pg_temp.person(1), 'Too late'),
+        'Market is not in pending_resolution or disputed status');
     UPDATE markets SET close_at = now() - interval '73 hours' WHERE id = young;
     PERFORM admin_propose_resolution(young, pg_temp.person(5), 'NO', 'Official result');
     UPDATE markets SET dispute_deadline = now() WHERE id = young;
     PERFORM finalize_resolution(young, 'NO');
+
+    -- The creator can add a concern to a case someone else opened, until its voting deadline.
+    PERFORM admin_propose_resolution(joined, pg_temp.person(5), 'YES', 'Official score');
+    PERFORM pg_temp.check_true((file_dispute(joined, pg_temp.person(2), 'First concern.') ->> 'opened_case')::boolean,
+        'a neutral user opens the case');
+    PERFORM pg_temp.check_true(NOT (file_dispute(joined, pg_temp.person(1), 'Creator concern.') ->> 'opened_case')::boolean,
+        'the creator joins the case');
+    PERFORM pg_temp.check_true((SELECT count(*) = 2 FROM dispute_submissions WHERE market_id = joined
+        AND submitter_id IN (pg_temp.person(1), pg_temp.person(2))), 'both concerns recorded');
+    UPDATE disputes SET voting_deadline = now() - interval '1 second' WHERE market_id = joined;
+    PERFORM pg_temp.refuses(format('SELECT file_dispute(%L, %L, %L)', joined, pg_temp.person(1), 'Late'),
+        'Dispute submission window has expired');
+    -- The filing exception ends with the proposal's own dispute window.
+    PERFORM admin_propose_resolution(late, pg_temp.person(5), 'NO', 'Official result');
+    UPDATE markets SET dispute_deadline = now() - interval '1 second' WHERE id = late;
+    PERFORM pg_temp.refuses(format('SELECT file_dispute(%L, %L, %L)', late, pg_temp.person(1), 'Late'),
+        'Dispute window has expired');
 END $$;
 ROLLBACK;

@@ -33,6 +33,11 @@ export interface MarketSetup {
   bettors?: Role[];
   /** Bet while open, then refunded by an admin backroll, which closes the market. */
   refunded?: Role[];
+  /**
+   * An admin (not the creator) proposes YES through creator follow-up, for
+   * "proposed" and "disputed". The market closes 73 hours ago so it qualifies.
+   */
+  adminProposer?: Role;
   /** Files the concern that opens the case. Required for "disputed". */
   disputer?: Role;
   /** Vote YES on the dispute ("disputed" only). */
@@ -133,7 +138,9 @@ export const test = base.extend<{
       if (state !== "open" && !closed) {
         await update(market, {
           status: "closed",
-          close_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          close_at: new Date(
+            Date.now() - (setup.adminProposer ? 73 : 1) * 60 * 60 * 1000,
+          ).toISOString(),
         });
       }
 
@@ -147,9 +154,21 @@ export const test = base.extend<{
           break;
         case "proposed":
         case "disputed":
-          await call(creator, "POST", `${marketPath}/resolve`, {
-            outcome: "YES",
-          });
+          if (setup.adminProposer) {
+            await call(
+              setup.adminProposer,
+              "POST",
+              `/api/admin/markets/${market.id}/propose`,
+              {
+                outcome: "YES",
+                evidence: "Seeded evidence from the control tests.",
+              },
+            );
+          } else {
+            await call(creator, "POST", `${marketPath}/resolve`, {
+              outcome: "YES",
+            });
+          }
           if (state === "disputed") {
             if (!setup.disputer)
               throw new Error("A disputed market needs a disputer");

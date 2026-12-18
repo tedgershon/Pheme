@@ -37,7 +37,7 @@ USER_FACING_MESSAGES = {
     "COMMUNITY_VOTE_DUPLICATE": "You have already voted on this market's resolution.",
     "DISPUTE_ALREADY_FILED": "You have already submitted a concern for this market.",
     "DISPUTE_BETTOR_RESTRICTED": "Bettors cannot vote on disputes for markets they bet on.",
-    "DISPUTE_CREATOR_RESTRICTED": "Market creators cannot file or vote on disputes for their own market.",
+    "DISPUTE_CREATOR_RESTRICTED": "Market creators cannot vote on disputes for their own market, and can file a concern only against an admin's proposal.",
     "DISPUTE_NOT_FOUND": "No dispute found for this market.",
     "DISPUTE_VOTE_DUPLICATE": "You've already voted.",
     "FORBIDDEN": "Disputes can only be filed as yourself.",

@@ -96,7 +96,7 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `CREATOR_FOLLOW_UP_UNAVAILABLE` | 409 | This market is no longer available for creator follow-up. |
 | `DISPUTE_ALREADY_FILED` | 409 | You have already submitted a concern for this market. |
 | `DISPUTE_BETTOR_RESTRICTED` | 403 | Bettors cannot vote on disputes for markets they bet on. |
-| `DISPUTE_CREATOR_RESTRICTED` | 403 | Market creators cannot file or vote on disputes for their own market. |
+| `DISPUTE_CREATOR_RESTRICTED` | 403 | Market creators cannot vote on disputes for their own market, and can file a concern only against an admin's proposal. |
 | `DISPUTE_NOT_FOUND` | 404 | No dispute found for this market. |
 | `DISPUTE_VOTE_DUPLICATE` | 409 | You've already voted. |
 | `MARKET_ALREADY_BACKROLLED` | 409 | This market has already been backrolled. |

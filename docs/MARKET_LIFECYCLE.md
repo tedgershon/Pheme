@@ -41,7 +41,22 @@ a closed binary market with no proposal or community vote. They record
 evidence and the creator receives an immediate market notification. The same
 24-hour dispute window begins at submission. The creator may contest an
 admin proposal. The proposing admin cannot file a concern, vote on the
-dispute, or make the final decision on escalation.
+dispute, or make the final adjudication on escalation.
+
+### Who may file a concern
+
+Filing a concern (`POST /api/markets/{id}/dispute`) and voting on the resulting
+dispute are separate permissions. For the market's creator:
+
+| How the outcome is determined | May the creator file? |
+| --- | --- |
+| The creator proposes YES/NO | No, even when another participant has already opened a case on that proposal. |
+| The creator delegates to community resolution | No. Delegation starts a community vote and supplies no proposal to challenge. |
+| A different admin proposes YES/NO through creator follow-up (an admin proposal) | Yes. The creator may open the case during the proposal window, or add their one concern to an existing case while its submission window is open. The proposing admin cannot file. |
+| An admin makes the final adjudication in admin review, or the market has otherwise settled | No. Filing cannot reopen it. |
+
+The creator never votes on a dispute, including one they were eligible to file.
+Each person submits at most one concern per case.
 
 ## Where each status appears for admins
 
@@ -91,8 +106,10 @@ Notes:
   admin, and repeat requests return `409 MARKET_ALREADY_BACKROLLED`. A failed
   attempt records nothing and can be retried.
 - **Dispute voting:** the creator and anyone who bet on the market, including
-  refunded bettors, cannot vote. Anyone except the proposer can file one
-  concern. See [AUTHZ_MATRIX.md](AUTHZ_MATRIX.md).
+  refunded bettors, cannot vote; the proposing admin cannot either. Filing is
+  separate: anyone except the proposer can file one concern, and the creator
+  only against an admin proposal ([who may file](#who-may-file-a-concern)).
+  See [AUTHZ_MATRIX.md](AUTHZ_MATRIX.md).
 
 ## Dashboard statistics and queues
 
