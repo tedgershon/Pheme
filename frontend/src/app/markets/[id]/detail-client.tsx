@@ -57,6 +57,7 @@ import {
   disputeVotesQuery,
   marketQuery,
 } from "@/lib/query/queries/markets";
+import { isProposer, resolutionStage } from "@/lib/resolution-stage";
 import { useSession } from "@/lib/SessionProvider";
 import type { Bet, BetSide, MarketOption, PricePoint } from "@/lib/types";
 import { getMarketProbability, isMarketOpen } from "@/lib/types";
@@ -190,11 +191,18 @@ export default function MarketDetailClient({ id }: { id: string }) {
     ...disputeSubmissionsQuery(id),
     enabled: market?.status === "disputed",
   });
-  const isCommunityResolutionMode =
-    market?.status === "pending_resolution" && !market?.proposed_outcome;
+  // The dispute's own deadline is authoritative once it has loaded.
+  const stage = market
+    ? resolutionStage({
+        ...market,
+        voting_ends_at:
+          disputeDetails?.voting_deadline ?? market.voting_ends_at,
+      })
+    : null;
+  const isCommunityResolutionMode = stage?.kind === "community";
   const { data: communityVotes, isPending: communityVotesPending } = useQuery({
     ...communityVotesQuery(id),
-    enabled: isCommunityResolutionMode && !!market?.resolution_window_end,
+    enabled: isCommunityResolutionMode && !!stage?.deadline,
   });
 
   // the caller's own standing (creator, active/refunded bettor, existing vote)
@@ -255,7 +263,9 @@ export default function MarketDetailClient({ id }: { id: string }) {
     communityVotes?.find((v) => v.voter_id === user.id)?.selected_outcome ??
     null;
 
-  const countdown = useResolutionCountdown(market?.resolution_window_end);
+  const countdown = useResolutionCountdown(
+    isCommunityResolutionMode ? stage?.deadline : null,
+  );
 
   // A link by UUID, from before slugs, shows the market's slug path. The
   // server redirects public markets; this covers ones only the viewer can see.
@@ -311,12 +321,12 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const isOpen = isMarketOpen(market);
   const isDisputed = market.status === "disputed";
   const isMarketCreator = user.id === market.creator_id;
-  const isProposer =
-    user.id === (market.admin_proposer_id ?? market.creator_id);
+  const isMarketProposer = isProposer(market, user.id);
   const hasSubmittedConcern = disputeSubmissions?.has_submitted ?? false;
-  const votingEndsAt = disputeDetails?.voting_deadline
-    ? new Date(disputeDetails.voting_deadline)
-    : null;
+  const votingEndsAt =
+    stage?.kind === "disputed" && stage.deadline
+      ? new Date(stage.deadline)
+      : null;
   const votingClosed = votingEndsAt ? votingEndsAt <= new Date() : false;
   // stays false (buttons disabled) until eligibility loads, so nobody sees a
   // button flash enabled and then disable
@@ -340,13 +350,12 @@ export default function MarketDetailClient({ id }: { id: string }) {
                 ? "Checking voting eligibility..."
                 : "Voting eligibility is unavailable."
               : "Cast your vote on the final outcome.";
-  const disputeDeadline = market.dispute_deadline
-    ? new Date(market.dispute_deadline)
-    : null;
-  const hasResolutionWindow =
-    isCommunityResolutionMode && !!market.resolution_window_end;
-  const isCreatorDecisionFlow =
-    market.status === "pending_resolution" && !!market.proposed_outcome;
+  const disputeDeadline =
+    stage?.kind === "proposal" && stage.deadline
+      ? new Date(stage.deadline)
+      : null;
+  const hasResolutionWindow = isCommunityResolutionMode && !!stage?.deadline;
+  const isCreatorDecisionFlow = stage?.kind === "proposal";
   const bettingClosedMessage =
     market.status === "admin_review"
       ? "This market is awaiting a final decision from an admin and no longer accepting bets."
@@ -531,7 +540,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
     if (
       !market ||
       isDemo ||
-      isProposer ||
+      isMarketProposer ||
       (isDisputed &&
         (!disputeSubmissions ||
           !votingEndsAt ||
@@ -1123,7 +1132,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                           Sign in with your CMU email address to dispute this
                           outcome.
                         </p>
-                      ) : isProposer ? (
+                      ) : isMarketProposer ? (
                         <p className="text-xs italic text-muted-foreground">
                           You proposed this outcome, so you cannot dispute it.
                         </p>
@@ -1166,7 +1175,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             concern.
                           </p>
                         )
-                      ) : isProposer ? (
+                      ) : isMarketProposer ? (
                         <p className="text-xs italic text-muted-foreground">
                           You proposed this outcome, so you cannot add a
                           concern.
