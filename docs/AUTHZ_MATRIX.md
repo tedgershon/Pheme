@@ -94,7 +94,7 @@ These are not standalone roles. They combine with one of the roles in §2 to det
 
 | Overlay ID | Definition | Used in |
 |---|---|---|
-| `creator(M)` | `current_user.id == markets.creator_id` for market `M` | Resolution proposal, community-resolution start, dispute restrictions |
+| `creator(M)` | `current_user.id == markets.creator_id` for market `M` | Resolution proposal, community-resolution start, dispute restrictions (may file only against an admin proposal; never votes) |
 | `bettor(M)` | `current_user.id` appears in `bets.user_id` for market `M` | Dispute voting (excluded for fairness); filing a concern is allowed and never grants a vote |
 | `submitter(D)` | `current_user.id` appears in `dispute_submissions.submitter_id` for dispute `D` | One concern per user per case |
 | `community-voter(M)` | `current_user.id` appears in `community_votes.voter_id` for market `M` | Prevent double voting in community resolution |
@@ -220,8 +220,8 @@ Only mutating or context-conditional controls are listed. Read-only sections (pr
 | Place Bet (multichoice) | `hidden` | `hidden` | `hidden` | `hidden` | `hidden` | `hidden` |
 | Propose Resolution (YES / NO) | `hidden` | `hidden` | `visible` if `M.status='closed'` | `hidden` | same creator restriction | same creator restriction |
 | Start Community Resolution | `hidden` | `hidden` | `visible` if `M.status='closed'` | `hidden` | same creator restriction | same creator restriction |
-| Submit Dispute / Concern | `hidden` (sign-in note) | `visible` if proposal and dispute window active, or `M.status='disputed'`, voting not ended and not `submitter(D)`; excludes the proposer | same as user for another person’s admin proposal, otherwise hidden | same as `user` (active and refunded bettors may submit) | same as `user` | same as `user` |
-| Cast Dispute Vote (YES / NO) | `hidden` (tally and sign-in note only) | `visible` if `M.status='disputed'`; `disabled` once `dispute-voter(D)` or voting ended | `disabled` (tally shown, with reason) | `disabled` with reason (active and refunded bettors excluded for fairness) | same as `user` | same as `user` |
+| Submit Dispute / Concern | `hidden` (sign-in note) | `visible` if proposal and dispute window active, or `M.status='disputed'`, voting not ended and not `submitter(D)`; excludes the proposer | same as `user` when an admin proposed the outcome for them (opening the case or adding one concern, within the usual deadlines), otherwise hidden | same as `user` (active and refunded bettors may submit) | same as `user` | same as `user` |
+| Cast Dispute Vote (YES / NO) | `hidden` (tally and sign-in note only) | `visible` if `M.status='disputed'`; `disabled` once `dispute-voter(D)` or voting ended | `disabled` (tally shown, with reason), also on an admin proposal they may file against | `disabled` with reason (active and refunded bettors excluded for fairness) | same as `user` | same as `user` |
 | Cast Community Vote (YES / NO) | `hidden` (sign-in note) | `visible` if community window active and not `community-voter(M)` | `hidden` | `visible` | `visible` | `visible` |
 | Backroll Panel | `hidden` | `hidden` | `hidden` | `hidden` | `visible` if `M.status != 'resolved'`; Execute `disabled` once the market has been backrolled, with the stored result shown | same as `admin` |
 | Admin Resolve banner (when `M.status='admin_review'`) | `hidden` | `hidden` | `hidden` | `hidden` | `visible` — informational link to `/admin/resolve` (resolution happens only in the queue) | `visible` |
@@ -330,11 +330,11 @@ streak is exposed.
 | POST | `` | `401` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` | `201` / `400` / `422` |
 | POST | `/{id}/resolve` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
 | POST | `/{id}/community-resolution` | `401` | `403` | `200` if `M.status='closed'` else `400` | `200` if creator and closed, otherwise `403` / `400` | same |
-| POST | `/{id}/dispute` | `401` | `200` if eligible else `400`/`403`/`409` | `403` (creator cannot dispute) | `200` if eligible else `400`/`403`/`409` | `200` if eligible else `400`/`403`/`409` |
+| POST | `/{id}/dispute` | `401` | `200` if eligible else `400`/`403`/`409` | `403 DISPUTE_CREATOR_RESTRICTED` on their own proposal or community delegation; `200` on a different admin's proposal (opens the case, or adds their one concern to its open case); `409` for a duplicate; `400` once the market is in `admin_review` or `resolved` | `200` if eligible else `400`/`403`/`409`; `403 PROPOSER_RESTRICTED` on their own admin proposal | same as `admin` |
 | GET | `/{id}/dispute` | `200` / `404` | `200` / `404` | `200` / `404` | `200` / `404` | `200` / `404` |
 | GET | `/{id}/dispute/submissions` | `200` | `200` | `200` | `200` | `200` |
 | GET | `/{id}/dispute/eligibility` | `401` | `200` | `200` | `200` | `200` |
-| POST | `/{id}/dispute/vote` | `401` | `403` if `bettor(M)`; `409` if `dispute-voter(D)`; `404` if no dispute; else `200` | `403` (creators excluded) | same as `user` | same as `user` |
+| POST | `/{id}/dispute/vote` | `401` | `403` if `bettor(M)`; `409` if `dispute-voter(D)`; `404` if no dispute; else `200` | `403 DISPUTE_CREATOR_RESTRICTED` (never eligible to vote, including on an admin proposal they may file against) | same as `user` | same as `user` |
 | GET | `/{id}/dispute/votes` | `200` / `404` if no dispute | `200` / `404` | `200` / `404` | `200` / `404` | `200` / `404` |
 
 **Market visibility:** the default list excludes `pending_review` and `denied`
@@ -417,7 +417,9 @@ opens the market's single dispute case: the market becomes `disputed` and the
 48-hour voting deadline starts. While the market is `disputed` and that
 deadline has not passed, any other participant except the proposer can add one concern; it never
 moves a deadline or creates a second case. Responses: `403
-DISPUTE_CREATOR_RESTRICTED` (creator of a creator proposal), `409 DISPUTE_ALREADY_FILED` (the caller
+DISPUTE_CREATOR_RESTRICTED` (the market's creator, on their own proposal or community delegation;
+checked before the market's state), `403 PROPOSER_RESTRICTED` (the admin who made the
+proposal), `409 DISPUTE_ALREADY_FILED` (the caller
 already submitted; submissions cannot be amended), `409
 RESOLUTION_WINDOW_EXPIRED` (window closed), `400
 MARKET_NOT_PENDING_RESOLUTION` (any other state, including `admin_review`),
@@ -433,7 +435,17 @@ writable by API roles. `dispute_submissions` has no table
 grants for `anon`/`authenticated` and is reachable only through `list_dispute_submissions` (public, anonymised) and
 `admin_dispute_submissions` (admins only).
 
-The creator can file a concern against an admin proposal. The proposing admin cannot file a concern, vote on the dispute, or adjudicate the escalation.
+*Creator eligibility.* Whether the market's creator may file depends on who made the
+challengeable proposal ([MARKET_LIFECYCLE.md](MARKET_LIFECYCLE.md#who-may-file-a-concern)).
+They may file only against an admin proposal made through creator follow-up, within its
+dispute window, or add their one concern to that proposal's open case until its voting
+deadline. A creator who proposed the outcome, or delegated to community resolution,
+gets `403 DISPUTE_CREATOR_RESTRICTED` even when another participant already opened a case.
+Once the market is in `admin_review` (the final adjudication is pending) or `resolved`,
+nobody can file; the creator of an admin proposal gets `400
+MARKET_NOT_PENDING_RESOLUTION`. Filing is separate from voting: the creator never votes
+(`403 DISPUTE_CREATOR_RESTRICTED` on `/dispute/vote`), and neither does the proposing
+admin. The proposing admin also cannot file or make the final adjudication.
 
 *Caller eligibility.* `GET /{id}/dispute/eligibility` (signed in) returns the
 caller's own `is_creator`, `is_bettor` (active or refunded, the same rule as
