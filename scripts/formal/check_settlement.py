@@ -2,6 +2,7 @@
 
     python scripts/formal/check_settlement.py                # model, broken variants, trace
     python scripts/formal/check_settlement.py --variant NAME # one broken variant's counterexample
+    python scripts/formal/check_settlement.py --property NAME # one property of the real model
     python scripts/formal/check_settlement.py --write-trace  # regenerate the replay trace
 
 Explores every reachable state of settlement_model.py breadth first, so each
@@ -95,8 +96,20 @@ def narrate(start, steps, *, indent="    "):
     return "\n".join(lines)
 
 
-def check_model():
-    return explore(model.initial_states(), model.successors, model.PROPERTIES)
+def check_model(properties=None):
+    """Explore the real model, checking every property or only those named."""
+    chosen = model.PROPERTIES if properties is None else {name: model.PROPERTIES[name] for name in properties}
+    return explore(model.initial_states(), model.successors, chosen)
+
+
+def report_violation(finding, stats):
+    name, (start, steps) = finding
+    print(f"FAIL model: {name} is violated after {len(steps)} steps "
+          f"({stats['states']:,} states explored).")
+    print(f"  Property: {model.PROPERTIES[name].__doc__}")
+    print(f"  Harm: {model.HARM[name]}.")
+    print(narrate(start, steps))
+    print(f"    Violation: {model.describe_violation(name, steps[-1][1] if steps else start)}")
 
 
 def check_variant(name):
@@ -260,13 +273,7 @@ def run_all(write_trace: bool) -> int:
             print(f"  {name}: {holds.__doc__}")
     else:
         failed = True
-        name, (start, steps) = finding
-        print(f"FAIL model: {name} is violated after {len(steps)} steps "
-              f"({stats['states']:,} states explored).")
-        print(f"  Property: {model.PROPERTIES[name].__doc__}")
-        print(f"  Harm: {model.HARM[name]}.")
-        print(narrate(start, steps))
-        print(f"    Violation: {model.describe_violation(name, steps[-1][1] if steps else start)}")
+        report_violation(finding, stats)
     print()
 
     print("Broken variants (each must break its property):")
@@ -305,8 +312,18 @@ def run_all(write_trace: bool) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--variant", choices=sorted(model.VARIANTS))
+    parser.add_argument("--property", choices=sorted(model.PROPERTIES),
+                        help="check only this property of the real model, so each gets its own verdict")
     parser.add_argument("--write-trace", action="store_true")
     args = parser.parse_args(argv)
+    if args.property:
+        stats, finding = check_model([args.property])
+        if finding is not None:
+            report_violation(finding, stats)
+            return 1
+        print(f"PASS model: {args.property} holds in all {stats['states']:,} reachable states "
+              f"({stats['transitions']:,} transitions, {stats['depth']} steps deep) in {stats['seconds']:.1f} s.")
+        return 0
     if args.variant:
         stats, finding = check_variant(args.variant)
         target = model.VARIANTS[args.variant]

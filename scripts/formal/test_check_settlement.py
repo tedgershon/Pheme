@@ -1,7 +1,10 @@
 """Tests for the settlement checker's search and reporting. Standard library only, no model run."""
 
+import contextlib
+import io
 import json
 import unittest
+from unittest import mock
 
 import check_settlement as checker
 import settlement_model as model
@@ -92,6 +95,25 @@ class Settlement(unittest.TestCase):
                 take("d1", "commit")
                 self.assertEqual(state.status, model.ADMIN_REVIEW)
                 self.assertFalse(state.ledger)
+
+    def test_one_property_gets_its_own_verdict(self):
+        """--property explores the real model against that property alone (the search is stubbed here)."""
+        start = model.initial_states()[0]
+        for finding, code, expected in ((None, 0, "PASS model: no_mixed_credit holds"),
+                                        (("no_mixed_credit", (start, [])), 1, "FAIL model: no_mixed_credit")):
+            with self.subTest(code=code):
+                seen = {}
+
+                def search(initial, successors, properties, finding=finding, seen=seen, **_):
+                    seen["properties"] = set(properties)
+                    seen["successors"] = successors
+                    return {"states": 1, "transitions": 0, "depth": 0, "seconds": 0.0}, finding
+
+                with mock.patch.object(checker, "explore", search), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(checker.main(["--property", "no_mixed_credit"]), code)
+                self.assertEqual(seen, {"properties": {"no_mixed_credit"}, "successors": model.successors})
+                self.assertIn(expected, out.getvalue())
 
     def test_the_trace_file_format_round_trips(self):
         trace = {"steps": [{"call": ["admin_backroll_market", ["s2", "s3"], False], "bets": ["s1"],
