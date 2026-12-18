@@ -238,3 +238,36 @@ test("a market notice opens its market and a system notice stays plain text", as
     await deleteNotifications(ids);
   }
 });
+
+test("the notice from an ordinary close shows all resolution choices", async ({
+  page,
+  seedMarket,
+  signInAs,
+  apiAs,
+}) => {
+  const market = await seedMarket({
+    creatorRole: "user",
+    close_at: new Date(Date.now() - 60_000).toISOString(),
+  });
+  const { status, body } = await apiAs(
+    "user",
+    "GET",
+    `/api/markets/${market.id}`,
+  );
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ status: "closed", proposed_outcome: null });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAs("user");
+  await page.goto("/");
+  await openNotifications(page);
+
+  const link = row(page, market.title).getByRole("link");
+  await expect(link).toHaveAttribute("href", `/markets/${market.slug}`);
+  const message = link.getByText(/Propose YES or NO/);
+  await expect(message).toContainText("Start a 24-hour community vote");
+  await expect(message).toContainText("72 hours after betting closed");
+  expect(
+    await message.evaluate((el) => el.scrollHeight <= el.clientHeight),
+  ).toBe(true);
+});

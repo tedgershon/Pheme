@@ -20,6 +20,11 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   `profile-save.spec.ts`: a profile save never opens it. Which Eastern date is
   stored, and when it rolls over, is checked in
   `src/lib/__tests__/first-visit-today.test.ts`.
+- `resolutions/`: a proposal's deadline, concern link and zero community-vote
+  requests with an old community window left in place. Home shows the proposal
+  deadline and market detail closes the concern form at expiry. Community and
+  dispute cards send votes to their own endpoints, with dispute eligibility
+  enforced and the reward described for community settlement.
 - `error-toasts/`: the message a user sees for each reachable `ErrorCode`.
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.

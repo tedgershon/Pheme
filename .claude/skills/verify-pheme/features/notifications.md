@@ -33,7 +33,8 @@ Preconditions: baseline from the [index](README.md).
   the service client and deletes them afterwards. To prove that an action
   produces a notice, perform the action instead (for example approve a
   proposal on `/admin/review`) and read `apiAs("user", "GET",
-  "/api/notifications")`.
+  "/api/notifications")`. The ordinary-close case reads an expired open
+  market, then checks that the bell displays all resolution choices in full.
 - **Fast checks.** From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/notification-paths.test.ts`. From `backend/`: the
   notification cells in `python -m pytest tests/test_endpoint_matrix.py`.
