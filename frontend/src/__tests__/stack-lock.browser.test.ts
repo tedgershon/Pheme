@@ -467,6 +467,9 @@ ${pending ? 'console.log("Ready in 1ms")' : 'request.then(() => console.log("Rea
     fetch(api + route, { method }).then((r) => r.status, (e) => e.name),
     [${JSON.stringify(api)}, method, route]);
 
+// Chromium reports net::ERR_NETWORK_CHANGED on a runner whose network changes mid-run.
+test.describe.configure({ retries: 1 });
+
 test("confirmed client requests release normally", async ({ context, request }) => {
   expect((await context.request.get("/api/account")).status()).toBe(200);
   expect((await request.patch("/api/change")).status()).toBe(200);
