@@ -52,6 +52,13 @@ a migration has been applied anywhere. It compares committed `HEAD` with its
 merge base, so uncommitted edits are not checked. CI also tests the check itself
 with `python scripts/db/test_check_migrations_immutable.py`.
 
+A new migration that redefines a function the settlement model describes
+(Tracked code in the [verify-settlement skill](../.claude/skills/verify-settlement/SKILL.md#tracked-code))
+fails `python scripts/skill_upkeep.py check` until that table names the new
+definition. In the same PR, follow the skill's
+[upkeep procedure](../.claude/skills/verify-settlement/UPKEEP.md): it rereads
+the guards and locks, updates the model and reruns the checker and the replay.
+
 ## Fresh local bootstrap
 
 Install Docker and Node.js, then from the repository root:
