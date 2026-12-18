@@ -201,14 +201,16 @@ function is named with its argument types, as PostgreSQL identifies it, so a
 new overload is not taken for it. Its definition is the effective one: across
 `supabase/migrations/` in file-name order, the last statement that creates it
 or alters it (other than `OWNER TO`). Comments and quoted text do not count,
-and a declaration may span lines. Python names are found by name, as a
-function or a module-level value.
+and a declaration may span lines. Python rows cite the module where the
+function or value is defined. If it moves, update the path even when the
+old module still imports it.
 
 `python scripts/skill_upkeep.py check` fails when a later migration replaces,
 alters, drops or renames one of these functions. It also fails when a migration
-touches one in a statement it cannot read, such as dynamic SQL in a `DO`
-block: review that statement, and cite it here if it is the effective
-definition. It fails when a Python name disappears, and, with `--base`, when
+may touch one in a statement it cannot resolve, such as dynamic SQL in a
+`DO` block, an unqualified name or a parameter declared with `%TYPE`.
+Review the statement and cite it here if it is the effective definition.
+It fails when a Python name disappears, and, with `--base`, when
 a row leaves this table without a Retired tracking entry. `changes` lists
 every change since the sync record's revision. That includes a change to
 anything a tracked Python name reaches in its module, such as a constant or a
@@ -243,6 +245,16 @@ helper, compared by syntax tree so that comments and formatting do not count
 
 The model, checker and replay themselves are `scripts/formal/` and
 `scripts/db/settlement_replay.py`.
+
+### Reviewed SQL
+
+If the scanner flags a statement and review confirms it leaves a tracked
+function unchanged, record the migration path and line, the function
+signature as written in Tracked code, and the reason here. A row applies
+only to that function at that statement.
+
+| Statement | Code | Reason |
+| --- | --- | --- |
 
 ### Retired tracking
 

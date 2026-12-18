@@ -50,8 +50,9 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
      function, with the effective definition before it and (`--diff`) the
      difference between the two. A function is its name and argument types,
      so a new overload is listed as an overload, not a replacement;
-   - statements the scanner cannot read that may redefine one, such as
-     dynamic SQL in a `DO` block. Read each one;
+   - statements the scanner cannot resolve that may redefine one, such as
+     dynamic SQL in a `DO` block or a declaration that uses an unqualified
+     name or a column-derived type. Read each one;
    - new migrations that call a tracked function or change a settlement
      table or its triggers;
    - tracked Python names whose definition, or anything they reach in their
@@ -77,9 +78,12 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
 4. **Update from the code, not from the result.**
    - In SKILL.md section 5, point each replaced function at its new effective
      definition, with its argument types. Add any function or value that now
-     takes part in settlement. Update the lock line numbers in the mapping
-     table and the guards it lists. To stop tracking something, move its row
-     to Retired tracking with the reason; deleting it fails `check --base`.
+     takes part in settlement. Point moved Python definitions at their new
+     module, even when the old module still imports them. For a flagged SQL
+     statement that leaves a tracked function unchanged, document why in
+     Reviewed SQL. Update the lock line numbers and guards in the mapping
+     table. To stop tracking something, move its row to Retired tracking
+     with the reason and the deciding issue or pull request.
      `python scripts/skill_upkeep.py check --base origin/main` must pass
      afterwards.
    - In `scripts/formal/settlement_model.py`, change the actions to the new

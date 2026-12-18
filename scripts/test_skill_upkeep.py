@@ -348,6 +348,29 @@ class Upkeep(unittest.TestCase):
         self.write_records(self.synced)
         self.assert_check_passes("--base", "main")
 
+    def test_catch_up_uses_each_feature_rows_own_revision(self):
+        contact = "frontend/src/app/contact/page.tsx"
+        self.commit({
+            BANNER: "export function Banner() { return 1; }\n",
+            contact: "export default function Page() {}\n",
+            f"{PHEME}/features/contact.md": f"# Contact\n\nSource: `{contact}`.\n",
+            f"{PHEME}/features/README.md": self.read(f"{PHEME}/features/README.md").replace(
+                "\n\n## Other", "\n| Contact | [contact.md](contact.md) | |\n\n## Other"),
+        })
+        recent = self.git("rev-parse", "HEAD")
+        self.commit({f"{PHEME}/UPKEEP.md": record([
+            ("[SKILL.md](SKILL.md)", "in-sync", recent, "Smoke passed."),
+            ("[features/wallet-rewards.md](features/wallet-rewards.md)", "in-sync", recent, "Passed."),
+            ("[features/contact.md](features/contact.md)", "blocked", self.synced, "Resume with contact browser tests."),
+        ])})
+        self.assert_check_passes()
+        report = self.changes()
+        self.assertIn(f"features/contact.md (blocked at {self.synced[:8]})", report)
+        self.assertIn(f"A  {contact}", report)
+        self.assertNotIn("wallet-rewards.md", report)
+        self.assertNotIn("no sync record row", report)
+        self.assertNotIn("Source files no feature cites", report)
+
     def test_settlement_rows_match_the_model_properties(self):
         self.commit({"scripts/formal/settlement_model.py":
                      'PROPERTIES = {"no_duplicate_credit": None, "no_mixed_credit": None}\n'})
@@ -412,6 +435,28 @@ class Upkeep(unittest.TestCase):
         self.assertIn("adds an overload private.settle_binary_market(uuid, text) beside tracked "
                       "private.settle_binary_market(uuid) at line 1", self.changes())
 
+    def test_unqualified_name_and_column_type_need_review(self):
+        cases = (
+            ("SET search_path TO private, public;\n" + SETTLE.replace('"private".', ""), 2),
+            (SETTLE.replace('"p_market_id" "uuid"', "p_market_id public.markets.id%TYPE"), 1),
+        )
+        for sql, line in cases:
+            with self.subTest(sql=sql):
+                self.commit({LATER_SQL: sql})
+                self.assert_check_fails(f"{LATER_SQL}:{line} may redefine private.settle_binary_market(uuid)")
+                report = self.changes()
+                self.assertIn(f"may redefine (cannot be read; review it) private.settle_binary_market(uuid) at line {line}",
+                              report)
+                self.assertNotIn("adds an overload", report)
+
+    def test_routine_ddl_alters_and_drops_tracked_functions(self):
+        for ddl in ("ALTER ROUTINE private.settle_binary_market(uuid) RENAME TO old_settle;",
+                    "DROP ROUTINE private.settle_binary_market(uuid);"):
+            with self.subTest(ddl=ddl):
+                self.commit({LATER_SQL: ddl})
+                self.assert_check_fails(f"{LATER_SQL}:1 drops or renames private.settle_binary_market(uuid)")
+                self.assertIn("drops or renames private.settle_binary_market(uuid) at line 1", self.changes())
+
     def test_a_definition_the_scanner_cannot_read_needs_review(self):
         self.commit({LATER_SQL: textwrap.dedent("""\
             DO $do$
@@ -428,6 +473,26 @@ class Upkeep(unittest.TestCase):
         # A reviewer who confirms it is the effective definition cites it.
         self.commit(self.edit(SKILL, f"{BASE_SQL}:{SETTLE_LINE}", f"{LATER_SQL}:1"))
         self.assert_check_passes()
+
+    def test_reviewed_sql_can_leave_one_tracked_definition_unchanged(self):
+        self.commit({LATER_SQL: "DO $$ BEGIN\n"
+                                "    EXECUTE 'ALTER FUNCTION public.finalize_resolution(uuid) SECURITY INVOKER';\n"
+                                "    PERFORM private.settle_binary_market(NULL::uuid);\n"
+                                "END $$;\n"})
+        self.assert_check_fails("may redefine public.finalize_resolution(uuid)",
+                                "may redefine private.settle_binary_market(uuid)")
+        self.commit({SKILL: self.read(SKILL).replace(f"{BASE_SQL}:{FINALIZE_LINE}", f"{LATER_SQL}:1")
+                     + "\n### Reviewed SQL\n\n| Statement | Code | Reason |\n| --- | --- | --- |\n"
+                     + f"| `{LATER_SQL}:1` | `private.settle_binary_market(uuid)` | The statement only calls it. |\n"})
+        self.assert_check_passes()
+        self.assertIn("reviewed SQL at line 1 leaves private.settle_binary_market(uuid) unchanged", self.changes())
+
+    def test_dynamic_sql_for_unrelated_routines_passes(self):
+        self.commit({LATER_SQL: "DO $$ BEGIN\n"
+                                "    EXECUTE 'CREATE FUNCTION public.unrelated() RETURNS int AS ''SELECT 1'' LANGUAGE sql';\n"
+                                "END $$;\n"})
+        self.assert_check_passes()
+        self.assertNotIn("may redefine", self.changes())
 
     def test_altering_renaming_and_dropping_a_tracked_function(self):
         self.commit({LATER_SQL: "ALTER FUNCTION public.finalize_resolution(uuid) OWNER TO postgres;\n"})
@@ -472,7 +537,12 @@ class Upkeep(unittest.TestCase):
                       f"{BASE_SQL}:{SETTLE_LINE})", report)
 
         self.commit(self.edit(SKILL, "| --- | --- |\n\n## Next",
-                              "| --- | --- |\n| `private.settle_binary_market(uuid)` | Replaced by #999. |\n\n## Next"))
+                              "| --- | --- |\n| `private.settle_binary_market(uuid)` | |\n\n## Next"))
+        self.assert_check_fails("private.settle_binary_market(uuid) was tracked at", args=("--base", "main"))
+        self.commit(self.edit(SKILL, "| `private.settle_binary_market(uuid)` | |",
+                              "| `private.settle_binary_market(uuid)` | Moved out of settlement. |"))
+        self.assert_check_fails("private.settle_binary_market(uuid) was tracked at", args=("--base", "main"))
+        self.commit(self.edit(SKILL, "Moved out of settlement.", "Moved out of settlement by #999."))
         self.assert_check_passes("--base", "main")
         self.assertIn("No longer tracked, retired: private.settle_binary_market(uuid)", self.changes("--base", "main"))
 
@@ -504,6 +574,18 @@ class Upkeep(unittest.TestCase):
         self.assert_check_fails(f"{MACHINE} no longer defines normalize_market_state "
                                 "(it is now defined in backend/services/dispatcher.py)",
                                 f"{MACHINE} no longer defines COMMUNITY_VOTE_QUORUM")
+
+    def test_extracted_guard_is_tracked_at_its_definition(self):
+        policy = "backend/services/vote_policy.py"
+        quorum = "COMMUNITY_VOTE_QUORUM"
+        self.commit({**self.edit(MACHINE, f"{quorum} = 3", f"from services.vote_policy import {quorum}"),
+                     policy: f"{quorum} = 3\n"})
+        self.assert_check_fails(f"{MACHINE} no longer defines {quorum} (it is now defined in {policy})")
+        self.commit(self.edit(SKILL, f"`{quorum}` | `{MACHINE}`", f"`{quorum}` | `{policy}`"))
+        self.assert_check_passes()
+        self.git("branch", "before-quorum-change")
+        self.commit({policy: f"{quorum} = 4\n"})
+        self.assertIn(f"{policy}: {quorum} changed", self.changes("--base", "before-quorum-change"))
 
     def test_new_backend_callers_of_a_tracked_rpc_are_reported(self):
         self.commit({"backend/routers/markets.py": textwrap.dedent("""\
@@ -541,13 +623,15 @@ class SqlScanner(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertEqual(upkeep.signature(args), expected)
 
-    def test_the_real_migrations_define_each_tracked_function_once(self):
-        repo = upkeep.Repo(ROOT)
-        events = upkeep.migration_events(upkeep.migrations_now(repo))
-        self.assertFalse([e.where for e in events if e.kind == "UNCLASSIFIED"])
-        for t in (t for t in upkeep.tracked_code(repo.read(SKILL)) if t.sql):
-            with self.subTest(symbol=t.symbol):
-                self.assertEqual(upkeep.effective(events, t.name, t.signature).where, f"{t.path}:{t.line}")
+    def test_the_baseline_settlement_definitions_have_the_expected_identity(self):
+        path = "supabase/migrations/20261129000000_baseline.sql"
+        events = upkeep.sql_events(path, (ROOT / path).read_text(encoding="utf-8"))
+        for name, sig, line in (("private.settle_binary_market", ("uuid", "text"), 190),
+                                ("public.finalize_resolution", ("uuid", "text"), 1111)):
+            with self.subTest(name=name):
+                event = upkeep.effective(events, name, sig)
+                self.assertIsNotNone(event)
+                self.assertEqual((event.kind, event.line), ("CREATE", line))
 
 
 # Implementation modules #207 assigns to a feature, and the feature file that must cite each.

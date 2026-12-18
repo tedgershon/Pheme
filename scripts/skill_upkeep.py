@@ -475,13 +475,13 @@ def identifier(code: str, pos: int):
 
 
 def function_name(code: str, pos: int):
-    """(schema.name, end) for a possibly qualified function name at ``pos``."""
+    """(name, end) for a possibly schema-qualified function name at ``pos``."""
     if not (first := identifier(code, pos)):
         return None
     dot = SPACE.match(code, first[1]).end()
     if code.startswith(".", dot) and (second := identifier(code, dot + 1)):
         return f"{first[0]}.{second[0]}", second[1]
-    return f"public.{first[0]}", first[1]
+    return first
 
 
 def closing_paren(code: str, open_at: int) -> int | None:
@@ -582,14 +582,18 @@ class Event:
 
     def touches(self, name: str, sig: tuple) -> bool:
         if self.kind == "UNCLASSIFIED":
-            return self.name == name or (self.name is None and name.rsplit(".", 1)[-1] in self.words)
+            bare = name.rsplit(".", 1)[-1]
+            if self.name is None:
+                return bare in self.words
+            return self.name in (name, bare) and (self.signature is None or self.signature == sig)
         return self.name == name and (self.signature is None or self.signature == sig)
 
 
 CREATE_HEAD = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s", re.IGNORECASE)
-DROP_HEAD = re.compile(r"DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?", re.IGNORECASE)
-ALTER_HEAD = re.compile(r"ALTER\s+FUNCTION\s", re.IGNORECASE)
-NESTED_DDL = re.compile(r"\b(?:CREATE\s+(?:OR\s+REPLACE\s+)?|ALTER\s+|DROP\s+)FUNCTION\b", re.IGNORECASE)
+DROP_HEAD = re.compile(r"DROP\s+(?:FUNCTION|ROUTINE)\s+(?:IF\s+EXISTS\s+)?", re.IGNORECASE)
+ALTER_HEAD = re.compile(r"ALTER\s+(?:FUNCTION|ROUTINE)\s", re.IGNORECASE)
+NESTED_DDL = re.compile(r"\b(?:CREATE\s+(?:OR\s+REPLACE\s+)?|ALTER\s+|DROP\s+)(?:FUNCTION|ROUTINE)\b",
+                        re.IGNORECASE)
 CALL_FREE = re.compile(r"(ALTER|DROP|GRANT|REVOKE|COMMENT)\b", re.IGNORECASE)
 # Statements that run code: function DDL in their text may execute.
 DYNAMIC = re.compile(r"(DO|CREATE\s+(?:OR\s+REPLACE\s+)?PROCEDURE)\b", re.IGNORECASE)
@@ -616,10 +620,20 @@ def sql_events(path: str, text: str) -> list[Event]:
         def unclassified(code, s=s):
             event("UNCLASSIFIED", words=frozenset(re.findall(r"[a-z_][a-z_0-9]*", code.lower())))
 
+        def routine_event(kind, name, sig):
+            # Resolving an unqualified name or a column reference needs the
+            # database catalog and search path in effect at this statement.
+            if sig is not None and any("%" in arg for arg in sig):
+                event("UNCLASSIFIED", name)
+            elif "." not in name:
+                event("UNCLASSIFIED", name, sig)
+            else:
+                event(kind, name, sig)
+
         rest = None
         if head := CREATE_HEAD.match(s.code):
             if parsed := name_and_signature(s.code, head.end(), required=True):
-                event("CREATE", parsed[0], parsed[1])
+                routine_event("CREATE", parsed[0], parsed[1])
                 rest = s.code[parsed[2]:]
             else:
                 unclassified(s.code)
@@ -635,16 +649,16 @@ def sql_events(path: str, text: str) -> list[Event]:
             if items is None:
                 unclassified(s.code)
             for name, sig, _ in items or ():
-                event("DROP", name, sig)
+                routine_event("DROP", name, sig)
         elif head := ALTER_HEAD.match(s.code):
             parsed = name_and_signature(s.code, head.end(), required=False)
             action = s.code[parsed[2]:].lstrip() if parsed else ""
             if not parsed:
                 unclassified(s.code)
             elif re.match(r"(RENAME\s+TO|SET\s+SCHEMA)\b", action, re.IGNORECASE):
-                event("DROP", parsed[0], parsed[1])
+                routine_event("DROP", parsed[0], parsed[1])
             elif not re.match(r"OWNER\s+TO\b", action, re.IGNORECASE):
-                event("ALTER", parsed[0], parsed[1])
+                routine_event("ALTER", parsed[0], parsed[1])
         elif DYNAMIC.match(s.code):
             rest = s.code
         # Function DDL inside a body or a DO block is dynamic SQL: it cannot be read statically.
@@ -661,11 +675,11 @@ def migrations_now(repo: Repo) -> dict[str, str]:
     return {p: repo.read(p) for p in repo.files() if p.startswith(MIGRATIONS) and p.endswith(".sql")}
 
 
-def effective(events: list[Event], name: str, sig: tuple) -> Event | None:
+def effective(events: list[Event], name: str, sig: tuple, reviewed: frozenset[str] = frozenset()) -> Event | None:
     """The last statement that defines, alters, drops or may redefine the function."""
     current = None
     for e in events:
-        if e.touches(name, sig):
+        if e.touches(name, sig) and (e.kind != "UNCLASSIFIED" or e.where not in reviewed):
             current = e
     return current
 
@@ -715,7 +729,17 @@ def tracked_code(text: str, source: str = f"{SETTLEMENT}/SKILL.md") -> list[Trac
 
 
 def retired_code(text: str) -> set[str]:
-    return {unquote(row["_first"]) for _, row in table_after(text, "### Retired tracking") or []}
+    return {unquote(row["_first"]) for _, row in table_after(text, "### Retired tracking") or []
+            if row.get("reason", "").strip() and re.search(r"#\d+\b|/(?:issues|pull)/\d+\b", row["reason"])}
+
+
+def reviewed_sql(text: str) -> dict[str, frozenset[str]]:
+    """Statements confirmed to leave a particular tracked function unchanged."""
+    reviewed: dict[str, set[str]] = {}
+    for _, row in table_after(text, "### Reviewed SQL") or []:
+        if row.get("reason", "").strip():
+            reviewed.setdefault(unquote(row.get("code", "")), set()).add(unquote(row["_first"]))
+    return {code: frozenset(statements) for code, statements in reviewed.items()}
 
 
 def tracked_keys(rows: list[Tracked]) -> set[str]:
@@ -723,14 +747,13 @@ def tracked_keys(rows: list[Tracked]) -> set[str]:
 
 
 def python_definition(source: str, name: str) -> bool:
-    """A function or class anywhere, or a module-level assignment, of that name."""
+    """Whether the name is defined in this module rather than imported."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return False
-    return name in module_definitions(tree) or any(
-        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name
-        for node in ast.walk(tree))
+    return any(not isinstance(node, (ast.Import, ast.ImportFrom))
+               for _, node in module_definitions(tree).get(name, []))
 
 
 def module_definitions(tree: ast.Module) -> dict[str, list[tuple[str, ast.AST]]]:
@@ -881,6 +904,7 @@ def check_tracked(repo: Repo, merge_base: str) -> list[str]:
         return [f"{source}: no '### Tracked code' table."]
     errors = []
     events = migration_events(migrations_now(repo))
+    reviewed = reviewed_sql(text)
     upkeep = f"follow {SETTLEMENT}/UPKEEP.md"
     for t in tracked:
         where = f"{source}:{t.row}"
@@ -899,7 +923,7 @@ def check_tracked(repo: Repo, merge_base: str) -> list[str]:
             errors.append(f"{where}: give {t.symbol}'s argument types, as in {t.symbol}(uuid, text), "
                           "so that an overload is not mistaken for it.")
             continue
-        found = effective(events, t.name, t.signature)
+        found = effective(events, t.name, t.signature, reviewed.get(t.key, frozenset()))
         cited = f"{t.path}:{t.line}"
         if found is None:
             others = sorted({e.signature for e in events if e.kind == "CREATE" and e.name == t.name})
@@ -911,8 +935,9 @@ def check_tracked(repo: Repo, merge_base: str) -> list[str]:
             continue
         elif found.kind == "UNCLASSIFIED":
             errors.append(f"{where}: {found.where} may redefine {t.key} in a statement this check cannot read "
-                          "(dynamic SQL or an unusual declaration). Review it. If it is the effective "
-                          f"definition, cite {found.where}; otherwise {upkeep}.")
+                          "(dynamic SQL or an unresolved function identity). Review it. If it is the effective "
+                          f"definition, cite {found.where}; if it leaves this function unchanged, add it to "
+                          f"Reviewed SQL with the reason; {upkeep}.")
         else:
             verb = "replaced" if found.kind == "CREATE" else "altered"
             errors.append(f"{where}: the skill cites {cited} for {t.key}, but its effective definition is "
@@ -925,7 +950,7 @@ def check_tracked(repo: Repo, merge_base: str) -> list[str]:
         for key in sorted(gone):
             errors.append(f"{source}: {key} was tracked at {repo.short(merge_base)} and is no longer. Keep tracking "
                           "it under its new definition, or add it to the Retired tracking table with the reason "
-                          "it no longer takes part in settlement.")
+                          "it no longer takes part in settlement and the deciding issue or PR.")
     return errors
 
 
@@ -997,22 +1022,28 @@ def is_source(path: str) -> bool:
 
 
 def pheme_changes(repo: Repo, base: str | None, report: Report):
+    prefix = f"{PHEME}/"
+    current_keys = {p[len(prefix):] for p in markdown_files(repo, f"{PHEME}/features")}
+    current_keys.discard("features/README.md")
+    current_keys.add("SKILL.md")
     for label, rev, rows in revision_groups(repo, PHEME, base):
         diff = changes_since(repo, rev)
         report.add(f"verify-pheme: changes since {label}")
         then_files = {p[len(PHEME) + 1:] for p in repo.files_at(rev)
                       if p.startswith(f"{PHEME}/features/") and p.endswith(".md")} - {"features/README.md"}
         status = {row.key: f"{row.status} at {row.revision[:8]}" for row in rows}
-        keys = sorted({row.key for row in rows} | then_files | {"SKILL.md"},
-                      key=lambda k: (k != "SKILL.md", k))
         known = repo.files() | repo.files_at(rev)
+        cited_now = {key: citations(repo, prefix + key, known)[0]
+                     for key in current_keys if prefix + key in repo.files()}
+        # Features with sync records in another group have their own range.
+        # Include historical features without a current file to show removals.
+        keys = set(status) | (then_files - current_keys)
+        if base is not None:
+            keys |= current_keys
+        keys = sorted(keys, key=lambda k: (k != "SKILL.md", k))
         texts_then = repo.read_at(rev, [f"{PHEME}/{k}" for k in keys])
-        cited_now, cited_then = {}, {}
-        for key in keys:
-            if f"{PHEME}/{key}" in repo.files():
-                cited_now[key] = citations(repo, f"{PHEME}/{key}", known)[0]
-            if (text := texts_then.get(f"{PHEME}/{key}")) is not None:
-                cited_then[key] = citations(repo, f"{PHEME}/{key}", repo.files_at(rev), text)[0]
+        cited_then = {key: citations(repo, prefix + key, repo.files_at(rev), texts_then[prefix + key])[0]
+                      for key in keys if prefix + key in texts_then}
         # Read coverage from both versions: removing a citation must not hide the change it covered.
         union = {k: sorted(set(cited_now.get(k, [])) | set(cited_then.get(k, []))) for k in keys}
         touched = rows_touched(union, diff)
@@ -1041,7 +1072,7 @@ def pheme_changes(repo: Repo, base: str | None, report: Report):
                 report.add(f"No longer cites: {', '.join(removed)}", 2)
             for commit in commits_touching(repo, rev, set(union[key])):
                 report.add(f"commit {commit}", 2)
-        all_cited = [p for cited in union.values() for p in cited]
+        all_cited = [p for cited in (*cited_now.values(), *cited_then.values()) for p in cited]
         uncovered = [c for c in diff if c.status in "AMR" and is_source(c.new) and c.new in repo.files()
                      and c.new not in covered_new and not any(covers(p, c.new) for p in all_cited)]
         if uncovered:
@@ -1061,7 +1092,10 @@ def segments(source: str, nodes: list[ast.AST]) -> list[str]:
 
 def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Report):
     skill = f"{SETTLEMENT}/SKILL.md"
-    tracked_now = tracked_code(repo.read(skill))
+    skill_text = repo.read(skill)
+    tracked_now = tracked_code(skill_text)
+    retired = retired_code(skill_text)
+    reviewed = reviewed_sql(skill_text)
     now_files = repo.files()
     for label, rev, rows in revision_groups(repo, SETTLEMENT, base):
         diff = changes_since(repo, rev)
@@ -1073,7 +1107,6 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
         # A function removed from the table since the revision is still checked for this range.
         now_keys = tracked_keys(tracked_now)
         tracked = tracked_now + [t for t in tracked_then if t.key not in now_keys]
-        retired = retired_code(repo.read(skill))
         for t in tracked_then:
             if t.key not in now_keys:
                 why = "retired" if t.key in retired else "with no Retired tracking entry"
@@ -1106,7 +1139,11 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
                                  f"{', '.join(t.key for t in sql if t.name == e.name)} at line {e.line}")
                     continue
                 for t in (t for t in sql if e.touches(t.name, t.signature)):
-                    old = effective(earlier, t.name, t.signature)
+                    reviewed_statements = reviewed.get(t.key, frozenset())
+                    if e.kind == "UNCLASSIFIED" and e.where in reviewed_statements:
+                        notes.append(f"reviewed SQL at line {e.line} leaves {t.key} unchanged")
+                        continue
+                    old = effective(earlier, t.name, t.signature, reviewed_statements)
                     verb = {"CREATE": "replaces" if old else "defines", "ALTER": "alters",
                             "DROP": "drops or renames", "UNCLASSIFIED": "may redefine (cannot be read; review it)"}[e.kind]
                     notes.append(f"{verb} {t.key} at line {e.line} (effective definition was "
