@@ -1189,7 +1189,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                       ) : (
                         <>
                           <p className="text-xs text-muted-foreground">
-                            Anyone except the creator, including bettors, can
+                            Anyone except the proposer, including bettors, can
                             add one concern until voting ends
                             {votingEndsAt
                               ? ` on ${votingEndsAt.toLocaleDateString(
