@@ -380,7 +380,7 @@ or account changes, including private market details and admin review results.
 | POST | `/markets/{id}/propose` | `401` / `403` | `200` on an eligible binary market with YES/NO and evidence, `409` if ineligible | same |
 | GET | `/dashboard/queues` | `401` / `403` | `200` | `200` |
 | GET | `/users?q=&after=&limit=` | `401` / `403` | `403` | `200` with or without `q`; `422` for a `limit` outside 1 to 500 |
-| PUT | `/users/{id}/role` | `401` / `403` | `403` | `200`; `400` if target=self |
+| PUT | `/users/{id}/role` | `401` / `403` | `403` | `200`; `400` for self or an invalid role; `404 NOT_FOUND` if the target profile is absent at lookup or update |
 | POST | `/markets/{id}/backroll` | `401` / `403` | `200` if `M.status != 'resolved'` else `400`; `409` once the market has been backrolled | same |
 | GET | `/markets/review` | `401` / `403` | `200` | `200` |
 | POST | `/markets/{id}/review` | `401` / `403` | `200` if `M.status='pending_review'` else `400`; `409` once `close_at` has passed | same |
