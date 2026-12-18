@@ -415,7 +415,8 @@ def test_community_majority_includes_votes_beyond_api_limit():
     assert msm.normalize_market_state(db, "m", now=now)["resolved_outcome"] == "NO"
 
 
-def test_close_notice_matches_the_closed_state_it_follows(monkeypatch):
+@pytest.mark.parametrize("market_type", ["binary", "multichoice"])
+def test_close_notice_matches_the_closed_state_it_follows(monkeypatch, market_type):
     """Closing starts no vote and no dispute window; the notice names the creator's choices."""
     import notification_service
 
@@ -430,6 +431,7 @@ def test_close_notice_matches_the_closed_state_it_follows(monkeypatch):
                 "id": "m",
                 "title": "Will it rain?",
                 "creator_id": "u1",
+                "market_type": market_type,
                 "status": "open",
                 "close_at": _iso(now - timedelta(minutes=1)),
                 # SQL may leave a legacy window behind; it must not start a vote.
@@ -446,9 +448,7 @@ def test_close_notice_matches_the_closed_state_it_follows(monkeypatch):
     (notice,) = sent
     assert notice["notification_type"] == "market_closed"
     body = notice["body"]
-    assert "No resolution has started yet" in body
-    assert "Propose YES or NO" in body
-    assert "24-hour window to file concerns" in body
-    assert "Start community resolution" in body
-    assert "72 hours" in body
-    assert "has begun" not in body
+    assert body.startswith('Betting closed for "Will it rain?".')
+    assert "Propose YES or NO. The proposal becomes final after 24 hours if nobody files a concern." in body
+    assert "Start a 24-hour community vote" in body
+    assert ("72 hours" in body) == (market_type == "binary")

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
@@ -20,29 +20,13 @@ import {
   disputeVotesQuery,
 } from "@/lib/query/queries/markets";
 import {
-  formatCountdown,
+  DEADLINE_LABEL,
   isProposer,
   resolutionStage,
 } from "@/lib/resolution-stage";
 import type { Market } from "@/lib/types";
+import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";
-
-// Local countdown, pure UI state. The first value is computed during render so
-// the card reads correctly before its first tick.
-function useCountdown(targetDate: string | null | undefined) {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!targetDate) return;
-    setNow(Date.now());
-    const interval = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(interval);
-  }, [targetDate]);
-
-  if (!targetDate) return { remaining: "—", urgent: false, expired: false };
-  const { text, urgent, expired } = formatCountdown(targetDate, now);
-  return { remaining: text, urgent, expired };
-}
 
 /**
  * A market in resolution, on the track its fields name (see
@@ -63,8 +47,8 @@ export function ResolutionCard({
   const isProposal = kind === "proposal";
   const isDisputeMode = kind === "disputed";
   const isCommunityMode = kind === "community";
-  const targetDate = stage?.deadline ?? null;
-  const { remaining, urgent, expired: isExpired } = useCountdown(targetDate);
+  const countdown = useResolutionCountdown(stage?.deadline);
+  const isExpired = countdown?.expired ?? false;
 
   // each card fetches its own votes via RQ, dedup + cache share if the
   // user opens the market detail page right after
@@ -124,15 +108,14 @@ export function ResolutionCard({
   const yesShare =
     tally && totalVotes ? Math.round((tally.yes / totalVotes) * 100) : 0;
 
-  const deadlineText = !targetDate
-    ? isProposal
-      ? "Concern deadline unavailable"
-      : "Voting deadline unavailable"
-    : isExpired
-      ? "Expired"
-      : isProposal
-        ? `Concerns close in ${remaining}`
-        : `Resolves in ${remaining}`;
+  const deadlineText =
+    !countdown || !kind
+      ? isProposal
+        ? "Concern deadline unavailable"
+        : "Voting deadline unavailable"
+      : isExpired
+        ? "Expired"
+        : `${DEADLINE_LABEL[kind]} in ${countdown.text}`;
 
   return (
     <section
@@ -147,7 +130,11 @@ export function ResolutionCard({
         </h2>
         <div className="flex flex-wrap items-center gap-1.5">
           {isDisputeMode && <Badge variant="destructive">Under Dispute</Badge>}
-          {isProposal && <Badge variant="outline">Open to concerns</Badge>}
+          {isProposal && (
+            <Badge variant="outline">
+              {countdown && !isExpired ? "Open to concerns" : "Proposal"}
+            </Badge>
+          )}
           {isCommunityMode && <Badge variant="outline">Community vote</Badge>}
           <MarketTopicBadges categories={market.categories} max={2} />
         </div>
@@ -213,7 +200,7 @@ export function ResolutionCard({
       <p
         className={cn(
           "flex items-center gap-2 text-sm font-medium",
-          urgent && "text-danger",
+          countdown?.urgent && "text-danger",
         )}
       >
         <Clock className="size-4 text-muted-foreground" />
@@ -232,17 +219,17 @@ export function ResolutionCard({
 
       <div className="mt-auto">
         {isProposal ? (
-          isDemo ? (
+          isExpired ? (
+            <p className="text-xs text-muted-foreground">
+              The window for concerns has closed.
+            </p>
+          ) : !countdown ? null : isDemo ? (
             <p className="text-xs text-muted-foreground">
               Sign in with your CMU email address to file a concern.
             </p>
           ) : isProposer(market, userId) ? (
             <p className="text-xs text-muted-foreground">
               You proposed this outcome, so you cannot file a concern.
-            </p>
-          ) : isExpired ? (
-            <p className="text-xs text-muted-foreground">
-              The window for concerns has closed.
             </p>
           ) : (
             <Link
@@ -270,11 +257,11 @@ export function ResolutionCard({
           <p className="text-xs text-muted-foreground">
             Sign in with your CMU email address to vote.
           </p>
-        ) : !targetDate ||
+        ) : !countdown ||
           (isDisputeMode && !eligibility) ||
           (!isDisputeMode && !votes) ? (
           <p className="text-xs text-muted-foreground">
-            {targetDate && (isDisputeMode ? eligibilityPending : votesPending)
+            {countdown && (isDisputeMode ? eligibilityPending : votesPending)
               ? "Checking voting eligibility..."
               : "Voting eligibility is unavailable."}
           </p>

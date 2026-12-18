@@ -98,14 +98,16 @@ def notify_market_closed(
     (user_id, type, market_id) — no more query-then-insert race.
     """
     body = (
-        f"Your market \"{market['title']}\" has just closed and is no longer accepting bets.\n\n"
-        "No resolution has started yet. Choose how it is decided on the market page:\n"
-        "- Propose YES or NO. Others then have a 24-hour window to file concerns "
-        "before the outcome is final.\n"
-        "- Start community resolution. Community members then vote for 24 hours.\n\n"
-        "If you take neither step, an admin can propose an outcome once 72 hours "
-        "have passed since betting closed."
+        f"Betting closed for \"{market['title']}\".\n\n"
+        "If the market is awaiting a decision, you can choose a resolution path on the market page.\n"
+        "• Propose YES or NO. The proposal becomes final after 24 hours if nobody files a concern.\n"
+        "• Start a 24-hour community vote."
     )
+    if market.get("market_type") == "binary":
+        body += (
+            "\n\nIf the market is still awaiting a decision 72 hours after betting closed, "
+            "an admin can propose an outcome."
+        )
 
     _create_market_notification(
         supabase=supabase,

@@ -39,6 +39,7 @@ for which states and viewers apply.
   `frontend/src/components/resolution-card.tsx`,
   `frontend/src/lib/resolution-stage.ts` (the one reading of a market's
   stage and deadline, shared by Home, `/resolutions` and the market page),
+  `frontend/src/lib/use-resolution-countdown.ts`,
   `frontend/src/components/admin-dispute-submissions.tsx`,
   `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
   `frontend/src/lib/query/queries/markets.ts` (resolution reads),

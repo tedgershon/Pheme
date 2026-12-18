@@ -157,7 +157,14 @@ export function NotificationsMenu() {
                             {timeAgo(n.created_at)}
                           </span>
                         </div>
-                        <p className="line-clamp-2 text-xs text-muted-foreground">
+                        <p
+                          className={cn(
+                            "text-xs text-muted-foreground",
+                            n.type === "market_closed"
+                              ? "whitespace-pre-line"
+                              : "line-clamp-2",
+                          )}
+                        >
                           {n.body}
                         </p>
                       </div>

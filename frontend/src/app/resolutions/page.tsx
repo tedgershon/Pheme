@@ -24,8 +24,8 @@ export default function ResolutionsPage() {
           Resolutions
         </h1>
         <p className="text-sm text-muted-foreground">
-          Help resolve markets by voting on the correct outcome. Voters receive
-          a share of each market they help resolve.
+          Review proposed outcomes or vote. Winning voters share 4% of the pool
+          when a community vote settles a market.
         </p>
       </div>
 

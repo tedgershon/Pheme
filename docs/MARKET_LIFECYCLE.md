@@ -69,13 +69,14 @@ that old value beside its later `dispute_deadline`.
 | Stage | Fields | Deadline shown | Action | Voter reward |
 | --- | --- | --- | --- | --- |
 | Closed, awaiting a decision | `status = closed` | None | The creator proposes or starts community resolution; after 72 hours an admin may propose on a binary market | No |
-| Proposal awaiting concerns (creator or admin) | `pending_resolution` with `proposed_outcome` | `dispute_deadline` | A link to the market page's concern form; no community-vote request. The proposer sees why they cannot file | No |
-| Community vote | `pending_resolution`, no `proposed_outcome` | `resolution_window_end` | `POST /community-vote`, with the vote feed read from `/community-votes` | Yes: 4% of the pool shared among the winning voters |
+| Proposal awaiting concerns (creator or admin) | `pending_resolution` with `proposed_outcome` | `dispute_deadline` | A link to the market page's concern form while the deadline is active. The proposer sees why they cannot file. The form closes at the deadline on an open page | No |
+| Community vote | `pending_resolution`, no `proposed_outcome` | `resolution_window_end` | `POST /community-vote`, with the vote feed read from `/community-votes` | 4% of the pool shared among winning voters when the community vote settles the market |
 | Disputed proposal | `disputed` | `voting_ends_at` (the dispute's `voting_deadline`) | `POST /dispute/vote`, shown only when the caller's dispute eligibility allows it | No |
 
-The close notification to the creator names the first row's choices: propose
-YES or NO (a 24-hour concern window), or start community resolution (a 24-hour
-vote). Closing starts neither.
+The notification bell shows the full close notice. It lists the creator's
+choices to propose YES or NO with a 24-hour concern window, or to start a
+24-hour community vote. Each voting countdown shows when voting ends. A vote
+with no quorum or a tie goes to admin review.
 
 ## Where each status appears for admins
 

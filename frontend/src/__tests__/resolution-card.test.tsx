@@ -83,12 +83,14 @@ describe("resolution card stages", () => {
     expect(html).toContain("Expired");
     expect(html).toContain("The window for concerns has closed.");
     expect(html).not.toContain("Review and file a concern");
+    expect(html).not.toContain("Open to concerns");
   });
 
   it("does not turn a missing dispute deadline into the old community window", () => {
     const html = render(proposal({ dispute_deadline: null }), "member");
     expect(html).toContain("Concern deadline unavailable");
     expect(html).not.toContain("Expired");
+    expect(html).not.toContain("Review and file a concern");
   });
 
   it("counts a community vote to its window, offers votes and pays voters", () => {
@@ -97,7 +99,7 @@ describe("resolution card stages", () => {
       "member",
     );
     expect(html).toContain('data-stage="community"');
-    expect(html).toMatch(/Resolves in 9h/);
+    expect(html).toMatch(/Community vote ends in 9h/);
     expect(html).toContain("Vote Yes");
     expect(html).toContain("40 (4% of pool)");
   });
@@ -115,7 +117,7 @@ describe("resolution card stages", () => {
     );
     expect(html).toContain('data-stage="disputed"');
     expect(html).toContain("Under Dispute");
-    expect(html).toMatch(/Resolves in 39h/);
+    expect(html).toMatch(/Dispute vote ends in 39h/);
     expect(html).not.toContain("Voter reward");
   });
 });

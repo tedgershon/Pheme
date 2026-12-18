@@ -57,10 +57,15 @@ import {
   disputeVotesQuery,
   marketQuery,
 } from "@/lib/query/queries/markets";
-import { isProposer, resolutionStage } from "@/lib/resolution-stage";
+import {
+  DEADLINE_LABEL,
+  isProposer,
+  resolutionStage,
+} from "@/lib/resolution-stage";
 import { useSession } from "@/lib/SessionProvider";
 import type { Bet, BetSide, MarketOption, PricePoint } from "@/lib/types";
 import { getMarketProbability, isMarketOpen } from "@/lib/types";
+import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";
 
 function buildPriceHistory(bets: Bet[]): PricePoint[] {
@@ -97,42 +102,6 @@ function getStatusLabel(status: string): string {
     default:
       return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
-}
-
-// drives the 1s live countdown, kept local because it's pure UI and doesn't
-// belong in RQ
-function useResolutionCountdown(end: string | null | undefined) {
-  const [text, setText] = useState("");
-  const [urgent, setUrgent] = useState(false);
-
-  useEffect(() => {
-    if (!end) {
-      setText("");
-      return;
-    }
-    function tick() {
-      const diff = new Date(end as string).getTime() - Date.now();
-      if (diff <= 0) {
-        setText("Expired");
-        setUrgent(false);
-        return;
-      }
-      const hours = Math.floor(diff / 3_600_000);
-      const minutes = Math.floor((diff % 3_600_000) / 60_000);
-      const seconds = Math.floor((diff % 60_000) / 1_000);
-      setUrgent(hours < 1);
-      setText(
-        hours > 0
-          ? `${hours}h ${minutes}m ${seconds}s`
-          : `${minutes}m ${seconds}s`,
-      );
-    }
-    tick();
-    const interval = setInterval(tick, 1_000);
-    return () => clearInterval(interval);
-  }, [end]);
-
-  return { text, urgent };
 }
 
 export function MarketLoading() {
@@ -172,6 +141,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   // one useQuery per thing, RQ handles cancellation + dedup + refetch
   const {
     data: market,
+    dataUpdatedAt: marketUpdatedAt,
     isPending: marketPending,
     error: marketError,
   } = useQuery(marketQuery(id));
@@ -263,9 +233,11 @@ export default function MarketDetailClient({ id }: { id: string }) {
     communityVotes?.find((v) => v.voter_id === user.id)?.selected_outcome ??
     null;
 
-  const countdown = useResolutionCountdown(
-    isCommunityResolutionMode ? stage?.deadline : null,
-  );
+  const countdown = useResolutionCountdown(stage?.deadline, {
+    showSeconds: isCommunityResolutionMode,
+    // A server-prefetched market carries this timestamp through hydration.
+    initialNow: marketUpdatedAt,
+  });
 
   // A link by UUID, from before slugs, shows the market's slug path. The
   // server redirects public markets; this covers ones only the viewer can see.
@@ -319,15 +291,15 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const total = market.yes_pool_total + market.no_pool_total;
   const chartData = buildPriceHistory(marketBets ?? []);
   const isOpen = isMarketOpen(market);
-  const isDisputed = market.status === "disputed";
+  const isDisputed = stage?.kind === "disputed";
   const isMarketCreator = user.id === market.creator_id;
   const isMarketProposer = isProposer(market, user.id);
   const hasSubmittedConcern = disputeSubmissions?.has_submitted ?? false;
   const votingEndsAt =
-    stage?.kind === "disputed" && stage.deadline
+    stage?.kind === "disputed" && stage.deadline && countdown
       ? new Date(stage.deadline)
       : null;
-  const votingClosed = votingEndsAt ? votingEndsAt <= new Date() : false;
+  const votingClosed = isDisputed && countdown?.expired;
   // stays false (buttons disabled) until eligibility loads, so nobody sees a
   // button flash enabled and then disable
   const canVoteInDispute =
@@ -351,10 +323,10 @@ export default function MarketDetailClient({ id }: { id: string }) {
                 : "Voting eligibility is unavailable."
               : "Cast your vote on the final outcome.";
   const disputeDeadline =
-    stage?.kind === "proposal" && stage.deadline
+    stage?.kind === "proposal" && stage.deadline && countdown
       ? new Date(stage.deadline)
       : null;
-  const hasResolutionWindow = isCommunityResolutionMode && !!stage?.deadline;
+  const communityCountdown = isCommunityResolutionMode ? countdown : null;
   const isCreatorDecisionFlow = stage?.kind === "proposal";
   const bettingClosedMessage =
     market.status === "admin_review"
@@ -366,7 +338,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
           : market.admin_proposer_id
             ? "Betting is closed."
             : "This market is pending review from the market creator and no longer accepting bets.";
-  const resolutionWindowExpired = countdown.text === "Expired";
+  const resolutionWindowExpired = communityCountdown?.expired ?? false;
   const isCreator = user.id === market.creator_id;
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canBackroll = isAdmin && market.status !== "resolved";
@@ -537,15 +509,14 @@ export default function MarketDetailClient({ id }: { id: string }) {
   }
 
   async function handleDispute() {
+    const concernDeadline = isDisputed ? votingEndsAt : disputeDeadline;
     if (
       !market ||
       isDemo ||
       isMarketProposer ||
-      (isDisputed &&
-        (!disputeSubmissions ||
-          !votingEndsAt ||
-          votingClosed ||
-          hasSubmittedConcern))
+      !concernDeadline ||
+      concernDeadline.getTime() <= Date.now() ||
+      (isDisputed && (!disputeSubmissions || hasSubmittedConcern))
     )
       return;
     const explanation = disputeExplanation.trim();
@@ -761,7 +732,9 @@ export default function MarketDetailClient({ id }: { id: string }) {
                 )}
                 {isDisputed && votingEndsAt && (
                   <>
-                    <dt className="text-muted-foreground">Voting ends</dt>
+                    <dt className="text-muted-foreground">
+                      {DEADLINE_LABEL.disputed}
+                    </dt>
                     <dd className="font-medium">
                       {votingEndsAt.toLocaleDateString("en-US", {
                         month: "short",
@@ -836,7 +809,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     </dd>
                   </>
                 )}
-                {hasResolutionWindow && (
+                {communityCountdown && (
                   <>
                     <dt className="text-muted-foreground">Voter Reward Pool</dt>
                     <dd className="inline-flex items-center gap-0.5 font-medium">
@@ -945,7 +918,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                       </Link>
                     )}
 
-                  {hasResolutionWindow && (
+                  {communityCountdown && (
                     <div className="space-y-3 mt-4 pt-4 border-t">
                       <p className="text-sm font-medium">
                         Community Resolution
@@ -978,12 +951,12 @@ export default function MarketDetailClient({ id }: { id: string }) {
                         <span
                           className={cn(
                             "font-medium",
-                            countdown.urgent && "text-danger",
+                            communityCountdown.urgent && "text-danger",
                           )}
                         >
                           {resolutionWindowExpired
                             ? "Expired"
-                            : `Resolves in ${countdown.text}`}
+                            : `${DEADLINE_LABEL.community} in ${communityCountdown.text}`}
                         </span>
                       </div>
 
@@ -1111,10 +1084,12 @@ export default function MarketDetailClient({ id }: { id: string }) {
                   {isCreatorDecisionFlow && (
                     <div className="space-y-3 mt-4 pt-4 border-t">
                       <p className="text-sm font-medium">Dispute Resolution</p>
-                      <div className="text-xs text-muted-foreground">
-                        Provide a short explanation if you want to dispute the
-                        proposed outcome.
-                      </div>
+                      {countdown && !countdown.expired && (
+                        <div className="text-xs text-muted-foreground">
+                          Provide a short explanation if you want to dispute the
+                          proposed outcome.
+                        </div>
+                      )}
                       {disputeDeadline && (
                         <div className="text-xs text-muted-foreground">
                           Dispute window ends on{" "}
@@ -1127,7 +1102,15 @@ export default function MarketDetailClient({ id }: { id: string }) {
                           .
                         </div>
                       )}
-                      {isDemo ? (
+                      {countdown?.expired ? (
+                        <p className="text-xs italic text-muted-foreground">
+                          The window for concerns has closed.
+                        </p>
+                      ) : !countdown ? (
+                        <p className="text-xs text-muted-foreground">
+                          Concern deadline unavailable.
+                        </p>
+                      ) : isDemo ? (
                         <p className="text-xs text-muted-foreground">
                           Sign in with your CMU email address to dispute this
                           outcome.
@@ -1232,7 +1215,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
 
                   {isDisputed && (
                     <div className="space-y-3 mt-4 pt-4 border-t">
-                      <p className="text-sm font-medium">Community Vote</p>
+                      <p className="text-sm font-medium">Dispute Vote</p>
                       <div className="text-xs text-muted-foreground">
                         {isDemo
                           ? votingClosed

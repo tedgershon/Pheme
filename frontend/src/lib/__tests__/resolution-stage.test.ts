@@ -133,7 +133,7 @@ describe("formatCountdown", () => {
       urgent: false,
       expired: false,
     });
-    expect(formatCountdown("2026-12-05T00:30:00Z", now).urgent).toBe(true);
+    expect(formatCountdown("2026-12-05T00:30:00Z", now)?.urgent).toBe(true);
   });
   it("expires at the deadline", () => {
     expect(formatCountdown("2026-12-05T00:00:00Z", now)).toEqual({
@@ -141,5 +141,9 @@ describe("formatCountdown", () => {
       urgent: false,
       expired: true,
     });
+  });
+
+  it.each([null, "invalid"])("has no countdown for %s", (deadline) => {
+    expect(formatCountdown(deadline, now)).toBeNull();
   });
 });

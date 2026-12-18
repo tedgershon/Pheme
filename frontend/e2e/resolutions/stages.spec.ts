@@ -82,7 +82,50 @@ test("Home shows the same proposal deadline", async ({
   await expect(row.getByText(/Disputes close · \d+h left/)).toBeVisible();
 });
 
-test("a community card counts to its window, offers a vote and shows the reward", async ({
+test("market detail closes the concern form at the deadline without a reload", async ({
+  page,
+  signInAs,
+  marketIn,
+  apiAs,
+}) => {
+  const market = await marketIn("proposed", {
+    creator: "user",
+    adminProposer: "admin",
+  });
+  const now = new Date();
+  const { error } = await serviceClient()
+    .from("markets")
+    .update({
+      dispute_deadline: new Date(now.getTime() + 600_000).toISOString(),
+    })
+    .eq("id", market.id);
+  if (error)
+    throw new Error(`Dispute deadline update failed: ${error.message}`);
+  await signInAs("user");
+  await page.clock.install({ time: now });
+  await page.goto(`/markets/${market.slug}`);
+  const submit = page.getByRole("button", { name: "Submit Dispute" });
+  await expect(submit).toBeEnabled();
+  await page
+    .getByPlaceholder("Why are you disputing this outcome?")
+    .fill("Evidence submitted before the concern window closes.");
+
+  await page.clock.fastForward("10:00");
+
+  await expect(
+    page.getByText("The window for concerns has closed."),
+  ).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  const { body, status } = await apiAs(
+    "user",
+    "GET",
+    `/api/markets/${market.id}`,
+  );
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ status: "pending_resolution" });
+});
+
+test("a community card counts to its window, records a vote and shows the reward", async ({
   page,
   signInAs,
   marketIn,
@@ -94,13 +137,32 @@ test("a community card counts to its window, offers a vote and shows the reward"
   await page.goto("/resolutions");
   const card = cardFor(page, market);
   await expect(card).toHaveAttribute("data-stage", "community");
-  await expect(card.getByText(/Resolves in 2[0-3]h/)).toBeVisible();
+  await expect(card.getByText(/Community vote ends in 2[0-3]h/)).toBeVisible();
   await expect(card.getByText(/\(4% of pool\)/)).toBeVisible();
-  await expect(card.getByRole("button", { name: "Vote Yes" })).toBeVisible();
-  expect(feeds.some((f) => f.endsWith("/community-votes"))).toBe(true);
+  await card.getByRole("button", { name: "Vote Yes" }).click();
+  await expect(card.getByText(/You voted Yes/)).toBeVisible();
+  expect(feeds).toContain(`GET /api/markets/${market.id}/community-votes`);
+  expect(feeds).toContain(`POST /api/markets/${market.id}/community-vote`);
 });
 
-test("a disputed card counts to the voting deadline and offers no reward", async ({
+test("community detail hydrates its countdown with a skewed browser clock", async ({
+  page,
+  signInAs,
+  marketIn,
+}) => {
+  const market = await marketIn("community", { creator: "admin" });
+  await signInAs("user");
+  await page.clock.install({ time: new Date(Date.now() + 300_000) });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.goto(`/markets/${market.slug}`);
+  await expect(page.getByText(/Community vote ends in/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vote YES" })).toBeEnabled();
+  expect(pageErrors).toEqual([]);
+});
+
+test("a disputed card counts to the voting deadline and lets an eligible voter vote", async ({
   page,
   signInAs,
   marketIn,
@@ -111,11 +173,45 @@ test("a disputed card counts to the voting deadline and offers no reward", async
   });
   await expireLegacyWindow(market);
   await signInAs("user");
+  const feeds = watchVoteFeeds(page, market);
 
   await page.goto("/resolutions");
   const card = cardFor(page, market);
   await expect(card).toHaveAttribute("data-stage", "disputed");
   await expect(card.getByText("Under Dispute")).toBeVisible();
-  await expect(card.getByText(/Resolves in (4[0-7])h/)).toBeVisible();
+  await expect(card.getByText(/Dispute vote ends in (4[0-7])h/)).toBeVisible();
   await expect(card.getByText("Voter reward")).toHaveCount(0);
+  await expect(
+    page.getByText(
+      /Winning voters share 4% of the pool when a community vote settles a market/,
+    ),
+  ).toBeVisible();
+  await card.getByRole("button", { name: "Vote No" }).click();
+  await expect(card.getByText(/You voted No/)).toBeVisible();
+  expect(feeds).toContain(`GET /api/markets/${market.id}/dispute/votes`);
+  expect(feeds).toContain(`POST /api/markets/${market.id}/dispute/vote`);
+});
+
+test("a disputed card shows the tally and withholds voting from a refunded bettor", async ({
+  page,
+  signInAs,
+  marketIn,
+}) => {
+  const market = await marketIn("disputed", {
+    disputer: "super_admin",
+    refunded: ["user"],
+  });
+  await signInAs("user");
+
+  await page.goto("/resolutions");
+  const card = cardFor(page, market);
+  await expect(
+    card.getByRole("img", { name: /Yes votes, .* No votes/ }),
+  ).toBeVisible();
+  await expect(
+    card.getByText("You are not eligible to vote in this dispute."),
+  ).toBeVisible();
+  await expect(card.getByRole("button", { name: /Vote (Yes|No)/ })).toHaveCount(
+    0,
+  );
 });

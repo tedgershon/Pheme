@@ -109,11 +109,12 @@ export function isProposer(
 
 /** h/m/s countdown to a deadline, or "Expired" once it has passed. */
 export function formatCountdown(
-  deadline: string,
+  deadline: string | null | undefined,
   now: number = Date.now(),
-): { text: string; urgent: boolean; expired: boolean } {
-  const diff = new Date(deadline).getTime() - now;
-  if (Number.isNaN(diff)) return { text: "—", urgent: false, expired: false };
+): { text: string; urgent: boolean; expired: boolean } | null {
+  if (!deadline) return null;
+  const diff = Date.parse(deadline) - now;
+  if (Number.isNaN(diff)) return null;
   if (diff <= 0) return { text: "Expired", urgent: false, expired: true };
   const hours = Math.floor(diff / 3_600_000);
   const minutes = Math.floor((diff % 3_600_000) / 60_000);
