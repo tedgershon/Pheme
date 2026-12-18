@@ -77,7 +77,6 @@ VARIANT_MESSAGES = {
         "Failed to resolve market.",
         "Failed to start community resolution.",
         "Failed to update profile",
-        "Failed to update role.",
         "Service temporarily unavailable.",
     },
     "NOT_FOUND": {"Market or user not found.", "Not found.", "User not found."},

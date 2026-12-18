@@ -248,19 +248,16 @@ async def update_user_role(
             "Role must be 'user' or 'admin'.",
         )
 
-    target = (
-        supabase.table("profiles")
-        .select("id")
-        .eq("id", user_id)
-        .single()
-        .execute()
-    )
-    if not target.data:
-        raise AppError(
-            status.HTTP_404_NOT_FOUND,
-            ErrorCode.NOT_FOUND,
-            "User not found.",
-        )
+    try:
+        target = supabase.table("profiles").select("id").eq("id", user_id).single().execute()
+    except APIError as exc:
+        # PostgREST uses the same code for zero rows and multiple rows.
+        if exc.code != "PGRST116" or exc.details != "The result contains 0 rows":
+            raise
+        target = None
+
+    if target is None or target.data is None:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "User not found.")
 
     result = (
         supabase.table("profiles")
@@ -269,14 +266,11 @@ async def update_user_role(
         .execute()
     )
 
-    if not result.data:
-        raise AppError(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            ErrorCode.INTERNAL_ERROR,
-            "Failed to update role.",
-        )
+    if result.data == []:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "User not found.")
 
-    return result.data[0]
+    updated_profile, = result.data
+    return updated_profile
 
 
 @router.post("/markets/{market_id}/backroll", responses=error_responses(404, 409))
