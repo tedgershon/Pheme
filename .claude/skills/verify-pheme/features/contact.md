@@ -27,7 +27,7 @@ SMTP on the API port plus 4 (45324 and 45325 for the repository's stack).
 
 - **Source.** `backend/routers/contact.py`,
   `backend/services/contact_delivery.py`, `backend/config.py` (`contact_*`
-  settings); `frontend/src/app/contact/`.
+  settings); `frontend/src/app/contact/`, `frontend/src/lib/contact.ts`.
 - **Fixtures.** `support/mailbox.ts`: `receivedMessage(token)`,
   `countMessages(token)` and `deleteMessages(ids)` read and clean the test
   inbox.

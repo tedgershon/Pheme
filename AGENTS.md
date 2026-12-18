@@ -9,6 +9,12 @@
 - **Settlement changes:** the [verify-settlement skill](.claude/skills/verify-settlement/SKILL.md)
   model-checks that a binary market settles once under retries and competing
   requests, and replays one such settlement in PostgreSQL.
+- **Keeping both skills current:** `python scripts/skill_upkeep.py changes --base origin/main`
+  lists the features and settlement properties a change affects. Follow each
+  skill's upkeep procedure ([live](.claude/skills/verify-pheme/UPKEEP.md),
+  [settlement](.claude/skills/verify-settlement/UPKEEP.md)) for what it lists.
+  Without `--base`, the same command is the catch-up pass since each skill's
+  last recorded sync.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for the issue lifecycle. Keep feature
   plans in remote issues and durable contracts in `docs/`. Prefix major
   architecture proposals with `[EXTENSION]`.

@@ -54,6 +54,17 @@ exactly these H2 sections: `Sub-features`, `How to get to it (user POV)`,
 `Driving it with Playwright` (preconditions, source, fixtures, fast checks,
 browser folders and the observable result) and `Gotchas`.
 
+Cite each file and folder in backticks, either from the repository root or
+from the folder its command runs in (`frontend/`, `backend/`, or
+`frontend/e2e/` for fixtures). Cite the modules that implement the area, not
+only its pages: its components, `frontend/src/lib/` modules, queries and
+mutations. The feature folders of #207 name them.
+`python scripts/skill_upkeep.py check` resolves every citation and fails on
+one that no longer exists. `changes` maps source changes to the files that
+cite them and lists changed source files that no feature cites. The
+[upkeep procedure](../UPKEEP.md) uses both and records each file's status.
+Add a new feature file to the table below and to that record.
+
 ## Features
 
 | Area | File | Browser folders |

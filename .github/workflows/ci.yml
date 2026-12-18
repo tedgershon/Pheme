@@ -135,6 +135,37 @@ jobs:
       - name: Check settlement properties, broken variants and the replay trace
         run: python scripts/formal/check_settlement.py
 
+  verification-skills:
+    name: Verification skills
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Sync records name main commits, and changes compares with the merge base.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the upkeep checks
+        run: python scripts/test_skill_upkeep.py
+      - name: Check that the skills still describe the code
+        run: python scripts/skill_upkeep.py check --base origin/main
+      - name: List the features and properties this change affects
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          python scripts/skill_upkeep.py changes --base "$BASE" | tee "$RUNNER_TEMP/upkeep-changes.txt"
+          {
+            echo '### Verification skills this change affects'
+            echo
+            echo 'Follow `.claude/skills/<skill>/UPKEEP.md` for each file or property listed.'
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/upkeep-changes.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   schemathesis:
     name: Schemathesis (soft gate)
     needs: backend

@@ -1,6 +1,6 @@
 ---
 name: verify-settlement
-description: Model-check that a Pheme binary market settles exactly once (one terminal outcome, no duplicate or mixed payouts, refunds or voter rewards) across every order of concurrent dispatcher requests, retries, admin decisions and backrolls, then replay a representative settlement in real PostgreSQL. Use when a change touches finalize_resolution, private.settle_binary_market, admin_resolve_market, admin_backroll_market, escalate_to_admin_review, file_dispute, propose_resolution, private.distribute_voter_rewards, the community-resolution start route or backend/services/market_state_machine.py, when a new migration replaces any of them, or when asked whether settlement can double-pay.
+description: Model-check that a Pheme binary market settles exactly once (one terminal outcome, no duplicate or mixed payouts, refunds or voter rewards) across every order of concurrent dispatcher requests, retries, admin decisions and backrolls, then replay a representative settlement in real PostgreSQL. Use when a change touches finalize_resolution, private.settle_binary_market, admin_resolve_market, admin_backroll_market, escalate_to_admin_review, file_dispute, propose_resolution, private.distribute_voter_rewards, the community-resolution start route or backend/services/market_state_machine.py, when a new migration replaces any of them, or when asked whether settlement can double-pay. Its UPKEEP.md brings the model back in line with the code and records each property as in-sync, updated, bug or blocked; use it when scripts/skill_upkeep.py check fails on this skill, when its changes command lists settlement code, or for a catch-up pass.
 ---
 
 # Verify settlement
@@ -39,7 +39,7 @@ AMBIGUOUS decision), `backroll_refund` (one per cancelled bet) and
 `vote_reward`. A repeated successful call need not add a ledger row:
 `finalize_resolution` returns the stored outcome to a retry and writes nothing.
 
-Result at the sync revision (section 5): all four properties hold in 1,457,146
+Result at the [sync record's](UPKEEP.md#sync-record) revision: all four properties hold in 1,457,146
 reachable states (3,090,884 transitions, 23 steps deep), about a minute on a
 laptop.
 
@@ -171,35 +171,103 @@ or after that read. It does not enumerate separate query snapshots or changes
 caused by reopening a window between queries. Finalization and escalation
 recheck the current window and tally under the market lock.
 
-## 5. Code mapping and sync record
+## 5. Code mapping
 
-**Sync revision: `ce9fb495`** (main, 2026-12-17). The model and the replay
-were last confirmed to describe the code at this commit. Advance it only after
-confirming that every row below still describes the code at the new commit
-(section 7).
-
-Effective definitions are the last `CREATE OR REPLACE` across
-`supabase/migrations/` at that commit.
+The [sync record](UPKEEP.md#sync-record) gives, per property, the revision at
+which the model and the replay were last confirmed to describe this code, and
+the result. [UPKEEP.md](UPKEEP.md) is the procedure that advances it.
 
 | Model step | Code | Modeled guards and writes | Lock |
 | --- | --- | --- | --- |
-| `propose_resolution` | `public.propose_resolution`, `20261206000100_creator_follow_up.sql:303`; same fields: `public.admin_propose_resolution` `:16` | `closed` → `pending_resolution` with proposal, new dispute window | `FOR UPDATE` `:316` |
-| `start_community_resolution` | `start_community_resolution`, `backend/routers/markets.py:389` | `UPDATE ... WHERE status = 'closed'` (`:428`) → `pending_resolution`, no proposal, new window | row lock of the `UPDATE` |
-| `file_dispute` | `public.file_dispute`, `20261206000100_creator_follow_up.sql:55` | proposal, window open, no `disputes` row (`disputes_market_id_key`) → `disputed`, 48-hour vote | `FOR UPDATE` `:79` |
-| `dispute_window_ends`, `vote_window_ends` | deadlines `dispute_deadline`, `resolution_window_end`, `disputes.voting_deadline`; votes `cast_community_vote` (`20261129000000_baseline.sql:576`), `cast_dispute_vote` (`20261206000100_creator_follow_up.sql:141`) | a vote admitted before expiry may commit after it, changing the prior committed tally | votes lock the market (`baseline.sql:592`, `creator_follow_up.sql:165`) |
-| dispatcher `read` | `apply_transition_rules` and the `_execute_*` executors, `backend/services/market_state_machine.py:63-211` | expired proposal → `finalize_resolution(proposal)`; ended vote with 3+ votes and no tie → `finalize_resolution(winner)`, else `escalate_to_admin_review` | none |
-| dispatcher error | `normalize_market_state`, `market_state_machine.py:244` | error swallowed when the status moved on, raised otherwise; the client may retry | none |
-| `finalize_resolution` | `public.finalize_resolution`, `20261129000000_baseline.sql:1111` | `admin_review` → error; `resolved` → success without writes if resolved automatically with the same outcome, else error; proposal window ended and outcome matches; dispute window ended and majority matches; then settle | `FOR UPDATE` `:1125` |
-| settle | `private.settle_binary_market`, `20261129000000_baseline.sql:190` | community window ended and majority matches; status in `pending_resolution`, `disputed`, `admin_review`; `resolved`, `resolved_automatically = status <> 'admin_review'`; one payout per winning user, or one refund per bet when the winning pool is zero; voter rewards on the community track (`private.distribute_voter_rewards`, `:71`) | caller's transaction; `FOR UPDATE` `:212`, profiles `:234` |
-| `escalate_to_admin_review` | `public.escalate_to_admin_review`, `20261129000000_baseline.sql:954` | disputed or community vote, window ended, no decision → `admin_review` | `FOR UPDATE` `:966` |
-| `admin_resolve_market` | `public.admin_resolve_market`, `20261206000100_creator_follow_up.sql:203` | `resolved` → error; not `admin_review` → error; AMBIGUOUS → one refund per bettor; YES/NO → settle | `FOR UPDATE` `:231`, profiles `:255` |
-| `admin_backroll_market` | `public.admin_backroll_market`, `20261130000000_backroll_once_per_market.sql:21` | `resolved` → error; already backrolled → error; refund and delete bets after the cutoff; optionally `closed` | `FOR UPDATE` `:52` |
+| `propose_resolution` | `public.propose_resolution`; same fields: `public.admin_propose_resolution` | `closed` → `pending_resolution` with proposal, new dispute window | `FOR UPDATE` `:316` |
+| `start_community_resolution` | `start_community_resolution` (route) | `UPDATE ... WHERE status = 'closed'` → `pending_resolution`, no proposal, new window | row lock of the `UPDATE` |
+| `file_dispute` | `public.file_dispute` | proposal, window open, no `disputes` row (`disputes_market_id_key`) → `disputed`, 48-hour vote | `FOR UPDATE` `:79` |
+| `dispute_window_ends`, `vote_window_ends` | deadlines `dispute_deadline`, `resolution_window_end`, `disputes.voting_deadline`; votes `public.cast_community_vote`, `public.cast_dispute_vote` | a vote admitted before expiry may commit after it, changing the prior committed tally | votes lock the market (`baseline.sql:592`, `creator_follow_up.sql:165`) |
+| dispatcher `read` | `apply_transition_rules`, the three `_execute_*` executors below, `_vote_counts` and `_TRANSITIONS` | expired proposal → `finalize_resolution(proposal)`; ended vote with `DISPUTE_VOTE_QUORUM` or `COMMUNITY_VOTE_QUORUM` (3) votes or more and no tie → `finalize_resolution(winner)`, else `escalate_to_admin_review` | none |
+| dispatcher error | `normalize_market_state` | error swallowed when the status moved on, raised otherwise; the client may retry | none |
+| `finalize_resolution` | `public.finalize_resolution` | `admin_review` → error; `resolved` → success without writes if resolved automatically with the same outcome, else error; proposal window ended and outcome matches; dispute window ended and majority matches; then settle | `FOR UPDATE` `:1125` |
+| settle | `private.settle_binary_market`, `private.distribute_voter_rewards` | community window ended and majority matches; status in `pending_resolution`, `disputed`, `admin_review`; `resolved`, `resolved_automatically = status <> 'admin_review'`; one payout per winning user, or one refund per bet when the winning pool is zero; voter rewards on the community track | caller's transaction; `FOR UPDATE` `:212`, profiles `:234` |
+| `escalate_to_admin_review` | `public.escalate_to_admin_review` | disputed or community vote, window ended, no decision → `admin_review` | `FOR UPDATE` `:966` |
+| `admin_resolve_market` | `public.admin_resolve_market` | `resolved` → error; not `admin_review` → error; AMBIGUOUS → one refund per bettor; YES/NO → settle | `FOR UPDATE` `:231`, profiles `:255` |
+| `admin_backroll_market` | `public.admin_backroll_market` | `resolved` → error; already backrolled → error; refund and delete bets after the cutoff; optionally `closed` | `FOR UPDATE` `:52` |
 
-Covered paths: `supabase/migrations/` (the functions above, and any later
-replacement of them), `backend/services/market_state_machine.py`,
-`backend/routers/markets.py` (`start_community_resolution`),
-`backend/routers/admin.py` (`backroll_market`, `admin_resolve_market`, which
-forward to the RPCs), `scripts/formal/`, `scripts/db/settlement_replay.py`.
+A lock line number without a file name is in the file that defines the row's
+first function (Tracked code, below).
+
+### Tracked code
+
+Each row names a function or value and its definition. SQL rows include
+input types to distinguish overloads. The scanner recognizes the current
+settlement types (`uuid`, `text`, `boolean`, `timestamp with time zone`),
+including `bool` and `timestamptz`. It reads bare types and Pheme's `p_`
+parameter names. Other forms for a tracked name require review.
+
+In `supabase/migrations/` file-name order, cite the last statement that
+creates or alters the function (other than `OWNER TO`). Declarations can
+span lines. Python rows cite the module where the
+function or value is defined. If it moves, update the path even when the
+old module still imports it.
+
+`python scripts/skill_upkeep.py check` fails when a later migration replaces,
+alters, drops or renames one of these functions. It also fails when a migration
+may touch one in a statement it cannot resolve, such as dynamic SQL in a
+`DO` block, an unqualified name or a parameter declared with `%TYPE`.
+Review the statement and cite it here if it is the effective definition.
+It fails when a Python name disappears, and, with `--base`, when
+a row leaves this table without a Retired tracking entry. `changes` lists
+every change since the sync record's revision. That includes a change to
+anything a tracked Python name reaches in its module, such as a constant or a
+helper, compared by syntax tree so that comments and formatting do not count
+([UPKEEP.md](UPKEEP.md)).
+
+| Code | Defined in | Model step |
+| --- | --- | --- |
+| `public.propose_resolution(uuid, text, uuid)` | `supabase/migrations/20261206000100_creator_follow_up.sql:303` | `propose_resolution` |
+| `public.admin_propose_resolution(uuid, uuid, text, text)` | `supabase/migrations/20261206000100_creator_follow_up.sql:16` | `propose_resolution` |
+| `start_community_resolution` | `backend/routers/markets.py` | `start_community_resolution` |
+| `public.file_dispute(uuid, uuid, text)` | `supabase/migrations/20261206000100_creator_follow_up.sql:55` | `file_dispute` |
+| `public.cast_community_vote(uuid, uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:576` | `vote_window_ends` |
+| `public.cast_dispute_vote(uuid, uuid, text)` | `supabase/migrations/20261206000100_creator_follow_up.sql:141` | `vote_window_ends` |
+| `apply_transition_rules` | `backend/services/market_state_machine.py` | dispatcher `read` |
+| `_execute_finalize_creator_transition` | `backend/services/market_state_machine.py` | dispatcher `read` |
+| `_execute_disputed_tally_transition` | `backend/services/market_state_machine.py` | dispatcher `read` |
+| `_execute_community_tally_transition` | `backend/services/market_state_machine.py` | dispatcher `read` |
+| `_vote_counts` | `backend/services/market_state_machine.py` | dispatcher `read` |
+| `normalize_market_state` | `backend/services/market_state_machine.py` | dispatcher error |
+| `_TRANSITIONS` | `backend/services/market_state_machine.py` | dispatcher `read`: which executor each due transition runs |
+| `DISPUTE_VOTE_QUORUM` | `backend/services/market_state_machine.py` | dispatcher `read`: votes a dispute needs to finalize |
+| `COMMUNITY_VOTE_QUORUM` | `backend/services/market_state_machine.py` | dispatcher `read`: votes a community vote needs to finalize |
+| `public.finalize_resolution(uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:1111` | `finalize_resolution` |
+| `private.settle_binary_market(uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:190` | settle |
+| `private.distribute_voter_rewards(uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:71` | settle |
+| `public.escalate_to_admin_review(uuid)` | `supabase/migrations/20261129000000_baseline.sql:954` | `escalate_to_admin_review` |
+| `public.admin_resolve_market(uuid, text, uuid)` | `supabase/migrations/20261206000100_creator_follow_up.sql:203` | `admin_resolve_market` |
+| `admin_resolve_market` | `backend/routers/admin.py` | `admin_resolve_market` (route forwarding to the RPC) |
+| `public.admin_backroll_market(uuid, uuid, timestamp with time zone, boolean)` | `supabase/migrations/20261130000000_backroll_once_per_market.sql:21` | `admin_backroll_market` |
+| `backroll_market` | `backend/routers/admin.py` | `admin_backroll_market` (route forwarding to the RPC) |
+
+The model, checker and replay themselves are `scripts/formal/` and
+`scripts/db/settlement_replay.py`.
+
+### Reviewed SQL
+
+If the scanner flags a statement and review confirms it leaves a tracked
+function unchanged, record the migration path and line, the function
+signature as written in Tracked code, and the reason here. A row applies
+only to that function at that statement.
+
+| Statement | Code | Reason |
+| --- | --- | --- |
+
+### Retired tracking
+
+When code stops taking part in settlement, move its row here with the reason
+and the issue or pull request that decided it. Removing a row from Tracked
+code any other way fails `check --base`. A retired row can be deleted once
+the change that retired it is on `main`.
+
+| Code | Reason |
+| --- | --- |
 
 ## 6. Reading a result
 
@@ -224,18 +292,19 @@ forward to the RPCs), `scripts/formal/`, `scripts/db/settlement_replay.py`.
 - A pass covers the bounds in section 4 and the replayed behavior, not the
   whole system.
 
-## 7. When settlement code changes on purpose
+## 7. When settlement code changes
 
-1. Update the actions in `settlement_model.py` to match the new guards, locks
-   and writes. Keep the four properties unchanged.
-2. Run `python scripts/formal/check_settlement.py`. Every variant must still
-   break its property; add a variant when you add a guard worth protecting.
-3. If the witness changed, regenerate it with `--write-trace` and run
-   `python scripts/db/test_migrations.py`. Extend
-   `scripts/db/settlement_replay.py` when the new trace uses a step it does
-   not run yet; it stops with that message.
-4. Update the mapping table, then set the sync revision to the commit you
-   verified.
+The checker reads only the model, so it keeps passing after a migration
+replaces a function the model describes. Follow [UPKEEP.md](UPKEEP.md)
+whenever tracked code changes, on purpose or not: in the change itself when
+`python scripts/skill_upkeep.py check` fails or `changes --base origin/main`
+lists settlement code, and as a catch-up pass with `changes` alone. It updates
+the mapping and the model from the code, reruns the checker, its broken
+variants and the replay, and records each property as `in-sync`, `updated`,
+`bug` or `blocked`.
+
+Extend `scripts/db/settlement_replay.py` when a regenerated trace uses a step
+it does not run yet; it stops with that message.
 
 ## 8. Broken variants
 

@@ -25,9 +25,11 @@ Preconditions: baseline from the [index](README.md).
 
 - **Source.** `backend/routers/notifications.py`,
   `backend/notification_service.py`; `frontend/src/components/notifications-menu.tsx`,
+  `frontend/src/lib/notification-paths.ts`,
+  `frontend/src/lib/query/queries/notifications.ts`,
   `frontend/src/lib/query/mutations/notifications.ts`; the notification
   triggers and inserts in `supabase/migrations/`.
-- **Fixtures.** `destinations.spec.ts` inserts rows for `ROLE_IDS.user` with
+- **Fixtures.** `e2e/notifications/destinations.spec.ts` inserts rows for `ROLE_IDS.user` with
   the service client and deletes them afterwards. To prove that an action
   produces a notice, perform the action instead (for example approve a
   proposal on `/admin/review`) and read `apiAs("user", "GET",
@@ -36,7 +38,7 @@ Preconditions: baseline from the [index](README.md).
   src/lib/__tests__/notification-paths.test.ts`. From `backend/`: the
   notification cells in `python -m pytest tests/test_endpoint_matrix.py`.
 - **SQL.** `supabase/tests/review_notifications.sql` and
-  `governance_reward_notifications.sql` through the migration harness.
+  `supabase/tests/governance_reward_notifications.sql` through the migration harness.
 - **Browser.** `pnpm e2e e2e/notifications/ e2e/error-toasts/notifications.spec.ts`.
 - **Observable result.** A seeded badge-award row opens `/rewards` with the
   menu closed, and `Delete notification` removes only that row. For the

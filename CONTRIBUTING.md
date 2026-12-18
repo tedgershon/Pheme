@@ -179,6 +179,16 @@ It needs only Python and takes about a minute. The
 [verify-settlement skill](.claude/skills/verify-settlement/SKILL.md) lists the
 covered code and how to read a failure.
 
+Before opening a PR, run `python scripts/skill_upkeep.py check` and
+`python scripts/skill_upkeep.py changes --base origin/main` from the
+repository root. They need only Git; in a fork clone, use `upstream/main`.
+`check` fails when the change moves, deletes or replaces a file, function or
+migration that a verification skill cites, or stops tracking a settlement
+function without retiring it. `changes` lists the skill files
+and settlement properties the change affects; follow that skill's `UPKEEP.md`
+for each one. For changes to `scripts/skill_upkeep.py`, run
+`python scripts/test_skill_upkeep.py`, which builds temporary Git histories.
+
 ## 6. CI
 
 [ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
@@ -188,7 +198,9 @@ and another runs `scripts/test_configure_env.py` for the environment switch scri
 It also runs the migration harness's safeguard tests, the stack-claim tests and
 the fresh-database checks in disposable Supabase, which replay the settlement
 model's trace in PostgreSQL. A settlement-model job runs
-`scripts/formal/check_settlement.py` and its tests.
+`scripts/formal/check_settlement.py` and its tests. A verification-skills job
+runs `scripts/skill_upkeep.py check` and its tests, and on PRs adds the
+`changes` report to the job summary.
 The database and browser jobs pull Supabase images from `ghcr.io` because
 Public ECR has rejected pulls from GitHub-hosted runners with `Data limit exceeded`.
 Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with

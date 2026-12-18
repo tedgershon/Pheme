@@ -29,7 +29,8 @@ Preconditions: baseline from the [index](README.md). Make positions with
   `frontend/src/components/transaction-history.tsx`,
   `frontend/src/components/position-filter.tsx`,
   `frontend/src/components/position-stakes.tsx`,
-  `frontend/src/components/section-pager.tsx`.
+  `frontend/src/components/section-pager.tsx`,
+  `frontend/src/lib/query/queries/portfolio.ts`.
 - **Fixtures.** `seedMarket`, `seedBet`, `signInAs`, `apiAs`;
   `support/section-filters.ts` to choose filters.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_transaction_filters.py`

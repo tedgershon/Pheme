@@ -28,7 +28,21 @@ Preconditions: baseline from the [index](README.md).
 - **Source.** `frontend/src/proxy.ts` (page gates),
   `frontend/src/lib/SessionProvider.tsx`, `frontend/src/lib/stores/uiStore.ts`
   (preview), `frontend/src/app/sign-in/`, `frontend/src/app/profile/`,
-  `frontend/src/app/admin/users/`; `backend/dependencies.py`
+  `frontend/src/app/admin/users/`, `frontend/src/lib/SessionGate.tsx`
+  (first-login setup); profile: `frontend/src/components/profile-identity.tsx`,
+  `frontend/src/components/profile-name-fields.tsx`,
+  `frontend/src/components/username-setup.tsx`,
+  `frontend/src/components/visibility-pill.tsx`,
+  `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/public-name.ts`,
+  `frontend/src/lib/username.ts`, `frontend/src/lib/query/mutations/auth.ts`
+  (profile save and setup); role preview:
+  `frontend/src/components/role-preview-bar.tsx`,
+  `frontend/src/components/role-preview-toggle.tsx`,
+  `frontend/src/lib/role-preview.ts`; navigation:
+  `frontend/src/components/navbar.tsx`, `frontend/src/components/navbar-menu.tsx`,
+  `frontend/src/components/user-menu.tsx`, `frontend/src/lib/nav-links.ts`;
+  user directory: `frontend/src/lib/query/queries/admin.ts`,
+  `frontend/src/lib/query/mutations/admin.ts`; `backend/dependencies.py`
   (`get_current_user`), `backend/routers/auth.py`, `backend/routers/admin.py`
   (`/users`), `backend/services/username_policy.py`.
 - **Fixtures.** `signInAs(role)`, `signOut()`, `apiAs(role | "anon", ...)`,

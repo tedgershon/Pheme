@@ -29,8 +29,25 @@ by `admin`, so the `user` fixture is not its creator.
   `backend/services/market_slugs.py`, `backend/market_linter.py`;
   `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
   `frontend/src/lib/query/mutations/bets.ts`,
-  `frontend/src/lib/query/mutations/markets.ts`; the `place_bet` function in
-  `supabase/migrations/`.
+  `frontend/src/lib/query/mutations/markets.ts`,
+  `frontend/src/lib/query/queries/markets.ts`; browsing:
+  `frontend/src/components/hottest-market.tsx`,
+  `frontend/src/components/market-card.tsx`,
+  `frontend/src/components/market-outcomes.tsx`,
+  `frontend/src/components/probability-chart.tsx`,
+  `frontend/src/components/close-countdown.tsx`,
+  `frontend/src/components/fire-icon.tsx`,
+  `frontend/src/components/trending-markets.tsx`,
+  `frontend/src/lib/market-paths.ts`, `frontend/src/lib/filter-paths.ts`;
+  topics: `frontend/src/components/category-chip.tsx`,
+  `frontend/src/components/category-filter.tsx`,
+  `frontend/src/components/category-picker.tsx`,
+  `frontend/src/components/market-topic-badges.tsx`,
+  `frontend/src/components/topic-menu.tsx`, `frontend/src/lib/constants.ts`;
+  proposals: `frontend/src/lib/market-form.ts`,
+  `frontend/src/lib/market-guidelines.ts`,
+  `frontend/src/components/guidelines-reference.tsx`; the `place_bet`
+  function in `supabase/migrations/`.
 - **Fixtures.** `seedMarket({ status, creatorRole })`, `seedBet(market, { role,
   side, amount })`, `getBalance(role)`, `apiAs`; `support/market-wizard.ts`
   for the create form and `support/filter-paths.ts`,
@@ -41,8 +58,8 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_trending_markets.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts`.
-- **SQL.** `supabase/tests/application.sql`, `market_privacy.sql` and
-  `market_slugs.sql` through the migration harness.
+- **SQL.** `supabase/tests/application.sql`, `supabase/tests/market_privacy.sql`
+  and `supabase/tests/market_slugs.sql` through the migration harness.
 - **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
   e2e/market-paths/ e2e/filter-paths/markets.spec.ts
   e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/
