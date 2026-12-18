@@ -41,8 +41,8 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_trending_markets.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts`.
-- **SQL.** `supabase/tests/application.sql`, `market_privacy.sql` and
-  `market_slugs.sql` through the migration harness.
+- **SQL.** `supabase/tests/application.sql`, `supabase/tests/market_privacy.sql`
+  and `supabase/tests/market_slugs.sql` through the migration harness.
 - **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
   e2e/market-paths/ e2e/filter-paths/markets.spec.ts
   e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/

@@ -44,9 +44,9 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   src/lib/__tests__/daily-claim.test.ts
   src/lib/__tests__/first-visit-today.test.ts
   src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.
-- **SQL.** `supabase/tests/login_streaks.sql`, `win_streaks.sql`,
-  `points_leaderboard.sql` and `top_climbers.sql` through the migration
-  harness.
+- **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,
+  `supabase/tests/points_leaderboard.sql` and `supabase/tests/top_climbers.sql`
+  through the migration harness.
 - **Browser.** `pnpm e2e e2e/daily-claim/ e2e/rewards/ e2e/leaderboard/
   e2e/filter-paths/leaderboard.spec.ts`.
 - **Observable result.** At a balance of 500 the popup offers `Claim 1,000
