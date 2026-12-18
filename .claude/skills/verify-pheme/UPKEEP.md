@@ -119,11 +119,11 @@ Not verified:
 
 | File | Status | Revision | Evidence |
 | --- | --- | --- | --- |
-| [SKILL.md](SKILL.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/session-roles.md](features/session-roles.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/markets-bets.md](features/markets-bets.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/governance.md](features/governance.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/wallet-rewards.md](features/wallet-rewards.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/portfolio.md](features/portfolio.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/notifications.md](features/notifications.md) | blocked | `ce9fb495` | Pending the first full pass. |
-| [features/contact.md](features/contact.md) | blocked | `ce9fb495` | Pending the first full pass. |
+| [SKILL.md](SKILL.md) | in-sync | `edcedbdf` | Full pass, 2026-12-17: `verify_stack.py start` applied 17 of 17 migrations; `pnpm e2e:prod`, whole suite: 466 passed, 14 failed after a teardown timeout left a market behind; those 4 files on a fresh project: 123 passed; `verify_stack.py stop` left no containers or volumes. |
+| [features/session-roles.md](features/session-roles.md) | in-sync | `edcedbdf` | Full pass: every folder passed, `controls/` on the fresh-project rerun. pytest 690 passed, Vitest 97 passed. |
+| [features/markets-bets.md](features/markets-bets.md) | in-sync | `edcedbdf` | Full pass: every folder passed, `trending/` and `controls/market-detail.spec.ts` on the rerun. pytest 233 passed, Vitest 213 passed; SQL tests passed in the harness. |
+| [features/governance.md](features/governance.md) | in-sync | `edcedbdf` | Full pass: every folder passed, the two `controls/` specs on the rerun. pytest 60 passed, Vitest 21 passed; SQL tests and the settlement replay passed in the harness. |
+| [features/wallet-rewards.md](features/wallet-rewards.md) | in-sync | `edcedbdf` | Full pass: every folder passed. pytest 110 passed, Vitest 54 passed; SQL tests passed in the harness. |
+| [features/portfolio.md](features/portfolio.md) | in-sync | `edcedbdf` | Full pass: every folder passed. pytest 405 passed, Vitest 15 passed. |
+| [features/notifications.md](features/notifications.md) | in-sync | `edcedbdf` | Full pass: every folder passed. pytest 392 passed, Vitest 14 passed; SQL tests passed in the harness. |
+| [features/contact.md](features/contact.md) | in-sync | `edcedbdf` | Full pass: every folder passed, delivering to the fresh project's test inbox. pytest 31 passed, Vitest 12 passed. |
