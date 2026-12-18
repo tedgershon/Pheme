@@ -8,16 +8,32 @@ import textwrap
 import unittest
 from pathlib import Path
 
+import skill_upkeep as upkeep
+
 SCRIPT = Path(__file__).resolve().parent / "skill_upkeep.py"
+ROOT = SCRIPT.parents[1]
 PHEME = ".claude/skills/verify-pheme"
 SETTLEMENT = ".claude/skills/verify-settlement"
 BANNER = "frontend/src/components/daily-claim-banner.tsx"
 MOVED_BANNER = "frontend/src/features/daily-claim/daily-claim-banner.tsx"
+CLAIM_RULES = "frontend/src/lib/claim-rules.ts"
 WALLET = f"{PHEME}/features/wallet-rewards.md"
+SKILL = f"{SETTLEMENT}/SKILL.md"
 BASE_SQL = "supabase/migrations/20260101000000_base.sql"
+REAL_SQL = "supabase/migrations/20260115000000_real.sql"
 LATER_SQL = "supabase/migrations/20260201000000_later.sql"
 MACHINE = "backend/services/market_state_machine.py"
 
+# A declaration may span lines; the scanner, not a line pattern, must find it.
+SETTLE = """\
+CREATE OR REPLACE FUNCTION "private"."settle_binary_market"
+    ("p_market_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" AS $_$
+BEGIN
+    RETURN '{}'::jsonb;
+END;
+$_$;
+"""
 FINALIZE = """\
 CREATE OR REPLACE FUNCTION public.finalize_resolution(p_market_id uuid) RETURNS jsonb
     LANGUAGE plpgsql AS $$
@@ -27,28 +43,48 @@ BEGIN
 END;
 $$;
 """
-SETTLE = """\
-CREATE OR REPLACE FUNCTION "private"."settle_binary_market"("p_market_id" "uuid") RETURNS "jsonb"
-    LANGUAGE "plpgsql" AS $_$
-BEGIN
-    RETURN '{}'::jsonb;
-END;
-$_$;
-"""
+BASE_TEXT = "-- Baseline.\n\n" + SETTLE + "\n" + FINALIZE
+SETTLE_LINE = BASE_TEXT.splitlines().index(SETTLE.splitlines()[0]) + 1
+FINALIZE_LINE = BASE_TEXT.splitlines().index(FINALIZE.splitlines()[0]) + 1
 MACHINE_SOURCE = """\
-def normalize_market_state(supabase, market):
-    # Plans one transition and calls it.
+COMMUNITY_VOTE_QUORUM = 3
+
+
+def _finalize(supabase, market):
     return supabase.rpc("finalize_resolution", {"p_market_id": market["id"]})
+
+
+def _escalate(supabase, market):
+    return supabase.rpc("escalate_to_admin_review", {"p_market_id": market["id"]})
+
+
+def _tally(supabase, market):
+    # Finalize a decisive vote, escalate anything else.
+    if market["votes"] >= COMMUNITY_VOTE_QUORUM:
+        return _finalize(supabase, market)
+    return _escalate(supabase, market)
+
+
+_TRANSITIONS = {"tally": _tally, "escalate": _escalate}
+
+
+def normalize_market_state(supabase, market):
+    return _TRANSITIONS[market["rule"]](supabase, market)
+
+
+def unrelated():
+    return "a sweep the model leaves out"
 """
 
 FILES = {
     BANNER: "export function Banner() { return null; }\n",
+    CLAIM_RULES: "export const CAP = 5000;\n",
     "frontend/e2e/daily-claim/claim.spec.ts": "test('claims', () => {});\n",
     "backend/tests/test_rewards.py": "def test_rewards():\n    pass\n",
     "backend/routers/markets.py": "def list_markets():\n    return []\n",
     "scripts/db/verify_stack.py": "print('start')\n",
     "scripts/formal/settlement_model.py": "PROPERTIES = {\"no_duplicate_credit\": None}\n",
-    BASE_SQL: "-- Baseline.\n\n" + SETTLE + "\n" + FINALIZE,
+    BASE_SQL: BASE_TEXT,
     MACHINE: MACHINE_SOURCE,
     # A blank line in a CRLF working copy (core.autocrlf on Windows) is a pattern that Git
     # reports as matching any path ending in "/".
@@ -81,7 +117,7 @@ FILES = {
         - **Fast checks.** From `backend/`: `python -m pytest tests/test_rewards.py`. From `frontend/`: `pnpm test`.
         - **Browser.** `pnpm e2e e2e/daily-claim/`.
         """),
-    f"{SETTLEMENT}/SKILL.md": textwrap.dedent(f"""\
+    SKILL: textwrap.dedent(f"""\
         # Verify settlement
 
         Model: `scripts/formal/settlement_model.py`.
@@ -90,9 +126,15 @@ FILES = {
 
         | Code | Defined in | Model step |
         | --- | --- | --- |
-        | `private.settle_binary_market` | `{BASE_SQL}:3` | settle |
-        | `public.finalize_resolution` | `{BASE_SQL}:10` | finalize |
+        | `private.settle_binary_market(uuid)` | `{BASE_SQL}:{SETTLE_LINE}` | settle |
+        | `public.finalize_resolution(uuid)` | `{BASE_SQL}:{FINALIZE_LINE}` | finalize |
         | `normalize_market_state` | `{MACHINE}` | dispatcher |
+        | `COMMUNITY_VOTE_QUORUM` | `{MACHINE}` | dispatcher |
+
+        ### Retired tracking
+
+        | Code | Reason |
+        | --- | --- |
 
         ## Next section
         """),
@@ -103,6 +145,13 @@ def record(rows):
     lines = ["| Entry | Status | Revision | Evidence |", "| --- | --- | --- | --- |"]
     lines += [f"| {entry} | {status} | `{revision}` | {evidence} |" for entry, status, revision, evidence in rows]
     return "# Upkeep\n\n## Sync record\n\n" + "\n".join(lines) + "\n"
+
+
+def real_settle():
+    """private.settle_binary_market exactly as the repository's baseline migration defines it."""
+    text = (ROOT / "supabase/migrations/20261129000000_baseline.sql").read_text(encoding="utf-8")
+    start = text.index('CREATE OR REPLACE FUNCTION "private"."settle_binary_market"')
+    return text[start:text.index("\n$$;\n", start) + len("\n$$;\n")]
 
 
 class Upkeep(unittest.TestCase):
@@ -140,6 +189,9 @@ class Upkeep(unittest.TestCase):
                                 capture_output=True, text=True)
         return result.stdout.strip()
 
+    def read(self, name):
+        return (self.repo / name).read_text(encoding="utf-8")
+
     def write(self, files):
         for name, content in files.items():
             path = self.repo / name
@@ -153,6 +205,11 @@ class Upkeep(unittest.TestCase):
         self.write(files)
         self.git("add", "--all")
         self.git("commit", "--quiet", "-m", message)
+
+    def edit(self, name, old, new):
+        text = self.read(name)
+        self.assertEqual(text.count(old), 1, old)
+        return {name: text.replace(old, new)}
 
     def run_tool(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), *args, "--repo", str(self.repo)],
@@ -193,13 +250,12 @@ class Upkeep(unittest.TestCase):
         self.assert_check_fails(f"{WALLET}:3: cites {BANNER}, which does not exist "
                                 f"(renamed to {MOVED_BANNER} in {moved_in})")
         report = self.changes()
-        self.assertIn(f"features/wallet-rewards.md (in-sync at {self.synced}):", report)
+        self.assertIn(f"features/wallet-rewards.md (in-sync at {self.synced[:8]}):", report)
         self.assertIn(f"R  {BANNER} -> {MOVED_BANNER}  [cited path moved: update the citation]", report)
         self.assertIn(f"commit {moved_in} Move the daily claim into its feature folder", report)
         self.assertNotIn("no feature cites", report)
 
-        wallet = (self.repo / WALLET).read_text(encoding="utf-8")
-        self.commit({WALLET: wallet.replace(BANNER, MOVED_BANNER)})
+        self.commit(self.edit(WALLET, BANNER, MOVED_BANNER))
         self.assert_check_passes()
 
     def test_an_uncommitted_move_is_named_too(self):
@@ -214,6 +270,15 @@ class Upkeep(unittest.TestCase):
         self.assert_check_fails(f"cites {BANNER}, which does not exist (deleted in {deleted_in})")
         self.assertIn("[cited file deleted]", self.changes())
 
+    def test_removing_a_citation_with_its_source_still_reports_the_feature(self):
+        self.commit({BANNER: None, **self.edit(WALLET, f"`{BANNER}`; ", "")})
+        self.assert_check_passes()  # nothing left is stale
+        report = self.changes()
+        self.assertIn(f"D  {BANNER}  [cited file deleted]  [covered only by a citation removed since the revision]",
+                      report)
+        self.assertIn(f"No longer cites: {BANNER}", report)
+        self.assertNotIn("No change to a cited path.", report)
+
     def test_citations_relative_to_their_command_folder_are_checked(self):
         self.commit({"backend/tests/test_rewards.py": None})
         self.assert_check_fails(f"{WALLET}:4: cites tests/test_rewards.py, which does not exist")
@@ -227,7 +292,7 @@ class Upkeep(unittest.TestCase):
         self.assert_check_passes()
 
     def test_a_broken_link_fails(self):
-        readme = (self.repo / f"{PHEME}/features/README.md").read_text(encoding="utf-8")
+        readme = self.read(f"{PHEME}/features/README.md")
         self.commit({f"{PHEME}/features/README.md": readme + "\nSee [the policy](../../../../docs/GONE.md).\n"})
         self.assert_check_fails("links to ../../../../docs/GONE.md, which does not exist")
 
@@ -236,15 +301,25 @@ class Upkeep(unittest.TestCase):
         self.assert_check_fails("the Features table does not list features/portfolio.md",
                                 "the sync record has no row for file features/portfolio.md")
 
-    def test_added_surfaces_without_a_feature_are_listed(self):
+    def test_source_files_no_feature_cites_are_listed(self):
         self.commit({"frontend/src/app/badges/page.tsx": "export default function Page() {}\n",
-                     "frontend/src/components/ui/button.tsx": "export {};\n"})
+                     "frontend/src/components/ui/button.tsx": "export {};\n",
+                     "frontend/src/lib/__tests__/claim-rules.test.ts": "test('cap', () => {});\n"})
         report = self.changes()
-        self.assertIn("Added user-facing files no feature cites", report)
+        self.assertIn("Source files no feature cites", report)
         self.assertIn("A  frontend/src/app/badges/page.tsx", report)
         self.assertNotIn("components/ui/button.tsx", report)
+        self.assertNotIn("claim-rules.test.ts", report)
         # "From `frontend/`:" names a working folder; it does not make the feature cover every frontend file.
         self.assertNotIn("features/wallet-rewards.md", report)
+
+    def test_an_edit_to_an_uncited_implementation_module_is_listed_until_a_feature_cites_it(self):
+        self.commit({CLAIM_RULES: "export const CAP = 4000;\n"})
+        self.assertIn(f"M  {CLAIM_RULES}", self.changes().split("Source files no feature cites")[1])
+        self.commit(self.edit(WALLET, f"`{BANNER}`;", f"`{BANNER}`, `{CLAIM_RULES}`;"))
+        report = self.changes()
+        self.assertNotIn("Source files no feature cites", report)
+        self.assertIn(f"features/wallet-rewards.md (in-sync at {self.synced[:8]}):\n    M  {CLAIM_RULES}", report)
 
     # ── Sync records ──────────────────────────────────────────────────────────
 
@@ -259,36 +334,115 @@ class Upkeep(unittest.TestCase):
         self.assert_check_passes()  # an ancestor of HEAD
         self.assert_check_fails(f"revision {branch_commit} for SKILL.md is not on main", args=("--base", "main"))
 
-        self.write_records("0123abcd")
-        self.assert_check_fails("revision '0123abcd' for SKILL.md is not a commit in this repository")
+        self.write_records("0123abcd" * 5)
+        self.assert_check_fails(f"revision {'0123abcd' * 5} for SKILL.md is not a commit in this repository")
+
+    def test_a_sync_revision_must_be_a_full_commit_id(self):
+        """A ref or expression resolves to a new commit after every merge, silently advancing the sync."""
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        for revision in ("origin/main", "main", "HEAD", "HEAD~1", self.synced[:12], self.synced.upper()):
+            with self.subTest(revision=revision):
+                self.write_records(revision)
+                self.assert_check_fails(f"revision {revision!r} for SKILL.md must be a full commit ID",
+                                        args=("--base", "main"))
+        self.write_records(self.synced)
+        self.assert_check_passes("--base", "main")
 
     def test_settlement_rows_match_the_model_properties(self):
         self.commit({"scripts/formal/settlement_model.py":
                      'PROPERTIES = {"no_duplicate_credit": None, "no_mixed_credit": None}\n'})
         self.assert_check_fails("the sync record has no row for property no_mixed_credit")
 
-    # ── Formal skill: tracked SQL and Python ──────────────────────────────────
+    # ── Formal skill: tracked SQL ─────────────────────────────────────────────
 
     def test_a_later_migration_replacing_a_tracked_function_fails(self):
         unlocked = FINALIZE.replace(" FOR UPDATE", "").replace("public.finalize_resolution",
                                                                '"public"."finalize_resolution"')
         self.commit({LATER_SQL: "-- Later.\n" + unlocked})
         self.assert_check_fails(
-            f"the skill cites {BASE_SQL}:10 for public.finalize_resolution, but its effective definition "
-            f"is {LATER_SQL}:2. A later migration replaced a modeled function")
+            f"the skill cites {BASE_SQL}:{FINALIZE_LINE} for public.finalize_resolution(uuid), but its effective "
+            f"definition is {LATER_SQL}:2. A later migration replaced a modeled function")
         report = self.changes("--diff")
-        self.assertIn(f"A  {LATER_SQL}  [replaces public.finalize_resolution at line 2 "
-                      f"(effective definition was {BASE_SQL}:10); calls settle_binary_market]", report)
+        self.assertIn(f"A  {LATER_SQL}  [replaces public.finalize_resolution(uuid) at line 2 "
+                      f"(effective definition was {BASE_SQL}:{FINALIZE_LINE}); calls settle_binary_market]", report)
         self.assertIn("-    PERFORM 1 FROM markets WHERE id = p_market_id FOR UPDATE;", report)
         self.assertIn("+    PERFORM 1 FROM markets WHERE id = p_market_id;", report)
 
-        skill = (self.repo / f"{SETTLEMENT}/SKILL.md").read_text(encoding="utf-8")
-        self.commit({f"{SETTLEMENT}/SKILL.md": skill.replace(f"{BASE_SQL}:10", f"{LATER_SQL}:2")})
+        self.commit(self.edit(SKILL, f"{BASE_SQL}:{FINALIZE_LINE}", f"{LATER_SQL}:2"))
         self.assert_check_passes()
 
-    def test_dropping_a_tracked_function_fails(self):
-        self.commit({LATER_SQL: "DROP FUNCTION IF EXISTS private.settle_binary_market(uuid);\n"})
-        self.assert_check_fails(f"{LATER_SQL}:1 drops private.settle_binary_market")
+    def test_a_wrapped_declaration_of_the_real_function_is_a_replacement(self):
+        """The review's counterexample: the baseline's settle with its refund regression, declaration wrapped."""
+        real = real_settle()
+        self.commit({REAL_SQL: "-- The baseline's definition.\n" + real,
+                     **self.edit(SKILL, f"`private.settle_binary_market(uuid)` | `{BASE_SQL}:{SETTLE_LINE}`",
+                                 f"`private.settle_binary_market(uuid, text)` | `{REAL_SQL}:2`")})
+        self.assert_check_passes()
+        self.assertEqual(real.count("AND v_winning_pool = 0\n"), 1)
+        drifted = real.replace("AND v_winning_pool = 0\n", "AND v_total_pool = 0\n")
+        wrapped = (drifted.replace("CREATE OR REPLACE FUNCTION", "CREATE OR REPLACE\nFUNCTION", 1)
+                   .replace('"settle_binary_market"("p_market_id"', '"settle_binary_market"\n("p_market_id"', 1))
+        self.assertNotEqual(wrapped, drifted)
+        self.commit({LATER_SQL: "-- Refund only empty markets.\n" + wrapped})
+
+        self.assert_check_fails(f"the skill cites {REAL_SQL}:2 for private.settle_binary_market(uuid, text), but "
+                                f"its effective definition is {LATER_SQL}:2")
+        report = self.changes("--diff")
+        self.assertIn(f"[replaces private.settle_binary_market(uuid, text) at line 2 "
+                      f"(effective definition was {REAL_SQL}:2)", report)
+        self.assertIn("-            WHERE market_id = p_market_id AND v_winning_pool = 0", report)
+        self.assertIn("+            WHERE market_id = p_market_id AND v_total_pool = 0", report)
+
+    def test_declarations_in_comments_and_strings_are_not_replacements(self):
+        self.commit({LATER_SQL: textwrap.dedent("""\
+            -- A possible change, written down; nothing here runs.
+            /* CREATE OR REPLACE FUNCTION private.settle_binary_market(p_market_id uuid) RETURNS jsonb
+               LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;
+               /* Nested: CREATE OR REPLACE FUNCTION public.finalize_resolution(p uuid) */ */
+            -- CREATE OR REPLACE FUNCTION public.finalize_resolution(p_market_id uuid) RETURNS jsonb
+            SELECT 'CREATE OR REPLACE FUNCTION public.finalize_resolution(p uuid)' AS note;
+            """)})
+        self.assert_check_passes()
+        self.assertIn(f"A  {LATER_SQL}  [no tracked function, trigger or settlement table]", self.changes())
+
+    def test_a_new_overload_is_not_a_replacement(self):
+        self.commit({LATER_SQL: "CREATE FUNCTION private.settle_binary_market(p_market_id uuid, p_note text)\n"
+                                "RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;\n"})
+        self.assert_check_passes()
+        self.assertIn("adds an overload private.settle_binary_market(uuid, text) beside tracked "
+                      "private.settle_binary_market(uuid) at line 1", self.changes())
+
+    def test_a_definition_the_scanner_cannot_read_needs_review(self):
+        self.commit({LATER_SQL: textwrap.dedent("""\
+            DO $do$
+            BEGIN
+                EXECUTE 'CREATE OR REPLACE FUNCTION private.settle_binary_market(p_market_id uuid)
+                         RETURNS jsonb LANGUAGE sql AS ''SELECT 1''';
+            END
+            $do$;
+            """)})
+        self.assert_check_fails(f"{LATER_SQL}:1 may redefine private.settle_binary_market(uuid) in a statement "
+                                f"this check cannot read", f"cite {LATER_SQL}:1")
+        self.assertIn("may redefine (cannot be read; review it) private.settle_binary_market(uuid) at line 1",
+                      self.changes())
+        # A reviewer who confirms it is the effective definition cites it.
+        self.commit(self.edit(SKILL, f"{BASE_SQL}:{SETTLE_LINE}", f"{LATER_SQL}:1"))
+        self.assert_check_passes()
+
+    def test_altering_renaming_and_dropping_a_tracked_function(self):
+        self.commit({LATER_SQL: "ALTER FUNCTION public.finalize_resolution(uuid) OWNER TO postgres;\n"})
+        self.assert_check_passes()
+        self.commit({LATER_SQL: "ALTER FUNCTION public.finalize_resolution(p_market_id uuid)\n    SECURITY INVOKER;\n"})
+        self.assert_check_fails(f"effective definition is {LATER_SQL}:1. A later migration altered a modeled function")
+        self.commit({LATER_SQL: "ALTER FUNCTION public.finalize_resolution(uuid)\n    RENAME TO finalize_old;\n"})
+        self.assert_check_fails(f"{LATER_SQL}:1 drops or renames public.finalize_resolution(uuid)")
+        self.commit({LATER_SQL: "DROP FUNCTION IF EXISTS private.settle_binary_market(uuid) CASCADE;\n"})
+        self.assert_check_fails(f"{LATER_SQL}:1 drops or renames private.settle_binary_market(uuid)")
+        # The baseline's wrapped declaration is found in the revision's migrations too.
+        self.assertIn(f"drops or renames private.settle_binary_market(uuid) at line 1 "
+                      f"(effective definition was {BASE_SQL}:{SETTLE_LINE})", self.changes())
+        self.commit({LATER_SQL: "DROP FUNCTION private.settle_binary_market(uuid, text);\n"})
+        self.assert_check_passes()  # another overload
 
     def test_a_migration_that_calls_a_tracked_function_is_reported(self):
         self.commit({LATER_SQL: textwrap.dedent("""\
@@ -302,18 +456,54 @@ class Upkeep(unittest.TestCase):
         self.assertIn(f"A  {LATER_SQL}  [calls settle_binary_market; changes table bets or its triggers]",
                       self.changes())
 
-    def test_tracked_python_changes_are_compared_by_syntax(self):
-        self.commit({MACHINE: MACHINE_SOURCE.replace("# Plans one transition", "# Plans a transition")})
-        self.assertIn("No change to tracked settlement code", self.changes())
-        self.commit({MACHINE: MACHINE_SOURCE.replace('"finalize_resolution"', '"escalate_to_admin_review"')})
+    def test_untracking_a_function_needs_a_retirement_entry(self):
+        """The review's counterexample: drop the row while a migration replaces the function."""
+        self.git("switch", "--quiet", "-c", "feature")
+        row = f"| `private.settle_binary_market(uuid)` | `{BASE_SQL}:{SETTLE_LINE}` | settle |\n"
+        self.commit({**self.edit(SKILL, row, ""),
+                     LATER_SQL: "-- Later.\n" + SETTLE.replace("'{}'", "'{\"refunds\": 0}'")})
+        self.assert_check_passes()  # the table is consistent with itself
+        self.assert_check_fails("private.settle_binary_market(uuid) was tracked at", "Retired tracking",
+                                args=("--base", "main"))
+        report = self.changes("--base", "main")
+        self.assertIn("No longer tracked, with no Retired tracking entry: private.settle_binary_market(uuid) "
+                      f"(was {BASE_SQL}:{SETTLE_LINE}, model step settle)", report)
+        self.assertIn(f"replaces private.settle_binary_market(uuid) at line 2 (effective definition was "
+                      f"{BASE_SQL}:{SETTLE_LINE})", report)
+
+        self.commit(self.edit(SKILL, "| --- | --- |\n\n## Next",
+                              "| --- | --- |\n| `private.settle_binary_market(uuid)` | Replaced by #999. |\n\n## Next"))
+        self.assert_check_passes("--base", "main")
+        self.assertIn("No longer tracked, retired: private.settle_binary_market(uuid)", self.changes("--base", "main"))
+
+    # ── Formal skill: tracked Python ──────────────────────────────────────────
+
+    def test_tracked_python_is_compared_with_everything_it_reaches_in_its_module(self):
+        self.commit(self.edit(MACHINE, "# Finalize a decisive vote", "# Finalize only a decisive vote"))
+        self.commit(self.edit(MACHINE, '"a sweep the model leaves out"', '"another sweep"'))
+        self.assertIn("No change to tracked settlement code", self.changes())  # comments; unreached code
+
+        self.commit(self.edit(MACHINE, "COMMUNITY_VOTE_QUORUM = 3", "COMMUNITY_VOTE_QUORUM = 4"))
         report = self.changes("--diff")
-        self.assertIn(f"{MACHINE}: normalize_market_state changed", report)
+        self.assertIn(f"{MACHINE}: normalize_market_state depends on changed COMMUNITY_VOTE_QUORUM", report)
+        self.assertIn(f"{MACHINE}: COMMUNITY_VOTE_QUORUM changed", report)
+        self.assertIn("+COMMUNITY_VOTE_QUORUM = 4", report)
+
+    def test_redirecting_a_transition_is_a_change_to_the_dispatcher(self):
+        self.commit(self.edit(MACHINE, '{"tally": _tally,', '{"tally": _escalate,'))
+        self.assertIn(f"{MACHINE}: normalize_market_state depends on changed _TRANSITIONS", self.changes())
+
+    def test_a_changed_helper_is_a_change_to_the_dispatcher(self):
+        self.commit(self.edit(MACHINE, 'rpc("finalize_resolution"', 'rpc("escalate_to_admin_review"'))
+        report = self.changes("--diff")
+        self.assertIn(f"{MACHINE}: normalize_market_state depends on changed _finalize", report)
         self.assertIn('+    return supabase.rpc("escalate_to_admin_review"', report)
 
     def test_a_moved_python_function_fails_and_names_its_module(self):
         self.commit({MACHINE: "", "backend/services/dispatcher.py": MACHINE_SOURCE})
         self.assert_check_fails(f"{MACHINE} no longer defines normalize_market_state "
-                                "(it is now defined in backend/services/dispatcher.py)")
+                                "(it is now defined in backend/services/dispatcher.py)",
+                                f"{MACHINE} no longer defines COMMUNITY_VOTE_QUORUM")
 
     def test_new_backend_callers_of_a_tracked_rpc_are_reported(self):
         self.commit({"backend/routers/markets.py": textwrap.dedent("""\
@@ -334,9 +524,60 @@ class Upkeep(unittest.TestCase):
         merge_base = self.git("rev-parse", "--short", "main")
         report = self.changes("--base", "main")
         self.assertIn(f"changes since merge base {merge_base} with main", report)
-        self.assertIn("replaces public.finalize_resolution", report)
+        self.assertIn("replaces public.finalize_resolution(uuid)", report)
         self.assertNotIn(BANNER, report)
         self.assertIn(f"M  {BANNER}", self.changes())  # the catch-up pass still sees the earlier merge
+
+
+class SqlScanner(unittest.TestCase):
+    def test_signatures_follow_postgresql_identity(self):
+        cases = {
+            '"p_market_id" "uuid", "p_outcome" "text"': ("uuid", "text"),
+            "p_cutoff_date timestamptz, p_close boolean DEFAULT true": ("timestamp with time zone", "boolean"),
+            "IN a int, OUT b text, VARIADIC c varchar(10)[]": ("integer", "character varying[]"),
+            "timestamp with time zone, numeric(10, 2) = 0": ("timestamp with time zone", "numeric"),
+        }
+        for args, expected in cases.items():
+            with self.subTest(args=args):
+                self.assertEqual(upkeep.signature(args), expected)
+
+    def test_the_real_migrations_define_each_tracked_function_once(self):
+        repo = upkeep.Repo(ROOT)
+        events = upkeep.migration_events(upkeep.migrations_now(repo))
+        self.assertFalse([e.where for e in events if e.kind == "UNCLASSIFIED"])
+        for t in (t for t in upkeep.tracked_code(repo.read(SKILL)) if t.sql):
+            with self.subTest(symbol=t.symbol):
+                self.assertEqual(upkeep.effective(events, t.name, t.signature).where, f"{t.path}:{t.line}")
+
+
+# Implementation modules #207 assigns to a feature, and the feature file that must cite each.
+MAP_CASES = {
+    "frontend/src/lib/daily-claim.ts": {"features/wallet-rewards.md"},
+    "frontend/src/lib/query/mutations/auth.ts": {"features/wallet-rewards.md", "features/session-roles.md"},
+    "frontend/src/lib/notification-paths.ts": {"features/notifications.md"},
+    "frontend/src/lib/contact.ts": {"features/contact.md"},
+    "frontend/src/lib/streak.ts": {"features/wallet-rewards.md"},
+    "frontend/src/lib/role-preview.ts": {"features/session-roles.md"},
+    "frontend/src/components/navbar.tsx": {"features/session-roles.md"},
+    "frontend/src/lib/query/queries/portfolio.ts": {"features/portfolio.md"},
+    "frontend/src/lib/market-form.ts": {"features/markets-bets.md"},
+    "frontend/src/lib/backroll.ts": {"features/governance.md"},
+}
+
+
+class RepositoryMap(unittest.TestCase):
+    """The real feature map selects the feature that each implementation module belongs to."""
+
+    def test_an_edit_to_an_implementation_module_selects_its_feature(self):
+        repo = upkeep.Repo(ROOT)
+        features = [p[len(PHEME) + 1:] for p in upkeep.markdown_files(repo, f"{PHEME}/features")
+                    if not p.endswith("README.md")]
+        cited = {f: upkeep.citations(repo, f"{PHEME}/{f}")[0] for f in features}
+        for path, expected in MAP_CASES.items():
+            with self.subTest(path=path):
+                self.assertIn(path, repo.files(), "moved? cite its new path and update this case")
+                touched = upkeep.rows_touched(cited, [upkeep.Change("M", path, path)])
+                self.assertLessEqual(expected, set(touched))
 
 
 if __name__ == "__main__":

@@ -15,8 +15,10 @@ commit. Never weaken a property or a bound to make a check pass.
 
 - **In a change (change-triggered).** CI runs
   `python scripts/skill_upkeep.py check --base origin/main` on every pull
-  request. It fails when a new migration replaces or drops a tracked function,
-  or a tracked Python function disappears. Before opening a pull request
+  request. It fails when a new migration replaces, alters, drops or renames a
+  tracked function, or touches one in a statement it cannot read. It also
+  fails when a tracked Python name disappears, or when a row leaves Tracked
+  code without a Retired tracking entry. Before opening a pull request
   that touches `supabase/migrations/` or the files in Tracked code, run
   `python scripts/skill_upkeep.py changes --base origin/main`. Follow the
   steps below for each settlement item it lists.
@@ -44,13 +46,21 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
 2. **List the changes.** Run `python scripts/skill_upkeep.py changes --diff`
    (catch-up) or add `--base origin/main` (in a change). For settlement, the
    output lists:
-   - each new migration that replaces or drops a tracked function, with the
-     effective definition it replaces and (`--diff`) the difference between the two;
+   - each new migration that replaces, alters, drops or renames a tracked
+     function, with the effective definition before it and (`--diff`) the
+     difference between the two. A function is its name and argument types,
+     so a new overload is listed as an overload, not a replacement;
+   - statements the scanner cannot read that may redefine one, such as
+     dynamic SQL in a `DO` block. Read each one;
    - new migrations that call a tracked function or change a settlement
      table or its triggers;
-   - tracked Python functions that changed, moved or disappeared, compared by
-     syntax tree so that comments and formatting do not count, and other backend
-     functions that are new or changed and call a tracked RPC;
+   - tracked Python names whose definition, or anything they reach in their
+     module, changed: a constant such as `COMMUNITY_VOTE_QUORUM`, the
+     `_TRANSITIONS` map or a helper. They are compared by syntax tree, so
+     comments and formatting do not count. Also other backend functions that
+     are new or changed and call a tracked RPC;
+   - rows that left Tracked code since the revision. Their code is still
+     checked for the range;
    - changes to the model, checker and replay, and the commits in the range.
 3. **Classify each change from the code**, not from its commit message:
    - *No effect.* Every guard, lock, write and step boundary in section 5 is
@@ -66,9 +76,12 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
      candidate.
 4. **Update from the code, not from the result.**
    - In SKILL.md section 5, point each replaced function at its new effective
-     definition. Add any function that now takes part in settlement. Update
-     the lock line numbers in the mapping table and the guards it lists.
-     `python scripts/skill_upkeep.py check` must pass afterwards.
+     definition, with its argument types. Add any function or value that now
+     takes part in settlement. Update the lock line numbers in the mapping
+     table and the guards it lists. To stop tracking something, move its row
+     to Retired tracking with the reason; deleting it fails `check --base`.
+     `python scripts/skill_upkeep.py check --base origin/main` must pass
+     afterwards.
    - In `scripts/formal/settlement_model.py`, change the actions to the new
      guards, locks and writes. Keep one indivisible step of the code as one
      step of the model. Keep the four properties and the bounds in SKILL.md
@@ -99,10 +112,11 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
      script in this pass.
 6. **Record** each property's row in the sync record below:
    - its status, revision and one line of evidence;
-   - for the revision, the `main` commit that the verified checkout started
-     from, `git merge-base origin/main HEAD`. Never use a branch commit,
-     because a squash merge removes it, and `check` refuses a revision that
-     is not on `main`;
+   - for the revision, the full commit ID of the `main` commit the verified
+     checkout started from, as `git merge-base origin/main HEAD` prints it.
+     `check` refuses anything else: a branch, tag, `HEAD` or `HEAD~1` would
+     move on to later commits, an abbreviated ID can become ambiguous, and a
+     squash merge removes branch commits;
    - for a `blocked` property, its revision unchanged;
    - for each `bug`, an issue, linked in the row.
 7. **Follow SKILL.md section 3 once as the next agent would.** Check that its
@@ -127,7 +141,7 @@ State which failures were stale descriptions and which were bugs in the code.
 
 | Property | Status | Revision | Evidence |
 | --- | --- | --- | --- |
-| `single_terminal_outcome` | in-sync | `edcedbdf` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; `admin_resolve_without_row_lock` breaks it in 9 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
-| `no_duplicate_credit` | in-sync | `edcedbdf` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; `finalize_without_row_lock` breaks it in 8 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
-| `no_mixed_credit` | in-sync | `edcedbdf` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; `backroll_without_row_lock` breaks it in 7 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
-| `settlement_matches_outcome` | in-sync | `edcedbdf` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; three variants break it in 5, 2 and 5 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
+| `single_terminal_outcome` | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; `admin_resolve_without_row_lock` breaks it in 9 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
+| `no_duplicate_credit` | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; `finalize_without_row_lock` breaks it in 8 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
+| `no_mixed_credit` | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; `backroll_without_row_lock` breaks it in 7 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |
+| `settlement_matches_outcome` | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Catch-up from `ce9fb495`, 2026-12-17: no tracked code changed, only #249's model, checker and replay. Model: holds in 1,457,146 states; three variants break it in 5, 2 and 5 steps. Harness: replay 11 steps matched, 22 of 22 SQL files. |

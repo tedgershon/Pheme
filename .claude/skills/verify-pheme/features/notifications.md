@@ -25,6 +25,8 @@ Preconditions: baseline from the [index](README.md).
 
 - **Source.** `backend/routers/notifications.py`,
   `backend/notification_service.py`; `frontend/src/components/notifications-menu.tsx`,
+  `frontend/src/lib/notification-paths.ts`,
+  `frontend/src/lib/query/queries/notifications.ts`,
   `frontend/src/lib/query/mutations/notifications.ts`; the notification
   triggers and inserts in `supabase/migrations/`.
 - **Fixtures.** `e2e/notifications/destinations.spec.ts` inserts rows for `ROLE_IDS.user` with

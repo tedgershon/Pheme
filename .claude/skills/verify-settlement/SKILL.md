@@ -183,7 +183,7 @@ the result. [UPKEEP.md](UPKEEP.md) is the procedure that advances it.
 | `start_community_resolution` | `start_community_resolution` (route) | `UPDATE ... WHERE status = 'closed'` → `pending_resolution`, no proposal, new window | row lock of the `UPDATE` |
 | `file_dispute` | `public.file_dispute` | proposal, window open, no `disputes` row (`disputes_market_id_key`) → `disputed`, 48-hour vote | `FOR UPDATE` `:79` |
 | `dispute_window_ends`, `vote_window_ends` | deadlines `dispute_deadline`, `resolution_window_end`, `disputes.voting_deadline`; votes `public.cast_community_vote`, `public.cast_dispute_vote` | a vote admitted before expiry may commit after it, changing the prior committed tally | votes lock the market (`baseline.sql:592`, `creator_follow_up.sql:165`) |
-| dispatcher `read` | `apply_transition_rules`, the three `_execute_*` executors below and `_vote_counts` | expired proposal → `finalize_resolution(proposal)`; ended vote with 3+ votes and no tie → `finalize_resolution(winner)`, else `escalate_to_admin_review` | none |
+| dispatcher `read` | `apply_transition_rules`, the three `_execute_*` executors below, `_vote_counts` and `_TRANSITIONS` | expired proposal → `finalize_resolution(proposal)`; ended vote with `DISPUTE_VOTE_QUORUM` or `COMMUNITY_VOTE_QUORUM` (3) votes or more and no tie → `finalize_resolution(winner)`, else `escalate_to_admin_review` | none |
 | dispatcher error | `normalize_market_state` | error swallowed when the status moved on, raised otherwise; the client may retry | none |
 | `finalize_resolution` | `public.finalize_resolution` | `admin_review` → error; `resolved` → success without writes if resolved automatically with the same outcome, else error; proposal window ended and outcome matches; dispute window ended and majority matches; then settle | `FOR UPDATE` `:1125` |
 | settle | `private.settle_binary_market`, `private.distribute_voter_rewards` | community window ended and majority matches; status in `pending_resolution`, `disputed`, `admin_review`; `resolved`, `resolved_automatically = status <> 'admin_review'`; one payout per winning user, or one refund per bet when the winning pool is zero; voter rewards on the community track | caller's transaction; `FOR UPDATE` `:212`, profiles `:234` |
@@ -196,39 +196,63 @@ first function (Tracked code, below).
 
 ### Tracked code
 
-Each function the model describes and where it is defined. For SQL, that is
-the effective definition: the last `CREATE [OR REPLACE] FUNCTION` of that name
-across `supabase/migrations/` in file-name order. Python functions are found by
-name. `python scripts/skill_upkeep.py check` fails when a later migration
-replaces or drops one of these functions or a Python function disappears, and
-`changes` lists every change to them since the sync record's revision
+Each function and value the model describes, and where it is defined. A SQL
+function is named with its argument types, as PostgreSQL identifies it, so a
+new overload is not taken for it. Its definition is the effective one: across
+`supabase/migrations/` in file-name order, the last statement that creates it
+or alters it (other than `OWNER TO`). Comments and quoted text do not count,
+and a declaration may span lines. Python names are found by name, as a
+function or a module-level value.
+
+`python scripts/skill_upkeep.py check` fails when a later migration replaces,
+alters, drops or renames one of these functions. It also fails when a migration
+touches one in a statement it cannot read, such as dynamic SQL in a `DO`
+block: review that statement, and cite it here if it is the effective
+definition. It fails when a Python name disappears, and, with `--base`, when
+a row leaves this table without a Retired tracking entry. `changes` lists
+every change since the sync record's revision. That includes a change to
+anything a tracked Python name reaches in its module, such as a constant or a
+helper, compared by syntax tree so that comments and formatting do not count
 ([UPKEEP.md](UPKEEP.md)).
 
 | Code | Defined in | Model step |
 | --- | --- | --- |
-| `public.propose_resolution` | `supabase/migrations/20261206000100_creator_follow_up.sql:303` | `propose_resolution` |
-| `public.admin_propose_resolution` | `supabase/migrations/20261206000100_creator_follow_up.sql:16` | `propose_resolution` |
+| `public.propose_resolution(uuid, text, uuid)` | `supabase/migrations/20261206000100_creator_follow_up.sql:303` | `propose_resolution` |
+| `public.admin_propose_resolution(uuid, uuid, text, text)` | `supabase/migrations/20261206000100_creator_follow_up.sql:16` | `propose_resolution` |
 | `start_community_resolution` | `backend/routers/markets.py` | `start_community_resolution` |
-| `public.file_dispute` | `supabase/migrations/20261206000100_creator_follow_up.sql:55` | `file_dispute` |
-| `public.cast_community_vote` | `supabase/migrations/20261129000000_baseline.sql:576` | `vote_window_ends` |
-| `public.cast_dispute_vote` | `supabase/migrations/20261206000100_creator_follow_up.sql:141` | `vote_window_ends` |
+| `public.file_dispute(uuid, uuid, text)` | `supabase/migrations/20261206000100_creator_follow_up.sql:55` | `file_dispute` |
+| `public.cast_community_vote(uuid, uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:576` | `vote_window_ends` |
+| `public.cast_dispute_vote(uuid, uuid, text)` | `supabase/migrations/20261206000100_creator_follow_up.sql:141` | `vote_window_ends` |
 | `apply_transition_rules` | `backend/services/market_state_machine.py` | dispatcher `read` |
 | `_execute_finalize_creator_transition` | `backend/services/market_state_machine.py` | dispatcher `read` |
 | `_execute_disputed_tally_transition` | `backend/services/market_state_machine.py` | dispatcher `read` |
 | `_execute_community_tally_transition` | `backend/services/market_state_machine.py` | dispatcher `read` |
 | `_vote_counts` | `backend/services/market_state_machine.py` | dispatcher `read` |
 | `normalize_market_state` | `backend/services/market_state_machine.py` | dispatcher error |
-| `public.finalize_resolution` | `supabase/migrations/20261129000000_baseline.sql:1111` | `finalize_resolution` |
-| `private.settle_binary_market` | `supabase/migrations/20261129000000_baseline.sql:190` | settle |
-| `private.distribute_voter_rewards` | `supabase/migrations/20261129000000_baseline.sql:71` | settle |
-| `public.escalate_to_admin_review` | `supabase/migrations/20261129000000_baseline.sql:954` | `escalate_to_admin_review` |
-| `public.admin_resolve_market` | `supabase/migrations/20261206000100_creator_follow_up.sql:203` | `admin_resolve_market` |
+| `_TRANSITIONS` | `backend/services/market_state_machine.py` | dispatcher `read`: which executor each due transition runs |
+| `DISPUTE_VOTE_QUORUM` | `backend/services/market_state_machine.py` | dispatcher `read`: votes a dispute needs to finalize |
+| `COMMUNITY_VOTE_QUORUM` | `backend/services/market_state_machine.py` | dispatcher `read`: votes a community vote needs to finalize |
+| `public.finalize_resolution(uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:1111` | `finalize_resolution` |
+| `private.settle_binary_market(uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:190` | settle |
+| `private.distribute_voter_rewards(uuid, text)` | `supabase/migrations/20261129000000_baseline.sql:71` | settle |
+| `public.escalate_to_admin_review(uuid)` | `supabase/migrations/20261129000000_baseline.sql:954` | `escalate_to_admin_review` |
+| `public.admin_resolve_market(uuid, text, uuid)` | `supabase/migrations/20261206000100_creator_follow_up.sql:203` | `admin_resolve_market` |
 | `admin_resolve_market` | `backend/routers/admin.py` | `admin_resolve_market` (route forwarding to the RPC) |
-| `public.admin_backroll_market` | `supabase/migrations/20261130000000_backroll_once_per_market.sql:21` | `admin_backroll_market` |
+| `public.admin_backroll_market(uuid, uuid, timestamp with time zone, boolean)` | `supabase/migrations/20261130000000_backroll_once_per_market.sql:21` | `admin_backroll_market` |
 | `backroll_market` | `backend/routers/admin.py` | `admin_backroll_market` (route forwarding to the RPC) |
 
 The model, checker and replay themselves are `scripts/formal/` and
 `scripts/db/settlement_replay.py`.
+
+### Retired tracking
+
+When code stops taking part in settlement, move its row here with the reason
+and the issue or pull request that decided it. Removing a row from Tracked
+code any other way fails `check --base`. A retired row can be deleted once
+the change that retired it is on `main`.
+
+| Code | Reason |
+| --- | --- |
 
 ## 6. Reading a result
 

@@ -4,13 +4,17 @@
     python scripts/skill_upkeep.py changes [--base origin/main] [--diff]
 
 check fails when a skill no longer describes the code: a cited file or folder
-is gone (it names the rename Git recorded), a tracked Python function is
-missing, a later migration replaced or dropped a tracked SQL function, or a
-sync record is malformed or names a revision that is not on the base branch.
+is gone (it names the rename Git recorded); a tracked Python name is missing; a
+later migration replaced, altered or dropped a tracked SQL function, or touches
+one in a statement it cannot classify; a tracked function left the table since
+the base without a retirement entry; or a sync record is malformed or names a
+revision that is not a full commit ID on the base branch.
 
 changes reports what changed since each sync record's revision (a catch-up
 pass), or with --base since the merge base with that branch (the change in
-hand), and which feature or property each change affects. It always exits 0.
+hand), and which feature or property each change affects. Coverage is read from
+the skills as they are now and as they were at that revision, so removing a
+citation or a tracked function does not hide the change. It always exits 0.
 
 The procedures that use them: .claude/skills/verify-pheme/UPKEEP.md and
 .claude/skills/verify-settlement/UPKEEP.md.
@@ -33,12 +37,13 @@ SETTLEMENT = ".claude/skills/verify-settlement"
 MODEL = "scripts/formal/settlement_model.py"
 MIGRATIONS = "supabase/migrations/"
 STATUSES = ("in-sync", "updated", "bug", "blocked")
+# A sync record names a commit, never a branch, tag or expression that can move.
+REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 # Citations that do not start at a top-level folder are read from these.
 SUB_ROOTS = ("frontend/", "backend/", "frontend/e2e/")
-# A file added here is a user-facing surface that some feature should cite.
-SURFACES = ("frontend/src/app/", "frontend/src/features/", "frontend/src/components/",
-            "backend/routers/", "frontend/e2e/")
-NOT_SURFACES = ("frontend/src/components/ui/", "frontend/e2e/support/")
+# A source file added or changed here should be cited by the feature it implements.
+SOURCES = ("frontend/src/", "backend/routers/", "backend/services/", "frontend/e2e/")
+NOT_SOURCES = ("frontend/src/components/ui/", "frontend/e2e/support/")
 # Tables whose triggers or columns settlement reads or writes.
 SETTLEMENT_TABLES = ("markets", "bets", "transactions", "profiles", "disputes",
                      "community_votes", "resolution_votes")
@@ -47,13 +52,6 @@ FENCE = re.compile(r"^(```|~~~)[^\n]*\n(.*?)^\1[ \t]*$", re.MULTILINE | re.DOTAL
 INLINE = re.compile(r"`([^`\n]+(?:\n[^`\n]+)*)`")
 LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)\)")
 LINE_REF = re.compile(r"(.+?):(\d+)(?:-\d+)?")
-NAME = r'"?(\w+)"?'
-CREATE_FUNCTION = re.compile(
-    rf"^[ \t]*CREATE[ \t]+(?:OR[ \t]+REPLACE[ \t]+)?FUNCTION[ \t]+(?:{NAME}[ \t]*\.[ \t]*)?{NAME}[ \t]*\(",
-    re.IGNORECASE | re.MULTILINE)
-DROP_FUNCTION = re.compile(
-    rf"^[ \t]*DROP[ \t]+FUNCTION[ \t]+(?:IF[ \t]+EXISTS[ \t]+)?(?:{NAME}[ \t]*\.[ \t]*)?{NAME}\b", re.IGNORECASE | re.MULTILINE)
-DECLARATION = re.compile(r"^\s*(--|CREATE|ALTER|DROP|GRANT|REVOKE|COMMENT)\b", re.IGNORECASE)
 
 
 # ── Repository access ─────────────────────────────────────────────────────────
@@ -88,10 +86,24 @@ class Repo:
     def read(self, path: str) -> str:
         return (self.root / path).read_text(encoding="utf-8")
 
+    def read_at(self, rev: str, paths) -> dict[str, str]:
+        """{path: text} at ``rev`` for each path that exists there, in one ``git cat-file``."""
+        paths = [p for p in paths if p in self.files_at(rev)]
+        if not paths:
+            return {}
+        out = subprocess.run(["git", "-C", str(self.root), "cat-file", "--batch"],
+                             input="".join(f"{rev}:{p}\n" for p in paths).encode(),
+                             capture_output=True, check=True).stdout
+        texts, i = {}, 0
+        for path in paths:
+            end = out.index(b"\n", i)
+            size = int(out[i:end].split()[2])
+            texts[path] = out[end + 1:end + 1 + size].decode("utf-8", errors="replace").replace("\r\n", "\n")
+            i = end + 1 + size + 1
+        return texts
+
     def show(self, rev: str, path: str) -> str | None:
-        result = subprocess.run(["git", "-C", str(self.root), "show", f"{rev}:{path}"],
-                                capture_output=True, check=False)
-        return result.stdout.decode("utf-8", errors="replace") if result.returncode == 0 else None
+        return self.read_at(rev, [path]).get(path)
 
     def ignored(self, paths) -> set[str]:
         paths = list(paths)
@@ -113,6 +125,9 @@ class Repo:
                 ["git", "-C", str(self.root), "merge-base", "--is-ancestor", rev, of],
                 capture_output=True, check=False).returncode == 0
         return self._ancestors[rev, of]
+
+    def merge_base(self, base: str) -> str:
+        return self.git("merge-base", base, "HEAD").strip()
 
     def short(self, rev: str) -> str:
         return self.git("rev-parse", "--short", rev).strip()
@@ -178,15 +193,26 @@ def markdown_files(repo: Repo, skill_dir: str) -> list[str]:
     return sorted(p for p in repo.files() if p.startswith(skill_dir + "/") and p.endswith(".md"))
 
 
-def citations(repo: Repo, source: str, extra_files: set[str] = frozenset()):
-    """Resolve each cited path. Returns (patterns, unresolved, broken links).
+def ignore_forms(path: str) -> tuple[str, str]:
+    """The path, and a file inside it so that folder-only rules (".next-e2e/") apply.
 
-    A path is resolved if it exists now or in ``extra_files`` (a revision's files);
-    a path Git ignores, such as node_modules/ or .venv/, is runtime state, not a citation.
+    Never a form ending in "/": Git reports those as matching a blank .gitignore line.
     """
-    text = repo.read(source)
+    path = path.rstrip("/")
+    return path, f"{path}/.skill-upkeep-probe"
+
+
+def citations(repo: Repo, source: str, known: set[str] | None = None, text: str | None = None):
+    """Resolve each path a skill file cites. Returns (patterns, unresolved, broken links).
+
+    ``known`` is the set of files a citation may name (default: the working tree);
+    ``text`` reads an earlier version of the file instead of the working tree.
+    A path Git ignores, such as node_modules/ or .venv/, is runtime state, not a citation.
+    """
+    current = text is None
+    text = repo.read(source) if current else text
     files = repo.files()
-    known = files | set(extra_files)
+    known = files if known is None else known
     top_level = {f.split("/", 1)[0] for f in known if "/" in f}
     found, pending = [], []
     for line, word in code_words(text):
@@ -201,6 +227,8 @@ def citations(repo: Repo, source: str, extra_files: set[str] = frozenset()):
         elif (pattern := as_pattern(match, known)).count("/") > 1 or not pattern.endswith("/"):
             # A bare top-level folder ("From `frontend/`:") says where a command runs, not what it covers.
             found.append(pattern)
+    if not current:
+        return found, [], []
     ignored = repo.ignored({form for _, _, options in pending for o in options for form in ignore_forms(o)})
     unresolved = [(line, written) for line, written, options in pending
                   if not any(form in ignored for o in options for form in ignore_forms(o))]
@@ -214,15 +242,6 @@ def citations(repo: Repo, source: str, extra_files: set[str] = frozenset()):
         if resolved is None or not (resolved in files or exists(resolved.rstrip("/") + "/", files)):
             broken.append((text.count("\n", 0, link.start()) + 1, link.group(1)))
     return found, unresolved, broken
-
-
-def ignore_forms(path: str) -> tuple[str, str]:
-    """The path, and a file inside it so that folder-only rules (".next-e2e/") apply.
-
-    Never a form ending in "/": Git reports those as matching a blank .gitignore line.
-    """
-    path = path.rstrip("/")
-    return path, f"{path}/.skill-upkeep-probe"
 
 
 def normalize(path: PurePosixPath) -> str | None:
@@ -352,86 +371,417 @@ def model_properties(repo: Repo) -> list[str]:
     raise SystemExit(f"{MODEL} defines no PROPERTIES dictionary.")
 
 
+# ── SQL migrations ────────────────────────────────────────────────────────────
+#
+# Migrations are split into top-level statements with comments blanked out and
+# quoted text kept, so a declaration counts wherever PostgreSQL would read one:
+# across lines, with quoted names, and never inside a comment or a string. A
+# function is identified by its name and input argument types, as PostgreSQL
+# identifies it, so a new overload does not replace the tracked function.
+
+
+@dataclass(frozen=True)
+class Statement:
+    start: int   # offset of its first character in the migration
+    end: int
+    code: str    # the statement with comments blanked, same length as the source
+    line: int
+
+
+DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$")
+
+
+def sql_statements(text: str) -> list[Statement]:
+    code, statements, start, i, n = list(text), [], None, 0, len(text)
+
+    def blank(a, b):
+        for k in range(a, b):
+            if code[k] != "\n":
+                code[k] = " "
+
+    def finish(end):
+        nonlocal start
+        if start is not None and "".join(code[start:end]).strip(" ;\n\t"):
+            statements.append(Statement(start, end, "".join(code[start:end]), text.count("\n", 0, start) + 1))
+        start = None
+
+    while i < n:
+        c = text[i]
+        if text.startswith("--", i):
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            blank(i, j)
+            i = j
+            continue
+        if text.startswith("/*", i):  # block comments nest
+            depth, j = 0, i
+            while j < n:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                    if depth == 0:
+                        break
+                else:
+                    j += 1
+            blank(i, j)
+            i = j
+            continue
+        if c.isspace():
+            i += 1
+            continue
+        if start is None:
+            start = i
+        if c == ";":
+            finish(i + 1)
+            i += 1
+            continue
+        if c in "'\"":
+            # E'...' strings take backslash escapes; quotes are doubled in all of them.
+            escapes = c == "'" and i > 0 and text[i - 1] in "eE" and not (i > 1 and (text[i - 2].isalnum() or text[i - 2] == "_"))
+            j = i + 1
+            while j < n:
+                if escapes and text[j] == "\\":
+                    j += 2
+                elif text[j] == c:
+                    if not text.startswith(c * 2, j):
+                        break
+                    j += 2
+                else:
+                    j += 1
+            i = j + 1
+            continue
+        # $tag$ opens a dollar-quoted string, but not inside a name such as a$b.
+        if (c == "$" and not (i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_"))
+                and (tag := DOLLAR_TAG.match(text, i))):
+            close = text.find(tag.group(0), tag.end())
+            i = n if close == -1 else close + len(tag.group(0))
+            continue
+        i += 1
+    finish(n)
+    return statements
+
+
+IDENT = re.compile(r'"((?:[^"]|"")+)"|([A-Za-z_][A-Za-z_0-9$]*)')
+SPACE = re.compile(r"\s*")
+
+
+def identifier(code: str, pos: int):
+    """(name, end) for the identifier at ``pos``; quoted names keep their case."""
+    pos = SPACE.match(code, pos).end()
+    if not (m := IDENT.match(code, pos)):
+        return None
+    return (m.group(1).replace('""', '"') if m.group(1) is not None else m.group(2).lower()), m.end()
+
+
+def function_name(code: str, pos: int):
+    """(schema.name, end) for a possibly qualified function name at ``pos``."""
+    if not (first := identifier(code, pos)):
+        return None
+    dot = SPACE.match(code, first[1]).end()
+    if code.startswith(".", dot) and (second := identifier(code, dot + 1)):
+        return f"{first[0]}.{second[0]}", second[1]
+    return f"public.{first[0]}", first[1]
+
+
+def closing_paren(code: str, open_at: int) -> int | None:
+    depth, quote, i = 0, None, open_at
+    while i < len(code):
+        c = code[i]
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return None
+
+
+def split_top(text: str, sep: str = ",") -> list[str]:
+    parts, depth, quote, current = [], 0, None, []
+    for c in text:
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == sep and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(c)
+    parts.append("".join(current))
+    return parts
+
+
+ARG_MODES = {"in", "out", "inout", "variadic"}
+TYPE_STARTS = {"uuid", "text", "integer", "int", "int2", "int4", "int8", "smallint", "bigint", "numeric",
+               "decimal", "real", "double", "float", "float4", "float8", "boolean", "bool", "json", "jsonb",
+               "timestamp", "timestamptz", "time", "timetz", "date", "interval", "character", "char",
+               "varchar", "bpchar", "bytea", "bit", "money", "inet", "cidr", "xml", "oid", "regclass", "void",
+               "record", "anyelement", "anyarray", "setof"}
+TYPE_ALIASES = {"int": "integer", "int4": "integer", "int2": "smallint", "int8": "bigint", "bool": "boolean",
+                "timestamptz": "timestamp with time zone", "timestamp": "timestamp without time zone",
+                "timetz": "time with time zone", "time": "time without time zone",
+                "varchar": "character varying", "char": "character", "bpchar": "character",
+                "float": "double precision", "float8": "double precision", "float4": "real", "decimal": "numeric"}
+TYPE_TOKEN = re.compile(r'"(?:[^"]|"")+"|\[[^\]]*\]|\([^)]*\)|[^\s"\[(]+')
+
+
+def normalize_type(text: str) -> str:
+    text = re.sub(r'"((?:[^"]|"")+)"', lambda m: m.group(1).replace('""', '"'), text).lower()
+    text = re.sub(r"\([^)]*\)", "", text)                       # length and precision modifiers
+    arrays = len(re.findall(r"\[[^\]]*\]", text))
+    text = " ".join(re.sub(r"\[[^\]]*\]", " ", text).split())
+    text = re.sub(r"^(public|pg_catalog)\s*\.\s*", "", text)
+    return TYPE_ALIASES.get(text, text) + "[]" * arrays
+
+
+def signature(args: str) -> tuple[str, ...]:
+    """The input argument types of a function's argument list, as PostgreSQL identifies it."""
+    types = []
+    for arg in split_top(args):
+        arg = re.split(r"\s+DEFAULT\s+|\s*=\s*", arg.strip(), maxsplit=1, flags=re.IGNORECASE)[0]
+        tokens = TYPE_TOKEN.findall(arg)
+        mode = "in"
+        if tokens and tokens[0].lower() in ARG_MODES:
+            mode, tokens = tokens[0].lower(), tokens[1:]
+        if mode == "out" or not tokens:
+            continue
+        # "name type": a leading word that is not a type keyword names the argument.
+        if len(tokens) > 1 and tokens[0].strip('"').lower() not in TYPE_STARTS and tokens[1][0] not in "[(":
+            tokens = tokens[1:]
+        types.append(normalize_type(" ".join(tokens)))
+    return tuple(types)
+
+
+@dataclass(frozen=True)
+class Event:
+    """One statement's effect on a function: CREATE, ALTER, DROP, or UNCLASSIFIED."""
+    kind: str
+    name: str | None                  # schema.name; None when the statement names no function we can read
+    signature: tuple | None           # None: every overload of the name
+    path: str
+    line: int
+    start: int
+    end: int
+    words: frozenset = frozenset()    # identifiers in an UNCLASSIFIED statement
+
+    @property
+    def where(self) -> str:
+        return f"{self.path}:{self.line}"
+
+    def touches(self, name: str, sig: tuple) -> bool:
+        if self.kind == "UNCLASSIFIED":
+            return self.name == name or (self.name is None and name.rsplit(".", 1)[-1] in self.words)
+        return self.name == name and (self.signature is None or self.signature == sig)
+
+
+CREATE_HEAD = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s", re.IGNORECASE)
+DROP_HEAD = re.compile(r"DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?", re.IGNORECASE)
+ALTER_HEAD = re.compile(r"ALTER\s+FUNCTION\s", re.IGNORECASE)
+NESTED_DDL = re.compile(r"\b(?:CREATE\s+(?:OR\s+REPLACE\s+)?|ALTER\s+|DROP\s+)FUNCTION\b", re.IGNORECASE)
+CALL_FREE = re.compile(r"(ALTER|DROP|GRANT|REVOKE|COMMENT)\b", re.IGNORECASE)
+# Statements that run code: function DDL in their text may execute.
+DYNAMIC = re.compile(r"(DO|CREATE\s+(?:OR\s+REPLACE\s+)?PROCEDURE)\b", re.IGNORECASE)
+STRING = re.compile(r"'(?:[^']|'')*'")
+
+
+def name_and_signature(code: str, pos: int, required: bool):
+    """(name, signature or None, end) for ``name(args)`` at ``pos``; None if unreadable."""
+    if not (named := function_name(code, pos)):
+        return None
+    name, end = named
+    paren = SPACE.match(code, end).end()
+    if code.startswith("(", paren) and (close := closing_paren(code, paren)) is not None:
+        return name, signature(code[paren + 1:close]), close + 1
+    return None if required else (name, None, end)
+
+
+def sql_events(path: str, text: str) -> list[Event]:
+    events = []
+    for s in sql_statements(text):
+        def event(kind, name=None, sig=None, words=frozenset(), s=s):
+            events.append(Event(kind, name, sig, path, s.line, s.start, s.end, words))
+
+        def unclassified(code, s=s):
+            event("UNCLASSIFIED", words=frozenset(re.findall(r"[a-z_][a-z_0-9]*", code.lower())))
+
+        rest = None
+        if head := CREATE_HEAD.match(s.code):
+            if parsed := name_and_signature(s.code, head.end(), required=True):
+                event("CREATE", parsed[0], parsed[1])
+                rest = s.code[parsed[2]:]
+            else:
+                unclassified(s.code)
+        elif head := DROP_HEAD.match(s.code):
+            items = []
+            for item in split_top(s.code[head.end():].rstrip(" ;\n")):
+                item = re.sub(r"\s+(CASCADE|RESTRICT)\s*$", "", item.strip(), flags=re.IGNORECASE)
+                parsed = name_and_signature(item, 0, required=False)
+                if not parsed or item[parsed[2]:].strip():
+                    items = None
+                    break
+                items.append(parsed)
+            if items is None:
+                unclassified(s.code)
+            for name, sig, _ in items or ():
+                event("DROP", name, sig)
+        elif head := ALTER_HEAD.match(s.code):
+            parsed = name_and_signature(s.code, head.end(), required=False)
+            action = s.code[parsed[2]:].lstrip() if parsed else ""
+            if not parsed:
+                unclassified(s.code)
+            elif re.match(r"(RENAME\s+TO|SET\s+SCHEMA)\b", action, re.IGNORECASE):
+                event("DROP", parsed[0], parsed[1])
+            elif not re.match(r"OWNER\s+TO\b", action, re.IGNORECASE):
+                event("ALTER", parsed[0], parsed[1])
+        elif DYNAMIC.match(s.code):
+            rest = s.code
+        # Function DDL inside a body or a DO block is dynamic SQL: it cannot be read statically.
+        if rest is not None and NESTED_DDL.search(rest):
+            unclassified(rest)
+    return events
+
+
+def migration_events(sources: dict[str, str]) -> list[Event]:
+    return [e for path in sorted(sources) for e in sql_events(path, sources[path])]
+
+
+def migrations_now(repo: Repo) -> dict[str, str]:
+    return {p: repo.read(p) for p in repo.files() if p.startswith(MIGRATIONS) and p.endswith(".sql")}
+
+
+def effective(events: list[Event], name: str, sig: tuple) -> Event | None:
+    """The last statement that defines, alters, drops or may redefine the function."""
+    current = None
+    for e in events:
+        if e.touches(name, sig):
+            current = e
+    return current
+
+
 # ── Tracked settlement code ───────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
 class Tracked:
-    symbol: str      # schema.name for SQL, a function name for Python
+    symbol: str      # schema.name(types) for SQL, a module-level or function name for Python
     path: str
     line: int | None
     row: int
+    step: str
 
     @property
     def sql(self) -> bool:
         return self.path.endswith(".sql")
 
     @property
+    def name(self) -> str:
+        return self.symbol.split("(", 1)[0].strip().lower() if self.sql else self.symbol
+
+    @property
+    def signature(self) -> tuple | None:
+        if not self.sql or "(" not in self.symbol:
+            return None
+        return tuple(normalize_type(t) for t in split_top(self.symbol.split("(", 1)[1].rsplit(")", 1)[0]) if t.strip())
+
+    @property
+    def key(self) -> str:
+        return f"{self.name}({', '.join(self.signature)})" if self.sql and self.signature is not None else self.name
+
+    @property
     def bare(self) -> str:
-        return self.symbol.rsplit(".", 1)[-1]
+        return self.name.rsplit(".", 1)[-1]
 
 
-def tracked_code(repo: Repo) -> list[Tracked]:
-    rows = table_after(repo.read(f"{SETTLEMENT}/SKILL.md"), "### Tracked code") or []
+def tracked_code(text: str, source: str = f"{SETTLEMENT}/SKILL.md") -> list[Tracked]:
     out = []
-    for number, row in rows:
+    for number, row in table_after(text, "### Tracked code") or []:
         parsed = path_like(unquote(row.get("defined in", "")))
         if parsed is None:
-            raise SystemExit(f"{SETTLEMENT}/SKILL.md:{number}: 'Defined in' must be a path, optionally with :line.")
-        out.append(Tracked(unquote(row["_first"]), parsed[0], parsed[1], number))
+            raise SystemExit(f"{source}:{number}: 'Defined in' must be a path, optionally with :line.")
+        out.append(Tracked(unquote(row["_first"]), parsed[0], parsed[1], number, row.get("model step", "")))
     return out
 
 
-def qualified(schema: str | None, name: str) -> str:
-    return f"{(schema or 'public').lower()}.{name.lower()}"
+def retired_code(text: str) -> set[str]:
+    return {unquote(row["_first"]) for _, row in table_after(text, "### Retired tracking") or []}
 
 
-def definitions(sources) -> dict[str, list[tuple[str, str, int]]]:
-    """{schema.name: [(CREATE or DROP, path, line), ...]} across migrations in file-name order."""
-    found: dict[str, list] = {}
-    for path, text in sorted(sources):
-        events = [(m.start(), "CREATE", qualified(m.group(1), m.group(2))) for m in CREATE_FUNCTION.finditer(text)]
-        events += [(m.start(), "DROP", qualified(m.group(1), m.group(2))) for m in DROP_FUNCTION.finditer(text)]
-        for offset, kind, name in sorted(events):
-            found.setdefault(name, []).append((kind, path, text.count("\n", 0, offset) + 1))
-    return found
+def tracked_keys(rows: list[Tracked]) -> set[str]:
+    return {t.key for t in rows}
 
 
-def migrations_now(repo: Repo):
-    return [(p, repo.read(p)) for p in repo.files() if p.startswith(MIGRATIONS) and p.endswith(".sql")]
-
-
-def definitions_at(repo: Repo, rev: str):
-    """definitions() for the migrations at ``rev``, from one ``git grep`` instead of reading each file."""
-    pattern = r"^[[:space:]]*(CREATE|DROP)[[:space:]].*FUNCTION[[:space:]]"
-    found = repo.git("grep", "-n", "-I", "-i", "-E", pattern, rev, "--", f"{MIGRATIONS}*.sql", check=False)
-    by_file: dict[str, list[str]] = {}
-    for hit in found.splitlines():
-        _, path, line, content = hit.split(":", 3)
-        # Blank lines keep each statement on its own line number for definitions().
-        lines = by_file.setdefault(path, [])
-        lines += [""] * (int(line) - 1 - len(lines)) + [content]
-    return definitions((path, "\n".join(lines)) for path, lines in by_file.items())
-
-
-def definition_text(text: str, line: int) -> str:
-    lines = text.splitlines(keepends=True)
-    body = "".join(lines[line - 1:])
-    if quote := re.search(r"\$(\w*)\$", body):
-        close = body.find(quote.group(0), quote.end())
-        if close != -1:
-            end = body.find(";", close)
-            return body[: end + 1 if end != -1 else close + len(quote.group(0))]
-    return "".join(lines[line - 1: line + 60])
-
-
-def python_function(source: str, name: str):
+def python_definition(source: str, name: str) -> bool:
+    """A function or class anywhere, or a module-level assignment, of that name."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return None
-    return next((node for node in ast.walk(tree)
-                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name), None)
+        return False
+    return name in module_definitions(tree) or any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name
+        for node in ast.walk(tree))
+
+
+def module_definitions(tree: ast.Module) -> dict[str, list[tuple[str, ast.AST]]]:
+    """{name: [(fingerprint, node)]} for every name bound at module level."""
+    found: dict[str, list] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            found.setdefault(stmt.name, []).append((ast.dump(stmt), stmt))
+        elif isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            for target in targets:
+                for node in ast.walk(target):
+                    if isinstance(node, ast.Name):
+                        found.setdefault(node.id, []).append((ast.dump(stmt), stmt))
+        elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            # Only the binding itself, so adding an unrelated name to the same import is no change.
+            source = f"from {'.' * stmt.level}{stmt.module or ''} " if isinstance(stmt, ast.ImportFrom) else ""
+            for alias in stmt.names:
+                bound = (alias.asname or alias.name).split(".", 1)[0]
+                found.setdefault(bound, []).append((f"{source}import {alias.name} as {bound}", stmt))
+    return found
+
+
+def closure(source: str | None, name: str) -> dict[str, tuple[str, list[ast.AST]]]:
+    """{name: (fingerprint, nodes)} for ``name`` and every module-level definition it reaches.
+
+    Fingerprints are syntax-tree dumps: comments and formatting do not count.
+    """
+    if source is None:
+        return {}
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return {}
+    definitions = module_definitions(tree)
+    if name not in definitions:
+        nested = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name]
+        if not nested:
+            return {}
+        definitions[name] = [(ast.dump(nested[0]), nested[0])]
+    reached, queue = {}, [name]
+    while queue:
+        current = queue.pop()
+        if current in reached or current not in definitions:
+            continue
+        entries = definitions[current]
+        reached[current] = ("\n".join(f for f, _ in entries), [n for _, n in entries])
+        for _, node in entries:
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                queue += [n.id for n in ast.walk(node) if isinstance(n, ast.Name)]
+    return reached
 
 
 def python_functions(source: str | None) -> dict[str, ast.AST]:
@@ -473,7 +823,7 @@ def check(repo: Repo, base: str) -> list[str]:
         errors.append(f"{PHEME}/features/README.md: the Features table lists {extra}, which does not exist.")
     errors += check_rows(repo, PHEME, {"SKILL.md", *feature_files}, "file")
     errors += check_rows(repo, SETTLEMENT, set(model_properties(repo)), "property")
-    errors += check_tracked(repo)
+    errors += check_tracked(repo, repo.merge_base(base_commit))
     return errors
 
 
@@ -498,10 +848,13 @@ def check_record(repo: Repo, skill: str, base: str, base_commit: str) -> list[st
         where = f"{path}:{row.line}"
         if row.status not in STATUSES:
             errors.append(f"{where}: status {row.status!r} for {row.key} is not one of {', '.join(STATUSES)}.")
-        commit = repo.commit(row.revision) if row.revision else None
-        if commit is None:
-            errors.append(f"{where}: revision {row.revision!r} for {row.key} is not a commit in this repository.")
-        elif not repo.is_ancestor(commit, base_commit):
+        if not REVISION.fullmatch(row.revision):
+            errors.append(f"{where}: revision {row.revision!r} for {row.key} must be a full commit ID "
+                          f"(git merge-base {base} HEAD prints one). A branch, tag, HEAD or an expression such "
+                          "as HEAD~1 moves, and an abbreviated ID can become ambiguous.")
+        elif repo.commit(row.revision) != row.revision:
+            errors.append(f"{where}: revision {row.revision} for {row.key} is not a commit in this repository.")
+        elif not repo.is_ancestor(row.revision, base_commit):
             errors.append(f"{where}: revision {row.revision} for {row.key} is not on {base}. Record the merge "
                           f"base of the verified checkout with {base} (git merge-base {base} HEAD).")
         if not row.evidence.strip():
@@ -520,13 +873,14 @@ def check_rows(repo: Repo, skill: str, expected: set[str], kind: str) -> list[st
     return errors
 
 
-def check_tracked(repo: Repo) -> list[str]:
+def check_tracked(repo: Repo, merge_base: str) -> list[str]:
     source = f"{SETTLEMENT}/SKILL.md"
-    tracked = tracked_code(repo)
+    text = repo.read(source)
+    tracked = tracked_code(text)
     if not tracked:
         return [f"{source}: no '### Tracked code' table."]
     errors = []
-    defs = definitions(migrations_now(repo))
+    events = migration_events(migrations_now(repo))
     upkeep = f"follow {SETTLEMENT}/UPKEEP.md"
     for t in tracked:
         where = f"{source}:{t.row}"
@@ -534,23 +888,44 @@ def check_tracked(repo: Repo) -> list[str]:
             errors.append(f"{where}: {t.symbol} is cited in {t.path}, which does not exist "
                           f"({where_now(repo, t.path)}); {upkeep}.")
             continue
-        if t.sql:
-            events = defs.get(t.symbol.lower())
-            if not events:
-                errors.append(f"{where}: no migration defines {t.symbol}; {upkeep}.")
-                continue
-            kind, path, line = events[-1]
-            if kind == "DROP":
-                errors.append(f"{where}: {path}:{line} drops {t.symbol}, which the model describes; {upkeep}.")
-            elif (path, line) != (t.path, t.line):
-                errors.append(f"{where}: the skill cites {t.path}:{t.line} for {t.symbol}, but its effective "
-                              f"definition is {path}:{line}. A later migration replaced a modeled function: "
-                              f"{upkeep}.")
-        elif python_function(repo.read(t.path), t.symbol) is None:
-            moved = [p for p in sorted(repo.files()) if p.endswith(".py") and p.startswith("backend/")
-                     and python_function(repo.read(p), t.symbol) is not None]
-            hint = f"it is now defined in {', '.join(moved)}" if moved else "no backend module defines it"
-            errors.append(f"{where}: {t.path} no longer defines {t.symbol} ({hint}); {upkeep}.")
+        if not t.sql:
+            if not python_definition(repo.read(t.path), t.symbol):
+                moved = [p for p in sorted(repo.files()) if p.endswith(".py") and p.startswith("backend/")
+                         and python_definition(repo.read(p), t.symbol)]
+                hint = f"it is now defined in {', '.join(moved)}" if moved else "no backend module defines it"
+                errors.append(f"{where}: {t.path} no longer defines {t.symbol} ({hint}); {upkeep}.")
+            continue
+        if t.signature is None:
+            errors.append(f"{where}: give {t.symbol}'s argument types, as in {t.symbol}(uuid, text), "
+                          "so that an overload is not mistaken for it.")
+            continue
+        found = effective(events, t.name, t.signature)
+        cited = f"{t.path}:{t.line}"
+        if found is None:
+            others = sorted({e.signature for e in events if e.kind == "CREATE" and e.name == t.name})
+            also = f"; migrations define {t.name} with ({'), ('.join(', '.join(s) for s in others)})" if others else ""
+            errors.append(f"{where}: no migration defines {t.key}{also}; {upkeep}.")
+        elif found.kind == "DROP":
+            errors.append(f"{where}: {found.where} drops or renames {t.key}, which the model describes; {upkeep}.")
+        elif found.where == cited:
+            continue
+        elif found.kind == "UNCLASSIFIED":
+            errors.append(f"{where}: {found.where} may redefine {t.key} in a statement this check cannot read "
+                          "(dynamic SQL or an unusual declaration). Review it. If it is the effective "
+                          f"definition, cite {found.where}; otherwise {upkeep}.")
+        else:
+            verb = "replaced" if found.kind == "CREATE" else "altered"
+            errors.append(f"{where}: the skill cites {cited} for {t.key}, but its effective definition is "
+                          f"{found.where}. A later migration {verb} a modeled function: {upkeep}.")
+
+    # A function tracked at the base may leave the table only with a recorded reason.
+    before = repo.show(merge_base, source)
+    if before is not None:
+        gone = tracked_keys(tracked_code(before)) - tracked_keys(tracked) - retired_code(text)
+        for key in sorted(gone):
+            errors.append(f"{source}: {key} was tracked at {repo.short(merge_base)} and is no longer. Keep tracking "
+                          "it under its new definition, or add it to the Retired tracking table with the reason "
+                          "it no longer takes part in settlement.")
     return errors
 
 
@@ -596,73 +971,124 @@ def revision_groups(repo: Repo, skill: str, base: str | None):
     _, rows = sync_record(repo, skill)
     rows = rows or []
     if base is not None:
-        merge_base = repo.git("merge-base", base, "HEAD").strip()
+        merge_base = repo.merge_base(base)
         yield f"merge base {repo.short(merge_base)} with {base}", merge_base, rows
         return
     by_rev: dict[str, list[Row]] = {}
     for row in rows:
-        if commit := repo.commit(row.revision):
-            by_rev.setdefault(commit, []).append(row)
+        if REVISION.fullmatch(row.revision) and repo.commit(row.revision) == row.revision:
+            by_rev.setdefault(row.revision, []).append(row)
     for commit, group in by_rev.items():
         yield f"revision {repo.short(commit)}", commit, group
+
+
+def rows_touched(cited_by: dict[str, list[str]], diff: list[Change]) -> dict[str, list[Change]]:
+    """The changes each skill file's citations cover."""
+    touched = {}
+    for row, cited in cited_by.items():
+        if hits := [c for c in diff if any(covers(p, path) for p in cited for path in c.paths())]:
+            touched[row] = hits
+    return touched
+
+
+def is_source(path: str) -> bool:
+    return (path.startswith(SOURCES) and not path.startswith(NOT_SOURCES)
+            and "/__tests__/" not in path and ".test." not in path)
 
 
 def pheme_changes(repo: Repo, base: str | None, report: Report):
     for label, rev, rows in revision_groups(repo, PHEME, base):
         diff = changes_since(repo, rev)
         report.add(f"verify-pheme: changes since {label}")
-        covered_new = set()
-        any_listed = False
-        # Paths cited now or as they were at the revision, so a moved file still maps to its feature.
-        cited_by = {row.key: citations(repo, f"{PHEME}/{row.key}", repo.files_at(rev))[0]
-                    for row in rows if f"{PHEME}/{row.key}" in repo.files()}
-        for row in rows:
-            cited = cited_by.get(row.key)
-            if cited is None:
+        then_files = {p[len(PHEME) + 1:] for p in repo.files_at(rev)
+                      if p.startswith(f"{PHEME}/features/") and p.endswith(".md")} - {"features/README.md"}
+        status = {row.key: f"{row.status} at {row.revision[:8]}" for row in rows}
+        keys = sorted({row.key for row in rows} | then_files | {"SKILL.md"},
+                      key=lambda k: (k != "SKILL.md", k))
+        known = repo.files() | repo.files_at(rev)
+        texts_then = repo.read_at(rev, [f"{PHEME}/{k}" for k in keys])
+        cited_now, cited_then = {}, {}
+        for key in keys:
+            if f"{PHEME}/{key}" in repo.files():
+                cited_now[key] = citations(repo, f"{PHEME}/{key}", known)[0]
+            if (text := texts_then.get(f"{PHEME}/{key}")) is not None:
+                cited_then[key] = citations(repo, f"{PHEME}/{key}", repo.files_at(rev), text)[0]
+        # Read coverage from both versions: removing a citation must not hide the change it covered.
+        union = {k: sorted(set(cited_now.get(k, [])) | set(cited_then.get(k, []))) for k in keys}
+        touched = rows_touched(union, diff)
+        covered_new, listed = set(), False
+        for key in keys:
+            now, then = set(cited_now.get(key, [])), set(cited_then.get(key, []))
+            removed = sorted(then - now)
+            if key not in cited_now and key not in cited_then:
                 continue
-            hits = [c for c in diff if any(covers(ct, p) for ct in cited for p in c.paths())]
-            if not hits:
+            if key not in touched and not removed and key in cited_now:
                 continue
-            any_listed = True
-            report.add(f"{row.key} ({row.status} at {row.revision}):", 1)
-            for change in hits:
-                note = ""
-                if change.status == "R" and any(covers(ct, change.old) for ct in cited):
-                    note = "  [cited path moved: update the citation]"
+            listed = True
+            state = status.get(key, "no sync record row") if key in cited_now else "removed since the revision"
+            report.add(f"{key} ({state}):", 1)
+            for change in touched.get(key, []):
+                notes = []
+                if change.status == "R" and any(covers(p, change.old) for p in union[key]):
+                    notes.append("cited path moved: update the citation")
                     covered_new.add(change.new)
-                elif change.status == "D" and change.old in cited:
-                    note = "  [cited file deleted]"
-                report.add(change.describe() + note, 2)
-            for commit in commits_touching(repo, rev, set(cited)):
+                elif change.status == "D" and change.old in union[key]:
+                    notes.append("cited file deleted")
+                if not any(covers(p, path) for p in now for path in change.paths()):
+                    notes.append("covered only by a citation removed since the revision")
+                report.add(change.describe() + "".join(f"  [{n}]" for n in notes), 2)
+            if removed:
+                report.add(f"No longer cites: {', '.join(removed)}", 2)
+            for commit in commits_touching(repo, rev, set(union[key])):
                 report.add(f"commit {commit}", 2)
-        all_cited = [ct for cited in cited_by.values() for ct in cited]
-        uncovered = [c for c in diff if c.status in "AR" and c.new.startswith(SURFACES)
-                     and not c.new.startswith(NOT_SURFACES) and c.new not in covered_new
-                     and not any(covers(ct, c.new) for ct in all_cited)]
+        all_cited = [p for cited in union.values() for p in cited]
+        uncovered = [c for c in diff if c.status in "AMR" and is_source(c.new) and c.new in repo.files()
+                     and c.new not in covered_new and not any(covers(p, c.new) for p in all_cited)]
         if uncovered:
-            any_listed = True
-            report.add("Added user-facing files no feature cites (add each to the feature that owns it):", 1)
+            listed = True
+            report.add("Source files no feature cites (cite each in the feature it implements, "
+                       "or note why it is shared):", 1)
             for change in uncovered:
                 report.add(change.describe(), 2)
-        if not any_listed:
+        if not listed:
             report.add("No change to a cited path.", 1)
         report.add()
 
 
+def segments(source: str, nodes: list[ast.AST]) -> list[str]:
+    return [line for node in nodes for line in (ast.get_source_segment(source, node) or "").splitlines()]
+
+
 def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Report):
-    tracked = tracked_code(repo)
-    sql_names = {t.symbol.lower() for t in tracked if t.sql}
-    bare_names = {t.bare for t in tracked if t.sql}
-    python_tracked = [t for t in tracked if not t.sql]
+    skill = f"{SETTLEMENT}/SKILL.md"
+    tracked_now = tracked_code(repo.read(skill))
+    now_files = repo.files()
     for label, rev, rows in revision_groups(repo, SETTLEMENT, base):
         diff = changes_since(repo, rev)
         report.add(f"verify-settlement: changes since {label} "
                    f"({', '.join(f'{r.key} {r.status}' for r in rows)})")
         listed = False
-        now_files = repo.files()
+        before = repo.show(rev, skill)
+        tracked_then = tracked_code(before) if before is not None else []
+        # A function removed from the table since the revision is still checked for this range.
+        now_keys = tracked_keys(tracked_now)
+        tracked = tracked_now + [t for t in tracked_then if t.key not in now_keys]
+        retired = retired_code(repo.read(skill))
+        for t in tracked_then:
+            if t.key not in now_keys:
+                why = "retired" if t.key in retired else "with no Retired tracking entry"
+                report.add(f"No longer tracked, {why}: {t.key} (was {t.path}"
+                           f"{f':{t.line}' if t.line else ''}, model step {t.step or '?'})", 1)
+                listed = True
+        sql = [t for t in tracked if t.sql]
+        bare_names = {t.bare for t in sql}
+
         migration_changes = [c for c in diff if c.new.startswith(MIGRATIONS) and c.new.endswith(".sql")
                              and c.new in now_files]
-        before = definitions_at(repo, rev) if migration_changes else {}
+        # Migrations are immutable and run in file-name order, so what a new migration
+        # replaces is the effective definition among the migrations before it.
+        sql_now = migrations_now(repo) if migration_changes else {}
+        events_now = migration_events(sql_now)
         for change in migration_changes:
             if change.status != "A":
                 report.add(f"{change.describe()}  [an existing migration changed]", 1)
@@ -670,25 +1096,42 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
                 continue
             text = repo.read(change.new)
             notes, diffs = [], []
-            for name, events in sorted(definitions([(change.new, text)]).items()):
-                if name not in sql_names:
+            earlier = [e for e in events_now if e.path < change.new]
+            for e in sql_events(change.new, text):
+                signature_of = f"{e.name}({', '.join(e.signature or ())})"
+                if e.kind == "CREATE" and e.name in {t.name for t in sql} and signature_of not in tracked_keys(sql):
+                    # Another overload of a tracked name: not the tracked function, but calls may now resolve to it.
+                    verb = "replaces an untracked overload" if effective(earlier, e.name, e.signature) else "adds an overload"
+                    notes.append(f"{verb} {signature_of} beside tracked "
+                                 f"{', '.join(t.key for t in sql if t.name == e.name)} at line {e.line}")
                     continue
-                old = before.get(name, [])
-                was = f"{old[-1][1]}:{old[-1][2]}" if old else "nothing"
-                for kind, _, line in events:
-                    verb = "replaces" if kind == "CREATE" else "drops"
-                    notes.append(f"{verb} {name} at line {line} (effective definition was {was})")
-                    if show_diff and kind == "CREATE" and old:
-                        old_text = definition_text(repo.show(rev, old[-1][1]) or "", old[-1][2])
-                        diffs += difflib.unified_diff(old_text.splitlines(), definition_text(text, line).splitlines(),
-                                                      was, f"{change.new}:{line}", lineterm="")
-            # A call inside a function body, not the name in a declaration or comment.
-            body = [ln for ln in text.splitlines() if not DECLARATION.match(ln)]
-            notes += [f"calls {name}" for name in sorted(bare_names)
-                      if any(re.search(rf"\b{name}\b", ln) for ln in body)]
+                for t in (t for t in sql if e.touches(t.name, t.signature)):
+                    old = effective(earlier, t.name, t.signature)
+                    verb = {"CREATE": "replaces" if old else "defines", "ALTER": "alters",
+                            "DROP": "drops or renames", "UNCLASSIFIED": "may redefine (cannot be read; review it)"}[e.kind]
+                    notes.append(f"{verb} {t.key} at line {e.line} (effective definition was "
+                                 f"{old.where if old else 'nothing'})")
+                    if show_diff and e.kind in ("CREATE", "ALTER") and old is not None:
+                        diffs += difflib.unified_diff(sql_now[old.path][old.start:old.end].splitlines(),
+                                                      text[e.start:e.end].splitlines(), old.where, e.where,
+                                                      lineterm="")
+            # Calls from function bodies and other statements, not declarations or comments.
+            statements = sql_statements(text)
+            for s in statements:
+                if CALL_FREE.match(s.code):
+                    continue
+                head = CREATE_HEAD.match(s.code)
+                own = head and name_and_signature(s.code, head.end(), required=True)
+                # A name only in a plain string literal outside a function body is not a call.
+                body = s.code[own[2]:] if own else STRING.sub("''", s.code)
+                for name in sorted(bare_names):
+                    if re.search(rf"\b{name}\b", body) and f"calls {name}" not in notes:
+                        notes.append(f"calls {name}")
+            code = "\n".join(s.code for s in statements)
             for table in SETTLEMENT_TABLES:
                 if re.search(rf"^\s*(CREATE\s+(OR\s+REPLACE\s+)?TRIGGER\b[^;]*\bON\s+(public\.)?\"?{table}\b|"
-                             rf"ALTER\s+TABLE\s+(ONLY\s+)?(public\.)?\"?{table}\b)", text, re.IGNORECASE | re.MULTILINE | re.DOTALL):
+                             rf"ALTER\s+TABLE\s+(ONLY\s+)?(public\.)?\"?{table}\b)", code,
+                             re.IGNORECASE | re.MULTILINE | re.DOTALL):
                     notes.append(f"changes table {table} or its triggers")
             summary = "; ".join(notes) or "no tracked function, trigger or settlement table"
             report.add(f"{change.describe()}  [{summary}]", 1)
@@ -696,28 +1139,41 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
                 report.add(line, 2)
             listed = True
 
-        python_paths = sorted({t.path for t in python_tracked})
+        python = [t for t in tracked if not t.sql]
+        python_paths = sorted({t.path for t in python})
+        sources_then = repo.read_at(rev, python_paths)
         for path in python_paths:
-            old_source = repo.show(rev, path)
+            old_source = sources_then.get(path)
             new_source = repo.read(path) if path in now_files else None
-            old_funcs, new_funcs = python_functions(old_source), python_functions(new_source)
-            for t in (t for t in python_tracked if t.path == path):
-                old, new = old_funcs.get(t.symbol), new_funcs.get(t.symbol)
-                if new is None:
+            for t in (t for t in python if t.path == path):
+                then, now = closure(old_source, t.symbol), closure(new_source, t.symbol)
+                if not now:
                     report.add(f"{path}: {t.symbol} is gone from this file", 1)
-                    listed = True
-                elif old is None:
+                elif not then:
                     report.add(f"{path}: {t.symbol} is new since the revision", 1)
-                    listed = True
-                elif ast.dump(old) != ast.dump(new):
-                    report.add(f"{path}: {t.symbol} changed", 1)
-                    listed = True
+                else:
+                    changed = sorted(k for k in then.keys() & now.keys() if then[k][0] != now[k][0])
+                    dropped, added = sorted(then.keys() - now.keys()), sorted(now.keys() - then.keys())
+                    if not (changed or dropped or added):
+                        continue
+                    parts = [f"{t.symbol} changed"] if t.symbol in changed else []
+                    if others := [k for k in changed if k != t.symbol]:
+                        parts.append(f"{'it also' if parts else t.symbol} depends on changed {', '.join(others)}")
+                    if dropped:
+                        parts.append(f"no longer reaches {', '.join(dropped)}")
+                    if added:
+                        parts.append(f"now reaches {', '.join(added)}")
+                    report.add(f"{path}: {'; '.join(parts)}", 1)
+                    changed += added
                     if show_diff:
-                        for d in difflib.unified_diff(ast.get_source_segment(old_source, old).splitlines(),
-                                                      ast.get_source_segment(new_source, new).splitlines(),
-                                                      f"{rev[:8]}:{path}", path, lineterm=""):
-                            report.add(d, 2)
-        tracked_names = {(t.path, t.symbol) for t in python_tracked}
+                        for k in changed:
+                            report.add(f"{k}:", 2)
+                            for d in difflib.unified_diff(segments(old_source, then.get(k, ("", []))[1]),
+                                                          segments(new_source, now.get(k, ("", []))[1]),
+                                                          f"{rev[:8]}:{path}", path, lineterm=""):
+                                report.add(d, 3)
+                listed = True
+        tracked_names = {(t.path, t.symbol) for t in python}
         for change in diff:
             if not (change.new.startswith("backend/") and change.new.endswith(".py")) or change.new not in now_files:
                 continue
@@ -750,9 +1206,10 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("check", "changes"))
-    parser.add_argument("--base", help="base branch, such as origin/main. check: revisions must be on it "
-                                       "(default HEAD). changes: report since the merge base with it "
-                                       "instead of since each sync record's revision.")
+    parser.add_argument("--base", help="base branch, such as origin/main. check: revisions must be on it and "
+                                       "tracked functions may not leave the table since the merge base with it "
+                                       "(default HEAD). changes: report since the merge base with it instead of "
+                                       "since each sync record's revision.")
     parser.add_argument("--diff", action="store_true", help="changes: show replaced SQL and changed Python definitions")
     parser.add_argument("--repo", default=Path(__file__).resolve().parents[1], type=Path,
                         help="repository to check (default: this one)")

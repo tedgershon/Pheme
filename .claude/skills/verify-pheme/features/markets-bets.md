@@ -29,8 +29,25 @@ by `admin`, so the `user` fixture is not its creator.
   `backend/services/market_slugs.py`, `backend/market_linter.py`;
   `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
   `frontend/src/lib/query/mutations/bets.ts`,
-  `frontend/src/lib/query/mutations/markets.ts`; the `place_bet` function in
-  `supabase/migrations/`.
+  `frontend/src/lib/query/mutations/markets.ts`,
+  `frontend/src/lib/query/queries/markets.ts`; browsing:
+  `frontend/src/components/hottest-market.tsx`,
+  `frontend/src/components/market-card.tsx`,
+  `frontend/src/components/market-outcomes.tsx`,
+  `frontend/src/components/probability-chart.tsx`,
+  `frontend/src/components/close-countdown.tsx`,
+  `frontend/src/components/fire-icon.tsx`,
+  `frontend/src/components/trending-markets.tsx`,
+  `frontend/src/lib/market-paths.ts`, `frontend/src/lib/filter-paths.ts`;
+  topics: `frontend/src/components/category-chip.tsx`,
+  `frontend/src/components/category-filter.tsx`,
+  `frontend/src/components/category-picker.tsx`,
+  `frontend/src/components/market-topic-badges.tsx`,
+  `frontend/src/components/topic-menu.tsx`, `frontend/src/lib/constants.ts`;
+  proposals: `frontend/src/lib/market-form.ts`,
+  `frontend/src/lib/market-guidelines.ts`,
+  `frontend/src/components/guidelines-reference.tsx`; the `place_bet`
+  function in `supabase/migrations/`.
 - **Fixtures.** `seedMarket({ status, creatorRole })`, `seedBet(market, { role,
   side, amount })`, `getBalance(role)`, `apiAs`; `support/market-wizard.ts`
   for the create form and `support/filter-paths.ts`,

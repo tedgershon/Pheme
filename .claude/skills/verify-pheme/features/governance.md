@@ -33,8 +33,16 @@ for which states and viewers apply.
   transitions), `backend/routers/markets.py` (resolve, dispute, community
   resolution), `backend/routers/resolution.py`, `backend/routers/admin.py`;
   `frontend/src/app/markets/[id]/detail-client.tsx`,
-  `frontend/src/app/resolutions/`, `frontend/src/app/admin/`; settlement and
-  governance functions in `supabase/migrations/`.
+  `frontend/src/app/resolutions/`, `frontend/src/app/admin/`,
+  `frontend/src/components/dispute-concern-form.tsx`,
+  `frontend/src/components/pending-resolution-list.tsx`,
+  `frontend/src/components/admin-dispute-submissions.tsx`,
+  `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
+  `frontend/src/lib/query/queries/markets.ts` (resolution reads),
+  `frontend/src/lib/query/mutations/markets.ts` (proposals, disputes, votes),
+  `frontend/src/lib/query/queries/admin.ts`,
+  `frontend/src/lib/query/mutations/admin.ts`; settlement and governance
+  functions in `supabase/migrations/`.
 - **Fixtures.** `marketIn` from `frontend/e2e/controls/market-states.ts`
   builds `open`, `closed`, `resolved`, `proposed`, `disputed`, `community`
   and `admin_review` markets with real bettors, disputers and voters made

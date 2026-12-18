@@ -28,10 +28,20 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
 - **Source.** `backend/routers/auth.py` (`/claim-daily`),
   `backend/routers/rewards.py`, `backend/routers/leaderboard.py`,
   `backend/services/leaderboard_badges.py`;
-  `frontend/src/components/daily-claim-modal.tsx`,
+  daily claim: `frontend/src/components/daily-claim-modal.tsx`,
   `frontend/src/components/daily-claim-banner.tsx`,
-  `frontend/src/app/rewards/`, `frontend/src/app/leaderboard/`,
-  `frontend/src/lib/query/mutations/rewards.ts`; the claim, streak and
+  `frontend/src/lib/daily-claim.ts`, `frontend/src/lib/use-first-visit-today.ts`,
+  `frontend/src/lib/query/mutations/auth.ts` (`useClaimDaily`); streaks:
+  `frontend/src/components/streak-pill.tsx`, `frontend/src/lib/streak.ts`;
+  rewards: `frontend/src/app/rewards/`, `frontend/src/components/badge.tsx`,
+  `frontend/src/components/badge-art.tsx`, `frontend/src/components/badge-icon.tsx`,
+  `frontend/src/components/profile-badges.tsx`,
+  `frontend/src/lib/query/queries/rewards.ts`,
+  `frontend/src/lib/query/mutations/rewards.ts`; leaderboard:
+  `frontend/src/app/leaderboard/`,
+  `frontend/src/components/leaderboard-highlights.tsx`,
+  `frontend/src/components/weekly-leaderboard.tsx`, `frontend/src/lib/points.ts`,
+  `frontend/src/lib/query/queries/leaderboard.ts`; the claim, streak and
   points functions in `supabase/migrations/`.
 - **Fixtures.** `setBalance` and `getBalance`, `resetDailyClaim`,
   `claimPopup`; `daily-claim/helpers.ts` (`popup`, `countClaimRequests`,

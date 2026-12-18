@@ -183,7 +183,8 @@ Before opening a PR, run `python scripts/skill_upkeep.py check` and
 `python scripts/skill_upkeep.py changes --base origin/main` from the
 repository root. They need only Git; in a fork clone, use `upstream/main`.
 `check` fails when the change moves, deletes or replaces a file, function or
-migration that a verification skill cites. `changes` lists the skill files
+migration that a verification skill cites, or stops tracking a settlement
+function without retiring it. `changes` lists the skill files
 and settlement properties the change affects; follow that skill's `UPKEEP.md`
 for each one. For changes to `scripts/skill_upkeep.py`, run
 `python scripts/test_skill_upkeep.py`, which builds temporary Git histories.

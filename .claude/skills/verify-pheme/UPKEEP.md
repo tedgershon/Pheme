@@ -40,10 +40,15 @@ Each row ends a pass with one status:
    `changes` (catch-up) or `changes --base origin/main` (in a change). For
    this skill, `changes` prints:
    - for each file of the skill, the changed paths it cites, with renames
-     shown as `old -> new` and marked when the cited path itself moved;
+     shown as `old -> new` and marked when the cited path itself moved.
+     Citations are read from the file as it is now and as it was at the
+     revision. A change covered only by a citation removed since then is
+     marked, and the removed citations are listed under `No longer cites`;
    - the commits in the range that touch them;
-   - added user-facing files that no feature cites: pages, feature folders,
-     components, routers and browser folders.
+   - source files added or changed in the range that no feature cites:
+     pages, feature folders, components, `frontend/src/lib/` modules, routers, services
+     and browser folders. Each one is either a missing citation or shared
+     code.
    A full pass takes every row, listed or not.
 2. **Bring each listed file in line with the source.**
    - **Moves.** Replace each moved path with its new path in every file that
@@ -56,6 +61,12 @@ Each row ends a pass with one status:
    - **Changed source.** Read the diff and the commits. Check every section
      of the feature file against the code: sub-features, user steps, source,
      fixtures, fast checks, browser folders and the observable result.
+   - **Uncited source.** Cite each module that implements the area in the
+     feature's **Source** bullet. If it is shared, for example `frontend/src/lib/api.ts`,
+     rerun the features that use it.
+   - **Removed citations.** Removing a citation never removes its feature from
+     the pass that follows. Keep driving that feature until the citation's
+     code is gone or cited elsewhere.
    - `python scripts/skill_upkeep.py check` must pass afterwards.
 3. **Drive each listed row on a disposable stack.** Follow SKILL.md sections
    4 and 5 (doctor and launch), then `pnpm e2e e2e/smoke/`. Then run the
@@ -94,10 +105,11 @@ Each row ends a pass with one status:
 5. **Record** each row in the sync record below:
    - its status, revision and one line of evidence: the mode, the commands
      and the summary line Playwright printed;
-   - for the revision, the `main` commit that the verified checkout started
-     from, `git merge-base origin/main HEAD`. Never use a branch commit,
-     because a squash merge removes it, and `check` refuses a revision that
-     is not on `main`;
+   - for the revision, the full commit ID of the `main` commit the verified
+     checkout started from, as `git merge-base origin/main HEAD` prints it.
+     `check` refuses anything else: a branch, tag, `HEAD` or `HEAD~1` would
+     move on to later commits, an abbreviated ID can become ambiguous, and a
+     squash merge removes branch commits;
    - for a `blocked` row, its revision unchanged;
    - for a `bug`, link its issue.
    Keep credentials, storage state and real account identifiers out of the
@@ -119,11 +131,11 @@ Not verified:
 
 | File | Status | Revision | Evidence |
 | --- | --- | --- | --- |
-| [SKILL.md](SKILL.md) | in-sync | `edcedbdf` | Full pass, 2026-12-17: `verify_stack.py start` applied 17 of 17 migrations; `pnpm e2e:prod`, whole suite: 466 passed, 14 failed after a teardown timeout left a market behind; those 4 files on a fresh project: 123 passed; `verify_stack.py stop` left no containers or volumes. |
-| [features/session-roles.md](features/session-roles.md) | in-sync | `edcedbdf` | Full pass: every folder passed, `controls/` on the fresh-project rerun. pytest 690 passed, Vitest 97 passed. |
-| [features/markets-bets.md](features/markets-bets.md) | in-sync | `edcedbdf` | Full pass: every folder passed, `trending/` and `controls/market-detail.spec.ts` on the rerun. pytest 233 passed, Vitest 213 passed; SQL tests passed in the harness. |
-| [features/governance.md](features/governance.md) | in-sync | `edcedbdf` | Full pass: every folder passed, the two `controls/` specs on the rerun. pytest 60 passed, Vitest 21 passed; SQL tests and the settlement replay passed in the harness. |
-| [features/wallet-rewards.md](features/wallet-rewards.md) | in-sync | `edcedbdf` | Full pass: every folder passed. pytest 110 passed, Vitest 54 passed; SQL tests passed in the harness. |
-| [features/portfolio.md](features/portfolio.md) | in-sync | `edcedbdf` | Full pass: every folder passed. pytest 405 passed, Vitest 15 passed. |
-| [features/notifications.md](features/notifications.md) | in-sync | `edcedbdf` | Full pass: every folder passed. pytest 392 passed, Vitest 14 passed; SQL tests passed in the harness. |
-| [features/contact.md](features/contact.md) | in-sync | `edcedbdf` | Full pass: every folder passed, delivering to the fresh project's test inbox. pytest 31 passed, Vitest 12 passed. |
+| [SKILL.md](SKILL.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass, 2026-12-17: `verify_stack.py start` applied 17 of 17 migrations; `pnpm e2e:prod`, whole suite: 466 passed, 14 failed after a teardown timeout left a market behind; those 4 files on a fresh project: 123 passed; `verify_stack.py stop` left no containers or volumes. |
+| [features/session-roles.md](features/session-roles.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed, `controls/` on the fresh-project rerun. pytest 690 passed, Vitest 97 passed. |
+| [features/markets-bets.md](features/markets-bets.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed, `trending/` and `controls/market-detail.spec.ts` on the rerun. pytest 233 passed, Vitest 213 passed; SQL tests passed in the harness. |
+| [features/governance.md](features/governance.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed, the two `controls/` specs on the rerun. pytest 60 passed, Vitest 21 passed; SQL tests and the settlement replay passed in the harness. |
+| [features/wallet-rewards.md](features/wallet-rewards.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed. pytest 110 passed, Vitest 54 passed; SQL tests passed in the harness. |
+| [features/portfolio.md](features/portfolio.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed. pytest 405 passed, Vitest 15 passed. |
+| [features/notifications.md](features/notifications.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed. pytest 392 passed, Vitest 14 passed; SQL tests passed in the harness. |
+| [features/contact.md](features/contact.md) | in-sync | `edcedbdf8704a66da7dcca9abdb472023ed7162c` | Full pass: every folder passed, delivering to the fresh project's test inbox. pytest 31 passed, Vitest 12 passed. |
