@@ -50,9 +50,11 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
      function, with the effective definition before it and (`--diff`) the
      difference between the two. A function is its name and argument types,
      so a new overload is listed as an overload, not a replacement;
-   - statements the scanner cannot resolve that may redefine one, such as
-     dynamic SQL in a `DO` block or a declaration that uses an unqualified
-     name or a column-derived type. Read each one;
+   - statements the scanner cannot resolve that may redefine one. For
+     example, check the migration's search path for an unqualified name,
+     or look up the column type for a `%TYPE` parameter. Compare the
+     schema and input types with Tracked code before deciding whether
+     the migration replaces the function or adds an overload;
    - new migrations that call a tracked function or change a settlement
      table or its triggers;
    - tracked Python names whose definition, or anything they reach in their

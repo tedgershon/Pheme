@@ -196,12 +196,15 @@ first function (Tracked code, below).
 
 ### Tracked code
 
-Each function and value the model describes, and where it is defined. A SQL
-function is named with its argument types, as PostgreSQL identifies it, so a
-new overload is not taken for it. Its definition is the effective one: across
-`supabase/migrations/` in file-name order, the last statement that creates it
-or alters it (other than `OWNER TO`). Comments and quoted text do not count,
-and a declaration may span lines. Python rows cite the module where the
+Each row names a function or value and its definition. SQL rows include
+input types to distinguish overloads. The scanner recognizes the current
+settlement types (`uuid`, `text`, `boolean`, `timestamp with time zone`),
+including `bool` and `timestamptz`. It reads bare types and Pheme's `p_`
+parameter names. Other forms for a tracked name require review.
+
+In `supabase/migrations/` file-name order, cite the last statement that
+creates or alters the function (other than `OWNER TO`). Declarations can
+span lines. Python rows cite the module where the
 function or value is defined. If it moves, update the path even when the
 old module still imports it.
 

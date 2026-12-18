@@ -523,44 +523,29 @@ def split_top(text: str, sep: str = ",") -> list[str]:
     return parts
 
 
-ARG_MODES = {"in", "out", "inout", "variadic"}
-TYPE_STARTS = {"uuid", "text", "integer", "int", "int2", "int4", "int8", "smallint", "bigint", "numeric",
-               "decimal", "real", "double", "float", "float4", "float8", "boolean", "bool", "json", "jsonb",
-               "timestamp", "timestamptz", "time", "timetz", "date", "interval", "character", "char",
-               "varchar", "bpchar", "bytea", "bit", "money", "inet", "cidr", "xml", "oid", "regclass", "void",
-               "record", "anyelement", "anyarray", "setof"}
-TYPE_ALIASES = {"int": "integer", "int4": "integer", "int2": "smallint", "int8": "bigint", "bool": "boolean",
-                "timestamptz": "timestamp with time zone", "timestamp": "timestamp without time zone",
-                "timetz": "time with time zone", "time": "time without time zone",
-                "varchar": "character varying", "char": "character", "bpchar": "character",
-                "float": "double precision", "float8": "double precision", "float4": "real", "decimal": "numeric"}
-TYPE_TOKEN = re.compile(r'"(?:[^"]|"")+"|\[[^\]]*\]|\([^)]*\)|[^\s"\[(]+')
+# Only infer overloads for the input types used by the settlement migrations.
+SETTLEMENT_TYPES = {"uuid", "text", "boolean", "timestamp with time zone"}
+TYPE_ALIASES = {"bool": "boolean", "timestamptz": "timestamp with time zone"}
 
 
 def normalize_type(text: str) -> str:
-    text = re.sub(r'"((?:[^"]|"")+)"', lambda m: m.group(1).replace('""', '"'), text).lower()
-    text = re.sub(r"\([^)]*\)", "", text)                       # length and precision modifiers
-    arrays = len(re.findall(r"\[[^\]]*\]", text))
-    text = " ".join(re.sub(r"\[[^\]]*\]", " ", text).split())
-    text = re.sub(r"^(public|pg_catalog)\s*\.\s*", "", text)
-    return TYPE_ALIASES.get(text, text) + "[]" * arrays
+    text = re.sub(r"^pg_catalog\s*\.\s*", "", text.strip(), flags=re.IGNORECASE)
+    if re.fullmatch(r'"[a-z]+"', text):
+        text = text[1:-1]
+    elif '"' not in text:
+        text = " ".join(text.lower().split())
+    return TYPE_ALIASES.get(text, text)
 
 
 def signature(args: str) -> tuple[str, ...]:
-    """The input argument types of a function's argument list, as PostgreSQL identifies it."""
+    """Read bare types and Pheme's named inputs, retaining unknown forms for review."""
+    if not args.strip():
+        return ()
     types = []
     for arg in split_top(args):
-        arg = re.split(r"\s+DEFAULT\s+|\s*=\s*", arg.strip(), maxsplit=1, flags=re.IGNORECASE)[0]
-        tokens = TYPE_TOKEN.findall(arg)
-        mode = "in"
-        if tokens and tokens[0].lower() in ARG_MODES:
-            mode, tokens = tokens[0].lower(), tokens[1:]
-        if mode == "out" or not tokens:
-            continue
-        # "name type": a leading word that is not a type keyword names the argument.
-        if len(tokens) > 1 and tokens[0].strip('"').lower() not in TYPE_STARTS and tokens[1][0] not in "[(":
-            tokens = tokens[1:]
-        types.append(normalize_type(" ".join(tokens)))
+        arg = re.sub(r'^(?:IN\s+)?(?:"p_\w+"|p_\w+)\s+', "", arg.strip(), flags=re.IGNORECASE)
+        arg = re.sub(r"\s+DEFAULT\s+(?:true|false|null)$", "", arg, flags=re.IGNORECASE)
+        types.append(normalize_type(arg))
     return tuple(types)
 
 
@@ -621,9 +606,7 @@ def sql_events(path: str, text: str) -> list[Event]:
             event("UNCLASSIFIED", words=frozenset(re.findall(r"[a-z_][a-z_0-9]*", code.lower())))
 
         def routine_event(kind, name, sig):
-            # Resolving an unqualified name or a column reference needs the
-            # database catalog and search path in effect at this statement.
-            if sig is not None and any("%" in arg for arg in sig):
+            if sig is not None and not SETTLEMENT_TYPES.issuperset(sig):
                 event("UNCLASSIFIED", name)
             elif "." not in name:
                 event("UNCLASSIFIED", name, sig)

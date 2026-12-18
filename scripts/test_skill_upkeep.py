@@ -435,10 +435,13 @@ class Upkeep(unittest.TestCase):
         self.assertIn("adds an overload private.settle_binary_market(uuid, text) beside tracked "
                       "private.settle_binary_market(uuid) at line 1", self.changes())
 
-    def test_unqualified_name_and_column_type_need_review(self):
+    def test_uncertain_sql_identity_needs_review(self):
         cases = (
             ("SET search_path TO private, public;\n" + SETTLE.replace('"private".', ""), 2),
             (SETTLE.replace('"p_market_id" "uuid"', "p_market_id public.markets.id%TYPE"), 1),
+            (SETTLE.replace('"p_market_id" "uuid"', "p_market_id uuid, p_fee numeric(10, 2) = 0"), 1),
+            (SETTLE.replace('"p_market_id" "uuid"', "p_market_id uuid, VARIADIC p_tags varchar(10)[]"), 1),
+            (SETTLE.replace('"p_market_id" "uuid"', 'p_market_id "UUID"'), 1),
         )
         for sql, line in cases:
             with self.subTest(sql=sql):
@@ -612,12 +615,13 @@ class Upkeep(unittest.TestCase):
 
 
 class SqlScanner(unittest.TestCase):
-    def test_signatures_follow_postgresql_identity(self):
+    def test_settlement_signature_spellings(self):
         cases = {
             '"p_market_id" "uuid", "p_outcome" "text"': ("uuid", "text"),
             "p_cutoff_date timestamptz, p_close boolean DEFAULT true": ("timestamp with time zone", "boolean"),
-            "IN a int, OUT b text, VARIADIC c varchar(10)[]": ("integer", "character varying[]"),
-            "timestamp with time zone, numeric(10, 2) = 0": ("timestamp with time zone", "numeric"),
+            "timestamp with time zone, bool": ("timestamp with time zone", "boolean"),
+            "IN p_market_id pg_catalog.uuid, p_outcome TEXT": ("uuid", "text"),
+            "": (),
         }
         for args, expected in cases.items():
             with self.subTest(args=args):
