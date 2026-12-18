@@ -92,17 +92,19 @@ def notify_market_closed(
     supabase: Client,
     market: dict,
 ):
-    """Send in-app notification when a market closes, prompting the creator to resolve.
+    """Send in-app notification when a market closes, naming the creator's next choices.
 
     Dedup is handled atomically by the unique index on
     (user_id, type, market_id) — no more query-then-insert race.
     """
     body = (
         f"Your market \"{market['title']}\" has just closed and is no longer accepting bets.\n\n"
-        "A 24-hour resolution period has begun. During this time, community members "
-        "can vote on the outcome. As the market creator, you can also propose a "
-        "resolution.\n\n"
-        "Please visit the market page to review the results and propose your resolution."
+        "No resolution has started yet. Choose how it is decided on the market page:\n"
+        "- Propose YES or NO. Others then have a 24-hour window to file concerns "
+        "before the outcome is final.\n"
+        "- Start community resolution. Community members then vote for 24 hours.\n\n"
+        "If you take neither step, an admin can propose an outcome once 72 hours "
+        "have passed since betting closed."
     )
 
     _create_market_notification(

@@ -413,3 +413,42 @@ def test_community_majority_includes_votes_beyond_api_limit():
         community_votes=[{"market_id": "m", "selected_outcome": v} for v in ["YES", "NO"] * 500 + ["NO"]],
     )
     assert msm.normalize_market_state(db, "m", now=now)["resolved_outcome"] == "NO"
+
+
+def test_close_notice_matches_the_closed_state_it_follows(monkeypatch):
+    """Closing starts no vote and no dispute window; the notice names the creator's choices."""
+    import notification_service
+
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        notification_service, "_create_market_notification", lambda **kwargs: sent.append(kwargs)
+    )
+    now = datetime.now(UTC)
+    db = FakeSupabase(
+        [
+            {
+                "id": "m",
+                "title": "Will it rain?",
+                "creator_id": "u1",
+                "status": "open",
+                "close_at": _iso(now - timedelta(minutes=1)),
+                # SQL may leave a legacy window behind; it must not start a vote.
+                "resolution_window_end": _iso(now - timedelta(hours=1)),
+            }
+        ]
+    )
+
+    market = msm.normalize_market_state(db, "m", now=now)
+
+    assert market["status"] == "closed"
+    assert market.get("proposed_outcome") is None
+    assert msm.apply_transition_rules(market, now + timedelta(days=2)) == []
+    (notice,) = sent
+    assert notice["notification_type"] == "market_closed"
+    body = notice["body"]
+    assert "No resolution has started yet" in body
+    assert "Propose YES or NO" in body
+    assert "24-hour window to file concerns" in body
+    assert "Start community resolution" in body
+    assert "72 hours" in body
+    assert "has begun" not in body
