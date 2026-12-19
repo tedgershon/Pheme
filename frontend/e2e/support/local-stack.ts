@@ -16,7 +16,6 @@ export interface LocalStack {
   supabaseUrl: string;
   anonKey: string;
   serviceRoleKey: string;
-  jwtSecret: string;
 }
 
 function assertLocal(url: string): string {
@@ -51,7 +50,6 @@ function readStatus(): LocalStack {
     supabaseUrl: assertLocal(status.API_URL ?? ""),
     anonKey: status.ANON_KEY,
     serviceRoleKey: status.SERVICE_ROLE_KEY,
-    jwtSecret: status.JWT_SECRET,
   };
   for (const [key, value] of Object.entries(stack)) {
     if (!value) throw new Error(`Local Supabase status is missing ${key}.`);
@@ -69,21 +67,18 @@ export function localStack(): LocalStack {
   if (
     env.E2E_SUPABASE_URL &&
     env.E2E_SUPABASE_ANON_KEY &&
-    env.E2E_SUPABASE_SERVICE_ROLE_KEY &&
-    env.E2E_SUPABASE_JWT_SECRET
+    env.E2E_SUPABASE_SERVICE_ROLE_KEY
   ) {
     return {
       supabaseUrl: assertLocal(env.E2E_SUPABASE_URL),
       anonKey: env.E2E_SUPABASE_ANON_KEY,
       serviceRoleKey: env.E2E_SUPABASE_SERVICE_ROLE_KEY,
-      jwtSecret: env.E2E_SUPABASE_JWT_SECRET,
     };
   }
   const stack = readStatus();
   env.E2E_SUPABASE_URL = stack.supabaseUrl;
   env.E2E_SUPABASE_ANON_KEY = stack.anonKey;
   env.E2E_SUPABASE_SERVICE_ROLE_KEY = stack.serviceRoleKey;
-  env.E2E_SUPABASE_JWT_SECRET = stack.jwtSecret;
   return stack;
 }
 

@@ -25,7 +25,7 @@ def configure(root=ROOT, mail="auto", replace=os.replace):
         raise SwitchError(
             "Expected the local Pheme API on port 45321; refusing to write credentials."
         )
-    for key in ("ANON_KEY", "SERVICE_ROLE_KEY", "JWT_SECRET"):
+    for key in ("ANON_KEY", "SERVICE_ROLE_KEY"):
         if not status.get(key):
             raise SwitchError(f"Local status is missing {key}; no files changed.")
     switch(
@@ -35,7 +35,6 @@ def configure(root=ROOT, mail="auto", replace=os.replace):
             "supabase_url": status["API_URL"],
             "supabase_key": status["ANON_KEY"],
             "supabase_service_role_key": status["SERVICE_ROLE_KEY"],
-            "supabase_jwt_secret": status["JWT_SECRET"],
         },
         frontend_updates={
             "NEXT_PUBLIC_SUPABASE_URL": status["API_URL"],

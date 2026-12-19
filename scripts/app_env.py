@@ -43,8 +43,9 @@ DATABASE_SETTINGS = {
     "supabase_url",
     "supabase_key",
     "supabase_service_role_key",
-    "supabase_jwt_secret",
 }
+# Backend settings that no longer exist. A switch deletes them from backend/.env.
+RETIRED_SETTINGS = {"supabase_jwt_secret"}
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SMTP_SECURITY = {"starttls", "ssl", "none"}
 MAIL_CHOICES = ("auto", "mailpit")
@@ -108,10 +109,16 @@ def read_env(path: Path) -> tuple[str, str]:
 _ASSIGNMENT = r"(?im)^[ \t]*{key}[ \t]*=.*$"
 
 
-def apply_updates(text: str, updates: dict[str, str]) -> str:
-    """Set each key, replacing its line (any case) or appending it; keep the rest."""
+def apply_updates(text: str, updates: dict[str, str | None]) -> str:
+    """Set each key, replacing its line (any case) or appending it; keep the rest.
+
+    A value of None deletes the key's lines instead.
+    """
     for key, value in updates.items():
         pattern = _ASSIGNMENT.format(key=re.escape(key))
+        if value is None:
+            text = re.sub(pattern + r"\n?", "", text)
+            continue
         line = f"{key}={value}"
         if re.search(pattern, text):
             text = re.sub(pattern, lambda _, replacement=line: replacement, text)
@@ -189,7 +196,7 @@ class Staged:
         return self.path.with_name(self.path.name + ".prev")
 
 
-def stage(root: Path, env: str, template: str, updates: dict[str, str]) -> Staged:
+def stage(root: Path, env: str, template: str, updates: dict[str, str | None]) -> Staged:
     """Merge updates into the current file, or its template, without writing."""
     path = root / env
     source = path if path.exists() else root / template
@@ -205,13 +212,11 @@ def stage(root: Path, env: str, template: str, updates: dict[str, str]) -> Stage
     return Staged(path, merged.replace("\n", eol).encode("utf-8"), original, parse_env(merged))
 
 
-def validate(backend: Staged, frontend: Staged, *, local: bool) -> None:
+def validate(backend: Staged, frontend: Staged) -> None:
     """Refuse a pair the applications could not start with, or that leaks a secret."""
     problems = []
     b, f = backend.values, frontend.values
     required = ["supabase_url", "supabase_key", "supabase_service_role_key"]
-    if local:
-        required.append("supabase_jwt_secret")
     problems += [f"backend {key} is empty" for key in required if not b.get(key)]
     if f.get("next_public_supabase_url") != b.get("supabase_url"):
         problems.append("the frontend and backend Supabase URLs differ")
@@ -220,9 +225,9 @@ def validate(backend: Staged, frontend: Staged, *, local: bool) -> None:
     if not f.get("next_public_api_url"):
         problems.append("frontend NEXT_PUBLIC_API_URL is empty")
 
-    private = [b.get("supabase_service_role_key"), b.get("supabase_jwt_secret")]
+    service_key = b.get("supabase_service_role_key")
     frontend_text = frontend.new.decode("utf-8")
-    if any(secret and secret in frontend_text for secret in private) or any(
+    if (service_key and service_key in frontend_text) or any(
         key.startswith("contact_") or key == "supabase_service_role_key" for key in f
     ):
         problems.append("a backend-only value would reach the frontend settings")
@@ -350,10 +355,10 @@ def switch(
     current = load_values(root / BACKEND_ENV)
     before = mail_mode(current)
     mail_changes = mail_updates(local, mail, current)
-    updates = {**backend_updates, **mail_changes}
+    updates = {**dict.fromkeys(RETIRED_SETTINGS), **backend_updates, **mail_changes}
     backend = stage(root, BACKEND_ENV, BACKEND_TEMPLATE, updates)
     frontend = stage(root, FRONTEND_ENV, FRONTEND_TEMPLATE, frontend_updates)
-    validate(backend, frontend, local=local)
+    validate(backend, frontend)
     publish([backend, frontend], root, replace)
     after = mail_mode(backend.values)
     if mail_changes:
