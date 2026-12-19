@@ -77,7 +77,7 @@ def queue_api(monkeypatch):
     import routers.admin
 
     normalized = []
-    monkeypatch.setattr(routers.admin, "normalize_markets", lambda client: normalized.append(client))
+    monkeypatch.setattr(routers.admin, "advance_all_due_markets", lambda client: normalized.append(client))
 
     def build(rows, role="admin"):
         database = Database(rows)
@@ -149,7 +149,7 @@ def test_normalization_failure_fails_the_queue_request(queue_api, monkeypatch):
     def fail(_client):
         raise RuntimeError("transition failed")
 
-    monkeypatch.setattr(routers.admin, "normalize_markets", fail)
+    monkeypatch.setattr(routers.admin, "advance_all_due_markets", fail)
     api = queue_api({"markets": [MARKET]})
     client = TestClient(main.app, raise_server_exceptions=False)
     response = client.get("/api/admin/markets/admin-review", headers=api.client.headers)
