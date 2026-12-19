@@ -6,6 +6,17 @@ transitions) and the resolution functions in `supabase/migrations/`.
 
 Timed transitions are lazy. They run when a market is read through the API,
 not on a schedule, so a market can sit past a deadline until someone loads it.
+Each read applies the due transitions of the markets it reaches:
+
+- A market page, or an action on one market, applies that market's first.
+- `GET /api/markets` applies them to the markets it reads to build the
+  requested page, and reads no further. With `status`, the page holds markets
+  whose current status matches and `offset` counts only those: an open market
+  past its close time is closed, so it is listed under `closed`, not `open`.
+  The hot, top and trending lists apply them to the markets they return.
+- `GET /api/markets/resolutions` and the admin queue counts, dispute cases and
+  Resolve Markets list first apply every due transition in the database.
+  Approve New Markets applies them to every pending proposal.
 
 ## Decision tree
 
