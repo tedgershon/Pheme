@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -253,9 +253,53 @@ def normalize_market_state(
     return supabase.table("markets").select("*").eq("id", market_id).single().execute().data
 
 
+# The statuses a due transition can leave a market in, by its status before.
+# apply_transition_rules decides when one is due; the executors pick the target
+# (a disputed market whose vote is still running stays disputed).
+TRANSITION_TARGETS: dict[str, frozenset[str]] = {
+    "pending_review": frozenset({"denied"}),
+    "open": frozenset({"closed"}),
+    "pending_resolution": frozenset({"resolved", "admin_review"}),
+    "disputed": frozenset({"resolved", "admin_review"}),
+}
+
 # IDs per lookup: PostgREST returns at most 1,000 rows, and every ID lengthens
 # the request URL.
 ID_BATCH_SIZE = 100
+
+
+def statuses_crossing(listed: Collection[str]) -> frozenset[str]:
+    """Statuses whose due transitions can move a market into or out of ``listed``.
+
+    Pure: a listing filtered to ``listed`` changes membership only through due
+    markets in these statuses.
+    """
+    return frozenset(
+        source
+        for source, targets in TRANSITION_TARGETS.items()
+        if any((source in listed) != (target in listed) for target in targets)
+    )
+
+
+def due_filters(status: str, now: datetime) -> list[Callable[[Any], Any]]:
+    """Filters for a markets query that together find every market in ``status``
+    whose transition may be due at ``now``; apply each to a fresh query.
+
+    A superset for ``due_markets`` to decide: a disputed market's vote deadline
+    is on its dispute, so every disputed market matches. A status without timed
+    transitions gets no filter.
+    """
+    at = now.isoformat()
+    if status in ("pending_review", "open"):
+        return [lambda query: query.eq("status", status).lte("close_at", at)]
+    if status == "pending_resolution":
+        return [
+            lambda query: query.eq("status", status).not_.is_("proposed_outcome", "null").lte("dispute_deadline", at),
+            lambda query: query.eq("status", status).is_("proposed_outcome", "null").lte("resolution_window_end", at),
+        ]
+    if status == "disputed":
+        return [lambda query: query.eq("status", status)]
+    return []
 
 
 def due_markets(supabase: Client, markets: Sequence[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
@@ -333,7 +377,7 @@ def _transition_candidate_pages(supabase: Client):
         query = (
             supabase.table("markets")
             .select("*")
-            .in_("status", ["pending_review", "open", "pending_resolution", "disputed"])
+            .in_("status", sorted(TRANSITION_TARGETS))
             .order("id")
             .limit(1000)
         )

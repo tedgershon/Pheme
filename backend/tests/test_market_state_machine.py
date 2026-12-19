@@ -4,6 +4,7 @@ import sys
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -490,6 +491,99 @@ def test_each_pass_reads_the_clock_once(monkeypatch, advance):
     assert clocks[0] == clocks[1]
 
 
+@pytest.mark.parametrize(
+    ("status", "proposal", "votes", "vote_running", "expected"),
+    [
+        ("pending_review", None, 0, False, "denied"),
+        ("open", None, 0, False, "closed"),
+        ("pending_resolution", "YES", 0, False, "resolved"),
+        ("pending_resolution", None, 3, False, "resolved"),
+        ("pending_resolution", None, 0, False, "admin_review"),
+        ("disputed", "YES", 3, False, "resolved"),
+        ("disputed", "YES", 0, False, "admin_review"),
+        ("disputed", "YES", 0, True, "disputed"),
+    ],
+)
+def test_transition_targets_cover_every_status_a_due_market_reaches(
+    monkeypatch, status, proposal, votes, vote_running, expected
+):
+    monkeypatch.setattr(msm, "notify_market_closed", lambda *_: None)
+    monkeypatch.setattr(msm, "notify_market_denied", lambda *_: None)
+    now = datetime.now(UTC)
+    past = _iso(now - timedelta(minutes=1))
+    db = FakeSupabase(
+        [{"id": "m", "status": status, "proposed_outcome": proposal, "close_at": past,
+          "dispute_deadline": past, "resolution_window_end": past, "review_notes": None}],
+        disputes=[{"id": "d", "market_id": "m",
+                   "voting_deadline": _iso(now + timedelta(hours=1)) if vote_running else past}],
+        resolution_votes=[{"dispute_id": "d", "selected_outcome": "YES"}] * votes,
+        community_votes=[{"market_id": "m", "selected_outcome": "YES"}] * votes,
+    )
+
+    assert msm.normalize_market_state(db, "m", now=now)["status"] == expected
+    assert expected in msm.TRANSITION_TARGETS[status] | {status}
+
+
+@pytest.mark.parametrize("status", ["closed", "resolved", "admin_review", "denied"])
+def test_statuses_without_targets_never_have_a_due_transition(status):
+    now = datetime.now(UTC)
+    past = _iso(now - timedelta(days=1))
+    market = {"status": status, "proposed_outcome": "YES", "close_at": past, "dispute_deadline": past,
+              "resolution_window_end": past}
+
+    assert status not in msm.TRANSITION_TARGETS
+    assert msm.apply_transition_rules(market, now) == []
+    assert msm.due_filters(status, now) == []
+
+
+class RowFilter:
+    """Applies the query calls that due_filters makes to a single row."""
+
+    def __init__(self):
+        self.tests = []
+        self._negate = False
+
+    @property
+    def not_(self):
+        self._negate = True
+        return self
+
+    def _add(self, test):
+        negate, self._negate = self._negate, False
+        self.tests.append(lambda row: test(row) != negate)
+        return self
+
+    def eq(self, key, value):
+        return self._add(lambda row: row.get(key) == value)
+
+    def is_(self, key, _null):
+        return self._add(lambda row: row.get(key) is None)
+
+    def lte(self, key, value):
+        # Like SQL, a null never satisfies the comparison.
+        return self._add(lambda row: row.get(key) is not None
+                         and msm.parse_timestamp(row[key]) <= msm.parse_timestamp(value))
+
+    def matches(self, row):
+        return all(test(row) for test in self.tests)
+
+
+def test_due_filters_find_exactly_the_markets_the_planner_finds_due():
+    now = datetime.now(UTC)
+    times = [None, _iso(now - timedelta(minutes=1)), _iso(now), _iso(now + timedelta(minutes=1))]
+    due_rows = 0
+    for status in msm.TRANSITION_TARGETS:
+        for proposal, close_at, dispute_deadline, window_end in product([None, "YES"], times, times, times):
+            row = {"status": status, "proposed_outcome": proposal, "close_at": close_at,
+                   "dispute_deadline": dispute_deadline, "resolution_window_end": window_end}
+            planned = bool(msm.apply_transition_rules(row, now))
+            found = any(narrow(RowFilter()).matches(row) for narrow in msm.due_filters(status, now))
+            due_rows += planned
+            # A disputed market's deadline is on its dispute, so every one is found.
+            assert found == (planned or status == "disputed"), row
+    assert due_rows
+
+
 def test_due_markets_reads_dispute_deadlines_once_for_the_batch():
     now = datetime.now(UTC)
     past, future = _iso(now - timedelta(minutes=1)), _iso(now + timedelta(hours=1))
@@ -510,6 +604,24 @@ def test_due_markets_reads_dispute_deadlines_once_for_the_batch():
     assert [market["id"] for market in msm.due_markets(db, markets, now)] == ["vote-ended", "expired"]
     assert tables == ["disputes"]
     assert db.rpc_calls == []
+
+
+@pytest.mark.parametrize(
+    ("listed", "crossing"),
+    [
+        ({"open"}, {"open"}),
+        ({"closed"}, {"open"}),
+        ({"pending_review"}, {"pending_review"}),
+        ({"denied"}, {"pending_review"}),
+        ({"resolved"}, {"pending_resolution", "disputed"}),
+        ({"admin_review"}, {"pending_resolution", "disputed"}),
+        # No transition moves a market between public and private statuses,
+        # so the default browse can page by database offset.
+        ({"pending_review", "denied"}, set()),
+    ],
+)
+def test_statuses_crossing_a_listing_filter(listed, crossing):
+    assert msm.statuses_crossing(listed) == crossing
 
 
 def test_community_majority_includes_votes_beyond_api_limit():

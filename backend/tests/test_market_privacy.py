@@ -13,13 +13,15 @@ from dependencies import get_supabase_client, get_supabase_service_client
 from routers import admin, markets
 from services import market_state_machine
 
+PAST = "2026-01-01T00:00:00+00:00"
+
 
 class Query:
     def __init__(self, database, table):
         self.database, self.table = database, table
         self.predicates = []
         self.negated = False
-        self.sort = None
+        self.sort = []
         self.window = None
         self.one = False
 
@@ -32,6 +34,15 @@ class Query:
 
     def contains(self, field, values):
         self.predicates.append(lambda row: set(values) <= set(row.get(field) or ()))
+        return self
+
+    # Timestamps compare as text: every fixture value has the same format.
+    def gte(self, field, value):
+        self.predicates.append(lambda row: row.get(field) is not None and row[field] >= value)
+        return self
+
+    def lte(self, field, value):
+        self.predicates.append(lambda row: row.get(field) is not None and row[field] <= value)
         return self
 
     @property
@@ -52,7 +63,7 @@ class Query:
         return self
 
     def order(self, field, desc=False):
-        self.sort = (field, desc)
+        self.sort.append((field, desc))
         return self
 
     def range(self, start, end):
@@ -69,8 +80,8 @@ class Query:
     def execute(self):
         rows = [dict(row) for row in self.database.rows[self.table]
                 if all(predicate(row) for predicate in self.predicates)]
-        if self.sort:
-            field, desc = self.sort
+        # Later keys break ties, so sort by them first; Python's sort is stable.
+        for field, desc in reversed(self.sort):
             rows.sort(key=lambda row: row.get(field) or "", reverse=desc)
         if self.window:
             rows = rows[self.window]
@@ -105,13 +116,39 @@ def privacy_api(monkeypatch):
     database.auth = SimpleNamespace(get_user=lambda token: SimpleNamespace(
         user=SimpleNamespace(id=token) if token in {p["id"] for p in profiles} else None))
     database.postgrest = SimpleNamespace(auth=Mock())
-    # Spy on the privileged selected path; the real state machine runs.
+    database.transitions = []
+
+    def rpc(name, params):
+        # The two timed transitions these listings reach, with their SQL guard.
+        market = next(row for row in rows if row["id"] == params["p_market_id"])
+        before, after = {"close_expired_market": ("open", "closed"),
+                         "expire_market_proposal": ("pending_review", "denied")}[name]
+        assert market["status"] == before, f"{name} refused {market['id']}"
+        market["status"] = after
+        database.transitions.append(market["id"])
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=None))
+
+    database.rpc = rpc
+    monkeypatch.setattr(market_state_machine, "notify_market_closed", lambda *_: None)
+    monkeypatch.setattr(market_state_machine, "notify_market_denied", lambda *_: None)
+    # Spies on the entry points that read or write with the service client;
+    # the real state machine runs behind them.
     selected = Mock(side_effect=market_state_machine.advance_selected_markets)
+    planned = Mock(side_effect=market_state_machine.due_markets)
+    advanced = Mock(side_effect=market_state_machine.advance_market_rows)
     monkeypatch.setattr(markets, "advance_selected_markets", selected)
     monkeypatch.setattr(admin, "advance_selected_markets", selected)
+    monkeypatch.setattr(markets, "due_markets", planned)
+    monkeypatch.setattr(markets, "advance_market_rows", advanced)
     monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
     with TestClient(main.app) as client:
-        yield SimpleNamespace(client=client, database=database, selected=selected)
+        yield SimpleNamespace(client=client, database=database, selected=selected, planned=planned, advanced=advanced)
+
+
+def service_market_ids(privacy_api):
+    """IDs of every market the list route handed to a service-client helper."""
+    calls = privacy_api.planned.call_args_list + privacy_api.advanced.call_args_list
+    return [market["id"] for call in calls for market in call.args[1]]
 
 
 def headers(user):
@@ -147,17 +184,17 @@ def test_explicit_private_list_filters_enforce_visibility(privacy_api, status, u
     response = privacy_api.client.get(f"/api/markets?status={status}&category=General", headers=headers(user))
     if user == "invalid":
         assert response.status_code == 401
-        privacy_api.selected.assert_not_called()
+        assert service_market_ids(privacy_api) == []
         return
     assert response.status_code == 200
     owners = {row["creator_id"] for row in response.json()}
     expected = {"a", "b", "admin", "super"} if user in {"admin", "super"} else {user} if user in {"a", "b"} else set()
     assert owners == expected
     if user is None:
-        privacy_api.selected.assert_not_called()
+        assert service_market_ids(privacy_api) == []
     elif user in {"a", "b"}:
-        selected = [market_id for call in privacy_api.selected.call_args_list for market_id in call.args[1]]
-        assert selected and all(market_id.startswith(f"{user}-") for market_id in selected)
+        market_ids = service_market_ids(privacy_api)
+        assert market_ids and all(market_id.startswith(f"{user}-") for market_id in market_ids)
 
 
 def test_owner_scope_applies_before_pagination(privacy_api):
@@ -166,12 +203,119 @@ def test_owner_scope_applies_before_pagination(privacy_api):
     assert privacy_api.client.get("/api/markets?status=denied&limit=1&offset=1", headers=headers("b")).json() == []
 
 
+def replace_markets(privacy_api, *markets):
+    """Make these the only markets, newest first in the order given; open and unexpired unless set."""
+    rows = privacy_api.database.rows["markets"]
+    template = next(row for row in rows if row["id"] == "a-open")
+    rows[:] = [
+        {**template, "slug": market["id"], "created_at": f"2026-03-{20 - index:02}T00:00:00+00:00", **market}
+        for index, market in enumerate(markets)
+    ]
+
+
+def ids(response):
+    assert response.status_code == 200, response.text
+    return [market["id"] for market in response.json()]
+
+
+def test_expired_first_candidate_closes_without_emptying_the_page(privacy_api):
+    replace_markets(privacy_api, {"id": "expired", "close_at": PAST}, {"id": "live-1"}, {"id": "live-2"})
+
+    def page(offset):
+        return ids(privacy_api.client.get(f"/api/markets?status=open&limit=1&offset={offset}"))
+
+    assert page(0) == ["live-1"]
+    assert privacy_api.database.transitions == ["expired"]
+    assert page(1) == ["live-2"]
+    assert page(2) == []
+
+
+def test_later_page_counts_markets_in_their_current_state(privacy_api):
+    # Requested first, the second page still counts past the market that closes.
+    replace_markets(privacy_api, {"id": "expired", "close_at": PAST}, {"id": "live-1"}, {"id": "live-2"})
+
+    assert ids(privacy_api.client.get("/api/markets?status=open&limit=1&offset=1")) == ["live-2"]
+
+
+@pytest.mark.parametrize("shared", [{}, {"created_at": "2026-03-01T00:00:00+00:00"}], ids=["newest-first", "tied-by-id"])
+def test_page_advances_no_market_after_its_last_one(privacy_api, shared):
+    replace_markets(
+        privacy_api,
+        {"id": "a-expired", "close_at": PAST, **shared}, {"id": "b-live", **shared},
+        {"id": "c-expired", "close_at": PAST, **shared},
+    )
+
+    assert ids(privacy_api.client.get("/api/markets?status=open&limit=1")) == ["b-live"]
+    # The market after the page waits for a request that reaches it.
+    assert privacy_api.database.transitions == ["a-expired"]
+    assert ids(privacy_api.client.get("/api/markets?status=open&limit=1&offset=1")) == []
+    assert privacy_api.database.transitions == ["a-expired", "c-expired"]
+
+
+def test_status_filter_counts_a_market_its_transition_moves_in(privacy_api):
+    replace_markets(
+        privacy_api,
+        {"id": "expired", "close_at": PAST}, {"id": "live"}, {"id": "closed", "status": "closed", "close_at": PAST},
+    )
+
+    assert ids(privacy_api.client.get("/api/markets?status=closed")) == ["expired", "closed"]
+    # Only an open market whose close time has passed is read as a candidate.
+    assert [market["id"] for call in privacy_api.planned.call_args_list for market in call.args[1]] == ["expired"]
+
+
+def test_filling_a_short_page_advances_only_the_markets_it_needs(privacy_api):
+    replace_markets(privacy_api, *({"id": f"expired-{index}", "close_at": PAST} for index in range(1, 5)))
+
+    assert ids(privacy_api.client.get("/api/markets?status=closed&limit=1&offset=1")) == ["expired-2"]
+    assert privacy_api.database.transitions == ["expired-1", "expired-2"]
+
+
+@pytest.mark.parametrize(("status", "expected"), [("open", ["live"]), ("closed", ["expired"])])
+def test_page_survives_another_request_closing_a_market_while_it_is_built(privacy_api, monkeypatch, status, expected):
+    replace_markets(privacy_api, {"id": "expired", "close_at": PAST}, {"id": "live"})
+    due_filters = market_state_machine.due_filters
+
+    def close_before_the_due_check(*args):
+        # The page has been read by now, and the due check has not run yet.
+        privacy_api.database.rows["markets"][0]["status"] = "closed"
+        return due_filters(*args)
+
+    monkeypatch.setattr(markets, "due_filters", close_before_the_due_check)
+
+    assert ids(privacy_api.client.get(f"/api/markets?status={status}&limit=1")) == expected
+
+
+def test_default_browse_pages_by_database_offset(privacy_api):
+    # Transitions keep a public market public, so only the page's rows advance.
+    replace_markets(
+        privacy_api, {"id": "expired-1", "close_at": PAST}, {"id": "expired-2", "close_at": PAST}, {"id": "live"},
+    )
+
+    response = privacy_api.client.get("/api/markets?limit=1&offset=1")
+
+    assert [(market["id"], market["status"]) for market in response.json()] == [("expired-2", "closed")]
+    assert privacy_api.database.transitions == ["expired-2"]
+
+
+@pytest.mark.parametrize("user", ["a", "admin"])
+def test_private_listing_advances_only_markets_the_caller_can_see(privacy_api, user):
+    for row in privacy_api.database.rows["markets"]:
+        if row["status"] == "pending_review":
+            row["close_at"] = PAST
+
+    response = privacy_api.client.get("/api/markets?status=denied", headers=headers(user))
+
+    owners = ["a"] if user == "a" else ["a", "b", "admin", "super"]
+    assert sorted(ids(response)) == sorted(f"{owner}-{status}" for owner in owners for status in ["pending_review", "denied"])
+    assert sorted(privacy_api.database.transitions) == sorted(f"{owner}-pending_review" for owner in owners)
+
+
 @pytest.mark.parametrize("user", [None, "invalid", "a", "b", "admin", "super"])
 def test_default_browse_excludes_private_markets_for_all_roles(privacy_api, user):
     response = privacy_api.client.get("/api/markets", headers=headers(user))
     if user == "invalid":
         assert response.status_code == 401
-        privacy_api.selected.assert_not_called()
+        assert service_market_ids(privacy_api) == []
         return
     assert response.status_code == 200
     assert len(response.json()) == 4

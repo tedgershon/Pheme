@@ -1,6 +1,8 @@
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from functools import partial
+from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -38,9 +40,13 @@ from schemas.market import (
 )
 from services.market_slugs import is_market_id
 from services.market_state_machine import (
+    advance_market_rows,
     advance_selected_markets,
+    due_filters,
+    due_markets,
     normalize_market_state,
     parse_timestamp,
+    statuses_crossing,
 )
 
 router = APIRouter(prefix="/api/markets", tags=["markets"])
@@ -98,6 +104,26 @@ def _can_read_market(market: dict, user: dict | None) -> bool:
     )
 
 
+# Rows per read of due candidates; below PostgREST's 1,000-row cap, so a short
+# read means there are no more.
+CANDIDATE_READ_SIZE = 500
+
+
+def _read_all(build: Callable[[], Any]) -> list[dict]:
+    """Every row of a query, read in ranges; ``build`` returns a fresh ordered query."""
+    rows: list[dict] = []
+    while True:
+        chunk = build().range(len(rows), len(rows) + CANDIDATE_READ_SIZE - 1).execute().data or []
+        rows += chunk
+        if len(chunk) < CANDIDATE_READ_SIZE:
+            return rows
+
+
+def _list_position(market: dict) -> tuple[timedelta, str]:
+    """Sort key matching the list's database order: newest first, then ID."""
+    return datetime.max.replace(tzinfo=UTC) - parse_timestamp(market["created_at"]), market["id"]
+
+
 @router.get("", response_model=list[MarketResponse])
 async def list_markets(
     market_status: str | None = Query(None, alias="status"),
@@ -119,36 +145,76 @@ async def list_markets(
         return []
     owner_only = private and current_user.get("role") not in {"admin", "super_admin"}
 
-    # Scope before normalization and pagination, including when the server key
-    # bypasses RLS. Only caller-visible IDs enter privileged normalization.
+    def is_listed(market: dict) -> bool:
+        status = market.get("status")
+        matches = status == market_status if market_status else status not in PRIVATE_STATUSES
+        return matches and _can_read_market(market, current_user)
+
+    # A page holds the markets whose current state matches the filter. Due
+    # markets in these statuses can move into or out of it (an expired open
+    # market is closed), so they are advanced before the page is final.
+    crossing = statuses_crossing({market_status} if market_status else PRIVATE_STATUSES)
+    now = datetime.now(tz=UTC)
+
+    # Scope every read with the caller's session before any privileged read,
+    # including when the server key bypasses RLS: only markets the caller can
+    # see are planned and advanced with the service client.
     with user_auth(supabase, token if current_user else None):
-        if private:
-            pending = supabase.table("markets").select("id").eq("status", "pending_review")
+
+        def scoped():
+            query = supabase.table("markets").select("*")
             if owner_only:
-                pending = pending.eq("creator_id", current_user["id"])
-            advance_selected_markets(service, [row["id"] for row in (pending.execute().data or [])])
+                query = query.eq("creator_id", current_user["id"])
+            if category:
+                query = query.contains("categories", [category])
+            return query
 
-        query = supabase.table("markets").select("*")
-        if market_status:
-            query = query.eq("status", market_status)
-        else:
-            query = query.not_.in_("status", sorted(PRIVATE_STATUSES))
-        if owner_only:
-            query = query.eq("creator_id", current_user["id"])
-        if category:
-            query = query.contains("categories", [category])
-        # The ID keeps pages stable when markets share a creation time.
-        result = (
-            query.order("created_at", desc=True)
-            .order("id")
-            .range(offset, offset + limit - 1)
-            .execute()
-        )
+        def ordered(query):
+            # The ID keeps pages stable when markets share a creation time.
+            return query.order("created_at", desc=True).order("id")
 
-        markets = _current_rows(result.data or [], service)
-        markets = [market for market in markets if _can_read_market(market, current_user)]
-        if market_status:
-            markets = [market for market in markets if market.get("status") == market_status]
+        def read_page() -> list[dict]:
+            query = scoped()
+            if market_status:
+                query = query.eq("status", market_status)
+            else:
+                query = query.not_.in_("status", sorted(PRIVATE_STATUSES))
+            return ordered(query).range(offset, offset + limit - 1).execute().data or []
+
+        def build_due_query(narrow, last: dict | None):
+            query = narrow(scoped())
+            if last is not None:
+                query = query.gte("created_at", last["created_at"])
+            return ordered(query)
+
+        def due_through(last: dict | None) -> list[dict]:
+            """Due markets in list order, up to the page's last market when it is full."""
+            rows = [
+                row
+                for status in crossing
+                for narrow in due_filters(status, now)
+                for row in _read_all(partial(build_due_query, narrow, last))
+                if last is None or _list_position(row) <= _list_position(last)
+            ]
+            return due_markets(service, sorted(rows, key=_list_position), now)
+
+        # Advance the due markets that can change which markets fill the page and
+        # read it again, until a check finds none and the page has not changed:
+        # another request may advance one between the two reads. Going a page at
+        # a time in list order leaves due markets after the page to later requests.
+        page = read_page()
+        attempted: set[str] = set()
+        while crossing:
+            due = [market for market in due_through(page[-1] if len(page) == limit else None)
+                   if market["id"] not in attempted]
+            for market in due[:limit]:
+                attempted.add(market["id"])
+                normalize_market_state(service, market["id"], now=now)
+            checked, page = page, read_page()
+            if not due and [market["id"] for market in page] == [market["id"] for market in checked]:
+                break
+
+        markets = [market for market in advance_market_rows(service, page, now) if is_listed(market)]
         return _attach_options(markets, supabase)
 
 
