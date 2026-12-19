@@ -2,6 +2,7 @@
 
 Real RLS checks run separately in supabase/tests/market_privacy.sql.
 """
+import re
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -14,6 +15,9 @@ from routers import admin, markets
 from services import market_state_machine
 
 PAST = "2026-01-01T00:00:00+00:00"
+FUTURE = "2099-01-01T00:00:00+00:00"
+# The (created_at, id) cursor the candidate traversal sends to PostgREST.
+CURSOR = re.compile(r'created_at\.lt\."([^"]+)",and\(created_at\.eq\."([^"]+)",id\.gt\."([^"]+)"\)')
 
 
 class Query:
@@ -25,7 +29,7 @@ class Query:
         self.window = None
         self.one = False
 
-    def select(self, *_args):
+    def select(self, *_args, **_count):
         return self
 
     def eq(self, field, value):
@@ -43,6 +47,12 @@ class Query:
 
     def lte(self, field, value):
         self.predicates.append(lambda row: row.get(field) is not None and row[field] <= value)
+        return self
+
+    def or_(self, filters):
+        before, tied, after_id = CURSOR.fullmatch(filters).groups()
+        self.predicates.append(
+            lambda row: row["created_at"] < before or (row["created_at"] == tied and row["id"] > after_id))
         return self
 
     @property
@@ -87,7 +97,9 @@ class Query:
             rows = rows[self.window]
         if self.one and not rows:
             raise APIError({"code": "PGRST116", "message": "No visible row", "details": None, "hint": None})
-        return SimpleNamespace(data=rows[0] if self.one else rows)
+        if self.table == "markets":
+            self.database.after_market_read(rows)
+        return SimpleNamespace(data=rows[0] if self.one else rows, count=len(rows))
 
 
 @pytest.fixture
@@ -111,7 +123,10 @@ def privacy_api(monkeypatch):
                 "close_at": "2099-01-01T00:00:00+00:00", "category": "All", "categories": ["All"],
                 "yes_pool_total": 0, "no_pool_total": 0, "market_type": "multichoice",
             })
-    database = SimpleNamespace(rows={"markets": rows, "profiles": profiles, "market_options": [], "transactions": [], "bets": []})
+    database = SimpleNamespace(rows={"markets": rows, "profiles": profiles, "market_options": [], "transactions": [], "bets": [],
+                                     "disputes": [], "resolution_votes": [], "community_votes": []})
+    # A test can act as another request between two of the route's reads.
+    database.after_market_read = lambda _rows: None
     database.table = lambda name: Query(database, name)
     database.auth = SimpleNamespace(get_user=lambda token: SimpleNamespace(
         user=SimpleNamespace(id=token) if token in {p["id"] for p in profiles} else None))
@@ -119,14 +134,20 @@ def privacy_api(monkeypatch):
     database.transitions = []
 
     def rpc(name, params):
-        # The two timed transitions these listings reach, with their SQL guard.
+        done = SimpleNamespace(execute=lambda: SimpleNamespace(data=None))
+        if name == "check_and_award_badges":
+            return done
+        # The timed transitions, with the status guard each SQL function has.
         market = next(row for row in rows if row["id"] == params["p_market_id"])
-        before, after = {"close_expired_market": ("open", "closed"),
-                         "expire_market_proposal": ("pending_review", "denied")}[name]
-        assert market["status"] == before, f"{name} refused {market['id']}"
+        before, after = {"close_expired_market": ({"open"}, "closed"),
+                         "expire_market_proposal": ({"pending_review"}, "denied"),
+                         "finalize_resolution": ({"pending_resolution", "disputed"}, "resolved"),
+                         "escalate_to_admin_review": ({"pending_resolution", "disputed"}, "admin_review")}[name]
+        if market["status"] not in before:
+            raise APIError({"code": "P0001", "message": f"{name} refused {market['id']}", "details": None, "hint": None})
         market["status"] = after
         database.transitions.append(market["id"])
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=None))
+        return done
 
     database.rpc = rpc
     monkeypatch.setattr(market_state_machine, "notify_market_closed", lambda *_: None)
@@ -270,19 +291,118 @@ def test_filling_a_short_page_advances_only_the_markets_it_needs(privacy_api):
     assert privacy_api.database.transitions == ["expired-1", "expired-2"]
 
 
-@pytest.mark.parametrize(("status", "expected"), [("open", ["live"]), ("closed", ["expired"])])
-def test_page_survives_another_request_closing_a_market_while_it_is_built(privacy_api, monkeypatch, status, expected):
-    replace_markets(privacy_api, {"id": "expired", "close_at": PAST}, {"id": "live"})
-    due_filters = market_state_machine.due_filters
+CLOSED = {"status": "closed", "close_at": PAST}
+EXPIRED = {"close_at": PAST}
 
-    def close_before_the_due_check(*args):
-        # The page has been read by now, and the due check has not run yet.
-        privacy_api.database.rows["markets"][0]["status"] = "closed"
-        return due_filters(*args)
 
-    monkeypatch.setattr(markets, "due_filters", close_before_the_due_check)
+@pytest.mark.parametrize(
+    ("markets_in_order", "query", "expected", "advanced"),
+    [
+        ([("a", CLOSED), ("b", EXPIRED), ("c", EXPIRED)], "limit=2", ["a", "b"], ["b"]),
+        ([("a", EXPIRED), ("b", CLOSED), ("c", EXPIRED), ("d", CLOSED)], "limit=2", ["a", "b"], ["a"]),
+        ([("a", CLOSED), ("b", EXPIRED), ("c", CLOSED), ("d", EXPIRED)], "limit=2&offset=1", ["b", "c"], ["b"]),
+        ([("a", CLOSED), ("b", CLOSED), ("c", EXPIRED)], "limit=1&offset=1", ["b"], []),
+    ],
+    ids=["short-page", "displaced-page", "offset", "already-full"],
+)
+def test_mixed_page_ignores_a_failing_transition_after_its_last_market(
+    privacy_api, markets_in_order, query, expected, advanced
+):
+    replace_markets(privacy_api, *({"id": name, **state} for name, state in markets_in_order))
+    rpc = privacy_api.database.rpc
 
-    assert ids(privacy_api.client.get(f"/api/markets?status={status}&limit=1")) == expected
+    def fail_past_the_page(name, params):
+        if params["p_market_id"] > expected[-1]:
+            raise APIError({"code": "XX000", "message": "database failure", "details": None, "hint": None})
+        return rpc(name, params)
+
+    privacy_api.database.rpc = fail_past_the_page
+
+    assert ids(privacy_api.client.get(f"/api/markets?status=closed&{query}")) == expected
+    assert privacy_api.database.transitions == advanced
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    # A proposal nobody disputed can only resolve, so admin review leaves it alone.
+    [("admin_review", ["vote"]), ("resolved", ["proposal"]), ("pending_resolution", [])],
+)
+def test_filter_advances_only_transitions_that_can_change_it(privacy_api, status, expected):
+    replace_markets(
+        privacy_api,
+        {"id": "proposal", "status": "pending_resolution", "proposed_outcome": "YES", "dispute_deadline": PAST},
+        {"id": "vote", "status": "pending_resolution", "resolution_window_end": PAST},
+        {"id": "open-expired", "close_at": PAST},
+    )
+
+    assert ids(privacy_api.client.get(f"/api/markets?status={status}")) == expected
+    assert privacy_api.database.transitions == (["vote"] if status == "admin_review" else ["proposal", "vote"])
+
+
+@pytest.mark.parametrize("tied", [False, True], ids=["newest-first", "tied-by-id"])
+@pytest.mark.parametrize("offset", [0, 50, 150])
+def test_small_page_reads_a_bounded_prefix_of_many_candidates(privacy_api, offset, tied):
+    replace_markets(privacy_api, *(
+        {"id": f"m{index:04}", "close_at": PAST,
+         "created_at": f"2026-03-01T00:00:00.{0 if tied else 999999 - index:06}+00:00"}
+        for index in range(1001)
+    ))
+
+    assert ids(privacy_api.client.get(f"/api/markets?status=closed&limit=1&offset={offset}")) == [f"m{offset:04}"]
+    assert privacy_api.database.transitions == [f"m{index:04}" for index in range(offset + 1)]
+    planned = [market["id"] for call in privacy_api.planned.call_args_list for market in call.args[1]]
+    assert len(planned) == len(set(planned)) <= offset + 100
+
+
+def test_market_leaving_between_candidate_reads_hides_no_other(privacy_api):
+    running = [f"m{index:04}" for index in range(500)]
+    replace_markets(privacy_api, *(
+        {"id": market_id, "status": "disputed", "created_at": "2026-03-01T00:00:00+00:00"}
+        for market_id in [*running, "m0500"]
+    ))
+    privacy_api.database.rows["disputes"] = [
+        *({"id": f"d-{m}", "market_id": m, "voting_deadline": FUTURE} for m in running),
+        {"id": "d-m0500", "market_id": "m0500", "voting_deadline": PAST},
+    ]
+
+    def close_after_the_first_candidates(rows):
+        if len(rows) > 1:
+            # An admin backroll can close a disputed market.
+            privacy_api.database.rows["markets"][0]["status"] = "closed"
+            privacy_api.database.after_market_read = lambda _rows: None
+
+    privacy_api.database.after_market_read = close_after_the_first_candidates
+
+    assert ids(privacy_api.client.get("/api/markets?status=admin_review&limit=1")) == ["m0500"]
+    assert privacy_api.database.transitions == ["m0500"]
+
+
+@pytest.mark.parametrize("reads", range(1, 11))
+@pytest.mark.parametrize(
+    ("status", "leaves", "possible"),
+    [
+        # The page's only market leaves, so the next live one takes its place.
+        ("open", "live-1", [["live-1"], ["live-2"]]),
+        # Another request applies the same transition first.
+        ("open", "expired-1", [["live-1"]]),
+        ("closed", "expired-1", [["expired-1"]]),
+        ("closed", "expired-2", [["expired-1"]]),
+    ],
+)
+def test_page_is_never_short_when_another_request_closes_a_market(privacy_api, status, leaves, possible, reads):
+    replace_markets(
+        privacy_api,
+        {"id": "expired-1", "close_at": PAST}, {"id": "live-1"}, {"id": "expired-2", "close_at": PAST}, {"id": "live-2"},
+    )
+    remaining = iter(range(reads, -1, -1))
+
+    def close_after_this_many_reads(_rows):
+        if next(remaining, 0) == 1:
+            next(row for row in privacy_api.database.rows["markets"] if row["id"] == leaves)["status"] = "closed"
+
+    privacy_api.database.after_market_read = close_after_this_many_reads
+
+    assert ids(privacy_api.client.get(f"/api/markets?status={status}&limit=1")) in possible
 
 
 def test_default_browse_pages_by_database_offset(privacy_api):

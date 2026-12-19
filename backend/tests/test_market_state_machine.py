@@ -520,20 +520,21 @@ def test_transition_targets_cover_every_status_a_due_market_reaches(
         community_votes=[{"market_id": "m", "selected_outcome": "YES"}] * votes,
     )
 
+    (transition,) = transitions_matching(db.markets["m"], now)
+
     assert msm.normalize_market_state(db, "m", now=now)["status"] == expected
-    assert expected in msm.TRANSITION_TARGETS[status] | {status}
+    assert expected in transition.targets | {status}
 
 
 @pytest.mark.parametrize("status", ["closed", "resolved", "admin_review", "denied"])
-def test_statuses_without_targets_never_have_a_due_transition(status):
+def test_statuses_outside_the_table_never_have_a_due_transition(status):
     now = datetime.now(UTC)
     past = _iso(now - timedelta(days=1))
     market = {"status": status, "proposed_outcome": "YES", "close_at": past, "dispute_deadline": past,
               "resolution_window_end": past}
 
-    assert status not in msm.TRANSITION_TARGETS
     assert msm.apply_transition_rules(market, now) == []
-    assert msm.due_filters(status, now) == []
+    assert transitions_matching(market, now) == []
 
 
 class RowFilter:
@@ -568,19 +569,26 @@ class RowFilter:
         return all(test(row) for test in self.tests)
 
 
-def test_due_filters_find_exactly_the_markets_the_planner_finds_due():
+def transitions_matching(row, now):
+    """The kinds of timed transition whose query finds this market."""
+    return [
+        transition for transition in msm.TIMED_TRANSITIONS
+        if transition.narrow(RowFilter().eq("status", transition.source), _iso(now)).matches(row)
+    ]
+
+
+def test_transition_queries_find_exactly_the_markets_the_planner_finds_due():
     now = datetime.now(UTC)
     times = [None, _iso(now - timedelta(minutes=1)), _iso(now), _iso(now + timedelta(minutes=1))]
     due_rows = 0
-    for status in msm.TRANSITION_TARGETS:
+    for status in ["pending_review", "open", "closed", "pending_resolution", "disputed", "resolved", "admin_review", "denied"]:
         for proposal, close_at, dispute_deadline, window_end in product([None, "YES"], times, times, times):
             row = {"status": status, "proposed_outcome": proposal, "close_at": close_at,
                    "dispute_deadline": dispute_deadline, "resolution_window_end": window_end}
             planned = bool(msm.apply_transition_rules(row, now))
-            found = any(narrow(RowFilter()).matches(row) for narrow in msm.due_filters(status, now))
             due_rows += planned
             # A disputed market's deadline is on its dispute, so every one is found.
-            assert found == (planned or status == "disputed"), row
+            assert len(transitions_matching(row, now)) == (planned or status == "disputed"), row
     assert due_rows
 
 
@@ -607,21 +615,36 @@ def test_due_markets_reads_dispute_deadlines_once_for_the_batch():
 
 
 @pytest.mark.parametrize(
-    ("listed", "crossing"),
+    ("listed", "found"),
     [
         ({"open"}, {"open"}),
         ({"closed"}, {"open"}),
-        ({"pending_review"}, {"pending_review"}),
-        ({"denied"}, {"pending_review"}),
-        ({"resolved"}, {"pending_resolution", "disputed"}),
-        ({"admin_review"}, {"pending_resolution", "disputed"}),
+        ({"pending_review"}, {"review"}),
+        ({"denied"}, {"review"}),
+        ({"pending_resolution"}, {"proposal", "vote"}),
+        ({"disputed"}, {"dispute"}),
+        ({"resolved"}, {"proposal", "vote", "dispute"}),
+        # A proposal nobody disputed resolves; it never reaches admin review.
+        ({"admin_review"}, {"vote", "dispute"}),
         # No transition moves a market between public and private statuses,
         # so the default browse can page by database offset.
         ({"pending_review", "denied"}, set()),
     ],
 )
-def test_statuses_crossing_a_listing_filter(listed, crossing):
-    assert msm.statuses_crossing(listed) == crossing
+def test_due_filters_find_only_markets_that_can_change_the_listing(listed, found):
+    now = datetime.now(UTC)
+    past = _iso(now - timedelta(minutes=1))
+    due = {
+        "review": {"status": "pending_review", "close_at": past},
+        "open": {"status": "open", "close_at": past},
+        "proposal": {"status": "pending_resolution", "proposed_outcome": "YES", "dispute_deadline": past},
+        "vote": {"status": "pending_resolution", "resolution_window_end": past},
+        "dispute": {"status": "disputed", "proposed_outcome": "YES", "dispute_deadline": past},
+    }
+
+    filters = msm.due_filters(listed, now)
+
+    assert {name for name, row in due.items() if any(narrow(RowFilter()).matches(row) for narrow in filters)} == found
 
 
 def test_community_majority_includes_votes_beyond_api_limit():
