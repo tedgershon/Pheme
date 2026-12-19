@@ -38,8 +38,8 @@ from schemas.market import (
 )
 from services.market_slugs import is_market_id
 from services.market_state_machine import (
+    advance_selected_markets,
     normalize_market_state,
-    normalize_markets,
     parse_timestamp,
 )
 
@@ -53,14 +53,13 @@ def _to_eastern(dt: datetime) -> datetime:
         dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(EASTERN_TZ)
 
-def _normalize_for_response(markets: list[dict], supabase: Client) -> list[dict]:
-    market_ids = [market["id"] for market in markets]
-    if not market_ids:
-        return markets
+def _current_rows(markets: list[dict], service: Client) -> list[dict]:
+    """These markets after their due transitions, in order; a vanished one is left out.
 
-    normalized = normalize_markets(supabase, market_ids=market_ids)
-    normalized_by_id = {market["id"]: market for market in normalized}
-    return [normalized_by_id[market["id"]] for market in markets]
+    Pass only rows the caller may see: the selected path reads and writes with
+    the service credential.
+    """
+    return advance_selected_markets(service, [market["id"] for market in markets])
 
 
 # ── Market CRUD ──────────────────────────────────────────────
@@ -127,9 +126,7 @@ async def list_markets(
             pending = supabase.table("markets").select("id").eq("status", "pending_review")
             if owner_only:
                 pending = pending.eq("creator_id", current_user["id"])
-            pending_ids = [row["id"] for row in (pending.execute().data or [])]
-            if pending_ids:
-                normalize_markets(service, market_ids=pending_ids)
+            advance_selected_markets(service, [row["id"] for row in (pending.execute().data or [])])
 
         query = supabase.table("markets").select("*")
         if market_status:
@@ -148,7 +145,7 @@ async def list_markets(
             .execute()
         )
 
-        markets = _normalize_for_response(result.data or [], service)
+        markets = _current_rows(result.data or [], service)
         markets = [market for market in markets if _can_read_market(market, current_user)]
         if market_status:
             markets = [market for market in markets if market.get("status") == market_status]
@@ -183,7 +180,7 @@ async def get_hot_markets(
     )
     markets = result.data or []
     markets.sort(key=lambda m: m["yes_pool_total"] + m["no_pool_total"], reverse=True)
-    transitioned = _normalize_for_response(markets[:limit], service)
+    transitioned = _current_rows(markets[:limit], service)
     return _attach_options(transitioned, supabase)
 
 
@@ -238,7 +235,7 @@ async def get_trending_markets(
             or []
         )
 
-    markets = [m for m in _normalize_for_response(picks, service) if m.get("status") not in PRIVATE_STATUSES]
+    markets = [m for m in _current_rows(picks, service) if m.get("status") not in PRIVATE_STATUSES]
     return _attach_options(markets, supabase)
 
 
@@ -259,7 +256,7 @@ async def get_top_markets(
     )
     markets = result.data or []
     markets.sort(key=lambda m: m["yes_pool_total"] + m["no_pool_total"], reverse=True)
-    transitioned = _normalize_for_response(markets[:limit], service)
+    transitioned = _current_rows(markets[:limit], service)
     return _attach_options(transitioned, supabase)
 
 
@@ -284,8 +281,8 @@ async def get_market(
         if not result.data or not _can_read_market(result.data, current_user):
             raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
 
-        markets = _normalize_for_response([result.data], service)
-        if not _can_read_market(markets[0], current_user):
+        markets = _current_rows([result.data], service)
+        if not markets or not _can_read_market(markets[0], current_user):
             raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
         return _attach_options(markets, supabase)[0]
 

@@ -43,8 +43,9 @@ from schemas.market import (
     ReviewMarketRequest,
 )
 from services.market_state_machine import (
+    advance_all_due_markets,
+    advance_selected_markets,
     normalize_market_state,
-    normalize_markets,
 )
 
 logger = logging.getLogger(__name__)
@@ -160,7 +161,7 @@ async def get_market_queues(
     has effectively reached.
     """
     with user_auth(supabase, token):
-        _normalize_for_listing(service)
+        advance_all_due_markets(service)
         return _dashboard_rpc(supabase, "admin_market_queues", {})
 
 
@@ -379,11 +380,6 @@ def _submissions_by_market(supabase: Client, market_ids: list[str]) -> dict[str,
     return grouped
 
 
-def _normalize_for_listing(supabase: Client) -> None:
-    # Expired dispute/community windows escalate lazily; apply them before listing.
-    normalize_markets(supabase)
-
-
 @router.get("/markets/disputes", response_model=AdminDisputeCasePage)
 async def list_dispute_cases(
     _current_user: Annotated[dict, Depends(require_admin)],
@@ -402,7 +398,8 @@ async def list_dispute_cases(
     """
     statuses = [market_status] if market_status else ["disputed", "admin_review"]
     with user_auth(supabase, token):
-        _normalize_for_listing(service)
+        # Expired dispute votes escalate lazily; apply them before listing.
+        advance_all_due_markets(service)
         # Creator Andrew IDs are readable only with the service credential.
         page = (
             service.table("disputes")
@@ -476,7 +473,8 @@ async def list_admin_review_queue(
 ):
     """Escalated markets awaiting an admin decision, oldest close date first."""
     with user_auth(supabase, token):
-        _normalize_for_listing(service)
+        # Expired dispute and community votes escalate lazily; apply them before listing.
+        advance_all_due_markets(service)
 
         # Creator Andrew IDs are readable only with the service credential.
         markets = (
@@ -575,8 +573,7 @@ async def list_markets_for_review(
             .execute()
         )
         pending_ids = [row["id"] for row in (pending_for_normalization.data or []) if row.get("id")]
-        if pending_ids:
-            normalize_markets(service, market_ids=pending_ids)
+        advance_selected_markets(service, pending_ids)
 
         # Andrew IDs are readable only with the service credential; admins see
         # every market, so it returns the same rows as the caller's session.

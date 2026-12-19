@@ -11,6 +11,7 @@ from postgrest.exceptions import APIError
 
 from dependencies import get_supabase_client, get_supabase_service_client
 from routers import admin, markets
+from services import market_state_machine
 
 
 class Query:
@@ -104,12 +105,13 @@ def privacy_api(monkeypatch):
     database.auth = SimpleNamespace(get_user=lambda token: SimpleNamespace(
         user=SimpleNamespace(id=token) if token in {p["id"] for p in profiles} else None))
     database.postgrest = SimpleNamespace(auth=Mock())
-    normalize = Mock(side_effect=lambda _db, market_ids: [dict(row) for row in rows if row["id"] in market_ids])
-    monkeypatch.setattr(markets, "normalize_markets", normalize)
-    monkeypatch.setattr(admin, "normalize_markets", normalize)
+    # Spy on the privileged selected path; the real state machine runs.
+    selected = Mock(side_effect=market_state_machine.advance_selected_markets)
+    monkeypatch.setattr(markets, "advance_selected_markets", selected)
+    monkeypatch.setattr(admin, "advance_selected_markets", selected)
     monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
     with TestClient(main.app) as client:
-        yield SimpleNamespace(client=client, database=database, normalize=normalize)
+        yield SimpleNamespace(client=client, database=database, selected=selected)
 
 
 def headers(user):
@@ -145,16 +147,17 @@ def test_explicit_private_list_filters_enforce_visibility(privacy_api, status, u
     response = privacy_api.client.get(f"/api/markets?status={status}&category=General", headers=headers(user))
     if user == "invalid":
         assert response.status_code == 401
-        privacy_api.normalize.assert_not_called()
+        privacy_api.selected.assert_not_called()
         return
     assert response.status_code == 200
     owners = {row["creator_id"] for row in response.json()}
     expected = {"a", "b", "admin", "super"} if user in {"admin", "super"} else {user} if user in {"a", "b"} else set()
     assert owners == expected
-    if user in {None, "invalid"}:
-        privacy_api.normalize.assert_not_called()
+    if user is None:
+        privacy_api.selected.assert_not_called()
     elif user in {"a", "b"}:
-        assert all(market_id.startswith(f"{user}-") for call in privacy_api.normalize.call_args_list for market_id in call.kwargs["market_ids"])
+        selected = [market_id for call in privacy_api.selected.call_args_list for market_id in call.args[1]]
+        assert selected and all(market_id.startswith(f"{user}-") for market_id in selected)
 
 
 def test_owner_scope_applies_before_pagination(privacy_api):
@@ -168,7 +171,7 @@ def test_default_browse_excludes_private_markets_for_all_roles(privacy_api, user
     response = privacy_api.client.get("/api/markets", headers=headers(user))
     if user == "invalid":
         assert response.status_code == 401
-        privacy_api.normalize.assert_not_called()
+        privacy_api.selected.assert_not_called()
         return
     assert response.status_code == 200
     assert len(response.json()) == 4
@@ -181,7 +184,7 @@ def test_detail_visibility_and_safe_not_found(privacy_api, status, user):
     response = privacy_api.client.get(f"/api/markets/a-{status}", headers=headers(user))
     if user == "invalid":
         assert response.status_code == 401
-        privacy_api.normalize.assert_not_called()
+        privacy_api.selected.assert_not_called()
         return
     allowed = status == "open" or user in {"a", "admin", "super"}
     assert response.status_code == (200 if allowed else 404)
@@ -189,7 +192,7 @@ def test_detail_visibility_and_safe_not_found(privacy_api, status, user):
         assert response.json()["id"] == f"a-{status}"
     else:
         assert response.json() == {"detail": {"code": "MARKET_NOT_FOUND", "message": "Market not found."}}
-        privacy_api.normalize.assert_not_called()
+        privacy_api.selected.assert_not_called()
 
 
 def test_missing_or_rls_hidden_detail_has_same_404(privacy_api):

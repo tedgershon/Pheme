@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -30,6 +31,7 @@ class FakeRpc:
 
     def execute(self):
         self.supabase.rpc_calls.append((self.fn_name, deepcopy(self.args)))
+        self.supabase.events.append((self.fn_name, self.args.get("p_market_id")))
 
         if self.fn_name == "finalize_resolution":
             market = self.supabase.markets[self.args["p_market_id"]]
@@ -104,6 +106,7 @@ class FakeQuery:
             rows = [row for row in rows if row.get(field) in values]
 
         if self._limit is not None:
+            self.supabase.events.append(("page", self._after_id))
             rows = sorted(rows, key=lambda row: row["id"])
             if self._after_id is not None:
                 rows = [row for row in rows if row["id"] > self._after_id]
@@ -137,6 +140,8 @@ class FakeSupabase:
         self.resolution_votes = resolution_votes or []
         self.community_votes = community_votes or []
         self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
+        # Candidate page reads and RPCs in the order they ran.
+        self.events: list[tuple[str, str | None]] = []
 
         self._tables = {
             "markets": lambda: list(self.markets.values()),
@@ -389,21 +394,122 @@ def test_badge_failure_for_one_participant_allows_remaining_checks(caplog):
     assert "Badge check failed" in caplog.text
 
 
-def test_normalization_reaches_expired_dispute_beyond_first_api_page(monkeypatch):
+def test_global_pass_reaches_past_a_page_boundary_one_page_at_a_time(monkeypatch):
     now = datetime.now(UTC)
-    markets = [
-        {"id": f"m{i:04}", "status": "open", "close_at": _iso(now + timedelta(days=1))}
-        for i in range(1000)
-    ]
-    markets[0]["close_at"] = _iso(now)
+    # Every market on the first 1,000-row page closes and leaves the candidate
+    # set, so a second read by offset would skip the dispute behind them.
+    markets = [{"id": f"m{i:04}", "status": "open", "close_at": _iso(now)} for i in range(1000)]
     markets.append({"id": "m1000", "status": "disputed"})
     db = FakeSupabase(markets, disputes=[{"id": "d", "market_id": "m1000", "voting_deadline": _iso(now)}])
     monkeypatch.setattr(msm, "notify_market_closed", lambda *_: None)
 
-    msm.normalize_markets(db, now=now)
+    assert msm.advance_all_due_markets(db, now=now) is None
 
-    assert db.markets["m0000"]["status"] == "closed"
+    assert {db.markets[f"m{i:04}"]["status"] for i in range(1000)} == {"closed"}
     assert db.markets["m1000"]["status"] == "admin_review"
+    # Pages follow the last ID read, and each is read only after the previous
+    # page's transitions, so the pass holds one page of rows at a time.
+    reads = [index for index, (event, _) in enumerate(db.events) if event == "page"]
+    assert [db.events[index][1] for index in reads] == [None, "m0999", "m1000"]
+    assert db.events.index(("close_expired_market", "m0999")) < reads[1]
+
+
+def test_empty_selection_makes_no_database_call():
+    database = Mock()
+
+    assert msm.advance_selected_markets(database, []) == []
+    assert database.mock_calls == []
+
+
+def test_selection_leaves_unrelated_overdue_markets_alone(monkeypatch):
+    monkeypatch.setattr(msm, "notify_market_closed", lambda *_: None)
+    now = datetime.now(UTC)
+    past = _iso(now - timedelta(minutes=1))
+    db = FakeSupabase([
+        {"id": "selected", "status": "open", "close_at": past},
+        {"id": "overdue-open", "status": "open", "close_at": past},
+        {"id": "overdue-proposal", "status": "pending_resolution", "proposed_outcome": "YES", "dispute_deadline": past},
+    ])
+
+    (market,) = msm.advance_selected_markets(db, ["selected"], now=now)
+
+    assert market["status"] == "closed"
+    assert db.rpc_calls == [("close_expired_market", {"p_market_id": "selected"})]
+    assert db.markets["overdue-open"]["status"] == "open"
+    assert db.markets["overdue-proposal"]["status"] == "pending_resolution"
+
+
+def test_selection_keeps_request_order_repeats_and_omits_missing_ids(monkeypatch):
+    monkeypatch.setattr(msm, "notify_market_closed", lambda *_: None)
+    now = datetime.now(UTC)
+    db = FakeSupabase([
+        {"id": "m1", "status": "open", "close_at": _iso(now + timedelta(days=1))},
+        {"id": "m2", "status": "open", "close_at": _iso(now - timedelta(minutes=1))},
+    ])
+
+    markets = msm.advance_selected_markets(db, ["m2", "missing", "m1", "m2"], now=now)
+
+    assert [(m["id"], m["status"]) for m in markets] == [("m2", "closed"), ("m1", "open"), ("m2", "closed")]
+    assert db.rpc_calls == [("close_expired_market", {"p_market_id": "m2"})]
+
+
+def test_selection_beyond_the_api_row_limit_returns_every_market():
+    now = datetime.now(UTC)
+    market_ids = [f"m{i:04}" for i in range(1001)]
+    db = FakeSupabase([{"id": i, "status": "open", "close_at": _iso(now + timedelta(days=1))} for i in market_ids])
+
+    selected = list(reversed(market_ids))
+    assert [m["id"] for m in msm.advance_selected_markets(db, selected, now=now)] == selected
+
+
+@pytest.mark.parametrize(
+    "advance",
+    [lambda db: msm.advance_selected_markets(db, ["m1", "m2"]), lambda db: msm.advance_all_due_markets(db)],
+    ids=["selected", "all-due"],
+)
+def test_each_pass_reads_the_clock_once(monkeypatch, advance):
+    ticks = iter(range(1, 100))
+
+    class TickingClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=next(ticks))
+
+    clocks = []
+    normalize = msm.normalize_market_state
+    monkeypatch.setattr(msm, "datetime", TickingClock)
+    monkeypatch.setattr(msm, "notify_market_closed", lambda *_: None)
+    monkeypatch.setattr(
+        msm, "normalize_market_state", lambda db, market_id, now=None: clocks.append(now) or normalize(db, market_id, now)
+    )
+    db = FakeSupabase([{"id": m, "status": "open", "close_at": "2025-12-31T00:00:00+00:00"} for m in ["m1", "m2"]])
+
+    advance(db)
+
+    assert len(clocks) == 2
+    assert clocks[0] == clocks[1]
+
+
+def test_due_markets_reads_dispute_deadlines_once_for_the_batch():
+    now = datetime.now(UTC)
+    past, future = _iso(now - timedelta(minutes=1)), _iso(now + timedelta(hours=1))
+    markets = [
+        {"id": "vote-ended", "status": "disputed"},
+        {"id": "vote-running", "status": "disputed"},
+        {"id": "expired", "status": "open", "close_at": past},
+        {"id": "live", "status": "open", "close_at": future},
+    ]
+    db = FakeSupabase(markets, disputes=[
+        {"id": "d1", "market_id": "vote-ended", "voting_deadline": past},
+        {"id": "d2", "market_id": "vote-running", "voting_deadline": future},
+    ])
+    tables = []
+    table = db.table
+    db.table = lambda name: tables.append(name) or table(name)
+
+    assert [market["id"] for market in msm.due_markets(db, markets, now)] == ["vote-ended", "expired"]
+    assert tables == ["disputes"]
+    assert db.rpc_calls == []
 
 
 def test_community_majority_includes_votes_beyond_api_limit():
