@@ -9,14 +9,19 @@ not on a schedule, so a market can sit past a deadline until someone loads it.
 Each read applies the due transitions of the markets it reaches:
 
 - A market page, or an action on one market, applies that market's first.
-- `GET /api/markets` applies them to the markets it reads to build the
-  requested page, and reads no further. With `status`, the page holds markets
-  whose current status matches and `offset` counts only those: an open market
-  past its close time is closed, so it is listed under `closed`, not `open`.
+- `GET /api/markets` applies them to the markets on the requested page. With
+  `status`, the page holds markets whose current status matches and `offset`
+  counts only those: an open market past its close time is closed, so it is
+  listed under `closed`, not `open`. To build that page, the request applies
+  the transitions that could move a market into or out of the filter, in list
+  order up to the page's last market. `admin_review` therefore settles no
+  undisputed proposal, but it does count a vote that has ended, which can
+  resolve the market instead. A failed transition fails the request.
   The hot, top and trending lists apply them to the markets they return.
 - `GET /api/markets/resolutions` and the admin queue counts, dispute cases and
   Resolve Markets list first apply every due transition in the database.
-  Approve New Markets applies them to every pending proposal.
+  Approve New Markets applies them to the pending proposals it reads, at most
+  1,000 (the API's row limit, `max_rows` in `supabase/config.toml`).
 
 ## Decision tree
 
