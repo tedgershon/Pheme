@@ -82,7 +82,9 @@ and per-request bearer headers; authentication still passes through the real
 every database identity from an in-memory stub and records which identity
 opened each table or function. Factory rows are removed after each test.
 `seed_bet` only creates an overlay row; it does not verify balance or pool
-updates.
+updates. `tests/test_request_identity.py` runs the real gateway on an in-memory
+transport to check each request's identity across overlapping requests and
+failures.
 
 For SQL, RLS, ledger, and concurrency behavior, use the disposable Supabase
 database suite from the repository root with Docker and `npm ci`:
