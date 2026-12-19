@@ -13,7 +13,10 @@ from dependencies import (
 from observability import AppError, ErrorCode
 from schemas.dispute import CastVoteRequest
 from schemas.errors import error_responses
-from services.market_state_machine import normalize_market_state, normalize_markets
+from services.market_state_machine import (
+    advance_all_due_markets,
+    normalize_market_state,
+)
 
 router = APIRouter(prefix="/api/markets", tags=["resolution"])
 
@@ -25,7 +28,8 @@ async def list_resolution_markets(
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """List all markets in community resolution or dispute status."""
-    normalize_markets(service)
+    # The lists below are unpaged, so every due market moves on first.
+    advance_all_due_markets(service)
 
     community_result = (
         supabase.table("markets")

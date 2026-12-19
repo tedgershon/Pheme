@@ -261,7 +261,7 @@ def queue_api(monkeypatch):
     import main
     import routers.admin
 
-    monkeypatch.setattr(routers.admin, "normalize_markets", lambda client: None)
+    monkeypatch.setattr(routers.admin, "advance_all_due_markets", lambda client: None)
 
     def build(rows, role="admin"):
         database = Database(rows)
