@@ -364,3 +364,6 @@ Tracks which badges each user has earned (highest tier per track)
   bets. Wallet, review and lifecycle functions that take a server-validated actor
   require the backend service credential. User-bound dispute and admin
   adjudication functions verify the forwarded identity.
+- The API runs each database request as the identity its route names:
+  anonymous, the signed-in caller (only after Supabase Auth accepts the token)
+  or the service role. See [Database identity](../backend/README.md#database-identity).

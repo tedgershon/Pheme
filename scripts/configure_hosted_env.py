@@ -36,8 +36,6 @@ def configure(project_ref, root=ROOT, mail="auto", replace=os.replace):
             "supabase_url": url,
             "supabase_key": keys["anon"],
             "supabase_service_role_key": keys["service_role"],
-            # The API validates sessions through Supabase Auth, not a local JWT secret.
-            "supabase_jwt_secret": "",
         },
         frontend_updates={
             "NEXT_PUBLIC_SUPABASE_URL": url,

@@ -70,6 +70,8 @@ use ([backend setup](../backend/README.md#setup)).
 The environment helper preserves unrelated settings and writes local keys to
 ignored `backend/.env` and `frontend/.env.local`. It never prints credentials.
 The frontend receives only the anon key. Run it again after recreating the stack.
+Earlier versions also wrote `supabase_jwt_secret`. The backend checks sessions
+with Supabase Auth and ignores that setting, and either helper deletes it.
 Running this helper switches both applications back to Docker. Use
 `scripts/configure_hosted_env.py --project-ref PROJECT_REF` for the hosted target.
 
@@ -98,9 +100,9 @@ It names the target of each file (local stack or hosted project reference),
 whether the two agree, and the mail mode (Mailpit, custom SMTP with its port,
 security and whether a password is set, or not configured). It prints no keys,
 passwords, addresses or SMTP hosts, and it exits non-zero when the files are
-missing or disagree. It also lists the names of any `CONTACT_*`, `SUPABASE_URL`, `SUPABASE_KEY`,
-`SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_JWT_SECRET` variables set in the shell
-that would override the file.
+missing or disagree. It also lists the names of any `CONTACT_*`, `SUPABASE_URL`, `SUPABASE_KEY`
+or `SUPABASE_SERVICE_ROLE_KEY` variables set in the shell that would override
+the file.
 
 A switch validates and stages both files before replacing either, and refuses
 a pair the backend could not load, such as a non-numeric `contact_smtp_port`.

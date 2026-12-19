@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from conftest import FakeGateway
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
@@ -15,9 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import observability
 from dependencies import (
     get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 from routers import admin, auth, bets, markets, resolution
 
@@ -56,9 +55,7 @@ def rpc_endpoint(request, monkeypatch):
     app.include_router(module.router)
     actor = {"id": "u1", "role": "admin"}
     app.dependency_overrides[get_current_user] = lambda: actor
-    app.dependency_overrides[get_supabase_client] = lambda: supabase
-    app.dependency_overrides[get_supabase_service_client] = lambda: supabase
-    app.dependency_overrides[get_user_token] = lambda: None
+    app.dependency_overrides[get_supabase_gateway] = lambda: FakeGateway(supabase)
     with TestClient(app) as client:
         yield SimpleNamespace(
             app=app, client=client, path=path, body=body, rpc_name=rpc_name,
@@ -182,8 +179,7 @@ def test_admin_error_envelopes_cover_super_admin_and_self_role_checks():
     app.include_router(admin.router)
     actor = {"id": "u1", "role": "admin"}
     app.dependency_overrides[get_current_user] = lambda: actor
-    app.dependency_overrides[get_supabase_client] = lambda: Mock()
-    app.dependency_overrides[get_supabase_service_client] = lambda: Mock()
+    app.dependency_overrides[get_supabase_gateway] = lambda: FakeGateway(Mock())
 
     with TestClient(app) as client:
         response = client.get("/api/admin/users")
@@ -227,8 +223,7 @@ def test_option_bet_is_rejected_without_database_writes():
     app.include_router(bets.router)
     app.dependency_overrides = {
         get_current_user: lambda: {"id": "u1"},
-        get_supabase_client: lambda: database,
-        get_supabase_service_client: lambda: database,
+        get_supabase_gateway: lambda: FakeGateway(database),
     }
     with TestClient(app) as client:
         response = client.post("/api/markets/m1/bets/option", json={"option_id": "o1", "amount": 10})
@@ -253,7 +248,7 @@ def test_committed_bet_succeeds_when_badge_award_fails(caplog):
     app = FastAPI()
     app.include_router(bets.router)
     app.dependency_overrides[get_current_user] = lambda: {"id": "u1"}
-    app.dependency_overrides[get_supabase_service_client] = lambda: database
+    app.dependency_overrides[get_supabase_gateway] = lambda: FakeGateway(database)
     response = TestClient(app).post("/api/markets/m1/bets", json={"side": "YES", "amount": 50})
     assert response.status_code == 201
     assert response.json()["new_balance"] == 950
@@ -264,8 +259,9 @@ def test_committed_bet_succeeds_when_badge_award_fails(caplog):
 def test_trusted_write_requires_a_configured_service_client(monkeypatch):
     import dependencies
 
+    monkeypatch.setattr(dependencies, "_gateway", None)
     monkeypatch.setattr(dependencies, "get_settings", lambda: SimpleNamespace(
-        supabase_url="http://localhost", supabase_service_role_key="",
+        supabase_url="http://localhost", supabase_key="public", supabase_service_role_key="",
     ))
     app = FastAPI()
     app.include_router(bets.router)

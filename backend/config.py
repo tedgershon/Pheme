@@ -2,8 +2,12 @@ import re
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
+
+# Settings that no longer exist. An older .env may still set one; it is ignored,
+# while any other unknown setting is still refused.
+RETIRED_SETTINGS = {"supabase_jwt_secret"}
 
 
 class Settings(BaseSettings):
@@ -11,7 +15,6 @@ class Settings(BaseSettings):
     supabase_key: str = ""
     # Service role key (backend only). Bypasses RLS for server-side inserts like notifications.
     supabase_service_role_key: str = ""
-    supabase_jwt_secret: str = ""
 
     cors_origins: list[str] = ["http://localhost:3000"]
     # Optional full-match pattern for origins that change per deployment, such as
@@ -42,6 +45,13 @@ class Settings(BaseSettings):
     contact_overall_limit_per_hour: int = 30
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_retired_settings(cls, values):
+        if isinstance(values, dict):
+            return {key: value for key, value in values.items() if key.lower() not in RETIRED_SETTINGS}
+        return values
 
     @field_validator("cors_origin_regex")
     @classmethod

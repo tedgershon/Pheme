@@ -6,8 +6,7 @@ earned badges, so existing profiles and awards need no backfill.
 
 from collections import defaultdict
 
-from supabase import Client
-
+from database import Database
 from schemas.user import BADGE_TRACKS
 
 
@@ -38,7 +37,7 @@ def displayed_badge_ids(
     return [shown[track] for track in BADGE_TRACKS if track in shown]
 
 
-def with_display_badges(supabase: Client, entries: list[dict]) -> list[dict]:
+def with_display_badges(supabase: Database, entries: list[dict]) -> list[dict]:
     """Add ``display_badges`` (see ``displayed_badge_ids``) to each leaderboard row."""
     user_ids = sorted({entry["id"] for entry in entries})
     if not user_ids:

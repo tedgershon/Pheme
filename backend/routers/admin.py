@@ -6,15 +6,14 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, status
 from postgrest.exceptions import APIError
-from supabase import Client
 
+from database import Database
 from dependencies import (
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    AnonymousDatabase,
+    CallerDatabase,
+    ServiceDatabase,
     require_admin,
     require_super_admin,
-    user_auth,
 )
 from notification_service import (
     notify_market_approved,
@@ -56,10 +55,10 @@ EASTERN_TZ = ZoneInfo("America/New_York")
 @router.post("/markets/resolution-reminders/run")
 async def run_resolution_reminders(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Run reminder dispatch for unresolved closed markets (admin-only trigger)."""
-    reminders_sent = supabase.rpc("send_resolution_reminders", {}).execute().data
+    reminders_sent = service.rpc("send_resolution_reminders", {}).execute().data
     return {"status": "ok", "reminders_sent": reminders_sent}
 
 
@@ -72,37 +71,35 @@ def _to_eastern(dt: datetime) -> datetime:
 @router.get("/stats", response_model=StatsResponse)
 async def get_stats(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    anon: AnonymousDatabase,
+    caller: CallerDatabase,
 ):
     """Return cumulative platform statistics (admin only)."""
-    profiles = supabase.table("profiles").select("role").execute()
+    profiles = anon.table("profiles").select("role").execute()
     users_by_role: dict[str, int] = {}
     for row in profiles.data or []:
         r = row.get("role", "user")
         users_by_role[r] = users_by_role.get(r, 0) + 1
     total_users = sum(users_by_role.values())
 
-    with user_auth(supabase, token):
-        markets_data = supabase.table("markets").select("status").execute()
+    markets_data = caller.table("markets").select("status").execute()
     markets_by_status: dict[str, int] = {}
     for row in markets_data.data or []:
         s = row.get("status", "open")
         markets_by_status[s] = markets_by_status.get(s, 0) + 1
     total_markets = sum(markets_by_status.values())
 
-    with user_auth(supabase, token):
-        txn_data = (
-            supabase.table("transactions")
-            .select("amount")
-            .eq("transaction_type", "bet_placement")
-            .execute()
-        )
+    txn_data = (
+        caller.table("transactions")
+        .select("amount")
+        .eq("transaction_type", "bet_placement")
+        .execute()
+    )
     total_tartan_coins_traded = sum(abs(row["amount"]) for row in (txn_data.data or []))
 
     active_statuses = ("open", "closed", "pending_resolution", "disputed")
     bets_data = (
-        supabase.table("bets")
+        anon.table("bets")
         .select("id, market_id, markets!inner(status)")
         .in_("markets.status", list(active_statuses))
         .execute()
@@ -119,9 +116,9 @@ async def get_stats(
     )
 
 
-def _dashboard_rpc(supabase: Client, name: str, params: dict) -> dict:
+def _dashboard_rpc(caller: Database, name: str, params: dict) -> dict:
     try:
-        return supabase.rpc(name, params).execute().data
+        return caller.rpc(name, params).execute().data
     except APIError as exc:
         msg = exc.message.lower() if exc.code == "P0001" else ""
         if "only admins" in msg:
@@ -134,8 +131,7 @@ def _dashboard_rpc(supabase: Client, name: str, params: dict) -> dict:
 @router.get("/dashboard/activity", response_model=DashboardActivity)
 async def get_dashboard_activity(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
     period: DashboardPeriod = "weekly",
 ):
     """Users, markets, bets and Tartan Coins traded, aggregated over every row in SQL.
@@ -143,31 +139,28 @@ async def get_dashboard_activity(
     The period uses the leaderboard's Eastern calendar boundaries (week from Monday)
     and applies to closed markets, bets, bettors and coins traded.
     """
-    with user_auth(supabase, token):
-        return _dashboard_rpc(supabase, "admin_dashboard_activity", {"p_period": period})
+    return _dashboard_rpc(caller, "admin_dashboard_activity", {"p_period": period})
 
 
 @router.get("/dashboard/queues", response_model=MarketQueues)
 async def get_market_queues(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
+    service: ServiceDatabase,
 ):
     """Current approval, dispute, admin-resolution and creator follow-up queues.
 
     Applies expired transitions first, so each market is counted in the queue it
     has effectively reached.
     """
-    with user_auth(supabase, token):
-        _normalize_for_listing(service)
-        return _dashboard_rpc(supabase, "admin_market_queues", {})
+    _normalize_for_listing(service)
+    return _dashboard_rpc(caller, "admin_market_queues", {})
 
 
 @router.get("/creator-follow-up", response_model=CreatorFollowUpPage)
 async def list_creator_follow_up(
     _current_user: Annotated[dict, Depends(require_admin)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ):
@@ -185,7 +178,7 @@ async def propose_overdue_resolution(
     market_id: str,
     body: AdminProposalRequest,
     current_user: Annotated[dict, Depends(require_admin)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     normalize_market_state(service, market_id)
     try:
@@ -208,7 +201,7 @@ async def propose_overdue_resolution(
 @router.get("/users", response_model=UserDirectoryPage)
 async def list_users(
     _current_user: Annotated[dict, Depends(require_super_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
     q: Annotated[str | None, Query(max_length=64)] = None,
     after: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
@@ -219,7 +212,7 @@ async def list_users(
     ``limit`` accounts; pass its ``next_cursor`` as ``after`` for the next one.
     API roles cannot read Andrew IDs, so the lookup uses the service credential.
     """
-    rows = supabase.rpc("admin_list_users", {
+    rows = service.rpc("admin_list_users", {
         "p_query": (q or "").strip() or None, "p_after": after, "p_limit": limit + 1,
     }).execute().data or []
     users = rows[:limit]
@@ -231,7 +224,7 @@ async def update_user_role(
     user_id: str,
     body: UpdateRoleRequest,
     current_user: Annotated[dict, Depends(require_super_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Change a user's role (super admin only)."""
     if user_id == current_user["id"]:
@@ -249,7 +242,7 @@ async def update_user_role(
         )
 
     try:
-        target = supabase.table("profiles").select("id").eq("id", user_id).single().execute()
+        target = service.table("profiles").select("id").eq("id", user_id).single().execute()
     except APIError as exc:
         # PostgREST uses the same code for zero rows and multiple rows.
         if exc.code != "PGRST116" or exc.details != "The result contains 0 rows":
@@ -260,7 +253,7 @@ async def update_user_role(
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "User not found.")
 
     result = (
-        supabase.table("profiles")
+        service.table("profiles")
         .update({"role": body.role})
         .eq("id", user_id)
         .execute()
@@ -278,11 +271,11 @@ async def backroll_market(
     market_id: str,
     body: BackrollRequest,
     current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Admin backroll: cancel bets placed after a cutoff date and refund bettors."""
     try:
-        result = supabase.rpc("admin_backroll_market", {
+        result = service.rpc("admin_backroll_market", {
             "p_market_id": market_id,
             "p_admin_id": current_user["id"],
             "p_cutoff_date": body.cutoff_date.isoformat(),
@@ -312,57 +305,55 @@ async def admin_resolve_market(
     market_id: str,
     body: ResolveMarketRequest,
     current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Admin makes the final YES/NO/AMBIGUOUS call on an admin_review market.
 
     Settlement, refunds, replay rejection and creator exclusion happen in one SQL
     transaction; the forwarded JWT binds the RPC to this admin.
     """
-    with user_auth(supabase, token):
-        try:
-            result = supabase.rpc("admin_resolve_market", {
-                "p_market_id": market_id,
-                "p_outcome": body.outcome,
-                "p_admin_id": current_user["id"],
-            }).execute()
-            return result.data
-        except APIError as exc:
-            msg = exc.message.lower() if exc.code == "P0001" else ""
-            if "not found" in msg:
-                raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.", original=exc) from exc
-            if "already resolved" in msg:
-                raise AppError(400, ErrorCode.MARKET_ALREADY_RESOLVED, "Market is already resolved.", original=exc) from exc
-            if "admin_review" in msg:
-                raise AppError(400, ErrorCode.MARKET_NOT_ADMIN_REVIEW, "Market is not in admin review.", original=exc) from exc
-            if "own admin proposal" in msg:
-                raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
-            if "creators cannot resolve" in msg:
-                raise AppError(
-                    403,
-                    ErrorCode.ADMIN_RESOLUTION_CREATOR_RESTRICTED,
-                    "You cannot resolve a market you created.",
-                    original=exc,
-                ) from exc
-            if "binary market" in msg:
-                raise AppError(
-                    400,
-                    ErrorCode.MARKET_NOT_BINARY,
-                    "Multiple-choice markets can only be resolved as ambiguous here.",
-                    original=exc,
-                ) from exc
-            if "only admins" in msg:
-                raise AppError(403, ErrorCode.ADMIN_REQUIRED, "Admin access required.", original=exc) from exc
-            raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to resolve market.", original=exc) from exc
+    try:
+        result = caller.rpc("admin_resolve_market", {
+            "p_market_id": market_id,
+            "p_outcome": body.outcome,
+            "p_admin_id": current_user["id"],
+        }).execute()
+        return result.data
+    except APIError as exc:
+        msg = exc.message.lower() if exc.code == "P0001" else ""
+        if "not found" in msg:
+            raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.", original=exc) from exc
+        if "already resolved" in msg:
+            raise AppError(400, ErrorCode.MARKET_ALREADY_RESOLVED, "Market is already resolved.", original=exc) from exc
+        if "admin_review" in msg:
+            raise AppError(400, ErrorCode.MARKET_NOT_ADMIN_REVIEW, "Market is not in admin review.", original=exc) from exc
+        if "own admin proposal" in msg:
+            raise AppError(403, ErrorCode.PROPOSER_RESTRICTED, "Another participant must review your proposal.", original=exc) from exc
+        if "creators cannot resolve" in msg:
+            raise AppError(
+                403,
+                ErrorCode.ADMIN_RESOLUTION_CREATOR_RESTRICTED,
+                "You cannot resolve a market you created.",
+                original=exc,
+            ) from exc
+        if "binary market" in msg:
+            raise AppError(
+                400,
+                ErrorCode.MARKET_NOT_BINARY,
+                "Multiple-choice markets can only be resolved as ambiguous here.",
+                original=exc,
+            ) from exc
+        if "only admins" in msg:
+            raise AppError(403, ErrorCode.ADMIN_REQUIRED, "Admin access required.", original=exc) from exc
+        raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to resolve market.", original=exc) from exc
 
 
-def _submissions_by_market(supabase: Client, market_ids: list[str]) -> dict[str, list[dict]]:
+def _submissions_by_market(caller: Database, market_ids: list[str]) -> dict[str, list[dict]]:
     """Concerns with submitters and bettor context; the RPC refuses non-admins."""
     if not market_ids:
         return {}
     try:
-        rows = supabase.rpc("admin_dispute_submissions", {"p_market_ids": market_ids}).execute().data or []
+        rows = caller.rpc("admin_dispute_submissions", {"p_market_ids": market_ids}).execute().data or []
     except APIError as exc:
         raise AppError(
             500, ErrorCode.INTERNAL_ERROR, "Failed to load dispute submissions.", original=exc,
@@ -379,17 +370,16 @@ def _submissions_by_market(supabase: Client, market_ids: list[str]) -> dict[str,
     return grouped
 
 
-def _normalize_for_listing(supabase: Client) -> None:
+def _normalize_for_listing(service: Database) -> None:
     # Expired dispute/community windows escalate lazily; apply them before listing.
-    normalize_markets(supabase)
+    normalize_markets(service)
 
 
 @router.get("/markets/disputes", response_model=AdminDisputeCasePage)
 async def list_dispute_cases(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
+    service: ServiceDatabase,
     market_status: Annotated[Literal["disputed", "admin_review"] | None, Query(alias="status")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -401,41 +391,40 @@ async def list_dispute_cases(
     only accepts `admin_review` markets.
     """
     statuses = [market_status] if market_status else ["disputed", "admin_review"]
-    with user_auth(supabase, token):
-        _normalize_for_listing(service)
-        # Creator Andrew IDs are readable only with the service credential.
-        page = (
-            service.table("disputes")
-            .select(
-                "id, market_id, voting_deadline, created_at, "
-                "markets!inner(*, creator:profiles!creator_id(andrew_id, username, display_name))",
-                count="exact",
-            )
-            .in_("markets.status", statuses)
-            .order("created_at", desc=False)
-            .range(offset, offset + limit - 1)
-            .execute()
+    _normalize_for_listing(service)
+    # Creator Andrew IDs are readable only with the service credential.
+    page = (
+        service.table("disputes")
+        .select(
+            "id, market_id, voting_deadline, created_at, "
+            "markets!inner(*, creator:profiles!creator_id(andrew_id, username, display_name))",
+            count="exact",
         )
-        cases = page.data or []
-        market_ids = [case["market_id"] for case in cases]
-        if not market_ids:
-            return {"items": [], "total": page.count or 0, "limit": limit, "offset": offset}
+        .in_("markets.status", statuses)
+        .order("created_at", desc=False)
+        .range(offset, offset + limit - 1)
+        .execute()
+    )
+    cases = page.data or []
+    market_ids = [case["market_id"] for case in cases]
+    if not market_ids:
+        return {"items": [], "total": page.count or 0, "limit": limit, "offset": offset}
 
-        dispute_votes = (
-            supabase.table("resolution_votes").select("market_id, selected_outcome")
-            .in_("market_id", market_ids).execute()
-        ).data or []
-        bets = (
-            supabase.table("bets").select("market_id, user_id").in_("market_id", market_ids).execute()
-        ).data or []
-        option_market_ids = [
-            case["market_id"] for case in cases if case["markets"].get("market_type") == "multichoice"
-        ]
-        options = (
-            supabase.table("market_options").select("*").in_("market_id", option_market_ids)
-            .order("sort_order").execute()
-        ).data if option_market_ids else []
-        submissions = _submissions_by_market(supabase, market_ids)
+    dispute_votes = (
+        caller.table("resolution_votes").select("market_id, selected_outcome")
+        .in_("market_id", market_ids).execute()
+    ).data or []
+    bets = (
+        caller.table("bets").select("market_id, user_id").in_("market_id", market_ids).execute()
+    ).data or []
+    option_market_ids = [
+        case["market_id"] for case in cases if case["markets"].get("market_type") == "multichoice"
+    ]
+    options = (
+        caller.table("market_options").select("*").in_("market_id", option_market_ids)
+        .order("sort_order").execute()
+    ).data if option_market_ids else []
+    submissions = _submissions_by_market(caller, market_ids)
 
     tally = Counter((row["market_id"], row["selected_outcome"]) for row in dispute_votes)
     bettors: dict[str, set[str]] = {}
@@ -470,58 +459,56 @@ async def list_dispute_cases(
 @router.get("/markets/admin-review", response_model=list[AdminReviewItem])
 async def list_admin_review_queue(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
+    service: ServiceDatabase,
 ):
     """Escalated markets awaiting an admin decision, oldest close date first."""
-    with user_auth(supabase, token):
-        _normalize_for_listing(service)
+    _normalize_for_listing(service)
 
-        # Creator Andrew IDs are readable only with the service credential.
-        markets = (
-            service.table("markets")
-            .select("*, creator:profiles!creator_id(andrew_id, username, display_name)")
-            .eq("status", "admin_review")
-            .order("close_at", desc=False)
-            .execute()
-        ).data or []
-        market_ids = [market["id"] for market in markets]
-        if not market_ids:
-            return []
+    # Creator Andrew IDs are readable only with the service credential.
+    markets = (
+        service.table("markets")
+        .select("*, creator:profiles!creator_id(andrew_id, username, display_name)")
+        .eq("status", "admin_review")
+        .order("close_at", desc=False)
+        .execute()
+    ).data or []
+    market_ids = [market["id"] for market in markets]
+    if not market_ids:
+        return []
 
-        disputes = (
-            supabase.table("disputes")
-            .select("id, market_id, voting_deadline, created_at")
-            .in_("market_id", market_ids)
-            .execute()
-        ).data or []
-        submissions = _submissions_by_market(supabase, [row["market_id"] for row in disputes])
-        dispute_votes = (
-            supabase.table("resolution_votes")
-            .select("market_id, selected_outcome")
-            .in_("market_id", market_ids)
-            .execute()
-        ).data or []
-        community_votes = (
-            supabase.table("community_votes")
-            .select("market_id, selected_outcome")
-            .in_("market_id", market_ids)
-            .execute()
-        ).data or []
-        bets = (
-            supabase.table("bets")
-            .select("market_id, user_id")
-            .in_("market_id", market_ids)
-            .execute()
-        ).data or []
-        options = (
-            supabase.table("market_options")
-            .select("*")
-            .in_("market_id", market_ids)
-            .order("sort_order")
-            .execute()
-        ).data or []
+    disputes = (
+        caller.table("disputes")
+        .select("id, market_id, voting_deadline, created_at")
+        .in_("market_id", market_ids)
+        .execute()
+    ).data or []
+    submissions = _submissions_by_market(caller, [row["market_id"] for row in disputes])
+    dispute_votes = (
+        caller.table("resolution_votes")
+        .select("market_id, selected_outcome")
+        .in_("market_id", market_ids)
+        .execute()
+    ).data or []
+    community_votes = (
+        caller.table("community_votes")
+        .select("market_id, selected_outcome")
+        .in_("market_id", market_ids)
+        .execute()
+    ).data or []
+    bets = (
+        caller.table("bets")
+        .select("market_id, user_id")
+        .in_("market_id", market_ids)
+        .execute()
+    ).data or []
+    options = (
+        caller.table("market_options")
+        .select("*")
+        .in_("market_id", market_ids)
+        .order("sort_order")
+        .execute()
+    ).data or []
 
     disputes_by_market = {row["market_id"]: row for row in disputes}
     dispute_tally = Counter((row["market_id"], row["selected_outcome"]) for row in dispute_votes)
@@ -562,63 +549,61 @@ async def list_admin_review_queue(
 @router.get("/markets/review")
 async def list_markets_for_review(
     _current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
+    service: ServiceDatabase,
 ):
     """List all markets organized by review status."""
-    with user_auth(supabase, token):
-        pending_for_normalization = (
-            supabase.table("markets")
-            .select("id")
-            .eq("status", "pending_review")
-            .execute()
-        )
-        pending_ids = [row["id"] for row in (pending_for_normalization.data or []) if row.get("id")]
-        if pending_ids:
-            normalize_markets(service, market_ids=pending_ids)
+    pending_for_normalization = (
+        caller.table("markets")
+        .select("id")
+        .eq("status", "pending_review")
+        .execute()
+    )
+    pending_ids = [row["id"] for row in (pending_for_normalization.data or []) if row.get("id")]
+    if pending_ids:
+        normalize_markets(service, market_ids=pending_ids)
 
-        # Andrew IDs are readable only with the service credential; admins see
-        # every market, so it returns the same rows as the caller's session.
-        review_select = (
-            "*, profiles!creator_id(andrew_id, username, display_name),"
-            " reviewer:profiles!reviewed_by(andrew_id, username, display_name)"
-        )
+    # Andrew IDs are readable only with the service credential; admins see
+    # every market, so it returns the same rows as the caller's session.
+    review_select = (
+        "*, profiles!creator_id(andrew_id, username, display_name),"
+        " reviewer:profiles!reviewed_by(andrew_id, username, display_name)"
+    )
 
-        pending = (
-            service.table("markets")
-            .select(review_select)
-            .eq("status", "pending_review")
-            .order("created_at", desc=False)
-            .execute()
-        )
+    pending = (
+        service.table("markets")
+        .select(review_select)
+        .eq("status", "pending_review")
+        .order("created_at", desc=False)
+        .execute()
+    )
 
-        # Every approved market, whatever happened after approval (closed,
-        # disputed, resolved...). The page shows each one's current status.
-        approved = (
-            service.table("markets")
-            .select(review_select)
-            .not_.in_("status", ["pending_review", "denied"])
-            .not_.is_("reviewed_by", "null")
-            .order("review_date", desc=True)
-            .limit(50)
-            .execute()
-        )
+    # Every approved market, whatever happened after approval (closed,
+    # disputed, resolved...). The page shows each one's current status.
+    approved = (
+        service.table("markets")
+        .select(review_select)
+        .not_.in_("status", ["pending_review", "denied"])
+        .not_.is_("reviewed_by", "null")
+        .order("review_date", desc=True)
+        .limit(50)
+        .execute()
+    )
 
-        denied = (
-            service.table("markets")
-            .select(review_select)
-            .eq("status", "denied")
-            .order("review_date", desc=True)
-            .limit(50)
-            .execute()
-        )
+    denied = (
+        service.table("markets")
+        .select(review_select)
+        .eq("status", "denied")
+        .order("review_date", desc=True)
+        .limit(50)
+        .execute()
+    )
 
-        return {
-            "pending": pending.data or [],
-            "approved": approved.data or [],
-            "denied": denied.data or [],
-        }
+    return {
+        "pending": pending.data or [],
+        "approved": approved.data or [],
+        "denied": denied.data or [],
+    }
 
 
 @router.post("/markets/{market_id}/review", responses=error_responses(404, 409))
@@ -626,7 +611,7 @@ async def review_market(
     market_id: str,
     body: ReviewMarketRequest,
     current_user: Annotated[dict, Depends(require_admin)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Admin reviews a proposed market — approve or deny."""
     if body.action == "deny" and not body.notes:
@@ -634,7 +619,7 @@ async def review_market(
 
     edits = body.model_dump(mode="json", exclude={"action", "notes"}, exclude_none=True)
     try:
-        market = supabase.rpc("review_market", {
+        market = service.rpc("review_market", {
             "p_market_id": market_id,
             "p_admin_id": current_user["id"],
             "p_action": body.action,
@@ -653,15 +638,15 @@ async def review_market(
 
     try:
         if body.action == "approve":
-            notify_market_approved(supabase, market, body.notes)
+            notify_market_approved(service, market, body.notes)
         else:
-            notify_market_denied(supabase, market, body.notes)
+            notify_market_denied(service, market, body.notes)
     except Exception:
         logger.warning("Review notification failed for market %s", market_id, exc_info=True)
 
     if body.action == "approve":
         try:
-            supabase.rpc("check_and_award_badges", {"p_user_id": market["creator_id"]}).execute()
+            service.rpc("check_and_award_badges", {"p_user_id": market["creator_id"]}).execute()
         except Exception:
             logger.warning("Badge check failed for creator %s", market["creator_id"], exc_info=True)
         return {"market_id": market_id, "status": market["status"], "reviewed_by": market["reviewed_by"]}

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
@@ -14,9 +15,7 @@ import observability
 from dependencies import (
     get_current_user,
     get_current_user_optional,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 from routers import markets
 
@@ -38,9 +37,7 @@ def market_api(monkeypatch):
     app.dependency_overrides = {
         get_current_user: lambda: {"id": "u1"},
         get_current_user_optional: lambda: None,
-        get_supabase_client: lambda: supabase,
-        get_supabase_service_client: lambda: supabase,
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: FakeGateway(supabase),
     }
     with TestClient(app) as client:
         yield SimpleNamespace(
@@ -92,7 +89,8 @@ def test_community_resolution_start_is_a_guarded_server_write(market_api, monkey
         "yes_pool_total": 0, "no_pool_total": 0, "market_type": "binary",
     }
     query.execute.return_value = SimpleNamespace(data=[started])
-    monkeypatch.setitem(market_api.client.app.dependency_overrides, get_supabase_service_client, lambda: service)
+    gateway = FakeGateway(market_api.supabase, service=service)
+    monkeypatch.setitem(market_api.client.app.dependency_overrides, get_supabase_gateway, lambda: gateway)
     market_api.normalize.return_value = {"id": "m1", "creator_id": "u1", "status": "closed"}
 
     response = market_api.client.post("/api/markets/m1/community-resolution")

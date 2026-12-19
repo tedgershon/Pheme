@@ -165,7 +165,6 @@ export default defineConfig({
             SUPABASE_URL: stack.supabaseUrl,
             SUPABASE_KEY: stack.anonKey,
             SUPABASE_SERVICE_ROLE_KEY: stack.serviceRoleKey,
-            SUPABASE_JWT_SECRET: stack.jwtSecret,
             CORS_ORIGINS: JSON.stringify([baseURL]),
             CORS_ORIGIN_REGEX: "",
             SENTRY_DSN: "",

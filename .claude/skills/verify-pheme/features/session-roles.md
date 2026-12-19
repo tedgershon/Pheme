@@ -43,14 +43,16 @@ Preconditions: baseline from the [index](README.md).
   `frontend/src/components/user-menu.tsx`, `frontend/src/lib/nav-links.ts`;
   user directory: `frontend/src/lib/query/queries/admin.ts`,
   `frontend/src/lib/query/mutations/admin.ts`; `backend/dependencies.py`
-  (`get_current_user`), `backend/routers/auth.py`, `backend/routers/admin.py`
+  (`get_current_user` and each route's database identity),
+  `backend/database.py`, `backend/routers/auth.py`, `backend/routers/admin.py`
   (`/users`), `backend/services/username_policy.py`.
 - **Fixtures.** `signInAs(role)`, `signOut()`, `apiAs(role | "anon", ...)`,
   `accessTokenFor(role)`; `describePage()` and `describeControl()` read the
   matrix tables.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_endpoint_matrix.py
   tests/test_route_coverage.py tests/test_authorization_inventory.py
-  tests/test_admin_user_directory.py tests/test_username_terms.py`. From
+  tests/test_request_identity.py tests/test_admin_user_directory.py
+  tests/test_username_terms.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/role-preview.test.ts`.

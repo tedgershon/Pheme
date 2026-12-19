@@ -14,6 +14,7 @@ from typing import Annotated
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi import Depends
 from fastapi.testclient import TestClient
 
@@ -23,9 +24,7 @@ import observability
 from config import get_settings
 from dependencies import (
     get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 from observability import AppError, ErrorCode
 
@@ -50,9 +49,7 @@ def api(monkeypatch, sentry_events):
     monkeypatch.setattr(main.app, "middleware_stack", None)
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: _sign_in,
-        get_supabase_client: lambda: Mock(),
-        get_supabase_service_client: lambda: Mock(),
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: FakeGateway(Mock()),
     })
     return main.app
 
@@ -244,8 +241,7 @@ def test_remaining_captured_codes_emit_tagged_events(
     supabase.rpc.return_value.execute.side_effect = APIError({
         "code": "P0001", "message": f"{message}: private diagnostic", "details": None, "hint": None,
     })
-    api.dependency_overrides[get_supabase_client] = lambda: supabase
-    api.dependency_overrides[get_supabase_service_client] = lambda: supabase
+    api.dependency_overrides[get_supabase_gateway] = lambda: FakeGateway(supabase)
     api.dependency_overrides[require_admin] = _sign_in
 
     with TestClient(api) as client:

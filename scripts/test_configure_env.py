@@ -174,9 +174,10 @@ class ScenarioTests(unittest.TestCase):
             self.assertEqual(contact(root), CUSTOM_MAIL)
         values = app_env.load_values(root / "backend/.env")
         self.assertEqual(values["supabase_url"], "http://127.0.0.1:45321")
-        self.assertEqual(values["supabase_jwt_secret"], DB_SECRETS["jwt"])
+        self.assertNotIn("supabase_jwt_secret", values)
         self.assertEqual(values["sentry_dsn"], "https://dummy@sentry.test/1")
         text = (root / "backend/.env").read_text()
+        self.assertNotIn(DB_SECRETS["jwt"], text)
         self.assertIn("# my own notes", text)
         self.assertIn('http://localhost:3001', text)
 
@@ -187,7 +188,7 @@ class ScenarioTests(unittest.TestCase):
         backend = app_env.load_values(root / "backend/.env")
         frontend = app_env.load_values(root / "frontend/.env.local")
         self.assertEqual(backend["supabase_url"], f"https://{REF}.supabase.co")
-        self.assertEqual(backend["supabase_jwt_secret"], "")
+        self.assertNotIn("supabase_jwt_secret", backend)
         self.assertEqual(frontend["next_public_supabase_url"], backend["supabase_url"])
         self.assertEqual(frontend["next_public_supabase_anon_key"], DB_SECRETS["hosted_anon"])
         self.assertFalse([k for k in frontend if k.startswith("contact_")])
@@ -231,10 +232,30 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(self.local(root, "--mail", "mailpit").returncode, 0)
         self.assertEqual(contact(root), {**CUSTOM_MAIL, **app_env.MAILPIT_SETTINGS})
 
+    def test_the_local_switch_needs_no_jwt_secret(self):
+        status = {key: value for key, value in LOCAL_STATUS.items() if key != "JWT_SECRET"}
+        root = self.checkout(backend=custom_backend())
+        result = self.local(root, fake={"status": status})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(app_env.load_values(root / "backend/.env")["supabase_key"], DB_SECRETS["anon"])
+
+    def test_a_switch_deletes_the_retired_jwt_secret(self):
+        # Earlier versions of the local helper wrote it; the backend ignores it.
+        old = custom_backend().replace(
+            b"supabase_service_role_key=",
+            b"supabase_jwt_secret=dummy-old-jwt-secret\nsupabase_service_role_key=",
+        )
+        for step in (self.local, self.hosted):
+            with self.subTest(step.__name__):
+                root = self.checkout(backend=old)
+                self.assertEqual(step(root).returncode, 0)
+                self.assertNotIn("jwt_secret", (root / "backend/.env").read_text().lower())
+                self.assertEqual(contact(root), CUSTOM_MAIL)
+
     def test_missing_configuration_changes_nothing(self):
         cases = {
             "local status lacks a key": lambda r: self.local(
-                r, fake={"status": {**LOCAL_STATUS, "JWT_SECRET": ""}}
+                r, fake={"status": {**LOCAL_STATUS, "SERVICE_ROLE_KEY": ""}}
             ),
             "local API on another port": lambda r: self.local(
                 r, fake={"status": {**LOCAL_STATUS, "API_URL": "http://127.0.0.1:54321"}}
@@ -406,8 +427,7 @@ class FailedSwitchTests(unittest.TestCase):
         root = self.root()
         backend = app_env.stage(
             root, app_env.BACKEND_ENV, app_env.BACKEND_TEMPLATE,
-            {"supabase_url": "u", "supabase_key": "k", "supabase_service_role_key": "svc",
-             "supabase_jwt_secret": "jwt"},
+            {"supabase_url": "u", "supabase_key": "k", "supabase_service_role_key": "svc"},
         )
         leaking = {
             "NEXT_PUBLIC_SUPABASE_URL": "u",
@@ -415,11 +435,11 @@ class FailedSwitchTests(unittest.TestCase):
             "NEXT_PUBLIC_API_URL": "http://localhost:8000",
         }
         good = app_env.stage(root, app_env.FRONTEND_ENV, app_env.FRONTEND_TEMPLATE, leaking)
-        app_env.validate(backend, good, local=True)
+        app_env.validate(backend, good)
         for extra in ({"NEXT_PUBLIC_OTHER": "svc"}, {"supabase_service_role_key": "x"}, {"contact_smtp_host": "h"}):
             bad = app_env.stage(root, app_env.FRONTEND_ENV, app_env.FRONTEND_TEMPLATE, {**leaking, **extra})
             with self.subTest(extra), self.assertRaises(app_env.SwitchError):
-                app_env.validate(backend, bad, local=True)
+                app_env.validate(backend, bad)
 
     def test_the_frontend_receives_no_mail_or_private_keys_from_the_scripts(self):
         root = self.root(backend=custom_backend())
@@ -491,11 +511,14 @@ class StatusTests(unittest.TestCase):
 
     def test_names_shell_variables_that_override_the_file(self):
         self.switch("local")
-        with mock.patch.dict(os.environ, {"CONTACT_SMTP_HOST": "override.dummy.test"}):
+        shell = {"CONTACT_SMTP_HOST": "override.dummy.test", "SUPABASE_JWT_SECRET": "dummy-old-jwt-secret"}
+        with mock.patch.dict(os.environ, shell):
             lines, _ = env_status.report(self.root)
         text = "\n".join(lines)
         self.assertIn("CONTACT_SMTP_HOST", text)
         self.assertNotIn("override.dummy.test", text)
+        # The backend no longer reads it, so it overrides nothing.
+        self.assertNotIn("SUPABASE_JWT_SECRET", text)
 
     def test_reports_unconfigured_files(self):
         empty = make_root()

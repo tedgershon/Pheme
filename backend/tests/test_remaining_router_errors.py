@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from conftest import FakeGateway
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
@@ -13,9 +14,7 @@ from supabase_auth.errors import AuthApiError, AuthRetryableError
 import observability
 from dependencies import (
     get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 from routers import notifications
 
@@ -35,7 +34,7 @@ def api_database(monkeypatch, test_profiles, sentry_events):
         getattr(profile_query, method).return_value = profile_query
     profile_query.execute.return_value = SimpleNamespace(data=test_profiles["user"])
     database.table.side_effect = lambda name: profile_query if name == "profiles" else query
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_gateway: lambda: FakeGateway(database)})
     with TestClient(main.app, raise_server_exceptions=False) as client:
         yield SimpleNamespace(client=client, database=database, query=query, profile_query=profile_query)
 
@@ -119,15 +118,18 @@ def test_read_only_router_failures_use_global_safe_envelope(api_database, path):
     assert response.json() == {"detail": {"code": "INTERNAL_ERROR", "message": "Internal server error."}}
 
 
-def test_auth_configuration_error_is_safe(monkeypatch):
+@pytest.mark.parametrize("missing", ["supabase_url", "supabase_key"])
+def test_auth_configuration_error_is_safe(monkeypatch, missing):
     import dependencies
 
-    monkeypatch.setattr(dependencies, "_supabase_client", None)
-    monkeypatch.setattr(dependencies, "get_settings", lambda: SimpleNamespace(supabase_url="", supabase_key=""))
+    settings = {"supabase_url": "http://supabase.test", "supabase_key": "public", "supabase_service_role_key": "service"}
+    monkeypatch.setattr(dependencies, "_gateway", None)
+    monkeypatch.setattr(dependencies, "get_settings", lambda: SimpleNamespace(**{**settings, missing: ""}))
     with pytest.raises(observability.AppError) as raised:
-        dependencies.get_supabase_client()
+        dependencies.get_supabase_gateway()
     assert raised.value.status_code == 503
     assert raised.value.detail == {"code": "INTERNAL_ERROR", "message": "Service temporarily unavailable."}
+    assert dependencies._gateway is None
 
 
 class NotificationQuery:
@@ -171,9 +173,7 @@ def test_notification_owner_and_missing_contract(method, suffix, role, sentry_ev
     app.include_router(notifications.router)
     app.dependency_overrides = {
         get_current_user: lambda: actor,
-        get_supabase_client: lambda: database,
-        get_supabase_service_client: lambda: database,
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: FakeGateway(database),
     }
     with TestClient(app) as client:
         other = client.request(method, f"/api/notifications/n1{suffix}")

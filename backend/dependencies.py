@@ -1,49 +1,65 @@
-from contextlib import contextmanager
+"""Who is calling, and the database handles a route uses.
+
+A route names each database identity it uses in its signature (the three are
+described in ``database.py``):
+
+- ``AnonymousDatabase``: the public role, whoever is calling.
+- ``CallerDatabase``: the signed-in caller, or the public role for a guest.
+- ``ServiceDatabase``: the service role, which bypasses row-level security.
+
+FastAPI makes each handle for one request; no other request shares it.
+"""
+
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from httpx import RequestError
 from postgrest.exceptions import APIError
-from supabase import Client, create_client
 from supabase_auth.errors import AuthApiError, AuthError
 
 from config import get_settings
+from database import Database, SupabaseGateway, unavailable
 from observability import AppError, ErrorCode, set_user_context
 
 _security = HTTPBearer(auto_error=False)
 
-_supabase_client: Client | None = None
-_supabase_service_client: Client | None = None
+_gateway: SupabaseGateway | None = None
 
 
-def get_supabase_client() -> Client:
-    """Return a Supabase client.  Always initialised when URL + key are set."""
-    global _supabase_client
-    if _supabase_client is None:
+def get_supabase_gateway() -> SupabaseGateway:
+    """The process's gateway to Supabase, made on first use."""
+    global _gateway
+    if _gateway is None:
         s = get_settings()
         if not s.supabase_url or not s.supabase_key:
-            raise AppError(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                ErrorCode.INTERNAL_ERROR,
-                "Service temporarily unavailable.",
-            )
-        _supabase_client = create_client(s.supabase_url, s.supabase_key)
-    return _supabase_client
+            raise unavailable()
+        _gateway = SupabaseGateway(s.supabase_url, s.supabase_key, s.supabase_service_role_key)
+    return _gateway
 
 
-def get_supabase_service_client() -> Client:
-    """Supabase client with service role — bypasses RLS. Use for trusted server writes."""
-    global _supabase_service_client
-    s = get_settings()
-    if not s.supabase_url or not s.supabase_service_role_key:
-        raise AppError(503, ErrorCode.INTERNAL_ERROR, "Service temporarily unavailable.")
-    if _supabase_service_client is None:
-        _supabase_service_client = create_client(
-            s.supabase_url,
-            s.supabase_service_role_key,
-        )
-    return _supabase_service_client
+Gateway = Annotated[SupabaseGateway, Depends(get_supabase_gateway)]
+
+
+async def anonymous_database(gateway: Gateway) -> Database:
+    return gateway.anonymous()
+
+
+async def service_database(gateway: Gateway) -> Database:
+    return gateway.service()
+
+
+AnonymousDatabase = Annotated[Database, Depends(anonymous_database)]
+ServiceDatabase = Annotated[Database, Depends(service_database)]
+
+
+@dataclass(frozen=True, repr=False)
+class Caller:
+    """A signed-in caller, with the access token Supabase Auth accepted for this request."""
+
+    profile: dict
+    access_token: str
 
 
 # An unavailable gateway can also respond with a 4xx (for example, a missing
@@ -51,14 +67,14 @@ def get_supabase_service_client() -> Client:
 _REJECTED_CREDENTIALS = {"bad_jwt", "session_expired", "session_not_found", "user_banned", "user_not_found"}
 
 
-def _resolve_user(token: str, supabase: Client, service: Client) -> dict:
+def _resolve_user(token: str, gateway: SupabaseGateway, service: Database) -> dict:
     """Validate a Supabase JWT and return the matching profile row.
 
     API roles cannot read ``andrew_id``, so the owner's own row is read with the
     service credential once Auth has confirmed who the caller is.
     """
     try:
-        user = supabase.auth.get_user(token).user
+        user = gateway.get_user(token).user
     except AuthApiError as exc:
         if exc.status == 401 or exc.code in _REJECTED_CREDENTIALS:
             raise AppError(
@@ -110,43 +126,40 @@ def _resolve_user(token: str, supabase: Client, service: Client) -> dict:
     return profile_response.data
 
 
-async def get_current_user(
+async def get_caller(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
+    gateway: Gateway,
+    service: ServiceDatabase,
+) -> Caller | None:
+    """The request's signed-in caller, checked once; None without a bearer token."""
+    if credentials is None:
+        return None
+    profile = _resolve_user(credentials.credentials, gateway, service)
+    set_user_context(profile["id"])
+    return Caller(profile, credentials.credentials)
+
+
+async def caller_database(
+    caller: Annotated[Caller | None, Depends(get_caller)],
+    gateway: Gateway,
+) -> Database:
+    return gateway.caller(caller.access_token) if caller else gateway.anonymous()
+
+
+CallerDatabase = Annotated[Database, Depends(caller_database)]
+
+
+async def get_current_user(
+    caller: Annotated[Caller | None, Depends(get_caller)],
 ) -> dict:
     """Required auth -- returns the authenticated user's profile or 401."""
-    if credentials is None:
+    if caller is None:
         raise AppError(
             status.HTTP_401_UNAUTHORIZED,
             ErrorCode.UNAUTHORIZED,
             "Not authenticated.",
         )
-    profile = _resolve_user(credentials.credentials, supabase, service)
-    set_user_context(profile["id"])
-    return profile
-
-
-async def get_user_token(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
-) -> str | None:
-    """Return the raw JWT from the Authorization header, or None."""
-    if credentials is None:
-        return None
-    return credentials.credentials
-
-
-@contextmanager
-def user_auth(supabase: Client, token: str | None):
-    """Temporarily set the user's JWT on the PostgREST client so RLS
-    policies that reference ``auth.uid()`` resolve to the real user."""
-    if token:
-        supabase.postgrest.auth(token)
-    try:
-        yield supabase
-    finally:
-        if token:
-            supabase.postgrest.auth(get_settings().supabase_key)
+    return caller.profile
 
 
 async def require_admin(
@@ -177,15 +190,11 @@ async def require_super_admin(
 
 async def get_current_user_optional(
     request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
+    caller: Annotated[Caller | None, Depends(get_caller)],
 ) -> dict | None:
     """Allow guests without a bearer. A rejected bearer triggers session recovery."""
-    if credentials is None:
+    if caller is None:
         if "authorization" in request.headers:
             raise AppError(401, ErrorCode.UNAUTHORIZED, "Invalid or expired token.")
         return None
-    profile = _resolve_user(credentials.credentials, supabase, service)
-    set_user_context(profile["id"])
-    return profile
+    return caller.profile
