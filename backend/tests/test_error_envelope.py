@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
@@ -17,9 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import observability
 from dependencies import (
     get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 from observability import AppError, ErrorCode
 
@@ -32,9 +31,7 @@ def api(monkeypatch, sentry_events):
     monkeypatch.setattr(main.app.router, "routes", list(main.app.router.routes))
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": "test-user"},
-        get_supabase_client: lambda: Mock(),
-        get_supabase_service_client: lambda: Mock(),
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: FakeGateway(Mock()),
     })
     return main.app
 
@@ -120,8 +117,7 @@ def test_market_rpc_errors_capture_tagged_private_context(
         getattr(query, method).return_value = query
     query.execute.return_value = SimpleNamespace(data={"id": "d1"})
     monkeypatch.setattr(markets, "normalize_market_state", Mock())
-    api.dependency_overrides[get_supabase_client] = lambda: supabase
-    api.dependency_overrides[get_supabase_service_client] = lambda: supabase
+    api.dependency_overrides[get_supabase_gateway] = lambda: FakeGateway(supabase)
     error = APIError({
         "code": sql_code, "message": f"{message}: private diagnostic", "details": "private detail", "hint": "private hint",
     }) if sql_code else RuntimeError("private diagnostic")

@@ -6,10 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
-from dependencies import get_supabase_client, get_supabase_service_client
+from dependencies import get_supabase_gateway
 from routers import admin, markets
 
 
@@ -103,17 +104,26 @@ def privacy_api(monkeypatch):
     database.table = lambda name: Query(database, name)
     database.auth = SimpleNamespace(get_user=lambda token: SimpleNamespace(
         user=SimpleNamespace(id=token) if token in {p["id"] for p in profiles} else None))
-    database.postgrest = SimpleNamespace(auth=Mock())
     normalize = Mock(side_effect=lambda _db, market_ids: [dict(row) for row in rows if row["id"] in market_ids])
     monkeypatch.setattr(markets, "normalize_markets", normalize)
     monkeypatch.setattr(admin, "normalize_markets", normalize)
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
+    gateway = FakeGateway(database)
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_gateway: lambda: gateway})
     with TestClient(main.app) as client:
-        yield SimpleNamespace(client=client, database=database, normalize=normalize)
+        yield SimpleNamespace(client=client, database=database, normalize=normalize, gateway=gateway)
 
 
 def headers(user):
     return {"Authorization": f"Bearer {user}"} if user else {}
+
+
+def market_reads(api):
+    """Who the request read markets as: (identity, caller token)."""
+    return {(identity, token) for identity, token, name in api.gateway.operations if name == "markets"}
+
+
+def own_identity(user):
+    return ("anonymous", None) if user is None else ("caller", user)
 
 
 @pytest.mark.parametrize("user", ["a", "b", "admin", "super"])
@@ -122,7 +132,7 @@ def test_portfolio_is_owner_only_newest_first_even_for_admin(privacy_api, user):
     assert response.status_code == 200
     assert [row["id"] for row in response.json()] == [f"{user}-denied", f"{user}-pending_review"]
     assert all(row["creator_id"] == user for row in response.json())
-    privacy_api.database.postgrest.auth.assert_any_call(user)
+    assert market_reads(privacy_api) == {("caller", user)}
 
 
 @pytest.mark.parametrize("user", [None, "invalid"])
@@ -173,6 +183,7 @@ def test_default_browse_excludes_private_markets_for_all_roles(privacy_api, user
     assert response.status_code == 200
     assert len(response.json()) == 4
     assert {row["status"] for row in response.json()} == {"open"}
+    assert market_reads(privacy_api) == {own_identity(user)}
 
 
 @pytest.mark.parametrize("status", ["pending_review", "denied", "open"])
@@ -185,6 +196,7 @@ def test_detail_visibility_and_safe_not_found(privacy_api, status, user):
         return
     allowed = status == "open" or user in {"a", "admin", "super"}
     assert response.status_code == (200 if allowed else 404)
+    assert market_reads(privacy_api) == {own_identity(user)}
     if allowed:
         assert response.json()["id"] == f"a-{status}"
     else:
@@ -203,7 +215,7 @@ def test_admin_review_queue_retains_cross_user_access_with_jwt(privacy_api, user
     response = privacy_api.client.get("/api/admin/markets/review", headers=headers(user))
     assert response.status_code == 200
     assert len(response.json()["pending"]) == len(response.json()["denied"]) == 4
-    privacy_api.database.postgrest.auth.assert_any_call(user)
+    assert market_reads(privacy_api) == {("caller", user), ("service", None)}
 
 
 def test_admin_approved_list_keeps_markets_after_they_leave_open(privacy_api):
@@ -226,4 +238,4 @@ def test_admin_stats_include_private_markets_with_jwt(privacy_api, user):
     assert response.status_code == 200
     assert response.json()["total_markets"] == 12
     assert response.json()["markets_by_status"] == {"pending_review": 4, "denied": 4, "open": 4}
-    privacy_api.database.postgrest.auth.assert_any_call(user)
+    assert market_reads(privacy_api) == {("caller", user)}

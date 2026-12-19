@@ -48,6 +48,22 @@ uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 development; `SENTRY_ENVIRONMENT=production` disables the docs, ReDoc and
 OpenAPI HTTP routes.
 
+## Database identity
+
+A route names the identity of each database request in its signature, with a
+dependency from `dependencies.py`:
+
+| Dependency | Runs as | Use for |
+| --- | --- | --- |
+| `AnonymousDatabase` | the `anon` role, whoever is calling | public reads |
+| `CallerDatabase` | the signed-in caller, so RLS policies see `auth.uid()`; `anon` for a guest | the caller's own rows, and functions that check the caller |
+| `ServiceDatabase` | the service role, which bypasses RLS | trusted writes, and reads the route itself limits |
+
+A caller's token is used only after Supabase Auth has accepted it for that
+request. Each handle belongs to one request and keeps its credentials, so
+nothing is set or restored between requests. All handles share the gateway's
+connection pools, which hold no credentials or cookies (`database.py`).
+
 ## Checks and implementation references
 
 ```sh
@@ -62,9 +78,11 @@ The shared `backend/tests/conftest.py` fixtures provide a session `app_client`,
 `as_role("anon" | "user" | "admin" | "super_admin")`, and `seed_market` /
 `seed_bet` factories for HTTP tests. The role fixture uses stable profile IDs
 and per-request bearer headers; authentication still passes through the real
-`get_current_user` dependency. The fixture's Supabase client is an in-memory
-stub. Factory rows are removed after each test. `seed_bet` only creates an
-overlay row; it does not verify balance or pool updates.
+`get_current_user` dependency. The fixture's gateway (`FakeGateway`) serves
+every database identity from an in-memory stub and records which identity
+opened each table or function. Factory rows are removed after each test.
+`seed_bet` only creates an overlay row; it does not verify balance or pool
+updates.
 
 For SQL, RLS, ledger, and concurrency behavior, use the disposable Supabase
 database suite from the repository root with Docker and `npm ci`:

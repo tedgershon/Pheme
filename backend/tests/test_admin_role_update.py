@@ -1,13 +1,13 @@
-"""Role-update HTTP tests with the real PostgREST SDK and a scripted transport."""
+"""Role-update HTTP tests with the real Supabase gateway and a scripted transport."""
 
 import json
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from postgrest import SyncPostgrestClient
 
-from dependencies import get_current_user, get_supabase_service_client
+from database import SupabaseGateway
+from dependencies import get_current_user, get_supabase_gateway
 
 TARGET = "b580900f-ac44-499c-9cef-3455417ecf3f"
 PATH = f"/api/admin/users/{TARGET}/role"
@@ -41,20 +41,24 @@ def update_role(monkeypatch, test_profiles):
             raise AssertionError(f"Unexpected PostgREST request: {request.method}")
 
         requests = []
-        with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
-            service = SyncPostgrestClient("https://postgrest.test", http_client=transport)
-            monkeypatch.setattr(main.app, "dependency_overrides", {
-                get_current_user: lambda: test_profiles["super_admin"],
-                get_supabase_service_client: lambda: service,
-            })
-            with TestClient(main.app, raise_server_exceptions=False) as client:
-                response = client.put(PATH, json={"role": "admin"})
+        gateway = SupabaseGateway(
+            "https://supabase.test", "public-key", "service-key", transport=httpx.MockTransport(respond),
+        )
+        monkeypatch.setattr(main.app, "dependency_overrides", {
+            get_current_user: lambda: test_profiles["super_admin"],
+            get_supabase_gateway: lambda: gateway,
+        })
+        with TestClient(main.app, raise_server_exceptions=False) as client:
+            response = client.put(PATH, json={"role": "admin"})
 
         expected_methods = ["GET"] if write_response is None else ["GET", "PATCH"]
         assert [request.method for request in requests] == expected_methods
         for request in requests:
-            assert request.url.path == "/profiles"
+            assert request.url.path == "/rest/v1/profiles"
             assert request.url.params["id"] == f"eq.{TARGET}"
+            # Only the service role may change a role.
+            assert request.headers["apikey"] == "service-key"
+            assert request.headers["authorization"] == "Bearer service-key"
         assert requests[0].headers["accept"] == "application/vnd.pgrst.object+json"
         if write_response is not None:
             assert "return=representation" in requests[1].headers["prefer"]

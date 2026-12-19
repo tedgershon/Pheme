@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from postgrest.exceptions import APIError
-from supabase import Client
 
+from database import Database
 from notification_service import notify_market_closed, notify_market_denied
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ def _log_transition(market_id: str, from_status: str | None, to_status: str, tri
     )
 
 
-def _check_badges_for_market_participants(supabase: Client, market_id: str) -> None:
+def _check_badges_for_market_participants(supabase: Database, market_id: str) -> None:
     try:
         bets = supabase.table("bets").select("user_id").eq("market_id", market_id).execute()
         user_ids = {b["user_id"] for b in (bets.data or [])}
@@ -91,7 +91,7 @@ def apply_transition_rules(market_row: dict[str, Any], now: datetime) -> list[Tr
     return rules
 
 
-def _execute_close_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _execute_close_transition(supabase: Database, market: dict[str, Any], now: datetime) -> dict[str, Any]:
     supabase.rpc("close_expired_market", {"p_market_id": market["id"]}).execute()
     market = supabase.table("markets").select("*").eq("id", market["id"]).single().execute().data
     _log_transition(market["id"], "open", "closed", "close_at_elapsed", now)
@@ -102,7 +102,7 @@ def _execute_close_transition(supabase: Client, market: dict[str, Any], now: dat
 
 
 def _execute_pending_review_expired_auto_close_transition(
-    supabase: Client,
+    supabase: Database,
     market: dict[str, Any],
     now: datetime,
 ) -> dict[str, Any]:
@@ -120,7 +120,7 @@ def _execute_pending_review_expired_auto_close_transition(
     return market
 
 
-def _execute_finalize_creator_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _execute_finalize_creator_transition(supabase: Database, market: dict[str, Any], now: datetime) -> dict[str, Any]:
     from_status = market.get("status")
     outcome = market.get("proposed_outcome")
     supabase.rpc(
@@ -137,7 +137,7 @@ def _execute_finalize_creator_transition(supabase: Client, market: dict[str, Any
     return market
 
 
-def _vote_counts(supabase: Client, table: str, key: str, value: str) -> tuple[int, int]:
+def _vote_counts(supabase: Database, table: str, key: str, value: str) -> tuple[int, int]:
     # The closed vote is immutable. Exact counts include votes beyond PostgREST's row limit.
     def count(outcome: str) -> int:
         result = (
@@ -149,7 +149,7 @@ def _vote_counts(supabase: Client, table: str, key: str, value: str) -> tuple[in
     return count("YES"), count("NO")
 
 
-def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _execute_disputed_tally_transition(supabase: Database, market: dict[str, Any], now: datetime) -> dict[str, Any]:
     dispute = (
         supabase.table("disputes")
         .select("id, voting_deadline")
@@ -185,7 +185,7 @@ def _execute_disputed_tally_transition(supabase: Client, market: dict[str, Any],
     return market
 
 
-def _execute_community_tally_transition(supabase: Client, market: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _execute_community_tally_transition(supabase: Database, market: dict[str, Any], now: datetime) -> dict[str, Any]:
     yes_votes, no_votes = _vote_counts(supabase, "community_votes", "market_id", market["id"])
     total_votes = yes_votes + no_votes
 
@@ -221,7 +221,7 @@ _TRANSITIONS = {
 
 
 def normalize_market_state(
-    supabase: Client,
+    supabase: Database,
     market_id: str,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
@@ -252,7 +252,7 @@ def normalize_market_state(
     return supabase.table("markets").select("*").eq("id", market_id).single().execute().data
 
 
-def _transition_candidates(supabase: Client):
+def _transition_candidates(supabase: Database):
     # A transition removes its market from this result set. Page by primary
     # key, so processing one page cannot shift the next one past an offset.
     after_id = None
@@ -274,7 +274,7 @@ def _transition_candidates(supabase: Client):
 
 
 def normalize_markets(
-    supabase: Client,
+    supabase: Database,
     market_ids: list[str] | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:

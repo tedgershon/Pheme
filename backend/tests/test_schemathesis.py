@@ -15,7 +15,7 @@ from urllib.parse import unquote
 import schemathesis
 from _matrix_cells import MATRIX_CELLS, UNKNOWN_ID
 from _matrix_rpc import RPC_HANDLERS
-from conftest import RecordingMailer, UnlimitedContactLimiter
+from conftest import FakeGateway, RecordingMailer, UnlimitedContactLimiter
 from conftest import TestDatabase as FixtureDatabase
 from hypothesis import assume, settings
 from schemathesis.checks import (
@@ -28,7 +28,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from dependencies import get_supabase_client, get_supabase_service_client
+from dependencies import get_supabase_gateway
 from services.contact_delivery import get_contact_limiter, get_contact_mailer
 
 # Hand-maintained. Mirror successful anonymous cells in docs/AUTHZ_MATRIX.md
@@ -61,17 +61,16 @@ PUBLIC_ENDPOINTS = {
 def isolated_app(monkeypatch, test_profiles, sentry_events):
     import main
 
-    def fresh_database():
+    def fresh_gateway():
         db = FixtureDatabase(deepcopy(test_profiles))
         db.rpc_handlers.update(RPC_HANDLERS)
-        return db
+        return FakeGateway(db)
 
-    def unexpected_client(*_args, **_kwargs):
+    def unexpected_gateway(*_args, **_kwargs):
         raise AssertionError("Schemathesis requests must use the in-memory Supabase fixture")
 
-    monkeypatch.setattr("dependencies.create_client", unexpected_client)
-    monkeypatch.setitem(main.app.dependency_overrides, get_supabase_client, fresh_database)
-    monkeypatch.setitem(main.app.dependency_overrides, get_supabase_service_client, fresh_database)
+    monkeypatch.setattr("dependencies.SupabaseGateway", unexpected_gateway)
+    monkeypatch.setitem(main.app.dependency_overrides, get_supabase_gateway, fresh_gateway)
     # Generated contact requests are recorded, never sent, and never rate limited.
     mailer = RecordingMailer()
     monkeypatch.setitem(main.app.dependency_overrides, get_contact_mailer, lambda: mailer)

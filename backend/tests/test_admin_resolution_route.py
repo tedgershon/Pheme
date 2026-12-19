@@ -4,15 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
-from dependencies import (
-    get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
-)
+from dependencies import Caller, get_caller, get_current_user, get_supabase_gateway
 
 
 @pytest.fixture
@@ -24,14 +20,13 @@ def resolution_api(monkeypatch):
         data={"market_id": "m1", "status": "resolved", "outcome": "YES"}
     )
     actor = {"id": "admin-id", "role": "admin"}
+    gateway = FakeGateway(database)
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: actor,
-        get_supabase_client: lambda: database,
-        get_supabase_service_client: lambda: database,
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: gateway,
     })
     with TestClient(main.app) as client:
-        yield SimpleNamespace(client=client, database=database, actor=actor)
+        yield SimpleNamespace(client=client, database=database, actor=actor, gateway=gateway)
 
 
 @pytest.mark.parametrize("role", ["admin", "super_admin"])
@@ -71,15 +66,14 @@ def test_admin_resolution_forwards_ambiguous_refund(resolution_api):
     api.database.table.assert_not_called()
 
 
-def test_admin_resolution_forwards_admin_jwt(resolution_api, monkeypatch):
+def test_admin_resolution_forwards_admin_jwt(resolution_api):
     import main
 
     api = resolution_api
-    main.app.dependency_overrides[get_user_token] = lambda: "admin-jwt"
-    monkeypatch.setattr("dependencies.get_settings", lambda: SimpleNamespace(supabase_key="anon-key"))
+    main.app.dependency_overrides[get_caller] = lambda: Caller(api.actor, "admin-jwt")
     api.client.post("/api/admin/markets/m1/resolve", json={"outcome": "NO"})
-    # SQL compares the JWT subject with p_admin_id, so the token must be applied first.
-    assert [c.args for c in api.database.postgrest.auth.call_args_list] == [("admin-jwt",), ("anon-key",)]
+    # SQL compares the JWT subject with p_admin_id, so the RPC runs as the admin.
+    assert api.gateway.operations == [("caller", "admin-jwt", "admin_resolve_market")]
 
 
 @pytest.mark.parametrize("message,status,code", [

@@ -7,14 +7,14 @@ Creator/bettor/voter invariants remain covered by disposable database tests.
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from dependencies import (
     get_current_user,
     get_current_user_optional,
-    get_supabase_client,
-    get_supabase_service_client,
+    get_supabase_gateway,
     require_admin,
     require_super_admin,
 )
@@ -97,7 +97,7 @@ def test_every_protected_route_rejects_anonymous_before_data_access(monkeypatch,
     import main
 
     database = Mock()
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_gateway: lambda: FakeGateway(database)})
     with TestClient(main.app) as client:
         response = client.request(method, path)
     assert response.status_code == 401
@@ -112,8 +112,7 @@ def test_admin_routes_reject_regular_user_before_data_access(monkeypatch, method
 
     database = Mock()
     monkeypatch.setattr(main.app, "dependency_overrides", {
-        get_supabase_client: lambda: database,
-        get_supabase_service_client: lambda: database,
+        get_supabase_gateway: lambda: FakeGateway(database),
         get_current_user: lambda: {"id": "u1", "role": "user"},
     })
     with TestClient(main.app) as client:

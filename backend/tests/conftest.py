@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import observability
-from dependencies import get_supabase_client, get_supabase_service_client
+from dependencies import get_supabase_gateway
 from services.contact_delivery import get_contact_limiter, get_contact_mailer
 
 # Shared with the browser fixtures in frontend/e2e/ so both suites use the same
@@ -201,7 +201,6 @@ class TestDatabase:
     def __init__(self, profiles):
         self.rows = defaultdict(list, {"profiles": list(profiles.values()), "markets": [], "bets": []})
         self.auth = SimpleNamespace(get_user=self.get_user)
-        self.postgrest = SimpleNamespace(auth=lambda _token: None)
         # name -> callable(database, params); installed per test by suites that
         # emulate stored-function preconditions (see _matrix_rpc.py).
         self.rpc_handlers = {}
@@ -218,6 +217,50 @@ class TestDatabase:
         if handler is None:
             raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
         return SimpleNamespace(execute=lambda: SimpleNamespace(data=handler(self, params)))
+
+
+class FakeGateway:
+    """Stands in for ``database.SupabaseGateway`` with in-memory databases.
+
+    Every identity reaches the same fake, which has no RLS; the service role can
+    be given its own. Auth answers come from the fake's ``auth.get_user``.
+    ``operations`` records each table or function a handle opens as
+    ``(identity, token, name)``: "anonymous", "caller" or "service", and the
+    caller's bearer token (None otherwise).
+    """
+
+    def __init__(self, database, service=None):
+        self.database = database
+        self.service_database = database if service is None else service
+        self.operations = []
+
+    def anonymous(self):
+        return FakeDatabase(self, self.database, "anonymous")
+
+    def caller(self, access_token):
+        return FakeDatabase(self, self.database, "caller", access_token)
+
+    def service(self):
+        return FakeDatabase(self, self.service_database, "service")
+
+    def get_user(self, access_token):
+        return self.database.auth.get_user(access_token)
+
+
+class FakeDatabase:
+    """One request's handle on a fake database, as one identity."""
+
+    def __init__(self, gateway, database, identity, token=None):
+        self._gateway, self._database = gateway, database
+        self.identity, self.token = identity, token
+
+    def table(self, name):
+        self._gateway.operations.append((self.identity, self.token, name))
+        return self._database.table(name)
+
+    def rpc(self, fn, params=None):
+        self._gateway.operations.append((self.identity, self.token, fn))
+        return self._database.rpc(fn, {} if params is None else params)
 
 
 @pytest.fixture(scope="session")
@@ -269,8 +312,8 @@ def app_client(fixture_database, contact_outbox):
     import main
 
     previous = main.app.dependency_overrides.copy()
-    main.app.dependency_overrides[get_supabase_client] = lambda: fixture_database
-    main.app.dependency_overrides[get_supabase_service_client] = lambda: fixture_database
+    gateway = FakeGateway(fixture_database)
+    main.app.dependency_overrides[get_supabase_gateway] = lambda: gateway
     # The contact form never sends email from the API tests (test_contact.py
     # covers SMTP delivery and the limiter directly).
     main.app.dependency_overrides[get_contact_mailer] = lambda: contact_outbox
