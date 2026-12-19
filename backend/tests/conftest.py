@@ -101,6 +101,9 @@ class TestQuery:
     def lt(self, key, value):
         return self._where(lambda row: row.get(key) is not None and row[key] < value)
 
+    def lte(self, key, value):
+        return self._where(lambda row: row.get(key) is not None and row[key] <= value)
+
     def is_(self, key, value):
         return self._where(lambda row: (row.get(key) is None) == (value == "null"))
 
