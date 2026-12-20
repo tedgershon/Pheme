@@ -99,6 +99,36 @@ BEGIN
     PERFORM set_config('request.jwt.claim.sub', '', true);
     RETURN v;
 END $$;
+
+-- The public tallies: the same complete counts with the calling user's own
+-- votes, here cast after row 1,000, and no vote for a guest or a non-voter.
+DO $$
+DECLARE
+    busy text := format('SELECT caller_vote_tallies(%L)', pg_temp.id('busy'));
+    quiet text := format('SELECT caller_vote_tallies(%L)', pg_temp.id('quiet'));
+    guest jsonb;
+BEGIN
+    PERFORM pg_temp.check_true(pg_temp.as_user(1103, busy) = '{
+        "community_votes": {"yes": 1100, "no": 1, "vote": "NO"},
+        "dispute_votes": {"yes": 600, "no": 601, "vote": "NO"}}', 'a late voter on both tracks');
+    PERFORM pg_temp.check_true(pg_temp.as_user(6, busy) = '{
+        "community_votes": {"yes": 1100, "no": 1, "vote": "YES"},
+        "dispute_votes": {"yes": 600, "no": 601, "vote": "YES"}}', 'an early voter on both tracks');
+    PERFORM pg_temp.check_true(pg_temp.as_user(6, quiet) = '{
+        "community_votes": {"yes": 0, "no": 0, "vote": null},
+        "dispute_votes": {"yes": 0, "no": 1, "vote": "NO"}}', 'a vote on one track, and on this market only');
+    PERFORM pg_temp.check_true(pg_temp.as_user(2, busy) = '{
+        "community_votes": {"yes": 1100, "no": 1, "vote": null},
+        "dispute_votes": {"yes": 600, "no": 601, "vote": null}}', 'a user who has not voted');
+    SET LOCAL ROLE anon;
+    guest := caller_vote_tallies(pg_temp.id('busy'));
+    RESET ROLE;
+    PERFORM pg_temp.check_true(guest = pg_temp.as_user(2, busy), 'a guest: ' || guest::text);
+    PERFORM pg_temp.check_true(pg_temp.as_user(6, 'SELECT caller_vote_tallies(gen_random_uuid())') = '{
+        "community_votes": {"yes": 0, "no": 0, "vote": null},
+        "dispute_votes": {"yes": 0, "no": 0, "vote": null}}', 'a market without votes');
+END $$;
+
 DO $$
 DECLARE
     s jsonb := pg_temp.as_user(2, 'SELECT admin_platform_stats()');
