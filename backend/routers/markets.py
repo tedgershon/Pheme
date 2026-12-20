@@ -19,6 +19,7 @@ from dependencies import (
 from market_linter import lint_market_fields
 from observability import AppError, ErrorCode
 from schemas.dispute import (
+    CallerVoteTally,
     CastVoteRequest,
     CastVoteResponse,
     DisputeEligibility,
@@ -47,6 +48,7 @@ from services.market_state_machine import (
     normalize_market_state,
     parse_timestamp,
 )
+from services.market_totals import VOTE_FEED_LIMIT, caller_vote_tally
 
 router = APIRouter(prefix="/api/markets", tags=["markets"])
 logger = logging.getLogger(__name__)
@@ -227,11 +229,20 @@ TRENDING_MIN_VOLUME = 100
 TRENDING_RECENCY_DAYS = 7
 
 
-def _pool_volume(market: dict) -> float:
-    """Coins staked: option pools on legacy multichoice markets, else Yes plus No."""
-    if market.get("market_type") == "multichoice":
-        return sum(option["pool_total"] for option in market.get("options") or [])
-    return market["yes_pool_total"] + market["no_pool_total"]
+# Rankings sort in the database, before the limit, so every eligible market is
+# considered and only the winners are transferred. yes_no_pool and staked_pool
+# are SQL functions on markets, which PostgREST exposes as sortable fields.
+
+
+def _open_for_betting(anon: Database, now: datetime):
+    """Open markets before their close time; one past it is closed in effect."""
+    return anon.table("markets").select("*").eq("status", "open").gt("close_at", now.isoformat())
+
+
+def _largest_open_markets(anon: Database, limit: int) -> list[dict]:
+    """Open markets with the most coins in the Yes and No pools, then in list order."""
+    query = _open_for_betting(anon, datetime.now(tz=UTC)).order("yes_no_pool", desc=True)
+    return _attach_options(_in_list_order(query).limit(limit).execute().data or [], anon)
 
 
 @router.get("/hot", response_model=list[MarketResponse])
@@ -239,20 +250,10 @@ def get_hot_markets(
     limit: int = Query(5, ge=1, le=10),
     *,
     anon: AnonymousDatabase,
-    service: ServiceDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """Top markets by total coin volume (yes_pool + no_pool)."""
-    result = (
-        anon.table("markets")
-        .select("*")
-        .eq("status", "open")
-        .execute()
-    )
-    markets = result.data or []
-    markets.sort(key=lambda m: m["yes_pool_total"] + m["no_pool_total"], reverse=True)
-    transitioned = _current_rows(markets[:limit], service)
-    return _attach_options(transitioned, anon)
+    """Top open markets by total coin volume (yes_pool + no_pool)."""
+    return _largest_open_markets(anon, limit)
 
 
 @router.get("/trending", response_model=list[MarketResponse])
@@ -273,38 +274,29 @@ def get_trending_markets(
        current lifecycle state, then ID.
     """
     now = datetime.now(tz=UTC)
-    # An open market past close_at is closed in effect; it moves on when normalized.
-    open_markets = [
-        market for market in (anon.table("markets").select("*").eq("status", "open").execute().data or [])
-        if (close_at := parse_timestamp(market.get("close_at"))) is None or close_at > now
-    ]
+    cutoff = (now - timedelta(days=TRENDING_RECENCY_DAYS)).isoformat()
 
-    cutoff = now - timedelta(days=TRENDING_RECENCY_DAYS)
-    recent = [market for market in open_markets if parse_timestamp(market["created_at"]) >= cutoff]
-    if recent:
-        qualified = [m for m in recent if (m["yes_pool_total"] + m["no_pool_total"]) >= TRENDING_MIN_VOLUME]
-        qualified.sort(key=lambda m: (m["created_at"], m["yes_pool_total"] + m["no_pool_total"]), reverse=True)
-        remaining = [m for m in recent if m not in qualified]
-        remaining.sort(key=lambda m: m["created_at"], reverse=True)
-        picks = (qualified + remaining)[:limit]
-    elif open_markets:
-        _attach_options(open_markets, anon)
-        picks = sorted(open_markets, key=lambda m: m["id"])
-        picks.sort(key=lambda m: parse_timestamp(m["created_at"]), reverse=True)
-        picks.sort(key=_pool_volume, reverse=True)
-        picks = picks[:limit]
-    else:
-        picks = (
-            anon.table("markets")
-            .select("*")
-            .not_.in_("status", sorted(PRIVATE_STATUSES))
-            .order("created_at", desc=True)
-            .order("id")
-            .limit(limit)
-            .execute()
-            .data
-            or []
-        )
+    def recent():
+        return _open_for_betting(anon, now).gte("created_at", cutoff)
+
+    picks = (
+        recent().gte("yes_no_pool", TRENDING_MIN_VOLUME)
+        .order("created_at", desc=True).order("yes_no_pool", desc=True).order("id")
+        .limit(limit).execute().data or []
+    )
+    if len(picks) < limit:
+        # Every qualified market is already picked, so the rest fill up. Excluding
+        # picks by ID lists a market once even if its pool changes between reads.
+        fill = recent()
+        if picks:
+            fill = fill.not_.in_("id", [market["id"] for market in picks])
+        picks += _in_list_order(fill).limit(limit - len(picks)).execute().data or []
+    if not picks:
+        largest = _open_for_betting(anon, now).order("staked_pool", desc=True)
+        picks = _in_list_order(largest).limit(limit).execute().data or []
+    if not picks:
+        public = anon.table("markets").select("*").not_.in_("status", sorted(PRIVATE_STATUSES))
+        picks = _in_list_order(public).limit(limit).execute().data or []
 
     markets = [m for m in _current_rows(picks, service) if m.get("status") not in PRIVATE_STATUSES]
     return _attach_options(markets, anon)
@@ -315,20 +307,10 @@ def get_top_markets(
     limit: int = Query(3, ge=1, le=10),
     *,
     anon: AnonymousDatabase,
-    service: ServiceDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """Top markets by total coin investment volume."""
-    result = (
-        anon.table("markets")
-        .select("*")
-        .eq("status", "open")
-        .execute()
-    )
-    markets = result.data or []
-    markets.sort(key=lambda m: m["yes_pool_total"] + m["no_pool_total"], reverse=True)
-    transitioned = _current_rows(markets[:limit], service)
-    return _attach_options(transitioned, anon)
+    """Top open markets by total coin investment volume."""
+    return _largest_open_markets(anon, limit)
 
 
 @router.get("/{market_id}", response_model=MarketResponse, responses=error_responses(404))
@@ -724,7 +706,10 @@ def list_votes(
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """List all votes on a market's dispute."""
+    """Votes on a market's dispute, oldest first: at most the first 1,000.
+
+    A feed, not a count. ``/dispute/votes/tally`` counts every vote.
+    """
     dispute = _market_dispute(anon, market_id, "id")
 
     result = (
@@ -732,6 +717,20 @@ def list_votes(
         .select("*")
         .eq("dispute_id", dispute["id"])
         .order("created_at", desc=False)
+        .order("id")
+        .limit(VOTE_FEED_LIMIT)
         .execute()
     )
     return result.data or []
+
+
+@router.get("/{market_id}/dispute/votes/tally", response_model=CallerVoteTally, responses=error_responses(404))
+def get_dispute_vote_tally(
+    market_id: str,
+    anon: AnonymousDatabase,
+    caller: CallerDatabase,
+    current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Every vote on a market's dispute, counted by outcome, and the caller's own vote."""
+    _market_dispute(anon, market_id, "id")
+    return caller_vote_tally(anon, caller, market_id, "dispute_votes", current_user)

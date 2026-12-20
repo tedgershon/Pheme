@@ -47,11 +47,8 @@ def _log_transition(market_id: str, from_status: str | None, to_status: str, tri
 
 def _check_badges_for_market_participants(supabase: Database, market_id: str) -> None:
     try:
-        bets = supabase.table("bets").select("user_id").eq("market_id", market_id).execute()
-        user_ids = {b["user_id"] for b in (bets.data or [])}
-        market = supabase.table("markets").select("creator_id").eq("id", market_id).single().execute()
-        if market.data:
-            user_ids.add(market.data["creator_id"])
+        # The creator and each bettor once, in one value the row limit cannot truncate.
+        user_ids = supabase.rpc("market_participants", {"p_market_id": market_id}).execute().data
         for user_id in user_ids:
             try:
                 supabase.rpc("check_and_award_badges", {"p_user_id": user_id}).execute()

@@ -24,9 +24,11 @@ PUBLIC = {
     ("GET", path) for path in (
         "/api/markets", "/api/markets/hot", "/api/markets/trending", "/api/markets/top",
         "/api/markets/{market_id}", "/api/markets/{market_id}/dispute",
-        "/api/markets/{market_id}/dispute/votes", "/api/markets/{market_id}/dispute/submissions",
+        "/api/markets/{market_id}/dispute/votes", "/api/markets/{market_id}/dispute/votes/tally",
+        "/api/markets/{market_id}/dispute/submissions",
         "/api/markets/{market_id}/bets",
         "/api/markets/resolutions", "/api/markets/{market_id}/community-votes",
+        "/api/markets/{market_id}/community-votes/tally",
         "/api/rewards/badges", "/api/rewards/badges/{user_id}", "/api/leaderboard", "/api/leaderboard/weekly",
         "/api/leaderboard/points", "/api/leaderboard/climbers",
         "/api/leaderboard/win-streaks",

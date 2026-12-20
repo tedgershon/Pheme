@@ -3,7 +3,8 @@
 from types import SimpleNamespace
 
 import pytest
-from conftest import FakeGateway
+from _totals import market_tallies
+from conftest import FakeGateway, TestRpc
 from fastapi.testclient import TestClient
 
 from dependencies import (
@@ -47,6 +48,8 @@ class Query:
     def order(self, *_args, **_kwargs):
         return self
 
+    limit = order
+
     def execute(self):
         self.database.calls.append(self.table)
         rows = self.database.rows.get(self.table, [])
@@ -63,12 +66,14 @@ class Database:
         return Query(self, name)
 
     def rpc(self, name, params):
-        # Only the read-only admin submissions lookup is allowed; settlement is not.
+        # Only the read-only totals and submissions lookups are allowed; settlement is not.
+        if name == "market_tallies":
+            return TestRpc(lambda: market_tallies(self.rows, params["p_market_ids"]))
         if name != "admin_dispute_submissions":
             raise AssertionError("The queue listing must not settle or mutate markets")
         self.rpc_calls.append(params)
         rows = [dict(row) for row in self.rows.get("submissions", []) if row["market_id"] in params["p_market_ids"]]
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=rows))
+        return TestRpc(lambda: rows)
 
 
 @pytest.fixture

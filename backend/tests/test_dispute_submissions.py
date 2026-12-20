@@ -10,7 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from conftest import FakeGateway
+from _totals import market_tallies
+from conftest import FakeGateway, TestRpc
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
@@ -241,11 +242,13 @@ class Database:
         return Query(self, name)
 
     def rpc(self, name, params):
-        # The grouped queue may read submissions; it must never settle or write.
+        # The grouped queue may read totals and submissions; it must never settle or write.
+        if name == "market_tallies":
+            return TestRpc(lambda: market_tallies(self.rows, params["p_market_ids"]))
         assert name == "admin_dispute_submissions", f"Unexpected RPC {name}"
         self.rpc_calls.append(params)
         rows = [dict(r) for r in self.rows.get("submissions", []) if r["market_id"] in params["p_market_ids"]]
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=rows))
+        return TestRpc(lambda: rows)
 
 
 @pytest.fixture
