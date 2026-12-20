@@ -114,7 +114,7 @@ A property whose mapping was updated and that then fails is recorded as `bug`.
      it. If none does, reproduce the counterexample on the migrated harness
      database with a throwaway script that ends in `ROLLBACK`, run under the
      harness's claim (`python scripts/db/stack_lock.py run --project
-     pheme-issue36 -- <command>`), and report its output. Do not commit that
+     pheme-migrations -- <command>`), and report its output. Do not commit that
      script in this pass.
 6. **Record** each property's row in the sync record below:
    - its status, revision and one line of evidence;

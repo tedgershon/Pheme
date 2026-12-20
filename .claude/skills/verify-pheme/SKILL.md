@@ -28,7 +28,7 @@ each file it lists, follow [UPKEEP.md](UPKEEP.md) in the same change.
 | --- | --- | --- |
 | Docs, comments, Markdown only | `git diff --check`; open every changed link; confirm each claim against the source it describes | root |
 | Backend route, permission or error code | `python -m ruff check .` and `python -m pytest tests/<file>.py`, with the root environment active (section 3); for a route change, the [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md) section 7 row and its cell in `tests/_matrix_cells.py` | `backend/` |
-| SQL, migration, RPC, RLS, ledger | `python scripts/db/test_migrations.py` (disposable `pheme-issue36`, [MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
+| SQL, migration, RPC, RLS, ledger | `python scripts/db/test_migrations.py` (disposable `pheme-migrations`, [MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
 | Settlement guards, locks or retries; the lifecycle dispatcher | `python scripts/formal/check_settlement.py`, then the SQL harness above ([verify-settlement skill](../verify-settlement/SKILL.md)) | root |
 | Frontend logic: query keys, formatting, proxy gates | `pnpm exec vitest run <file>`, `pnpm lint`, `pnpm exec tsc --noEmit` | `frontend/` |
 | Something a user sees or does | Playwright folder from the feature map, `pnpm e2e` first, `pnpm e2e:prod` when rendering, hydration or `e2e/hygiene/` matters | `frontend/` |
@@ -124,7 +124,7 @@ docker ps -a --filter name=pheme-verification- --format "{{.Names}}\t{{.Status}}
 1. An error from `docker info` means Docker is unavailable: go to section 8.
 2. `supabase_kong_<project>` on `45321` is the repository's stack (`pheme`, or
    a `pheme-verify-<suffix>` project from section 5); on `55321` it is the
-   migration harness (`pheme-issue36`). The browser suite accepts only these
+   migration harness (`pheme-migrations`). The browser suite accepts only these
    two API ports. `python scripts/db/verify_stack.py name` prints the project
    this checkout started, if any.
 3. A running `pheme-verification-<project>` container means another run owns

@@ -91,7 +91,7 @@ python scripts/db/test_migrations.py
 ```
 
 Look for `settlement model trace replayed: 11 steps matched in PostgreSQL`.
-It uses the harness project `pheme-issue36` under the same ownership claim as
+It uses the harness project `pheme-migrations` under the same ownership claim as
 every other harness check, and removes its rows when it passes. A failed
 replay leaves them in the disposable database for inspection.
 

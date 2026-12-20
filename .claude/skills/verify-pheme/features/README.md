@@ -86,7 +86,7 @@ in the page), `screen-sizes/` and `tooltips/`. Run `error-toasts/` and
 
 - **SQL, migrations and RPCs** in any area: `python scripts/db/test_migrations.py`
   from the root. It runs every file in `supabase/tests/` on the disposable
-  `pheme-issue36` project. Add a browser run only when the page shows the
+  `pheme-migrations` project. Add a browser run only when the page shows the
   changed result.
 - **Docs only:** `git diff --check`, every changed link, and each claim
   against its source. No runtime test.
