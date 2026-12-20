@@ -2,7 +2,7 @@
 
 Requires Docker, Python 3.12+, and `npm ci` at the repository root. Never reads
 application .env files or accepts a remote database URL. The only reset target
-is the harness-owned project `pheme-issue36` in `.migration-test/`. The run
+is the harness-owned project `pheme-migrations` in `.migration-test/`. The run
 claims that project first (stack_lock.py) and stops, changing nothing, while
 another worktree's harness or a browser run holds it.
 
@@ -24,7 +24,7 @@ from settlement_replay import verify as verify_settlement_replay
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".migration-test"
-PROJECT = "pheme-issue36"
+PROJECT = "pheme-migrations"
 CONTAINER = f"supabase_db_{PROJECT}"
 CLI = ROOT / "node_modules/supabase/bin/supabase"
 if not CLI.exists():
@@ -775,6 +775,15 @@ def disposable_config(source):
 
 
 def bootstrap():
+    # Older checkouts use the same ports under a different project claim.
+    old = stack_lock.docker("ps", "--quiet", "--filter", f"label={stack_lock.PROJECT_LABEL}=pheme-issue36")
+    if old.returncode:
+        raise SystemExit(f"Cannot check for the previous migration stack: {old.stderr.strip()}")
+    if old.stdout.strip():
+        raise SystemExit(
+            "The previous pheme-issue36 stack still uses the migration ports. "
+            "See docs/MIGRATIONS.md for the ownership-aware stop command."
+        )
     config = disposable_config((ROOT / "supabase/config.toml").read_text(encoding="utf-8"))
     (WORK / "supabase").mkdir(parents=True, exist_ok=True)
     (WORK / "supabase/config.toml").write_text(config, encoding="utf-8")

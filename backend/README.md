@@ -177,7 +177,7 @@ database suite from the repository root with Docker and `npm ci`:
 python scripts/db/test_migrations.py
 ```
 
-That harness resets only its own `pheme-issue36` project. Neither the HTTP
+That harness resets only its own `pheme-migrations` project. Neither the HTTP
 fixtures nor the database suite read application `.env` files, and neither
 requires hosted project credentials.
 

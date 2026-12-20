@@ -92,10 +92,30 @@ class SqlFiles(TemporaryCase):
 
 
 class DisposableProject(TemporaryCase):
+    def setUp(self):
+        super().setUp()
+        docker = mock.patch.object(harness.stack_lock, "docker")
+        self.docker = docker.start()
+        self.addCleanup(docker.stop)
+        self.docker.return_value = subprocess.CompletedProcess([], 0, "", "")
+
+    def test_previous_stack_blocks_start_before_workdir_changes(self):
+        self.patch("WORK", self.tmp / ".migration-test")
+        self.docker.return_value = subprocess.CompletedProcess([], 0, "abc123\n", "")
+        with mock.patch.object(harness, "cli") as cli:
+            with self.assertRaisesRegex(SystemExit, "pheme-issue36"):
+                harness.bootstrap()
+            cli.assert_not_called()
+        self.assertFalse(harness.WORK.exists())
+        self.docker.assert_called_once_with(
+            "ps", "--quiet", "--filter", "label=com.supabase.cli.project=pheme-issue36"
+        )
+
     def test_the_repository_config_names_the_disposable_project(self):
         source = (harness.ROOT / "supabase/config.toml").read_text(encoding="utf-8")
         config = tomllib.loads(harness.disposable_config(source))
-        self.assertEqual(config["project_id"], harness.PROJECT)
+        self.assertEqual(config["project_id"], "pheme-migrations")
+        self.assertEqual(harness.psql_args()[3], "supabase_db_pheme-migrations")
 
     def test_a_config_that_does_not_name_it_is_refused_before_anything_runs(self):
         cases = {

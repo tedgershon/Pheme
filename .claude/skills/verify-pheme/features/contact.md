@@ -44,8 +44,7 @@ SMTP on the API port plus 4 (45324 and 45325 for the repository's stack).
 
 - If the form answers 503 in a managed run, check that the inbox publishes
   SMTP: `docker ps --filter name=supabase_inbucket_ --format "{{.Names}}\t{{.Ports}}"`.
-  An inbox container started before SMTP was configured, as on a long-lived
-  `pheme-issue36` project, publishes only its web port. Use your own
+  An older inbox container may publish only its web port. Use your own
   disposable stack, or report the contact tests as blocked.
 - Prefer the managed servers: they give the backend the test inbox through
   its environment and change no file.
