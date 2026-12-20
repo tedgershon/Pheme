@@ -31,7 +31,8 @@ for which states and viewers apply.
 
 - **Source.** `backend/services/market_state_machine.py` (deadline
   transitions), `backend/routers/markets.py` (resolve, dispute, community
-  resolution), `backend/routers/resolution.py`, `backend/routers/admin.py`;
+  resolution), `backend/routers/resolution.py`, `backend/routers/admin.py`,
+  `backend/services/market_totals.py` (vote tallies and bettor counts);
   `frontend/src/app/markets/[id]/detail-client.tsx`,
   `frontend/src/app/resolutions/`, `frontend/src/app/admin/`,
   `frontend/src/components/dispute-concern-form.tsx`,
@@ -40,6 +41,7 @@ for which states and viewers apply.
   `frontend/src/lib/resolution-stage.ts` (the one reading of a market's
   stage and deadline, shared by Home, `/resolutions` and the market page),
   `frontend/src/lib/use-resolution-countdown.ts`,
+  `frontend/src/lib/use-dispute-voting.ts` (reconciles eligibility and vote totals),
   `frontend/src/components/admin-dispute-submissions.tsx`,
   `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
   `frontend/src/lib/query/queries/markets.ts` (resolution reads),
@@ -56,13 +58,17 @@ for which states and viewers apply.
   `/admin/resolve`.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_market_state_machine.py
   tests/test_admin_resolution_route.py tests/test_admin_review_queue.py
-  tests/test_dispute_submissions.py`. From `frontend/`: `pnpm exec vitest run
+  tests/test_dispute_submissions.py tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/admin-resolution.test.ts
   src/lib/__tests__/admin-dashboard.test.ts
   src/lib/__tests__/dispute-submissions.test.ts
   src/lib/__tests__/resolution-stage.test.ts
   src/__tests__/resolution-card.test.tsx
+  src/__tests__/market-query-states.test.ts
   src/__tests__/market-backroll.test.ts`.
+- **Beyond 1,000 rows.** `supabase/tests/complete_totals.sql` checks tallies,
+  participants, platform statistics and rankings on more rows than the API
+  returns at once; no browser test seeds that many.
 - **SQL first.** Settlement, payouts, refunds, eligibility and concurrency
   are proven in `supabase/tests/governance_*.sql` through
   `python scripts/db/test_migrations.py`, including real concurrent
@@ -80,6 +86,9 @@ for which states and viewers apply.
 
 ## Gotchas
 
+- The dispute card refresh test in `e2e/resolutions/stages.spec.ts` replays
+  the tally from before a real vote once. Eligibility and the next tally use
+  the live API. The component tests cover both response orders on both screens.
 - Closing a market fills `resolution_window_end` in SQL, so a proposal carries
   an old community window beside its later `dispute_deadline`. A card reads the
   stage from `status` and `proposed_outcome` (`resolutionStage`), never from

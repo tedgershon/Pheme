@@ -83,6 +83,17 @@ class VoteResponse(CastVoteResponse):
     created_at: datetime
 
 
+class VoteTally(BaseModel):
+    yes: int = 0
+    no: int = 0
+
+
+class CallerVoteTally(VoteTally):
+    """Every vote cast, counted in SQL, and the signed-in caller's own vote."""
+
+    vote: Literal["YES", "NO"] | None = None
+
+
 class ClaimResponse(BaseModel):
     new_balance: float
     claimed_amount: float = 1000

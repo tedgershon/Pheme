@@ -1,23 +1,27 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from postgrest.exceptions import APIError
 
 from dependencies import (
     AnonymousDatabase,
+    CallerDatabase,
     ServiceDatabase,
     get_current_user,
     get_current_user_optional,
 )
 from observability import AppError, ErrorCode
-from schemas.dispute import CastVoteRequest
+from schemas.dispute import CallerVoteTally, CastVoteRequest
 from schemas.errors import error_responses
 from services.market_state_machine import (
     advance_all_due_markets,
     normalize_market_state,
 )
+from services.market_totals import VOTE_FEED_LIMIT, caller_vote_tally
 
 router = APIRouter(prefix="/api/markets", tags=["resolution"])
+RESOLUTION_LIST_LIMIT = 1000
 
 
 @router.get("/resolutions")
@@ -26,8 +30,8 @@ def list_resolution_markets(
     service: ServiceDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """List all markets in community resolution or dispute status."""
-    # The lists below are unpaged, so every due market moves on first.
+    """Markets in community resolution or dispute, newest first: at most 1,000 of each."""
+    # The lists below are not paged, so every due market moves on first.
     advance_all_due_markets(service)
 
     community_result = (
@@ -35,6 +39,8 @@ def list_resolution_markets(
         .select("*")
         .eq("status", "pending_resolution")
         .order("created_at", desc=True)
+        .order("id")
+        .limit(RESOLUTION_LIST_LIMIT)
         .execute()
     )
 
@@ -43,6 +49,8 @@ def list_resolution_markets(
         .select("*")
         .eq("status", "disputed")
         .order("created_at", desc=True)
+        .order("id")
+        .limit(RESOLUTION_LIST_LIMIT)
         .execute()
     )
     disputed_markets = disputed_result.data or []
@@ -131,13 +139,18 @@ def list_community_votes(
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """List all community resolution votes for a market."""
+    """A market's community votes, oldest first: at most the first 1,000.
+
+    A feed, not a count. ``/community-votes/tally`` counts every vote.
+    """
     try:
         result = (
             anon.table("community_votes")
             .select("*")
             .eq("market_id", market_id)
             .order("created_at")
+            .order("id")
+            .limit(VOTE_FEED_LIMIT)
             .execute()
         )
     except Exception as exc:
@@ -149,3 +162,22 @@ def list_community_votes(
             extras={'market_id': market_id},
         ) from exc
     return result.data or []
+
+
+@router.get("/{market_id}/community-votes/tally", response_model=CallerVoteTally)
+def get_community_vote_tally(
+    market_id: UUID,
+    caller: CallerDatabase,
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+):
+    """Every community vote on a market, counted by outcome, and the caller's own vote."""
+    try:
+        return caller_vote_tally(caller, market_id, "community_votes")
+    except APIError as exc:
+        raise AppError(
+            500,
+            ErrorCode.INTERNAL_ERROR,
+            'Failed to load community votes.',
+            original=exc,
+            extras={'market_id': str(market_id)},
+        ) from exc

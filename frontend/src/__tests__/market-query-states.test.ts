@@ -6,13 +6,14 @@ import HomeClient from "@/app/home-client";
 import MarketDetail from "@/app/markets/[id]/detail-client";
 import HomePage from "@/app/page";
 import PortfolioPage from "@/app/portfolio/page";
+import { ResolutionCard } from "@/components/resolution-card";
 import { ApiError, getHotMarkets, listMarkets } from "@/lib/api";
 import {
   betsForMarketQuery,
   disputeEligibilityQuery,
   disputeQuery,
   disputeSubmissionsQuery,
-  disputeVotesQuery,
+  disputeVoteTallyQuery,
   hotMarketsQuery,
   marketQuery,
   marketsQuery,
@@ -159,6 +160,60 @@ describe("market detail", () => {
     expect(page).not.toContain("No activity yet.");
   });
 
+  it.each([
+    { tallyVoted: false, eligibilityVoted: true },
+    { tallyVoted: true, eligibilityVoted: false },
+    { tallyVoted: true, eligibilityVoted: true },
+  ])(
+    "keeps the dispute card and detail consistent when tallyVoted=$tallyVoted and eligibilityVoted=$eligibilityVoted",
+    ({ tallyVoted, eligibilityVoted }) => {
+      const client = settledClient();
+      const market: Market = {
+        ...general,
+        status: "disputed",
+        creator_id: "creator",
+        market_type: "binary",
+        voting_ends_at: "2099-01-01",
+        yes_pool_total: 30,
+        no_pool_total: 20,
+      };
+      client.setQueryData(marketQuery(market.id).queryKey, market);
+      client.setQueryData(disputeVoteTallyQuery(market.id).queryKey, {
+        yes: 0,
+        no: tallyVoted ? 1 : 0,
+        vote: tallyVoted ? "NO" : null,
+      });
+      client.setQueryData(disputeEligibilityQuery(market.id).queryKey, {
+        is_creator: false,
+        is_bettor: false,
+        can_vote: !eligibilityVoted,
+        vote: eligibilityVoted ? "NO" : null,
+      });
+
+      const card = render(
+        client,
+        createElement(ResolutionCard, {
+          market,
+          userId: "viewer",
+          isDemo: false,
+        }),
+      );
+      const page = render(client, detail);
+      expect(card).toContain("You voted No");
+      expect(card).not.toMatch(/>Vote (Yes|No)</);
+      expect(page).toContain("You voted NO");
+      expect(page).toMatch(/<button[^>]* disabled=""[^>]*>Vote YES<\/button>/);
+      expect(page).toMatch(/<button[^>]* disabled=""[^>]*>Vote NO<\/button>/);
+      if (tallyVoted) {
+        expect(card).toContain("0 Yes votes, 1 No votes");
+        expect(page).toContain("NO votes: 1");
+      } else {
+        expect(card).not.toContain("0 Yes votes, 0 No votes");
+        expect(page).not.toContain("NO votes: 0");
+      }
+    },
+  );
+
   it("keeps dispute voting disabled and omits unknown counts and concern actions", async () => {
     const client = settledClient();
     client.setQueryData(marketQuery(general.id).queryKey, {
@@ -179,7 +234,7 @@ describe("market detail", () => {
       [
         disputeEligibilityQuery(general.id),
         disputeSubmissionsQuery(general.id),
-        disputeVotesQuery(general.id),
+        disputeVoteTallyQuery(general.id),
       ].map(({ queryKey }) =>
         client.prefetchQuery({
           queryKey,

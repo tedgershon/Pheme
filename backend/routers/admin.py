@@ -1,5 +1,4 @@
 import logging
-from collections import Counter
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -9,7 +8,6 @@ from postgrest.exceptions import APIError
 
 from database import Database
 from dependencies import (
-    AnonymousDatabase,
     CallerDatabase,
     ServiceDatabase,
     require_admin,
@@ -42,15 +40,25 @@ from schemas.market import (
     ReviewMarketRequest,
 )
 from services.market_state_machine import (
+    ID_BATCH_SIZE,
     advance_all_due_markets,
     advance_selected_markets,
+    due_filters,
     normalize_market_state,
+    parse_timestamp,
 )
+from services.market_totals import market_tallies
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], responses=error_responses(400, 401, 403))
 EASTERN_TZ = ZoneInfo("America/New_York")
+
+# The review and Resolve Markets queues show at most this many markets, the
+# oldest first. The dashboard counts every one (admin_market_queues).
+QUEUE_LIMIT = 1000
+# Concerns per read of admin_dispute_submissions, below PostgREST's row limit.
+SUBMISSION_PAGE_SIZE = 500
 
 
 @router.post("/markets/resolution-reminders/run")
@@ -72,49 +80,10 @@ def _to_eastern(dt: datetime) -> datetime:
 @router.get("/stats", response_model=StatsResponse)
 def get_stats(
     _current_user: Annotated[dict, Depends(require_admin)],
-    anon: AnonymousDatabase,
     caller: CallerDatabase,
 ):
-    """Return cumulative platform statistics (admin only)."""
-    profiles = anon.table("profiles").select("role").execute()
-    users_by_role: dict[str, int] = {}
-    for row in profiles.data or []:
-        r = row.get("role", "user")
-        users_by_role[r] = users_by_role.get(r, 0) + 1
-    total_users = sum(users_by_role.values())
-
-    markets_data = caller.table("markets").select("status").execute()
-    markets_by_status: dict[str, int] = {}
-    for row in markets_data.data or []:
-        s = row.get("status", "open")
-        markets_by_status[s] = markets_by_status.get(s, 0) + 1
-    total_markets = sum(markets_by_status.values())
-
-    txn_data = (
-        caller.table("transactions")
-        .select("amount")
-        .eq("transaction_type", "bet_placement")
-        .execute()
-    )
-    total_tartan_coins_traded = sum(abs(row["amount"]) for row in (txn_data.data or []))
-
-    active_statuses = ("open", "closed", "pending_resolution", "disputed")
-    bets_data = (
-        anon.table("bets")
-        .select("id, market_id, markets!inner(status)")
-        .in_("markets.status", list(active_statuses))
-        .execute()
-    )
-    total_active_bets = len(bets_data.data or [])
-
-    return StatsResponse(
-        total_users=total_users,
-        users_by_role=users_by_role,
-        total_markets=total_markets,
-        markets_by_status=markets_by_status,
-        total_tartan_coins_traded=total_tartan_coins_traded,
-        total_active_bets=total_active_bets,
-    )
+    """Cumulative platform statistics, aggregated over every row in SQL (admin only)."""
+    return _dashboard_rpc(caller, "admin_platform_stats", {})
 
 
 def _dashboard_rpc(caller: Database, name: str, params: dict) -> dict:
@@ -350,15 +319,27 @@ def admin_resolve_market(
 
 
 def _submissions_by_market(caller: Database, market_ids: list[str]) -> dict[str, list[dict]]:
-    """Concerns with submitters and bettor context; the RPC refuses non-admins."""
+    """Every concern with its submitter and bettor context, oldest first; the RPC refuses non-admins."""
     if not market_ids:
         return {}
+    rows: list[dict] = []
+    page: list[dict] = []
     try:
-        rows = caller.rpc("admin_dispute_submissions", {"p_market_ids": market_ids}).execute().data or []
+        # Page by ID: one read stops at PostgREST's row limit, and a concern
+        # filed in the meantime cannot shift another past an offset.
+        while not page or len(page) == SUBMISSION_PAGE_SIZE:
+            query = caller.rpc("admin_dispute_submissions", {"p_market_ids": market_ids}).order("id")
+            if page:
+                query = query.gt("id", page[-1]["id"])
+            page = query.limit(SUBMISSION_PAGE_SIZE).execute().data or []
+            if not page:
+                break
+            rows += page
     except APIError as exc:
         raise AppError(
             500, ErrorCode.INTERNAL_ERROR, "Failed to load dispute submissions.", original=exc,
         ) from exc
+    rows.sort(key=lambda row: (parse_timestamp(row["created_at"]), row["id"]))
     grouped: dict[str, list[dict]] = {}
     for row in rows:
         grouped.setdefault(row["market_id"], []).append({
@@ -399,6 +380,7 @@ def list_dispute_cases(
         )
         .in_("markets.status", statuses)
         .order("created_at", desc=False)
+        .order("id")
         .range(offset, offset + limit - 1)
         .execute()
     )
@@ -407,13 +389,7 @@ def list_dispute_cases(
     if not market_ids:
         return {"items": [], "total": page.count or 0, "limit": limit, "offset": offset}
 
-    dispute_votes = (
-        caller.table("resolution_votes").select("market_id, selected_outcome")
-        .in_("market_id", market_ids).execute()
-    ).data or []
-    bets = (
-        caller.table("bets").select("market_id, user_id").in_("market_id", market_ids).execute()
-    ).data or []
+    tallies = market_tallies(caller, market_ids)
     option_market_ids = [
         case["market_id"] for case in cases if case["markets"].get("market_type") == "multichoice"
     ]
@@ -423,10 +399,6 @@ def list_dispute_cases(
     ).data if option_market_ids else []
     submissions = _submissions_by_market(caller, market_ids)
 
-    tally = Counter((row["market_id"], row["selected_outcome"]) for row in dispute_votes)
-    bettors: dict[str, set[str]] = {}
-    for bet in bets:
-        bettors.setdefault(bet["market_id"], set()).add(bet["user_id"])
     options_by_market: dict[str, list[dict]] = {}
     for option in options or []:
         options_by_market.setdefault(option["market_id"], []).append(option)
@@ -447,8 +419,8 @@ def list_dispute_cases(
             "creator": creator,
             "submission_count": len(case_submissions),
             "submissions": case_submissions,
-            "dispute_votes": {"yes": tally[(market_id, "YES")], "no": tally[(market_id, "NO")]},
-            "bettor_count": len(bettors.get(market_id, ())),
+            "dispute_votes": tallies[market_id]["dispute_votes"],
+            "bettor_count": tallies[market_id]["bettor_count"],
         })
     return {"items": items, "total": page.count or 0, "limit": limit, "offset": offset}
 
@@ -469,6 +441,8 @@ def list_admin_review_queue(
         .select("*, creator:profiles!creator_id(andrew_id, username, display_name)")
         .eq("status", "admin_review")
         .order("close_at", desc=False)
+        .order("id")
+        .limit(QUEUE_LIMIT)
         .execute()
     ).data or []
     market_ids = [market["id"] for market in markets]
@@ -482,24 +456,7 @@ def list_admin_review_queue(
         .execute()
     ).data or []
     submissions = _submissions_by_market(caller, [row["market_id"] for row in disputes])
-    dispute_votes = (
-        caller.table("resolution_votes")
-        .select("market_id, selected_outcome")
-        .in_("market_id", market_ids)
-        .execute()
-    ).data or []
-    community_votes = (
-        caller.table("community_votes")
-        .select("market_id, selected_outcome")
-        .in_("market_id", market_ids)
-        .execute()
-    ).data or []
-    bets = (
-        caller.table("bets")
-        .select("market_id, user_id")
-        .in_("market_id", market_ids)
-        .execute()
-    ).data or []
+    tallies = market_tallies(caller, market_ids)
     options = (
         caller.table("market_options")
         .select("*")
@@ -509,11 +466,6 @@ def list_admin_review_queue(
     ).data or []
 
     disputes_by_market = {row["market_id"]: row for row in disputes}
-    dispute_tally = Counter((row["market_id"], row["selected_outcome"]) for row in dispute_votes)
-    community_tally = Counter((row["market_id"], row["selected_outcome"]) for row in community_votes)
-    bettors: dict[str, set[str]] = {}
-    for bet in bets:
-        bettors.setdefault(bet["market_id"], set()).add(bet["user_id"])
     options_by_market: dict[str, list[dict]] = {}
     for option in options:
         options_by_market.setdefault(option["market_id"], []).append(option)
@@ -533,15 +485,29 @@ def list_admin_review_queue(
             "creator": creator,
             "escalation": "dispute" if dispute else "community",
             "dispute": dispute,
-            "dispute_votes": {
-                "yes": dispute_tally[(market_id, "YES")], "no": dispute_tally[(market_id, "NO")],
-            },
-            "community_votes": {
-                "yes": community_tally[(market_id, "YES")], "no": community_tally[(market_id, "NO")],
-            },
-            "bettor_count": len(bettors.get(market_id, ())),
+            **tallies[market_id],
         })
     return queue
+
+
+def _advance_due_proposals(caller: Database, service: Database) -> None:
+    """Deny every proposal whose close date has passed.
+
+    The caller's session selects them, so the service handle only touches
+    markets this admin can see. Pages follow the last ID read: a denied proposal
+    leaves the set without shifting another past an offset.
+    """
+    now = datetime.now(tz=UTC)
+    for narrow in due_filters({"pending_review"}, now):
+        page: list[str] = []
+        while not page or len(page) == ID_BATCH_SIZE:
+            query = narrow(caller.table("markets").select("id")).order("id")
+            if page:
+                query = query.gt("id", page[-1])
+            page = [row["id"] for row in query.limit(ID_BATCH_SIZE).execute().data or []]
+            if not page:
+                break
+            advance_selected_markets(service, page, now=now)
 
 
 @router.get("/markets/review")
@@ -550,15 +516,13 @@ def list_markets_for_review(
     caller: CallerDatabase,
     service: ServiceDatabase,
 ):
-    """List all markets organized by review status."""
-    pending_for_normalization = (
-        caller.table("markets")
-        .select("id")
-        .eq("status", "pending_review")
-        .execute()
-    )
-    pending_ids = [row["id"] for row in (pending_for_normalization.data or []) if row.get("id")]
-    advance_selected_markets(service, pending_ids)
+    """Markets by review status.
+
+    Each list is one bounded page: the oldest 1,000 pending proposals and the
+    latest 50 approved and 50 denied markets. Every due proposal is denied first,
+    including those past the page.
+    """
+    _advance_due_proposals(caller, service)
 
     # Andrew IDs are readable only with the service credential; admins see
     # every market, so it returns the same rows as the caller's session.
@@ -572,6 +536,8 @@ def list_markets_for_review(
         .select(review_select)
         .eq("status", "pending_review")
         .order("created_at", desc=False)
+        .order("id")
+        .limit(QUEUE_LIMIT)
         .execute()
     )
 

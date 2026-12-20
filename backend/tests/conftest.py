@@ -7,12 +7,19 @@ disposable Supabase instance. Never use these fixtures as evidence of SQL safety
 import asyncio
 import json
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
+from _totals import (
+    admin_platform_stats,
+    caller_vote_tallies,
+    market_participants,
+    market_tallies,
+    ranking_fields,
+)
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -31,8 +38,17 @@ ROLE_IDS = json.loads(
 TABLE_DEFAULTS = {"markets": {"yes_pool_total": 0, "no_pool_total": 0}}
 
 
-# Every GET /api/auth/me makes these calls, so each has a plain default answer.
-PROFILE_RPC_DEFAULTS = {
+# PostgREST's row limit (max_rows in supabase/config.toml), for tables and functions.
+MAX_ROWS = 1000
+
+# The totals are computed from the stored rows. Every GET /api/auth/me makes the
+# last two calls, so each has a plain default answer.
+RPC_DEFAULTS = {
+    "market_participants": lambda database, params: market_participants(database.rows, params["p_market_id"]),
+    "market_tallies": lambda database, params: market_tallies(database.rows, params["p_market_ids"]),
+    "caller_vote_tallies": lambda database, params: caller_vote_tallies(
+        database.rows, params["p_market_id"], params["auth.uid()"]),
+    "admin_platform_stats": lambda database, _params: admin_platform_stats(database.rows),
     "check_claim_eligibility": lambda _database, _params: {
         "claimed_today": False, "eligible": True, "claim_amount": 1000, "above_cap": False,
     },
@@ -48,7 +64,8 @@ class TestQuery:
     Supports the filter/ordering/write calls the routers use, applied to plain
     rows. It deliberately has no SQL semantics: no constraints, joins, defaults
     beyond ``id``/``created_at``, triggers or RLS. Joined filters such as
-    ``markets.status`` are ignored.
+    ``markets.status`` are ignored. Like PostgREST, a read returns at most
+    ``MAX_ROWS`` rows; the database counts what each read returns.
     """
 
     def __init__(self, database, name):
@@ -169,7 +186,11 @@ class TestQuery:
     def execute(self):
         _refuse_on_event_loop(f"table({self.name!r}).execute()")
         rows = self.database.rows[self.name]
-        matching = [row for row in rows if all(test(row) for test in self.predicates)]
+        # Ranking fields can be filtered and sorted by, but are not returned.
+        computed = {
+            id(row): row | ranking_fields(self.database.rows, row) for row in rows
+        } if self.name == "markets" and self.operation == "select" else {}
+        matching = [row for row in rows if all(test(computed.get(id(row), row)) for test in self.predicates)]
         if self.operation == "insert":
             batch = self.payload if isinstance(self.payload, list) else [self.payload]
             return SimpleNamespace(data=[self._store(dict(item)) for item in batch], count=None)
@@ -190,20 +211,54 @@ class TestQuery:
         total = len(matching)
         # Later keys break ties, so sort by them first; Python's sort is stable.
         for key, desc in reversed(self.ordering):
-            present = [row for row in matching if row.get(key) is not None]
-            absent = [row for row in matching if row.get(key) is None]
-            present.sort(key=lambda row: row[key], reverse=desc)
+            value = lambda row, key=key: computed.get(id(row), row).get(key)
+            present = [row for row in matching if value(row) is not None]
+            absent = [row for row in matching if value(row) is None]
+            present.sort(key=value, reverse=desc)
             # PostgreSQL puts nulls last ascending and first descending.
             matching = absent + present if desc else present + absent
         if self.window:
             matching = matching[self.window[0]:self.window[1]]
-        found = [dict(row) for row in matching]
+        found = [dict(row) for row in matching[:MAX_ROWS]]
+        self.database.returned[self.name] += len(found)
         data = (found[0] if found else None) if self.one else found
         return SimpleNamespace(data=data, count=total if self.want_count else None)
 
 
+class TestRpc:
+    """A stored-function call. Filters apply to the rows a set-returning function gives."""
+
+    def __init__(self, call):
+        self.call = call
+        self.after, self.ordering, self.window = None, None, MAX_ROWS
+
+    def order(self, key):
+        self.ordering = key
+        return self
+
+    def gt(self, key, value):
+        self.after = (key, value)
+        return self
+
+    def limit(self, count):
+        self.window = min(count, MAX_ROWS)
+        return self
+
+    def execute(self):
+        data = self.call()
+        # A set of rows is limited; one returned value, such as an array of IDs, is not.
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            if self.after:
+                data = [row for row in data if row[self.after[0]] > self.after[1]]
+            if self.ordering:
+                data = sorted(data, key=lambda row: row[self.ordering])
+            data = data[:self.window]
+        return SimpleNamespace(data=data)
+
+
 class TestDatabase:
     def __init__(self, profiles):
+        self.returned = Counter()
         self.rows = defaultdict(list, {"profiles": list(profiles.values()), "markets": [], "bets": []})
         self.auth = SimpleNamespace(get_user=self.get_user)
         # name -> callable(database, params); installed per test by suites that
@@ -218,14 +273,14 @@ class TestDatabase:
         return TestQuery(self, name)
 
     def rpc(self, name, params):
-        def execute():
+        def call():
             _refuse_on_event_loop(f"rpc({name!r}).execute()")
-            handler = self.rpc_handlers.get(name) or PROFILE_RPC_DEFAULTS.get(name)
+            handler = self.rpc_handlers.get(name) or RPC_DEFAULTS.get(name)
             if handler is None:
                 raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
-            return SimpleNamespace(data=handler(self, params))
+            return handler(self, params)
 
-        return SimpleNamespace(execute=execute)
+        return TestRpc(call)
 
 
 def _refuse_on_event_loop(call):
@@ -280,7 +335,12 @@ class FakeDatabase:
 
     def rpc(self, fn, params=None):
         self._gateway.operations.append((self.identity, self.token, fn))
-        return self._database.rpc(fn, {} if params is None else params)
+        params = {} if params is None else params
+        if fn == "caller_vote_tallies":
+            # SQL reads the voter from the token this handle sends; a guest has none.
+            user = self._gateway.get_user(self.token).user if self.token else None
+            params = {**params, "auth.uid()": user and user.id}
+        return self._database.rpc(fn, params)
 
 
 @pytest.fixture(scope="session")

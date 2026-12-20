@@ -17,11 +17,11 @@ Each read applies the due transitions of the markets it reaches:
   order up to the page's last market. `admin_review` therefore settles no
   undisputed proposal, but it does count a vote that has ended, which can
   resolve the market instead. A failed transition fails the request.
-  The hot, top and trending lists apply them to the markets they return.
+  The hot and top lists rank only open markets before their close time, so
+  they apply none. Trending applies them to the markets it returns.
 - `GET /api/markets/resolutions` and the admin queue counts, dispute cases and
   Resolve Markets list first apply every due transition in the database.
-  Approve New Markets applies them to the pending proposals it reads, at most
-  1,000 (the API's row limit, `max_rows` in `supabase/config.toml`).
+  Approve New Markets first denies every pending proposal past its close date.
 
 ## Decision tree
 
@@ -86,8 +86,13 @@ that old value beside its later `dispute_deadline`.
 | --- | --- | --- | --- | --- |
 | Closed, awaiting a decision | `status = closed` | None | The creator proposes or starts community resolution; after 72 hours an admin may propose on a binary market | No |
 | Proposal awaiting concerns (creator or admin) | `pending_resolution` with `proposed_outcome` | `dispute_deadline` | A link to the market page's concern form while the deadline is active. The proposer sees why they cannot file. The form closes at the deadline on an open page | No |
-| Community vote | `pending_resolution`, no `proposed_outcome` | `resolution_window_end` | `POST /community-vote`, with the vote feed read from `/community-votes` | 4% of the pool shared among winning voters when the community vote settles the market |
-| Disputed proposal | `disputed` | `voting_ends_at` (the dispute's `voting_deadline`) | `POST /dispute/vote`, shown only when the caller's dispute eligibility allows it | No |
+| Community vote | `pending_resolution`, no `proposed_outcome` | `resolution_window_end` | `POST /community-vote`, with the totals read from `/community-votes/tally` | 4% of the pool shared among winning voters when the community vote settles the market |
+| Disputed proposal | `disputed` | `voting_ends_at` (the dispute's `voting_deadline`) | `POST /dispute/vote`, with the totals read from `/dispute/votes/tally`; shown only when the caller's dispute eligibility allows it | No |
+
+On both the resolution card and the market page, a recorded dispute vote
+prevents a second submission. If eligibility already shows the vote but
+the tally predates it, the screen confirms the vote and hides the old counts
+while it refreshes the tally.
 
 The notification bell shows the full close notice. It lists the creator's
 choices to propose YES or NO with a 24-hour concern window, or to start a
@@ -110,7 +115,7 @@ dashboard but stays available at its URL.
 
 | Status | Admin panel location | Admin action available |
 | --- | --- | --- |
-| `pending_review` | Approve New Markets, **Pending Approval** | Approve, edit or deny |
+| `pending_review` | Approve New Markets, **Pending Approval** (oldest 1,000) | Approve, edit or deny |
 | `denied` | Approve New Markets, **Denied** (latest 50) | None |
 | `open` | Approve New Markets, **Approved** (badge: Open) | Backroll panel on the market page |
 | `closed` | Approve New Markets, **Approved** (badge: Closed) | Backroll panel on the market page; resolution reminders |
@@ -120,7 +125,10 @@ dashboard but stays available at its URL.
 | `admin_review` (from community resolution) | Resolve Markets (no dispute case, so not in Monitor Disputes); **Approved** (badge: Pending Admin) | Adjudicate in Resolve Markets under the rules above |
 | `resolved` | Approve New Markets, **Approved** (badge: Resolved) | None (backroll refuses resolved markets) |
 
-Platform Statistics counts markets in every status.
+Platform Statistics counts markets in every status, and covers all time. Its
+active bets are those on a market that is not yet resolved, including
+`admin_review`, as on the dashboard. `admin_platform_stats` counts every row in
+SQL.
 
 Notes:
 

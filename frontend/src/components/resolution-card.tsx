@@ -14,24 +14,21 @@ import {
   useCastCommunityVote,
   useCastDisputeVote,
 } from "@/lib/query/mutations/markets";
-import {
-  communityVotesQuery,
-  disputeEligibilityQuery,
-  disputeVotesQuery,
-} from "@/lib/query/queries/markets";
+import { communityVoteTallyQuery } from "@/lib/query/queries/markets";
 import {
   DEADLINE_LABEL,
   isProposer,
   resolutionStage,
 } from "@/lib/resolution-stage";
 import type { Market } from "@/lib/types";
+import { useDisputeVoting } from "@/lib/use-dispute-voting";
 import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";
 
 /**
  * A market in resolution, on the track its fields name (see
  * lib/resolution-stage.ts): a proposal open to concerns, a community vote, or
- * a dispute vote. Only the matching vote feed is requested.
+ * a dispute vote. Only the matching vote tally is requested.
  */
 export function ResolutionCard({
   market,
@@ -50,37 +47,19 @@ export function ResolutionCard({
   const countdown = useResolutionCountdown(stage?.deadline);
   const isExpired = countdown?.expired ?? false;
 
-  // each card fetches its own votes via RQ, dedup + cache share if the
+  // each card fetches its own tally via RQ, dedup + cache share if the
   // user opens the market detail page right after
-  const { data: disputeVotes, isPending: disputeVotesPending } = useQuery({
-    ...disputeVotesQuery(market.id),
-    enabled: isDisputeMode,
-  });
-  const { data: communityVotes, isPending: communityVotesPending } = useQuery({
-    ...communityVotesQuery(market.id),
+  const dispute = useDisputeVoting(market.id, isDisputeMode, isDemo);
+  const { data: communityTally, isPending: communityTallyPending } = useQuery({
+    ...communityVoteTallyQuery(market.id),
     enabled: isCommunityMode,
   });
 
-  const { data: eligibility, isPending: eligibilityPending } = useQuery({
-    ...disputeEligibilityQuery(market.id),
-    enabled: isDisputeMode && !isDemo,
-  });
   const votesPending = isDisputeMode
-    ? disputeVotesPending
-    : communityVotesPending;
-  const votes = isDisputeMode ? disputeVotes : communityVotes;
-  const tally = votes?.reduce(
-    (acc, v) => {
-      if (v.selected_outcome === "YES") acc.yes += 1;
-      else acc.no += 1;
-      return acc;
-    },
-    { yes: 0, no: 0 },
-  );
-  const userVote =
-    (isDisputeMode
-      ? eligibility?.vote
-      : votes?.find((v) => v.voter_id === userId)?.selected_outcome) ?? null;
+    ? dispute.tallyPending
+    : communityTallyPending;
+  const tally = isDisputeMode ? dispute.tally : communityTally;
+  const userVote = isDisputeMode ? dispute.vote : communityTally?.vote;
 
   const disputeMut = useCastDisputeVote();
   const communityMut = useCastCommunityVote();
@@ -258,14 +237,15 @@ export function ResolutionCard({
             Sign in with your CMU email address to vote.
           </p>
         ) : !countdown ||
-          (isDisputeMode && !eligibility) ||
-          (!isDisputeMode && !votes) ? (
+          (isDisputeMode && (!dispute.eligibility || dispute.tallyPending)) ||
+          (!isDisputeMode && !tally) ? (
           <p className="text-xs text-muted-foreground">
-            {countdown && (isDisputeMode ? eligibilityPending : votesPending)
+            {countdown &&
+            (votesPending || (isDisputeMode && dispute.eligibilityPending))
               ? "Checking voting eligibility..."
               : "Voting eligibility is unavailable."}
           </p>
-        ) : isDisputeMode && !eligibility?.can_vote ? (
+        ) : isDisputeMode && !dispute.canVote ? (
           <p className="text-xs text-muted-foreground">
             You are not eligible to vote in this dispute.
           </p>

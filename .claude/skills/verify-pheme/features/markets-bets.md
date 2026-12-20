@@ -56,12 +56,13 @@ by `admin`, so the `user` fixture is not its creator.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_market_errors.py
   tests/test_market_schema_validation.py tests/test_market_slugs.py
   tests/test_market_privacy.py tests/test_market_limit_parity.py
-  tests/test_trending_markets.py tests/test_bet_error_reasons.py`. From `frontend/`: `pnpm exec vitest run
+  tests/test_trending_markets.py tests/test_bet_error_reasons.py
+  tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts`.
 - **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,
-  `supabase/tests/market_privacy.sql` and `supabase/tests/market_slugs.sql`
-  through the migration harness.
+  `supabase/tests/market_privacy.sql`, `supabase/tests/market_slugs.sql` and
+  `supabase/tests/complete_totals.sql` (rankings) through the migration harness.
 - **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
   e2e/market-paths/ e2e/filter-paths/markets.spec.ts
   e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/

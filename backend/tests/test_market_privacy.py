@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from _totals import admin_platform_stats
 from conftest import FakeGateway
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
@@ -39,6 +40,10 @@ class Query:
 
     def contains(self, field, values):
         self.predicates.append(lambda row: set(values) <= set(row.get(field) or ()))
+        return self
+
+    def gt(self, field, value):
+        self.predicates.append(lambda row: row[field] > value)
         return self
 
     # Timestamps compare as text: every fixture value has the same format.
@@ -96,6 +101,7 @@ class Query:
             rows.sort(key=lambda row: row.get(field) or "", reverse=desc)
         if self.window:
             rows = rows[self.window]
+        rows = rows[:1000]  # PostgREST's max_rows
         if self.one and not rows:
             raise APIError({"code": "PGRST116", "message": "No visible row", "details": None, "hint": None})
         if self.table == "markets":
@@ -135,8 +141,12 @@ def privacy_api(monkeypatch):
 
     def rpc(name, params):
         done = SimpleNamespace(execute=lambda: SimpleNamespace(data=None))
+        if name == "admin_platform_stats":
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=admin_platform_stats(database.rows)))
         if name == "check_and_award_badges":
             return done
+        if name == "market_participants":
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=[]))
         # The timed transitions, with the status guard each SQL function has.
         market = next(row for row in rows if row["id"] == params["p_market_id"])
         before, after = {"close_expired_market": ({"open"}, "closed"),
@@ -491,6 +501,74 @@ def test_admin_review_queue_retains_cross_user_access_with_jwt(privacy_api, user
     assert market_reads(privacy_api) == {("caller", user), ("service", None)}
 
 
+def test_admin_review_denies_every_due_proposal_past_the_row_limit(privacy_api):
+    # Each denial removes its market from the set being paged, and the last due
+    # proposal has over 1,000 pending ones that are not due ahead of it.
+    replace_markets(privacy_api, *(
+        {"id": f"m{index:04}", "status": "pending_review", "close_at": PAST if index % 4 == 0 else FUTURE}
+        for index in range(1401)
+    ))
+
+    response = privacy_api.client.get("/api/admin/markets/review", headers=headers("admin"))
+
+    assert response.status_code == 200
+    due = [f"m{index:04}" for index in range(0, 1401, 4)]
+    assert privacy_api.database.transitions == due
+    assert len(response.json()["pending"]) == 1000
+    # The admin's own session selects the proposals before the service handle acts.
+    operations = [(identity, name) for identity, _, name in privacy_api.gateway.operations]
+    assert operations.index(("caller", "markets")) < operations.index(("service", "expire_market_proposal"))
+
+
+def test_due_proposals_are_advanced_only_for_rows_the_caller_can_read(privacy_api, monkeypatch):
+    # A session whose row-level security hides one proposal: it stays untouched.
+    replace_markets(privacy_api, *(
+        {"id": market_id, "status": "pending_review", "close_at": PAST} for market_id in ["hidden", "visible"]
+    ))
+    gateway, database = privacy_api.gateway, privacy_api.database
+    open_table = gateway.caller
+
+    def scoped(token):
+        handle = open_table(token)
+        read = handle.table
+        return SimpleNamespace(
+            rpc=handle.rpc,
+            table=lambda name: read(name).not_.in_("id", ["hidden"]) if name == "markets" else read(name),
+        )
+
+    monkeypatch.setattr(gateway, "caller", scoped)
+    assert privacy_api.client.get("/api/admin/markets/review", headers=headers("admin")).status_code == 200
+    assert database.transitions == ["visible"]
+
+
+def test_a_members_list_reaches_their_due_proposal_past_the_row_limit(privacy_api):
+    # 1,001 due proposals by another user, all listed first, then one of a's own.
+    replace_markets(privacy_api, *(
+        {"id": f"m{index:04}", "status": "pending_review", "creator_id": "b", "close_at": PAST,
+         "created_at": "2026-03-02T00:00:00+00:00"} for index in range(1001)
+    ), {"id": "own", "status": "pending_review", "creator_id": "a", "close_at": PAST,
+        "created_at": "2026-03-01T00:00:00+00:00"})
+
+    response = privacy_api.client.get("/api/markets?status=denied", headers=headers("a"))
+
+    assert ids(response) == ["own"]
+    assert privacy_api.database.transitions == ["own"]
+
+
+def test_a_members_list_pages_through_over_1000_of_their_due_proposals(privacy_api):
+    # All 1,001 are the caller's, so the page is only right if the walk passes
+    # the row limit. Another user's due proposal sits among them.
+    replace_markets(privacy_api, *(
+        {"id": f"m{index:04}", "status": "pending_review", "creator_id": "b" if index == 500 else "a",
+         "close_at": PAST, "created_at": "2026-03-01T00:00:00+00:00"} for index in range(1002)
+    ))
+
+    response = privacy_api.client.get("/api/markets?status=denied&limit=2&offset=999", headers=headers("a"))
+
+    assert ids(response) == ["m1000", "m1001"]
+    assert privacy_api.database.transitions == [f"m{index:04}" for index in range(1002) if index != 500]
+
+
 def test_admin_approved_list_keeps_markets_after_they_leave_open(privacy_api):
     rows = privacy_api.database.rows["markets"]
     template = next(row for row in rows if row["status"] == "open")
@@ -511,4 +589,5 @@ def test_admin_stats_include_private_markets_with_jwt(privacy_api, user):
     assert response.status_code == 200
     assert response.json()["total_markets"] == 12
     assert response.json()["markets_by_status"] == {"pending_review": 4, "denied": 4, "open": 4}
-    assert market_reads(privacy_api) == {("caller", user)}
+    # The SQL function checks the role of the JWT it is called with.
+    assert ("caller", user, "admin_platform_stats") in privacy_api.gateway.operations

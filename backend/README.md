@@ -64,6 +64,38 @@ request. Each handle belongs to one request and keeps its credentials, so
 nothing is set or restored between requests. All handles share the gateway's
 connection pools, which hold no credentials or cookies (`database.py`).
 
+## Row limit
+
+PostgREST returns at most 1,000 rows per request (`max_rows` in
+`supabase/config.toml`) and gives no sign that it stopped there. This covers
+tables and functions that return rows. Decide which kind of read a route makes:
+
+- **A complete total or set.** Aggregate in SQL and return one value, such as
+  `jsonb` or an array: `market_tallies`, `market_participants`,
+  `admin_platform_stats`. For one count, use `count="exact", head=True`. Never
+  count or sum returned rows. Each request reads its own snapshot, so values
+  that must agree come from one function: `caller_vote_tallies` returns the
+  totals with the caller's own vote.
+- **Every row.** Page by a unique key (`.order("id").gt("id", last)`), so a
+  row that leaves the set does not shift the next page past another. See
+  `_advance_due_proposals` in `routers/admin.py`.
+- **The first rows of an order.** Sort in the query, then `limit`. Expose a
+  computed sort key as a SQL function on the table, such as `yes_no_pool`.
+- **A bounded list.** Give it an order with a unique last key and an explicit
+  limit, and say so in the docstring.
+
+These lists are bounded:
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/markets/{id}/community-votes`, `/dispute/votes` | the first 1,000 votes; `/tally` counts them all |
+| `GET /api/markets/{id}/bets` | one page, newest first |
+| `GET /api/admin/markets/review` | the oldest 1,000 pending, latest 50 approved and latest 50 denied |
+| `GET /api/admin/markets/admin-review` | the 1,000 earliest to close |
+| `GET /api/markets/resolutions` | the newest 1,000 of each status |
+
+The HTTP fixtures in `tests/conftest.py` apply the same limit.
+
 ## Blocking calls
 
 The Supabase client is synchronous: a call holds its thread until Supabase

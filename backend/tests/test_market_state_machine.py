@@ -15,6 +15,8 @@ import pytest
 # Make backend modules importable when tests run from repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from _totals import market_participants
+
 from services import market_state_machine as msm
 
 
@@ -33,6 +35,10 @@ class FakeRpc:
     def execute(self):
         self.supabase.rpc_calls.append((self.fn_name, deepcopy(self.args)))
         self.supabase.events.append((self.fn_name, self.args.get("p_market_id")))
+
+        if self.fn_name == "market_participants":
+            rows = {name: read() for name, read in self.supabase._tables.items()}
+            return FakeResult(market_participants(rows, self.args["p_market_id"]))
 
         if self.fn_name == "finalize_resolution":
             market = self.supabase.markets[self.args["p_market_id"]]
@@ -379,20 +385,50 @@ def test_transition_applied_by_a_concurrent_request_is_accepted():
     assert msm.normalize_market_state(supabase, "m7", now=now)["status"] == "closed"
 
 def test_badge_failure_for_one_participant_allows_remaining_checks(caplog):
-    db = FakeSupabase(markets=[{"id": "m", "creator_id": "creator"}])
-    db._tables["bets"] = lambda: [{"market_id": "m", "user_id": "bettor"}]
     attempted = []
 
-    def award(_name, params):
+    def rpc(name, params):
+        if name == "market_participants":
+            return SimpleNamespace(execute=lambda: FakeResult(["bettor", "creator"]))
         attempted.append(params["p_user_id"])
         if len(attempted) == 1:
             raise RuntimeError("Award unavailable")
         return SimpleNamespace(execute=lambda: None)
 
-    db.rpc = award
-    msm._check_badges_for_market_participants(db, "m")
-    assert set(attempted) == {"creator", "bettor"}
+    msm._check_badges_for_market_participants(SimpleNamespace(rpc=rpc), "m")
+    assert attempted == ["bettor", "creator"]
     assert "Badge check failed" in caplog.text
+
+
+def test_settlement_stands_when_participants_cannot_be_read(caplog):
+    now = datetime.now(UTC)
+    db = FakeSupabase([{"id": "m", "status": "pending_resolution", "proposed_outcome": "YES",
+                        "dispute_deadline": _iso(now)}])
+    run = db.rpc
+
+    def rpc(name, params):
+        if name == "market_participants":
+            raise RuntimeError("Participants unavailable")
+        return run(name, params)
+
+    db.rpc = rpc
+    assert msm.normalize_market_state(db, "m", now=now)["status"] == "resolved"
+    assert [name for name, _ in db.rpc_calls] == ["finalize_resolution"]
+    assert "Failed to check badges for market m" in caplog.text
+
+
+def test_settlement_checks_each_participant_once_past_the_row_limit():
+    now = datetime.now(UTC)
+    db = FakeSupabase([{"id": "m", "creator_id": "creator", "status": "pending_resolution",
+                        "proposed_outcome": "YES", "dispute_deadline": _iso(now)}])
+    # One early bettor fills the first 1,000 rows, twice over; the last bettor follows.
+    bets = [{"market_id": "m", "user_id": "early"} for _ in range(2000)] + [{"market_id": "m", "user_id": "late"}]
+    db._tables["bets"] = lambda: bets
+
+    msm.normalize_market_state(db, "m", now=now)
+
+    checked = [args["p_user_id"] for name, args in db.rpc_calls if name == "check_and_award_badges"]
+    assert checked == ["creator", "early", "late"]
 
 
 def test_global_pass_reaches_past_a_page_boundary_one_page_at_a_time(monkeypatch):

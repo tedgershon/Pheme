@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PendingResolutionList } from "@/components/pending-resolution-list";
 import { ResolutionCard } from "@/components/resolution-card";
 import { queryKeys } from "@/lib/query/keys";
-import type { Market } from "@/lib/types";
+import type { CallerVoteTally, Market } from "@/lib/types";
 
 const HOUR = 3_600_000;
 const iso = (hours: number) =>
@@ -26,9 +26,14 @@ function market(fields: Partial<Market>): Market {
   } as Market;
 }
 
-function render(m: Market, userId: string, isDemo = false) {
+function render(
+  m: Market,
+  userId: string,
+  isDemo = false,
+  tally: CallerVoteTally = { yes: 0, no: 0, vote: null },
+) {
   const client = new QueryClient();
-  client.setQueryData(queryKeys.communityVotes(m.id), []);
+  client.setQueryData(queryKeys.communityVotes(m.id), tally);
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <ResolutionCard market={m} userId={userId} isDemo={isDemo} />
@@ -102,6 +107,18 @@ describe("resolution card stages", () => {
     expect(html).toMatch(/Community vote ends in 9h/);
     expect(html).toContain("Vote Yes");
     expect(html).toContain("40 (4% of pool)");
+  });
+
+  it("shows the API's complete community tally and the caller's own vote", () => {
+    const html = render(
+      market({ proposed_outcome: null, resolution_window_end: iso(9.5) }),
+      "member",
+      false,
+      { yes: 1200, no: 400, vote: "NO" },
+    );
+    expect(html).toContain("1200 Yes votes, 400 No votes");
+    expect(html).toContain("You voted No");
+    expect(html).not.toContain("Vote Yes");
   });
 
   it("counts a dispute to its voting deadline and pays no voter reward", () => {

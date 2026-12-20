@@ -436,6 +436,13 @@ MATRIX_CELLS += [
     *each(ALL_ROLES, "GET", f"{_D}/votes", 200, setup=disputed("other", voted=True), check=expect(lambda r, c: len(r.json()) == 1)),
     *each(["anon", "user"], "GET", f"{_D}/votes", 404, "DISPUTE_NOT_FOUND", setup=market("open"),
           note="no dispute yet"),
+    # GET /{id}/dispute/votes/tally: everyone sees the counts, and only their own vote
+    *each(["anon"], "GET", f"{_D}/votes/tally", 200, setup=disputed("other", voted=True),
+          check=json_is({"yes": 1, "no": 0, "vote": None})),
+    *each(MEMBERS, "GET", f"{_D}/votes/tally", 200, setup=disputed("other", voted=True),
+          check=json_is({"yes": 1, "no": 0, "vote": "YES"})),
+    *each(["anon", "user"], "GET", f"{_D}/votes/tally", 404, "DISPUTE_NOT_FOUND", setup=market("open"),
+          note="no dispute yet"),
 ]
 
 # ── 7c bets.py ───────────────────────────────────────────────
@@ -514,6 +521,8 @@ MATRIX_CELLS += [
           setup=community()),
     *each(ALL_ROLES, "GET", f"{_M}/{{market_id}}/community-votes", 200, setup=_community_votes_listing,
           check=expect(lambda r, c: len(r.json()) == 1)),
+    *each(ALL_ROLES, "GET", f"{_M}/{{market_id}}/community-votes/tally", 200, setup=_community_votes_listing,
+          check=json_is({"yes": 0, "no": 1, "vote": None}), note="another user's vote"),
 ]
 
 # ── 7e admin.py ──────────────────────────────────────────────

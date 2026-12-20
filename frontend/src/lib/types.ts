@@ -482,8 +482,10 @@ export interface CastVoteResponse {
   selected_outcome: BetSide;
 }
 
-export interface VoteResponse extends CastVoteResponse {
-  created_at: string;
+/** Every vote on a dispute or community resolution, with the caller's own. */
+export interface CallerVoteTally extends VoteTally {
+  /** The signed-in caller's own vote; null without one, and for guests. */
+  vote: BetSide | null;
 }
 
 export interface CommunityVote {

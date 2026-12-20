@@ -336,6 +336,7 @@ streak is exposed.
 | GET | `/{id}/dispute/eligibility` | `401` | `200` | `200` | `200` | `200` |
 | POST | `/{id}/dispute/vote` | `401` | `403` if `bettor(M)`; `409` if `dispute-voter(D)`; `404` if no dispute; else `200` | `403 DISPUTE_CREATOR_RESTRICTED` (never eligible to vote, including on an admin proposal they may file against) | same as `user` | same as `user` |
 | GET | `/{id}/dispute/votes` | `200` / `404` if no dispute | `200` / `404` | `200` / `404` | `200` / `404` | `200` / `404` |
+| GET | `/{id}/dispute/votes/tally` | `200` (`vote` is null) / `404` if no dispute | `200` (with own vote) / `404` | `200` / `404` | `200` / `404` | `200` / `404` |
 
 **Market visibility:** the default list excludes `pending_review` and `denied`
 for every role. Explicit filters for either status return an empty list to
@@ -368,6 +369,7 @@ or account changes, including private market details and admin review results.
 | GET | `/resolutions` | `200` | `200` | `200` | `200` | `200` | `200` |
 | POST | `/{id}/community-vote` | `401` | `200` if window active | `403` (creator cannot vote on own) | `409` (already voted) | `200` if window active | `200` if window active |
 | GET | `/{id}/community-votes` | `200` | `200` | `200` | `200` | `200` | `200` |
+| GET | `/{id}/community-votes/tally` | `200` (`vote` is null) | `200` (with own vote) | `200` | `200` (with own vote) | `200` (with own vote) | `200` (with own vote) |
 
 ### 7e. `admin.py` — `/api/admin`
 

@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
 
+from schemas.dispute import VoteTally
 from schemas.market import MarketResponse
 
 
@@ -151,11 +152,6 @@ class AdminReviewDispute(BaseModel):
     created_at: datetime
     submission_count: int = 0
     submissions: list[AdminDisputeSubmission] = []
-
-
-class VoteTally(BaseModel):
-    yes: int = 0
-    no: int = 0
 
 
 class AdminReviewItem(BaseModel):
