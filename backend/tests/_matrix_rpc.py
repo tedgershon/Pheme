@@ -207,7 +207,8 @@ def review_market(db, p):
     for column in _NULLABLE_MARKET_COLUMNS:
         market.setdefault(column, None)
     market.setdefault("resolved_automatically", False)
-    market["category"] = market["categories"][0]
+    if market.get("categories"):
+        market["category"] = market["categories"][0]
     return dict(market)
 
 

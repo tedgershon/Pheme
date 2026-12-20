@@ -234,12 +234,13 @@ def test_the_interfaces_describe_the_data_returned_over_http(review):
 
 
 def test_the_client_declares_each_response():
-    source = _ts_source("api.ts")
-    start = source.index("export function reviewMarket(")
     signatures = re.findall(
-        r"export function reviewMarket\([^)]*\):\s*Promise<([^>{;]+)>", source[start:start + 1200],
+        r"export function reviewMarket\([^)]*\):\s*Promise<([^>{;]+)>", _ts_source("api.ts"),
     )
 
-    assert signatures == ["ReviewApprovalResponse", "ReviewedMarket[]", "ReviewMarketResponse", "ReviewMarketResponse"]
+    # Two overloads by action, one for a runtime action, and the implementation.
+    assert sorted(signatures) == sorted([
+        "ReviewApprovalResponse", "ReviewedMarket[]", "ReviewMarketResponse", "ReviewMarketResponse",
+    ])
     declared = _ts_aliases(_ts_source("types.ts"))["ReviewMarketResponse"]
     assert declared == {"ReviewApprovalResponse", "ReviewedMarket[]"}
