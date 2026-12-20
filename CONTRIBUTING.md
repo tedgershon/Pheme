@@ -76,7 +76,7 @@ it already covers the work. Keep issue references current when docs move.
    intended policy; its linked issues identify known implementation gaps.
 6. Never reset the hosted Supabase project. Do not run `supabase db reset
    --linked`, or `db reset --db-url` against any hosted database; resets are
-   for local Docker and the `pheme-issue36` harness only. Before every
+   for local Docker and the `pheme-migrations` harness only. Before every
    `supabase db push --linked`, run `supabase db push --linked --dry-run` and
    confirm the linked project ref and that only the expected new versions are
    listed. See [HOSTED_DEVELOPMENT.md](docs/HOSTED_DEVELOPMENT.md#connect-and-migrate).

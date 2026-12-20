@@ -105,19 +105,30 @@ bootstrap RPC is exposed to clients.
 
 ## Reproducible verification
 
-From the repository root, with Docker running, Python 3.12+ and `npm ci` complete:
+From the repository root, with Docker running, Python 3.12+ and `npm ci` complete,
+run the harness. After a successful run, use the second command to delete
+the disposable test project. On failure, keep it for inspection.
 
 ```sh
 python scripts/db/test_migrations.py
-python scripts/db/stack_lock.py run --project pheme-issue36 -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
+python scripts/db/stack_lock.py run --project pheme-migrations -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
 ```
 
-The harness uses fixed disposable project `pheme-issue36`, a generated config
+The harness uses fixed disposable project `pheme-migrations`, a generated config
 under `.migration-test/`, and separate ports (API 55321, database 55322, test
 inbox 55324 and its SMTP port 55325). It
 never reads application environment files or accepts a remote database URL.
 It resets **only that project**, leaving the normal development project alone.
-A failed run leaves the project available for inspection.
+
+**Upgrading from `pheme-issue36`.** The old project uses the same ports.
+If it is running, the harness stops before rewriting the generated config.
+Wait for any other run to finish. If you own the old stack, run the command
+below from the checkout that started it, then retry the harness. This keeps
+the old database and storage volumes. The new project starts fresh.
+
+```sh
+python scripts/db/stack_lock.py run --project pheme-issue36 -- node_modules/supabase/bin/supabase stop --workdir .migration-test
+```
 
 The harness, browser suite and local stop command reserve the actual Docker
 project before they run. All clients of one engine, including Windows, WSL and
@@ -224,7 +235,7 @@ any SQL file there never reached the database.
 
 The checks are partly Python `assert` statements, so the harness refuses `-O`
 and `PYTHONOPTIMIZE`. It also refuses to start unless the generated
-configuration names `pheme-issue36`. After changing these safeguards, run
+configuration names `pheme-migrations`. After changing these safeguards, run
 `python scripts/db/test_sql_harness.py`, which needs no Docker.
 
 ### What the harness checks

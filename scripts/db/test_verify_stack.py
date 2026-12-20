@@ -107,7 +107,7 @@ class VerifyStackTests(unittest.TestCase):
         self.assertFalse(self.record.exists())
 
     def test_start_refuses_names_outside_the_verification_prefix(self):
-        for name in ("pheme", "pheme-issue36", "pheme-verify-", "Pheme-verify-a", "pheme-verify-a_b"):
+        for name in ("pheme", "pheme-migrations", "pheme-verify-", "Pheme-verify-a", "pheme-verify-a_b"):
             with self.subTest(name=name):
                 code, _, err = self.main("start", "--name", name)
                 self.assertEqual(code, stack_lock.FAILED)
@@ -171,7 +171,7 @@ class VerifyStackTests(unittest.TestCase):
         self.assertEqual(self.claims, [])
 
     def test_stop_refuses_a_recorded_name_outside_the_prefix(self):
-        for name in ("pheme", "pheme-issue36"):
+        for name in ("pheme", "pheme-migrations"):
             with self.subTest(name=name):
                 self.write_record(name)
                 self.assertEqual(self.main("stop")[0], stack_lock.FAILED)
@@ -268,7 +268,7 @@ sys.exit(verify_stack.main(sys.argv[3:]))
 
     def test_browser_preserves_ci_and_harness_workflows(self):
         with mock.patch.dict("os.environ", {}, clear=True):
-            for project in ("pheme", "pheme-issue36"):
+            for project in ("pheme", "pheme-migrations"):
                 verify_stack.validate_browser_target(project)
 
     def test_name_prints_the_recorded_project(self):
