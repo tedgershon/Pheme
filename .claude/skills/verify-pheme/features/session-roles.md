@@ -51,8 +51,8 @@ Preconditions: baseline from the [index](README.md).
   matrix tables.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_endpoint_matrix.py
   tests/test_route_coverage.py tests/test_authorization_inventory.py
-  tests/test_request_identity.py tests/test_admin_user_directory.py
-  tests/test_username_terms.py`. From
+  tests/test_request_identity.py tests/test_event_loop.py
+  tests/test_admin_user_directory.py tests/test_username_terms.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/role-preview.test.ts`.
