@@ -10,15 +10,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
 from dependencies import (
     get_current_user,
     get_current_user_optional,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 
 SUBMISSION = {
@@ -40,9 +39,7 @@ def api(monkeypatch):
         monkeypatch.setattr(main.app, "dependency_overrides", {
             get_current_user: lambda: user or {"id": "u1", "role": "user"},
             get_current_user_optional: lambda: user,
-            get_supabase_client: lambda: supabase,
-            get_supabase_service_client: lambda: supabase,
-            get_user_token: lambda: None,
+            get_supabase_gateway: lambda: FakeGateway(supabase),
         })
         return TestClient(main.app)
 
@@ -138,9 +135,7 @@ def test_eligibility_mirrors_the_vote_rules_for_the_caller_only(monkeypatch, use
     database = Database(ELIGIBILITY_ROWS)
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": user_id, "role": "user"},
-        get_supabase_client: lambda: database,
-        get_supabase_service_client: lambda: database,
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: FakeGateway(database),
     })
 
     response = TestClient(main.app).get("/api/markets/m1/dispute/eligibility")
@@ -156,9 +151,7 @@ def test_eligibility_for_an_unknown_market_is_404(monkeypatch):
     database = Database(ELIGIBILITY_ROWS)
     monkeypatch.setattr(main.app, "dependency_overrides", {
         get_current_user: lambda: {"id": "neutral", "role": "user"},
-        get_supabase_client: lambda: database,
-        get_supabase_service_client: lambda: database,
-        get_user_token: lambda: None,
+        get_supabase_gateway: lambda: FakeGateway(database),
     })
     response = TestClient(main.app).get("/api/markets/missing/dispute/eligibility")
     assert response.status_code == 404
@@ -243,7 +236,6 @@ class Query:
 class Database:
     def __init__(self, rows):
         self.rows, self.calls, self.windows, self.rpc_calls = rows, [], [], []
-        self.postgrest = SimpleNamespace(auth=lambda _token: None)
 
     def table(self, name):
         return Query(self, name)
@@ -267,9 +259,7 @@ def queue_api(monkeypatch):
         database = Database(rows)
         monkeypatch.setattr(main.app, "dependency_overrides", {
             get_current_user: lambda: {"id": "admin-id", "role": role},
-            get_supabase_client: lambda: database,
-            get_supabase_service_client: lambda: database,
-            get_user_token: lambda: None,
+            get_supabase_gateway: lambda: FakeGateway(database),
         })
         return SimpleNamespace(client=TestClient(main.app), database=database)
 
@@ -361,7 +351,7 @@ def test_admin_queue_requires_authentication(monkeypatch):
 
     # Stub only the client so the real auth dependency runs without Supabase settings.
     database = Database(ROWS)
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_gateway: lambda: FakeGateway(database)})
     response = TestClient(main.app).get("/api/admin/markets/disputes")
     assert response.status_code == 401
     assert database.calls == []

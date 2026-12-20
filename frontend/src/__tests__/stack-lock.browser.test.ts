@@ -208,7 +208,6 @@ function run(reservation: Reservation, api: string, managedPort?: string) {
       E2E_SUPABASE_URL: stackUrl,
       E2E_SUPABASE_ANON_KEY: "test",
       E2E_SUPABASE_SERVICE_ROLE_KEY: "test",
-      E2E_SUPABASE_JWT_SECRET: "test",
       PHEME_BROWSER_CLAIM: JSON.stringify({ ...reservation, apiUrl: stackUrl }),
     },
     stdio: ["ignore", "pipe", "pipe"],

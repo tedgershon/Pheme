@@ -1,14 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from supabase import Client
 
-from dependencies import (
-    get_current_user,
-    get_supabase_client,
-    get_user_token,
-    user_auth,
-)
+from dependencies import CallerDatabase, get_current_user
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
 from services.market_slugs import market_slugs
@@ -22,8 +16,7 @@ async def list_notifications(
     offset: int = Query(0, ge=0),
     *,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """List the user's notifications, newest first.
 
@@ -31,17 +24,16 @@ async def list_notifications(
     use the market's readable path; null when there is no market or the caller
     cannot read it.
     """
-    with user_auth(supabase, token):
-        result = (
-            supabase.table("notifications")
-            .select("*")
-            .eq("user_id", current_user["id"])
-            .order("created_at", desc=True)
-            .range(offset, offset + limit - 1)
-            .execute()
-        )
-        notifications = result.data or []
-        slugs = market_slugs(supabase, (_metadata_market_id(n) for n in notifications))
+    result = (
+        caller.table("notifications")
+        .select("*")
+        .eq("user_id", current_user["id"])
+        .order("created_at", desc=True)
+        .range(offset, offset + limit - 1)
+        .execute()
+    )
+    notifications = result.data or []
+    slugs = market_slugs(caller, (_metadata_market_id(n) for n in notifications))
     return [{**n, "market_slug": slugs.get(_metadata_market_id(n))} for n in notifications]
 
 
@@ -53,30 +45,26 @@ def _metadata_market_id(notification: dict) -> object:
 @router.get("/unread-count")
 async def get_unread_count(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Get the count of unread notifications."""
-    with user_auth(supabase, token):
-        result = supabase.rpc("get_unread_notification_count", {
-            "p_user_id": current_user["id"],
-        }).execute()
+    result = caller.rpc("get_unread_notification_count", {
+        "p_user_id": current_user["id"],
+    }).execute()
     return {"count": result.data or 0}
 
 
 @router.post("/read")
 async def mark_notifications_read(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Mark all unread notifications as read."""
-    with user_auth(supabase, token):
-        supabase.table("notifications") \
-            .update({"is_read": True}) \
-            .eq("user_id", current_user["id"]) \
-            .eq("is_read", False) \
-            .execute()
+    caller.table("notifications") \
+        .update({"is_read": True}) \
+        .eq("user_id", current_user["id"]) \
+        .eq("is_read", False) \
+        .execute()
     return {"status": "ok"}
 
 
@@ -84,16 +72,14 @@ async def mark_notifications_read(
 async def mark_single_read(
     notification_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Mark a single notification as read."""
-    with user_auth(supabase, token):
-        result = supabase.table("notifications") \
-            .update({"is_read": True}) \
-            .eq("id", notification_id) \
-            .eq("user_id", current_user["id"]) \
-            .execute()
+    result = caller.table("notifications") \
+        .update({"is_read": True}) \
+        .eq("id", notification_id) \
+        .eq("user_id", current_user["id"]) \
+        .execute()
     if not result.data:
         raise AppError(404, ErrorCode.NOTIFICATION_NOT_FOUND, "Notification not found.")
     return {"status": "ok"}
@@ -103,16 +89,14 @@ async def mark_single_read(
 async def delete_notification(
     notification_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Delete a notification owned by the current user."""
-    with user_auth(supabase, token):
-        result = supabase.table("notifications") \
-            .delete() \
-            .eq("id", notification_id) \
-            .eq("user_id", current_user["id"]) \
-            .execute()
+    result = caller.table("notifications") \
+        .delete() \
+        .eq("id", notification_id) \
+        .eq("user_id", current_user["id"]) \
+        .execute()
     if not result.data:
         raise AppError(404, ErrorCode.NOTIFICATION_NOT_FOUND, "Notification not found.")
     return {"status": "ok"}

@@ -3,13 +3,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from postgrest.exceptions import APIError
-from supabase import Client
 
+from database import Database
 from dependencies import (
+    AnonymousDatabase,
+    ServiceDatabase,
     get_current_user,
     get_current_user_optional,
-    get_supabase_client,
-    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.bet import (
@@ -23,10 +23,10 @@ from schemas.errors import error_responses
 logger = logging.getLogger(__name__)
 
 
-def _check_badges_safe(supabase: Client, user_id: str) -> None:
+def _check_badges_safe(service: Database, user_id: str) -> None:
     """Fire-and-forget badge check; never let it break the main flow."""
     try:
-        supabase.rpc("check_and_award_badges", {"p_user_id": user_id}).execute()
+        service.rpc("check_and_award_badges", {"p_user_id": user_id}).execute()
     except Exception:
         logger.warning("Badge check failed for user %s", user_id, exc_info=True)
 
@@ -43,7 +43,7 @@ async def place_bet(
     market_id: str,
     body: PlaceBetRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """
     Place a YES or NO bet on a market.
@@ -53,7 +53,7 @@ async def place_bet(
     updates the pool, and records both the bet and the transaction.
     """
     try:
-        result = supabase.rpc(
+        result = service.rpc(
             "place_bet",
             {
                 "p_user_id": current_user["id"],
@@ -122,7 +122,7 @@ async def place_bet(
             extras={'market_id': market_id},
         ) from exc
 
-    _check_badges_safe(supabase, current_user["id"])
+    _check_badges_safe(service, current_user["id"])
 
     return result.data
 
@@ -146,12 +146,12 @@ async def list_bets_for_market(
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     *,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """List recent bets for a market (activity feed)."""
     result = (
-        supabase.table("bets")
+        anon.table("bets")
         .select("*")
         .eq("market_id", market_id)
         .order("created_at", desc=True)

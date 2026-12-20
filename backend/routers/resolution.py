@@ -2,13 +2,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from postgrest.exceptions import APIError
-from supabase import Client
 
 from dependencies import (
+    AnonymousDatabase,
+    ServiceDatabase,
     get_current_user,
     get_current_user_optional,
-    get_supabase_client,
-    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.dispute import CastVoteRequest
@@ -23,8 +22,8 @@ router = APIRouter(prefix="/api/markets", tags=["resolution"])
 
 @router.get("/resolutions")
 async def list_resolution_markets(
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    service: Annotated[Client, Depends(get_supabase_service_client)],
+    anon: AnonymousDatabase,
+    service: ServiceDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """List all markets in community resolution or dispute status."""
@@ -32,7 +31,7 @@ async def list_resolution_markets(
     advance_all_due_markets(service)
 
     community_result = (
-        supabase.table("markets")
+        anon.table("markets")
         .select("*")
         .eq("status", "pending_resolution")
         .order("created_at", desc=True)
@@ -40,7 +39,7 @@ async def list_resolution_markets(
     )
 
     disputed_result = (
-        supabase.table("markets")
+        anon.table("markets")
         .select("*")
         .eq("status", "disputed")
         .order("created_at", desc=True)
@@ -51,7 +50,7 @@ async def list_resolution_markets(
     if disputed_markets:
         market_ids = [m["id"] for m in disputed_markets]
         disputes_result = (
-            supabase.table("disputes")
+            anon.table("disputes")
             .select("market_id, voting_deadline")
             .in_("market_id", market_ids)
             .execute()
@@ -72,17 +71,17 @@ async def cast_community_vote(
     market_id: str,
     body: CastVoteRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Cast a community resolution vote during the 24h resolution window."""
-    market = normalize_market_state(supabase, market_id)
+    market = normalize_market_state(service, market_id)
     if not market:
         raise AppError(404, ErrorCode.MARKET_NOT_FOUND, "Market not found.")
     if market.get("status") != "pending_resolution" or market.get("proposed_outcome") is not None:
         raise AppError(400, ErrorCode.MARKET_NOT_PENDING_RESOLUTION, "Market is not in its resolution period.")
 
     try:
-        result = supabase.rpc("cast_community_vote", {
+        result = service.rpc("cast_community_vote", {
             "p_market_id": market_id,
             "p_voter_id": current_user["id"],
             "p_vote": body.vote,
@@ -129,13 +128,13 @@ async def cast_community_vote(
 @router.get("/{market_id}/community-votes")
 async def list_community_votes(
     market_id: str,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """List all community resolution votes for a market."""
     try:
         result = (
-            supabase.table("community_votes")
+            anon.table("community_votes")
             .select("*")
             .eq("market_id", market_id)
             .order("created_at")

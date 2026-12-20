@@ -3,13 +3,12 @@
 from types import SimpleNamespace
 
 import pytest
+from conftest import FakeGateway
 from fastapi.testclient import TestClient
 
 from dependencies import (
     get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
+    get_supabase_gateway,
 )
 
 MARKET = {
@@ -59,7 +58,6 @@ class Query:
 class Database:
     def __init__(self, rows):
         self.rows, self.calls, self.rpc_calls = rows, [], []
-        self.postgrest = SimpleNamespace(auth=lambda _token: None)
 
     def table(self, name):
         return Query(self, name)
@@ -85,9 +83,7 @@ def queue_api(monkeypatch):
         database = Database(rows)
         monkeypatch.setattr(main.app, "dependency_overrides", {
             get_current_user: lambda: {"id": "admin-id", "role": role},
-            get_supabase_client: lambda: database,
-            get_supabase_service_client: lambda: database,
-            get_user_token: lambda: None,
+            get_supabase_gateway: lambda: FakeGateway(database),
         })
         return SimpleNamespace(client=TestClient(main.app), database=database, normalized=normalized)
 

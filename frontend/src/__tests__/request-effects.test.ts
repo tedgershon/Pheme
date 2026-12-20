@@ -14,7 +14,6 @@ beforeEach(() => {
   vi.stubEnv("E2E_SUPABASE_URL", stack);
   vi.stubEnv("E2E_SUPABASE_ANON_KEY", "test");
   vi.stubEnv("E2E_SUPABASE_SERVICE_ROLE_KEY", "test");
-  vi.stubEnv("E2E_SUPABASE_JWT_SECRET", "test");
 });
 
 afterEach(() => {

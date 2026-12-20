@@ -1,11 +1,11 @@
 import logging
 
-from supabase import Client
+from database import Database
 
 logger = logging.getLogger(__name__)
 
 def _create_market_notification(
-    supabase: Client,
+    supabase: Database,
     user_id: str,
     notification_type: str,
     title: str,
@@ -40,7 +40,7 @@ def _create_market_notification(
 
 
 def notify_market_approved(
-    supabase: Client,
+    supabase: Database,
     market: dict,
     review_notes: str | None,
 ):
@@ -67,7 +67,7 @@ def notify_market_approved(
 
 
 def notify_market_denied(
-    supabase: Client,
+    supabase: Database,
     market: dict,
     review_notes: str,
 ):
@@ -89,7 +89,7 @@ def notify_market_denied(
 
 
 def notify_market_closed(
-    supabase: Client,
+    supabase: Database,
     market: dict,
 ):
     """Send in-app notification when a market closes, naming the creator's next choices.

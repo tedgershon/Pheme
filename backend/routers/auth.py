@@ -5,12 +5,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from postgrest.exceptions import APIError
-from supabase import Client
 
-from dependencies import (
-    get_current_user,
-    get_supabase_service_client,
-)
+from database import Database
+from dependencies import ServiceDatabase, get_current_user
 from observability import AppError, ErrorCode
 from schemas.dispute import ClaimResponse
 from schemas.errors import error_responses
@@ -109,12 +106,12 @@ def _username_taken(exc: Exception | None = None) -> AppError:
     )
 
 
-def _save_profile(supabase: Client, user_id: str, updates: dict) -> dict:
+def _save_profile(service: Database, user_id: str, updates: dict) -> dict:
     """Write the caller's own profile; a username held by anyone else is a conflict."""
     username = updates.get("username")
     if username is not None:
         holder = (
-            supabase.table("profiles")
+            service.table("profiles")
             .select("id")
             .eq("username", username)
             .neq("id", user_id)
@@ -123,7 +120,7 @@ def _save_profile(supabase: Client, user_id: str, updates: dict) -> dict:
         if holder.data:
             raise _username_taken()
     try:
-        result = supabase.table("profiles").update(updates).eq("id", user_id).execute()
+        result = service.table("profiles").update(updates).eq("id", user_id).execute()
     except APIError as exc:
         # The unique constraint settles concurrent claims to the same name.
         if exc.code == "23505" and "profiles_username_key" in (exc.message or ""):
@@ -138,13 +135,13 @@ def _save_profile(supabase: Client, user_id: str, updates: dict) -> dict:
     return result.data[0]
 
 
-def _record_login_check_in(supabase: Client, user_id: str) -> dict:
+def _record_login_check_in(service: Database, user_id: str) -> dict:
     """Count this visit and return the user's streaks; unknown values on failure.
 
     A streak is secondary to the profile, so no failure here fails the request.
     """
     try:
-        streak = supabase.rpc("record_login_check_in", {"p_user_id": user_id}).execute().data
+        streak = service.rpc("record_login_check_in", {"p_user_id": user_id}).execute().data
         return {key: int(streak[key]) for key in ("current_streak", "longest_streak")}
     except Exception:
         logger.warning("Login check-in failed for user %s", user_id, exc_info=True)
@@ -154,13 +151,13 @@ def _record_login_check_in(supabase: Client, user_id: str) -> dict:
 @router.get("/me", response_model=UserProfileResponse)
 async def get_me(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Return the user's profile with daily claim status and login streaks.
 
     Each call also records today's visit for the login streak.
     """
-    eligibility = supabase.rpc("check_claim_eligibility", {
+    eligibility = service.rpc("check_claim_eligibility", {
         "p_user_id": current_user["id"]
     }).execute()
 
@@ -169,7 +166,7 @@ async def get_me(
     current_user["claim_eligible"] = claim_info.get("eligible", False)
     current_user["claim_amount"] = claim_info.get("claim_amount", 0)
     current_user["above_cap"] = claim_info.get("above_cap", False)
-    current_user.update(_record_login_check_in(supabase, current_user["id"]))
+    current_user.update(_record_login_check_in(service, current_user["id"]))
     return current_user
 
 
@@ -182,7 +179,7 @@ async def get_me(
 async def create_or_update_profile(
     body: CreateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Finish first sign-in: confirm the suggested username or choose another.
 
@@ -192,7 +189,7 @@ async def create_or_update_profile(
     """
     username = _validate_username(body.username, current_user.get("username"))
     display_name = _validate_display_name(body.display_name, current_user.get("display_name"))
-    return _save_profile(supabase, current_user["id"], {
+    return _save_profile(service, current_user["id"], {
         "username": username,
         "display_name": display_name,
         "username_confirmed_at": datetime.now(UTC).isoformat(),
@@ -203,7 +200,7 @@ async def create_or_update_profile(
 async def update_profile(
     body: UpdateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Update mutable profile fields: username, display name, equipped badges and photo.
 
@@ -245,7 +242,7 @@ async def update_profile(
         if equipped_badges:
             requested_badge_ids = list(equipped_badges.values())
             badge_defs = (
-                supabase.table("badge_definitions")
+                service.table("badge_definitions")
                 .select("id, track, tier")
                 .in_("id", requested_badge_ids)
                 .execute()
@@ -269,7 +266,7 @@ async def update_profile(
                     )
 
             earned = (
-                supabase.table("user_badges")
+                service.table("user_badges")
                 .select("track, tier")
                 .eq("user_id", current_user["id"])
                 .in_("track", list(equipped_badges.keys()))
@@ -299,17 +296,17 @@ async def update_profile(
     if not updates:
         raise AppError(status.HTTP_400_BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "No fields to update")
 
-    return _save_profile(supabase, current_user["id"], updates)
+    return _save_profile(service, current_user["id"], updates)
 
 
 @router.post("/claim-daily", response_model=ClaimResponse, responses=error_responses(409))
 async def claim_daily_tartan_coins(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Claim daily Tartan Coins (up to 1000, capped at 5000 balance)."""
     try:
-        result = supabase.rpc("claim_daily_tartan_coins", {
+        result = service.rpc("claim_daily_tartan_coins", {
             "p_user_id": current_user["id"],
         }).execute()
         return result.data

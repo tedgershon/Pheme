@@ -3,9 +3,9 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AfterValidator
-from supabase import Client
 
-from dependencies import get_current_user_optional, get_supabase_client
+from database import Database
+from dependencies import AnonymousDatabase, get_current_user_optional
 from schemas.market import validate_topic_category
 from schemas.user import (
     ClimberEntry,
@@ -26,11 +26,11 @@ TopicCategory = Annotated[str, AfterValidator(validate_topic_category)] | None
 async def get_leaderboard(
     limit: int = Query(25, ge=1, le=100),
     *,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Top users ranked by net worth (balance + open stakes on unresolved markets)."""
-    result = supabase.rpc(
+    result = anon.rpc(
         "get_networth_leaderboard",
         {"p_limit": limit},
     ).execute()
@@ -38,13 +38,13 @@ async def get_leaderboard(
     return result.data or []
 
 
-def _get_gains_leaderboard(supabase: Client, since_iso: str | None, limit: int) -> list[dict]:
+def _get_gains_leaderboard(anon: Database, since_iso: str | None, limit: int) -> list[dict]:
     """Query net gains via the get_gains_leaderboard RPC.
 
     Aggregation + top-N + profile join happens in Postgres; we just return
     the rows as-is. See migration 054_fn_leaderboard_and_stats.sql.
     """
-    result = supabase.rpc(
+    result = anon.rpc(
         "get_gains_leaderboard",
         {"p_since": since_iso, "p_limit": limit},
     ).execute()
@@ -55,7 +55,7 @@ def _get_gains_leaderboard(supabase: Client, since_iso: str | None, limit: int) 
 async def get_weekly_leaderboard(
     limit: int = Query(10, ge=1, le=50),
     *,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Top users by rolling 7-day gains from bets."""
@@ -63,15 +63,15 @@ async def get_weekly_leaderboard(
     seven_days_ago = (now - timedelta(days=7)).isoformat()
     thirty_days_ago = (now - timedelta(days=30)).isoformat()
 
-    result = _get_gains_leaderboard(supabase, seven_days_ago, limit)
+    result = _get_gains_leaderboard(anon, seven_days_ago, limit)
     if len(result) >= 5:
         return {"period": "7d", "entries": result}
 
-    result = _get_gains_leaderboard(supabase, thirty_days_ago, limit)
+    result = _get_gains_leaderboard(anon, thirty_days_ago, limit)
     if len(result) >= 5:
         return {"period": "30d", "entries": result}
 
-    result = _get_gains_leaderboard(supabase, None, limit)
+    result = _get_gains_leaderboard(anon, None, limit)
     return {"period": "all_time", "entries": result}
 
 
@@ -81,7 +81,7 @@ async def get_points_leaderboard(
     category: TopicCategory = None,
     limit: int = Query(25, ge=1, le=100),
     *,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Users ranked by net profit from bets on markets resolved in the period.
@@ -89,11 +89,11 @@ async def get_points_leaderboard(
     Periods are the current calendar day, week (from Monday) or month in Eastern
     time. Without a category every resolved market counts once.
     """
-    result = supabase.rpc(
+    result = anon.rpc(
         "get_points_leaderboard",
         {"p_period": period, "p_category": category, "p_limit": limit},
     ).execute()
-    return with_display_badges(supabase, result.data or [])
+    return with_display_badges(anon, result.data or [])
 
 
 @router.get("/leaderboard/climbers", response_model=list[ClimberEntry])
@@ -102,7 +102,7 @@ async def get_top_climbers(
     category: TopicCategory = None,
     limit: int = Query(25, ge=1, le=100),
     *,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Users who gained places on the cumulative points ranking in this period.
@@ -110,20 +110,20 @@ async def get_top_climbers(
     Ranks at the start of the current day, week or month (Eastern time) are
     compared with ranks now. Users with no rank at the start are left out.
     """
-    result = supabase.rpc(
+    result = anon.rpc(
         "get_top_climbers",
         {"p_period": period, "p_category": category, "p_limit": limit},
     ).execute()
-    return with_display_badges(supabase, result.data or [])
+    return with_display_badges(anon, result.data or [])
 
 
 @router.get("/leaderboard/win-streaks", response_model=list[WinStreakEntry])
 async def get_win_streak_leaderboard(
     limit: int = Query(25, ge=1, le=100),
     *,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Users with a running win streak, longest current streak first."""
-    result = supabase.rpc("get_win_streak_leaderboard", {"p_limit": limit}).execute()
-    return with_display_badges(supabase, result.data or [])
+    result = anon.rpc("get_win_streak_leaderboard", {"p_limit": limit}).execute()
+    return with_display_badges(anon, result.data or [])

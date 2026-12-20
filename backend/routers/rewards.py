@@ -1,13 +1,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from supabase import Client
 
+from database import Database
 from dependencies import (
+    AnonymousDatabase,
+    ServiceDatabase,
     get_current_user,
     get_current_user_optional,
-    get_supabase_client,
-    get_supabase_service_client,
 )
 from observability import AppError, ErrorCode
 from schemas.errors import error_responses
@@ -39,14 +39,14 @@ TRACK_META = {
 }
 
 
-def _get_user_stats(supabase: Client, user_id: str) -> dict[str, float]:
+def _get_user_stats(service: Database, user_id: str) -> dict[str, float]:
     """Compute live stats for badge progress display.
 
     Delegates to the get_user_badge_stats RPC so the five track values are
     returned in a single round-trip instead of four separate queries. See
     migration 054_fn_leaderboard_and_stats.sql.
     """
-    result = supabase.rpc(
+    result = service.rpc(
         "get_user_badge_stats",
         {"p_user_id": user_id},
     ).execute()
@@ -110,16 +110,16 @@ def _build_track_progress(
 @router.get("/rewards", responses=error_responses(400, 401))
 async def get_user_rewards(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Get the user's badge progress across all tracks."""
     # Ensure tier state is up-to-date before returning rewards/progress.
-    supabase.rpc("check_and_award_badges", {
+    service.rpc("check_and_award_badges", {
         "p_user_id": current_user["id"],
     }).execute()
 
     definitions = (
-        supabase.table("badge_definitions")
+        service.table("badge_definitions")
         .select("*")
         .order("track")
         .order("tier")
@@ -127,13 +127,13 @@ async def get_user_rewards(
     )
 
     earned = (
-        supabase.table("user_badges")
+        service.table("user_badges")
         .select("*, badge_definitions(*)")
         .eq("user_id", current_user["id"])
         .execute()
     )
 
-    stats = _get_user_stats(supabase, current_user["id"])
+    stats = _get_user_stats(service, current_user["id"])
 
     return {
         "tracks": _build_track_progress(
@@ -147,12 +147,12 @@ async def get_user_rewards(
 
 @router.get("/rewards/badges")
 async def get_badge_definitions(
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Public tier definitions used to display equipped badges on the leaderboard."""
     result = (
-        supabase.table("badge_definitions")
+        anon.table("badge_definitions")
         .select("id,track,tier,name,description,threshold,color")
         .execute()
     )
@@ -162,13 +162,13 @@ async def get_badge_definitions(
 @router.get("/rewards/badges/{user_id}")
 async def get_user_badges(
     user_id: str,
-    supabase: Annotated[Client, Depends(get_supabase_client)],
+    anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Get badges for any user (for leaderboard display)."""
     try:
         result = (
-            supabase.table("user_badges")
+            anon.table("user_badges")
             .select("*, badge_definitions(*)")
             .eq("user_id", user_id)
             .execute()
@@ -187,10 +187,10 @@ async def get_user_badges(
 @router.post("/rewards/check", responses=error_responses(400, 401))
 async def check_badges(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """Manually trigger badge check for current user."""
-    result = supabase.rpc("check_and_award_badges", {
+    result = service.rpc("check_and_award_badges", {
         "p_user_id": current_user["id"],
     }).execute()
     return {"new_badges": result.data or []}

@@ -7,10 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from conftest import FakeGateway
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
-from dependencies import get_supabase_client, get_supabase_service_client
+from dependencies import get_supabase_gateway
 from routers import admin, markets
 from services import market_state_machine
 
@@ -130,7 +131,6 @@ def privacy_api(monkeypatch):
     database.table = lambda name: Query(database, name)
     database.auth = SimpleNamespace(get_user=lambda token: SimpleNamespace(
         user=SimpleNamespace(id=token) if token in {p["id"] for p in profiles} else None))
-    database.postgrest = SimpleNamespace(auth=Mock())
     database.transitions = []
 
     def rpc(name, params):
@@ -152,7 +152,7 @@ def privacy_api(monkeypatch):
     database.rpc = rpc
     monkeypatch.setattr(market_state_machine, "notify_market_closed", lambda *_: None)
     monkeypatch.setattr(market_state_machine, "notify_market_denied", lambda *_: None)
-    # Spies on the entry points that read or write with the service client;
+    # Spies on the entry points that read or write with the service handle;
     # the real state machine runs behind them.
     selected = Mock(side_effect=market_state_machine.advance_selected_markets)
     planned = Mock(side_effect=market_state_machine.due_markets)
@@ -161,13 +161,15 @@ def privacy_api(monkeypatch):
     monkeypatch.setattr(admin, "advance_selected_markets", selected)
     monkeypatch.setattr(markets, "due_markets", planned)
     monkeypatch.setattr(markets, "advance_market_rows", advanced)
-    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_client: lambda: database, get_supabase_service_client: lambda: database})
+    gateway = FakeGateway(database)
+    monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_gateway: lambda: gateway})
     with TestClient(main.app) as client:
-        yield SimpleNamespace(client=client, database=database, selected=selected, planned=planned, advanced=advanced)
+        yield SimpleNamespace(client=client, database=database, gateway=gateway,
+                              selected=selected, planned=planned, advanced=advanced)
 
 
 def service_market_ids(privacy_api):
-    """IDs of every market the list route handed to a service-client helper."""
+    """IDs of every market the list route handed to a service-handle helper."""
     calls = privacy_api.planned.call_args_list + privacy_api.advanced.call_args_list
     return [market["id"] for call in calls for market in call.args[1]]
 
@@ -176,13 +178,22 @@ def headers(user):
     return {"Authorization": f"Bearer {user}"} if user else {}
 
 
+def market_reads(api):
+    """Who the request read markets as: (identity, caller token)."""
+    return {(identity, token) for identity, token, name in api.gateway.operations if name == "markets"}
+
+
+def own_identity(user):
+    return ("anonymous", None) if user is None else ("caller", user)
+
+
 @pytest.mark.parametrize("user", ["a", "b", "admin", "super"])
 def test_portfolio_is_owner_only_newest_first_even_for_admin(privacy_api, user):
     response = privacy_api.client.get("/api/portfolio/proposed-markets?creator_id=b", headers=headers(user))
     assert response.status_code == 200
     assert [row["id"] for row in response.json()] == [f"{user}-denied", f"{user}-pending_review"]
     assert all(row["creator_id"] == user for row in response.json())
-    privacy_api.database.postgrest.auth.assert_any_call(user)
+    assert market_reads(privacy_api) == {("caller", user)}
 
 
 @pytest.mark.parametrize("user", [None, "invalid"])
@@ -211,6 +222,8 @@ def test_explicit_private_list_filters_enforce_visibility(privacy_api, status, u
     owners = {row["creator_id"] for row in response.json()}
     expected = {"a", "b", "admin", "super"} if user in {"admin", "super"} else {user} if user in {"a", "b"} else set()
     assert owners == expected
+    # Nothing is due here, so every market read belongs to the caller.
+    assert market_reads(privacy_api) == (set() if user is None else {("caller", user)})
     if user is None:
         assert service_market_ids(privacy_api) == []
     elif user in {"a", "b"}:
@@ -428,6 +441,8 @@ def test_private_listing_advances_only_markets_the_caller_can_see(privacy_api, u
     owners = ["a"] if user == "a" else ["a", "b", "admin", "super"]
     assert sorted(ids(response)) == sorted(f"{owner}-{status}" for owner in owners for status in ["pending_review", "denied"])
     assert sorted(privacy_api.database.transitions) == sorted(f"{owner}-pending_review" for owner in owners)
+    expired_by = {identity for identity, _, name in privacy_api.gateway.operations if name == "expire_market_proposal"}
+    assert expired_by == {"service"}
 
 
 @pytest.mark.parametrize("user", [None, "invalid", "a", "b", "admin", "super"])
@@ -440,6 +455,7 @@ def test_default_browse_excludes_private_markets_for_all_roles(privacy_api, user
     assert response.status_code == 200
     assert len(response.json()) == 4
     assert {row["status"] for row in response.json()} == {"open"}
+    assert market_reads(privacy_api) == {own_identity(user)}
 
 
 @pytest.mark.parametrize("status", ["pending_review", "denied", "open"])
@@ -452,6 +468,8 @@ def test_detail_visibility_and_safe_not_found(privacy_api, status, user):
         return
     allowed = status == "open" or user in {"a", "admin", "super"}
     assert response.status_code == (200 if allowed else 404)
+    # The service role reads the market only once the caller has seen it.
+    assert market_reads(privacy_api) == {own_identity(user)} | ({("service", None)} if allowed else set())
     if allowed:
         assert response.json()["id"] == f"a-{status}"
     else:
@@ -470,7 +488,7 @@ def test_admin_review_queue_retains_cross_user_access_with_jwt(privacy_api, user
     response = privacy_api.client.get("/api/admin/markets/review", headers=headers(user))
     assert response.status_code == 200
     assert len(response.json()["pending"]) == len(response.json()["denied"]) == 4
-    privacy_api.database.postgrest.auth.assert_any_call(user)
+    assert market_reads(privacy_api) == {("caller", user), ("service", None)}
 
 
 def test_admin_approved_list_keeps_markets_after_they_leave_open(privacy_api):
@@ -493,4 +511,4 @@ def test_admin_stats_include_private_markets_with_jwt(privacy_api, user):
     assert response.status_code == 200
     assert response.json()["total_markets"] == 12
     assert response.json()["markets_by_status"] == {"pending_review": 4, "denied": 4, "open": 4}
-    privacy_api.database.postgrest.auth.assert_any_call(user)
+    assert market_reads(privacy_api) == {("caller", user)}

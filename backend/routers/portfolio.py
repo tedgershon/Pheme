@@ -3,15 +3,8 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from supabase import Client
 
-from dependencies import (
-    get_current_user,
-    get_supabase_client,
-    get_supabase_service_client,
-    get_user_token,
-    user_auth,
-)
+from dependencies import CallerDatabase, ServiceDatabase, get_current_user
 from observability import AppError, ErrorCode
 from schemas.bet import PortfolioBetResponse
 from schemas.errors import error_responses
@@ -40,66 +33,62 @@ POSITION_MARKET_COLUMNS = (
 @router.get("/portfolio/proposed-markets", response_model=list[MarketResponse])
 async def get_my_proposed_markets(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """The caller's pending or denied proposals, newest first, for every role."""
-    with user_auth(supabase, token):
-        result = (
-            supabase.table("markets")
-            .select("*")
-            .eq("creator_id", current_user["id"])
-            .in_("status", ["pending_review", "denied"])
-            .order("created_at", desc=True)
-            .execute()
-        )
+    result = (
+        caller.table("markets")
+        .select("*")
+        .eq("creator_id", current_user["id"])
+        .in_("status", ["pending_review", "denied"])
+        .order("created_at", desc=True)
+        .execute()
+    )
     return result.data or []
 
 
 @router.get("/portfolio/win-streak", response_model=WinStreakResponse)
 async def get_my_win_streak(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_service_client)],
+    service: ServiceDatabase,
 ):
     """The caller's current and longest win streaks; both are zero without a win."""
-    return supabase.rpc("get_user_win_streak", {"p_user_id": current_user["id"]}).execute().data
+    return service.rpc("get_user_win_streak", {"p_user_id": current_user["id"]}).execute().data
 
 
 @router.get("/portfolio", response_model=list[PortfolioBetResponse])
 async def get_portfolio(
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Get the authenticated user's positions across all markets."""
     positions = []
     total = None
-    with user_auth(supabase, token):
-        while True:
-            start = len(positions)
-            result = (
-                supabase.table("bets")
-                .select(f"*, markets({POSITION_MARKET_COLUMNS})", count="exact" if total is None else None)
-                .eq("user_id", current_user["id"])
-                .order("created_at", desc=True)
-                .order("id", desc=True)
-                .range(start, start + PORTFOLIO_PAGE_SIZE - 1)
-                .execute()
-            )
-            bets = result.data or []
-            if total is None:
-                total = result.count
-            for bet in bets:
-                market = bet.get("markets") or {}
-                positions.append({
-                    **bet,
-                    "market": market or None,
-                    "market_slug": market.get("slug"),
-                    "market_title": market.get("title"),
-                    "market_status": market.get("status"),
-                })
-            if not bets or len(positions) >= total:
-                return positions
+    while True:
+        start = len(positions)
+        result = (
+            caller.table("bets")
+            .select(f"*, markets({POSITION_MARKET_COLUMNS})", count="exact" if total is None else None)
+            .eq("user_id", current_user["id"])
+            .order("created_at", desc=True)
+            .order("id", desc=True)
+            .range(start, start + PORTFOLIO_PAGE_SIZE - 1)
+            .execute()
+        )
+        bets = result.data or []
+        if total is None:
+            total = result.count
+        for bet in bets:
+            market = bet.get("markets") or {}
+            positions.append({
+                **bet,
+                "market": market or None,
+                "market_slug": market.get("slug"),
+                "market_title": market.get("title"),
+                "market_status": market.get("status"),
+            })
+        if not bets or len(positions) >= total:
+            return positions
 
 
 def _eastern_midnight(day: date) -> str:
@@ -117,8 +106,7 @@ async def get_transactions(
     end_date: date | None = None,
     *,
     current_user: Annotated[dict, Depends(get_current_user)],
-    supabase: Annotated[Client, Depends(get_supabase_client)],
-    token: str | None = Depends(get_user_token),
+    caller: CallerDatabase,
 ):
     """Get the authenticated user's transaction history, newest first.
 
@@ -133,26 +121,25 @@ async def get_transactions(
             "The end date must be on or after the start date.",
         )
 
-    with user_auth(supabase, token):
-        query = (
-            supabase.table("transactions")
-            .select("*, markets(title)", count="exact" if include_total else None)
-            .eq("user_id", current_user["id"])
-        )
-        if category:
-            types = CATEGORY_TRANSACTION_TYPES[category]
-            query = query.in_("transaction_type", [t.value for t in types])
-        if start_date:
-            query = query.gte("created_at", _eastern_midnight(start_date))
-        # No day follows date.max, so it is no bound at all.
-        if end_date and end_date < date.max:
-            query = query.lt("created_at", _eastern_midnight(end_date + timedelta(days=1)))
-        result = (
-            query.order("created_at", desc=True)
-            .order("id", desc=True)
-            .range(offset, offset + limit - 1)
-            .execute()
-        )
+    query = (
+        caller.table("transactions")
+        .select("*, markets(title)", count="exact" if include_total else None)
+        .eq("user_id", current_user["id"])
+    )
+    if category:
+        types = CATEGORY_TRANSACTION_TYPES[category]
+        query = query.in_("transaction_type", [t.value for t in types])
+    if start_date:
+        query = query.gte("created_at", _eastern_midnight(start_date))
+    # No day follows date.max, so it is no bound at all.
+    if end_date and end_date < date.max:
+        query = query.lt("created_at", _eastern_midnight(end_date + timedelta(days=1)))
+    result = (
+        query.order("created_at", desc=True)
+        .order("id", desc=True)
+        .range(offset, offset + limit - 1)
+        .execute()
+    )
 
     rows = [
         {**row, "market_title": (row.get("markets") or {}).get("title")}
