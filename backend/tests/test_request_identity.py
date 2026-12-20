@@ -58,6 +58,8 @@ class Supabase:
         self.tokens = {name: secrets.token_urlsafe(32) for name in (*callers, *revoked)}
         self.user_ids = {name: str(uuid.uuid4()) for name in callers}
         self.operations = []
+        self.expected_users = {}
+        self.wrong_targets = []
         self.failing = set()
         self.barrier = None
         self._held = set()
@@ -83,6 +85,7 @@ class Supabase:
         return "unknown"
 
     def by_request(self):
+        assert self.wrong_targets == [], "service operation targeted a different user"
         found = {}
         for request_id, identity, method, path in self.operations:
             found.setdefault(request_id, []).append((identity, method, path))
@@ -95,6 +98,15 @@ class Supabase:
         data = not path.startswith("/auth/") and not (identity == "service" and path == "/rest/v1/profiles")
         with self._lock:
             self.operations.append((request_id, identity, request.method, path))
+            # Service credentials alone don't say whose profile or badges are touched.
+            if path in ("/rest/v1/profiles", "/rest/v1/rpc/check_and_award_badges"):
+                target = (
+                    request.url.params.get("id", "").removeprefix("eq.")
+                    if path == "/rest/v1/profiles"
+                    else json.loads(request.content).get("p_user_id")
+                )
+                if not target or target != self.expected_users.get(request_id):
+                    self.wrong_targets.append((request_id, path))
             hold = data and self.barrier is not None and request_id not in self._held
             if hold:
                 self._held.add(request_id)
@@ -140,7 +152,7 @@ def supabase(monkeypatch, caplog):
 
     caplog.set_level(logging.DEBUG)
     caplog.set_level(logging.WARNING, logger="httpx")
-    fake = Supabase(callers=["a", "b", "c", "d"], revoked=["revoked"])
+    fake = Supabase(callers=["a", "b", "c", "d", "e"], revoked=["revoked"])
     gateway = SupabaseGateway(SUPABASE_URL, fake.public_key, fake.service_key, transport=httpx.MockTransport(fake))
     monkeypatch.setattr(main.app, "dependency_overrides", {get_supabase_gateway: lambda: gateway})
     with TestClient(main.app) as client:
@@ -155,6 +167,8 @@ def headers(supabase, request_id, caller=None):
     sent = {"x-request-id": request_id}
     if caller:
         sent["Authorization"] = f"Bearer {supabase.tokens[caller]}"
+        if caller in supabase.user_ids:
+            supabase.expected_users[request_id] = supabase.user_ids[caller]
     return sent
 
 
@@ -175,7 +189,9 @@ def send_together(requests):
 
 def test_overlapping_requests_each_keep_their_own_identity(supabase, sentry_events):
     supabase.failing = {"caller c"}
-    supabase.barrier = threading.Barrier(5)
+    # Both b and e read market slugs after the barrier. A shared last-writer
+    # token cannot be correct for both, regardless of arrival order.
+    supabase.barrier = threading.Barrier(6)
     market = f"/api/markets/{MARKET_ID}"
     responses = send_together([
         ("GET", market, headers(supabase, "anonymous-market")),
@@ -183,10 +199,11 @@ def test_overlapping_requests_each_keep_their_own_identity(supabase, sentry_even
         ("GET", "/api/notifications", headers(supabase, "b-notifications", "b")),
         ("GET", "/api/notifications", headers(supabase, "c-notifications", "c")),
         ("POST", "/api/rewards/check", headers(supabase, "d-badges", "d")),
+        ("GET", "/api/notifications", headers(supabase, "e-notifications", "e")),
         ("GET", "/api/notifications", headers(supabase, "revoked-notifications", "revoked")),
     ])
 
-    assert [response.status_code for response in responses] == [200, 200, 200, 500, 200, 401]
+    assert [response.status_code for response in responses] == [200, 200, 200, 500, 200, 200, 401]
     auth = ("GET", "/auth/v1/user")
     profile = ("service", "GET", "/rest/v1/profiles")
     assert supabase.by_request() == {
@@ -211,6 +228,11 @@ def test_overlapping_requests_each_keep_their_own_identity(supabase, sentry_even
         "d-badges": [
             ("caller d", *auth), profile,
             ("service", "POST", "/rest/v1/rpc/check_and_award_badges"),
+        ],
+        "e-notifications": [
+            ("caller e", *auth), profile,
+            ("caller e", "GET", "/rest/v1/notifications"),
+            ("caller e", "GET", "/rest/v1/markets"),
         ],
         # Auth refused the token, so PostgREST never received it.
         "revoked-notifications": [("caller revoked", *auth)],
