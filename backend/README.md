@@ -100,9 +100,12 @@ async def example(anon: AnonymousDatabase):
 - A worker thread runs in a copy of the request's context. It sees the request
   ID, user and Sentry scope, but a `ContextVar` it sets is lost when it returns.
   That is why `get_caller`, which records the user, is `async def`.
-- A started `def` handler runs to its end even if the request is cancelled, so
-  calls that belong together, such as a bet and its badge check, stay in one
-  function. Each RPC is still its own database transaction.
+- If the server cancels the request task during authentication, the worker
+  finishes the token and profile checks and the handler does not start.
+  Once the bet handler starts, it finishes both the bet and the badge check,
+  even on cancellation. Keep those calls together in the same function.
+  Each RPC is still its own database transaction. A client disconnect alone
+  does not cancel the task in Uvicorn.
 - A process has 40 worker threads. When slow calls hold them all, further
   requests wait for a free one.
 - The first request initializes the shared gateway on a worker thread because

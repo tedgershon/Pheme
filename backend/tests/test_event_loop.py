@@ -150,9 +150,17 @@ async def test_unrelated_request_completes_while_supabase_is_slow(supabase, meth
     assert order == ["held call started", "unrelated request answered", "held call finished"]
 
 
-async def test_a_cancelled_request_finishes_the_handler_it_started(supabase):
-    """A cancelled bet still runs its follow-up call, as it did on the event loop."""
-    supabase.held_path = PLACE_BET_PATH
+@pytest.mark.parametrize(("held_path", "before", "after"), [
+    pytest.param(AUTH_PATH, [], [PROFILE_PATH], id="cancel during token check"),
+    pytest.param(PROFILE_PATH, [AUTH_PATH], [], id="cancel during profile lookup"),
+    pytest.param(PLACE_BET_PATH, [AUTH_PATH, PROFILE_PATH], [BADGES_PATH], id="cancel during bet"),
+])
+async def test_task_cancellation_finishes_only_the_started_worker(supabase, held_path, before, after):
+    """A cancelled task can finish authentication without placing a bet.
+
+    Once the bet handler starts, its badge check must run too.
+    """
+    supabase.held_path = held_path
     async with one_loop_client() as client:
         bet = asyncio.create_task(client.post(BETS, json=BET, headers={"Authorization": "Bearer fixture"}))
         assert await asyncio.to_thread(supabase.reached.wait, TIMEOUT)
@@ -162,7 +170,7 @@ async def test_a_cancelled_request_finishes_the_handler_it_started(supabase):
         with pytest.raises(asyncio.CancelledError):
             await bet
 
-    assert supabase.events == [AUTH_PATH, PROFILE_PATH, "held call started", "held call finished", BADGES_PATH]
+    assert supabase.events == [*before, "held call started", "held call finished", *after]
 
 
 async def test_logs_from_a_handler_name_its_request_and_user(supabase, caplog):
