@@ -149,7 +149,7 @@ def _record_login_check_in(service: Database, user_id: str) -> dict:
 
 
 @router.get("/me", response_model=UserProfileResponse)
-async def get_me(
+def get_me(
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
 ):
@@ -176,7 +176,7 @@ async def get_me(
     status_code=status.HTTP_201_CREATED,
     responses=error_responses(409),
 )
-async def create_or_update_profile(
+def create_or_update_profile(
     body: CreateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
@@ -197,7 +197,7 @@ async def create_or_update_profile(
 
 
 @router.patch("/profile", response_model=UserProfileResponse, responses=error_responses(409))
-async def update_profile(
+def update_profile(
     body: UpdateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
@@ -300,7 +300,7 @@ async def update_profile(
 
 
 @router.post("/claim-daily", response_model=ClaimResponse, responses=error_responses(409))
-async def claim_daily_tartan_coins(
+def claim_daily_tartan_coins(
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
 ):

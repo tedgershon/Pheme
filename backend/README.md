@@ -64,6 +64,57 @@ request. Each handle belongs to one request and keeps its credentials, so
 nothing is set or restored between requests. All handles share the gateway's
 connection pools, which hold no credentials or cookies (`database.py`).
 
+## Blocking calls
+
+The Supabase client is synchronous: a call holds its thread until Supabase
+answers. On the event loop, that would stop every other request in the process.
+So write a handler or dependency that uses the database, or anything else that
+blocks, as a plain `def`. FastAPI then runs it on a worker thread:
+
+```python
+@router.get("/rewards/badges")
+def get_badge_definitions(anon: AnonymousDatabase):
+    return anon.table("badge_definitions").select("*").execute().data
+```
+
+Use `async def` when the function awaits something, or does no I/O at all (like
+most of `dependencies.py`). If it also needs the database, move that part to a
+worker thread with `run_in_threadpool`:
+
+```python
+from starlette.concurrency import run_in_threadpool
+
+def open_markets(anon):
+    return anon.table("markets").select("id, title").eq("status", "open").execute().data
+
+@router.get("/example")
+async def example(anon: AnonymousDatabase):
+    async with httpx.AsyncClient() as client:
+        news = await client.get(NEWS_URL)
+    return {"news": news.json(), "markets": await run_in_threadpool(open_markets, anon)}
+```
+
+- The shared HTTP fixtures reject Auth's `get_user()` and table or RPC
+  `execute()` calls on the event loop. You can build a query there and use
+  `await run_in_threadpool(query.execute)` to send it. The fixtures do not
+  detect other blocking calls, such as SMTP or `time.sleep`.
+- A worker thread runs in a copy of the request's context. It sees the request
+  ID, user and Sentry scope, but a `ContextVar` it sets is lost when it returns.
+  That is why `get_caller`, which records the user, is `async def`.
+- If the server cancels the request task during authentication, the worker
+  finishes the token and profile checks and the handler does not start.
+  Once the bet handler starts, it finishes both the bet and the badge check,
+  even on cancellation. Keep those calls together in the same function.
+  Each RPC is still its own database transaction. A client disconnect alone
+  does not cancel the task in Uvicorn.
+- A process has 40 worker threads. When slow calls hold them all, further
+  requests wait for a free one.
+- The first request initializes the shared gateway on a worker thread because
+  HTTPX loads TLS certificates synchronously. Later requests reuse the gateway.
+- The gateway uses HTTP/1.1 because threads cannot safely share `httpcore`'s
+  HTTP/2 connections. Local Supabase never negotiates HTTP/2, so local runs
+  would not show that problem.
+
 ## Checks and implementation references
 
 ```sh
@@ -84,7 +135,8 @@ opened each table or function. Factory rows are removed after each test.
 `seed_bet` only creates an overlay row; it does not verify balance or pool
 updates. `tests/test_request_identity.py` runs the real gateway on an in-memory
 transport to check each request's identity across overlapping requests and
-failures.
+failures. `tests/test_event_loop.py` uses the same setup to check that a slow
+Supabase call does not hold up an unrelated request.
 
 For SQL, RLS, ledger, and concurrency behavior, use the disposable Supabase
 database suite from the repository root with Docker and `npm ci`:

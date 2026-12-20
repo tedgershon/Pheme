@@ -11,7 +11,9 @@ on the response and clears request/user context after the request. A
 caller-supplied ID is kept only when it is 1 to 128 characters of letters,
 digits, `.`, `_` or `-`; otherwise a new one is generated. CORS exposes the
 header so the browser can read it. Authentication attaches the profile UUID
-with `set_user_context`.
+with `set_user_context`, called from an `async def` dependency because a value
+set on a worker thread does not reach the handler
+([Blocking calls](../backend/README.md#blocking-calls)).
 Production logging uses JSON; development logs include readable context.
 
 `AppError(status_code, code, message, original=..., extras=...)` produces:

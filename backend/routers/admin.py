@@ -54,7 +54,7 @@ EASTERN_TZ = ZoneInfo("America/New_York")
 
 
 @router.post("/markets/resolution-reminders/run")
-async def run_resolution_reminders(
+def run_resolution_reminders(
     _current_user: Annotated[dict, Depends(require_admin)],
     service: ServiceDatabase,
 ):
@@ -70,7 +70,7 @@ def _to_eastern(dt: datetime) -> datetime:
 
 
 @router.get("/stats", response_model=StatsResponse)
-async def get_stats(
+def get_stats(
     _current_user: Annotated[dict, Depends(require_admin)],
     anon: AnonymousDatabase,
     caller: CallerDatabase,
@@ -130,7 +130,7 @@ def _dashboard_rpc(caller: Database, name: str, params: dict) -> dict:
 
 
 @router.get("/dashboard/activity", response_model=DashboardActivity)
-async def get_dashboard_activity(
+def get_dashboard_activity(
     _current_user: Annotated[dict, Depends(require_admin)],
     caller: CallerDatabase,
     period: DashboardPeriod = "weekly",
@@ -144,7 +144,7 @@ async def get_dashboard_activity(
 
 
 @router.get("/dashboard/queues", response_model=MarketQueues)
-async def get_market_queues(
+def get_market_queues(
     _current_user: Annotated[dict, Depends(require_admin)],
     caller: CallerDatabase,
     service: ServiceDatabase,
@@ -159,7 +159,7 @@ async def get_market_queues(
 
 
 @router.get("/creator-follow-up", response_model=CreatorFollowUpPage)
-async def list_creator_follow_up(
+def list_creator_follow_up(
     _current_user: Annotated[dict, Depends(require_admin)],
     service: ServiceDatabase,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -175,7 +175,7 @@ async def list_creator_follow_up(
 
 @router.post("/markets/{market_id}/propose", response_model=ProposeResolutionResponse,
              responses=error_responses(401, 403, 404, 409))
-async def propose_overdue_resolution(
+def propose_overdue_resolution(
     market_id: str,
     body: AdminProposalRequest,
     current_user: Annotated[dict, Depends(require_admin)],
@@ -200,7 +200,7 @@ async def propose_overdue_resolution(
 
 
 @router.get("/users", response_model=UserDirectoryPage)
-async def list_users(
+def list_users(
     _current_user: Annotated[dict, Depends(require_super_admin)],
     service: ServiceDatabase,
     q: Annotated[str | None, Query(max_length=64)] = None,
@@ -221,7 +221,7 @@ async def list_users(
 
 
 @router.put("/users/{user_id}/role", response_model=UpdateRoleResponse, responses=error_responses(404))
-async def update_user_role(
+def update_user_role(
     user_id: str,
     body: UpdateRoleRequest,
     current_user: Annotated[dict, Depends(require_super_admin)],
@@ -268,7 +268,7 @@ async def update_user_role(
 
 
 @router.post("/markets/{market_id}/backroll", responses=error_responses(404, 409))
-async def backroll_market(
+def backroll_market(
     market_id: str,
     body: BackrollRequest,
     current_user: Annotated[dict, Depends(require_admin)],
@@ -302,7 +302,7 @@ async def backroll_market(
     response_model_exclude_none=True,
     responses=error_responses(404),
 )
-async def admin_resolve_market(
+def admin_resolve_market(
     market_id: str,
     body: ResolveMarketRequest,
     current_user: Annotated[dict, Depends(require_admin)],
@@ -372,7 +372,7 @@ def _submissions_by_market(caller: Database, market_ids: list[str]) -> dict[str,
 
 
 @router.get("/markets/disputes", response_model=AdminDisputeCasePage)
-async def list_dispute_cases(
+def list_dispute_cases(
     _current_user: Annotated[dict, Depends(require_admin)],
     caller: CallerDatabase,
     service: ServiceDatabase,
@@ -454,7 +454,7 @@ async def list_dispute_cases(
 
 
 @router.get("/markets/admin-review", response_model=list[AdminReviewItem])
-async def list_admin_review_queue(
+def list_admin_review_queue(
     _current_user: Annotated[dict, Depends(require_admin)],
     caller: CallerDatabase,
     service: ServiceDatabase,
@@ -545,7 +545,7 @@ async def list_admin_review_queue(
 
 
 @router.get("/markets/review")
-async def list_markets_for_review(
+def list_markets_for_review(
     _current_user: Annotated[dict, Depends(require_admin)],
     caller: CallerDatabase,
     service: ServiceDatabase,
@@ -604,7 +604,7 @@ async def list_markets_for_review(
 
 
 @router.post("/markets/{market_id}/review", responses=error_responses(404, 409))
-async def review_market(
+def review_market(
     market_id: str,
     body: ReviewMarketRequest,
     current_user: Annotated[dict, Depends(require_admin)],

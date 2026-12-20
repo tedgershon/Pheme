@@ -23,7 +23,7 @@ TopicCategory = Annotated[str, AfterValidator(validate_topic_category)] | None
 
 
 @router.get("/leaderboard", response_model=list[LeaderboardEntry])
-async def get_leaderboard(
+def get_leaderboard(
     limit: int = Query(25, ge=1, le=100),
     *,
     anon: AnonymousDatabase,
@@ -52,7 +52,7 @@ def _get_gains_leaderboard(anon: Database, since_iso: str | None, limit: int) ->
 
 
 @router.get("/leaderboard/weekly", response_model=WeeklyLeaderboardResponse)
-async def get_weekly_leaderboard(
+def get_weekly_leaderboard(
     limit: int = Query(10, ge=1, le=50),
     *,
     anon: AnonymousDatabase,
@@ -76,7 +76,7 @@ async def get_weekly_leaderboard(
 
 
 @router.get("/leaderboard/points", response_model=list[PointsLeaderboardEntry])
-async def get_points_leaderboard(
+def get_points_leaderboard(
     period: Literal["daily", "weekly", "monthly", "all_time"] = "all_time",
     category: TopicCategory = None,
     limit: int = Query(25, ge=1, le=100),
@@ -97,7 +97,7 @@ async def get_points_leaderboard(
 
 
 @router.get("/leaderboard/climbers", response_model=list[ClimberEntry])
-async def get_top_climbers(
+def get_top_climbers(
     period: Literal["daily", "weekly", "monthly"] = "weekly",
     category: TopicCategory = None,
     limit: int = Query(25, ge=1, le=100),
@@ -118,7 +118,7 @@ async def get_top_climbers(
 
 
 @router.get("/leaderboard/win-streaks", response_model=list[WinStreakEntry])
-async def get_win_streak_leaderboard(
+def get_win_streak_leaderboard(
     limit: int = Query(25, ge=1, le=100),
     *,
     anon: AnonymousDatabase,

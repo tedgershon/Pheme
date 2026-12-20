@@ -8,15 +8,20 @@ described in ``database.py``):
 - ``ServiceDatabase``: the service role, which bypasses row-level security.
 
 FastAPI makes each handle for one request; no other request shares it.
+
+A dependency that waits for Supabase is a plain ``def``, which FastAPI runs on a
+worker thread. The ``async def`` dependencies keep blocking work off the loop.
 """
 
 from dataclasses import dataclass
+from threading import Lock
 from typing import Annotated
 
 from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from httpx import RequestError
 from postgrest.exceptions import APIError
+from starlette.concurrency import run_in_threadpool
 from supabase_auth.errors import AuthApiError, AuthError
 
 from config import get_settings
@@ -26,16 +31,26 @@ from observability import AppError, ErrorCode, set_user_context
 _security = HTTPBearer(auto_error=False)
 
 _gateway: SupabaseGateway | None = None
+_gateway_lock = Lock()
 
 
-def get_supabase_gateway() -> SupabaseGateway:
-    """The process's gateway to Supabase, made on first use."""
+def _initialize_gateway() -> SupabaseGateway:
+    """Serialize concurrent first requests while HTTPX loads TLS certificates."""
     global _gateway
-    if _gateway is None:
+    with _gateway_lock:
+        if _gateway is not None:
+            return _gateway
         s = get_settings()
         if not s.supabase_url or not s.supabase_key:
             raise unavailable()
         _gateway = SupabaseGateway(s.supabase_url, s.supabase_key, s.supabase_service_role_key)
+        return _gateway
+
+
+async def get_supabase_gateway() -> SupabaseGateway:
+    """Only first use needs a worker for the lock and client construction."""
+    if _gateway is None:
+        return await run_in_threadpool(_initialize_gateway)
     return _gateway
 
 
@@ -126,17 +141,26 @@ def _resolve_user(token: str, gateway: SupabaseGateway, service: Database) -> di
     return profile_response.data
 
 
-async def get_caller(
+def authenticate(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     gateway: Gateway,
     service: ServiceDatabase,
 ) -> Caller | None:
-    """The request's signed-in caller, checked once; None without a bearer token."""
+    """Check the bearer token with Supabase; use ``get_caller``, which also records the user."""
     if credentials is None:
         return None
-    profile = _resolve_user(credentials.credentials, gateway, service)
-    set_user_context(profile["id"])
-    return Caller(profile, credentials.credentials)
+    return Caller(_resolve_user(credentials.credentials, gateway, service), credentials.credentials)
+
+
+async def get_caller(caller: Annotated[Caller | None, Depends(authenticate)]) -> Caller | None:
+    """The request's signed-in caller, checked once; None without a bearer token.
+
+    The user is recorded here, not in ``authenticate``: a worker thread runs in a
+    copy of the request's context, so what it sets never reaches the handler.
+    """
+    if caller is not None:
+        set_user_context(caller.profile["id"])
+    return caller
 
 
 async def caller_database(

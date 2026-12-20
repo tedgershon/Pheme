@@ -4,6 +4,7 @@ Database invariants are exercised by scripts/db/test_migrations.py against a
 disposable Supabase instance. Never use these fixtures as evidence of SQL safety.
 """
 
+import asyncio
 import json
 import sys
 from collections import defaultdict
@@ -166,6 +167,7 @@ class TestQuery:
         return row
 
     def execute(self):
+        _refuse_on_event_loop(f"table({self.name!r}).execute()")
         rows = self.database.rows[self.name]
         matching = [row for row in rows if all(test(row) for test in self.predicates)]
         if self.operation == "insert":
@@ -216,10 +218,23 @@ class TestDatabase:
         return TestQuery(self, name)
 
     def rpc(self, name, params):
-        handler = self.rpc_handlers.get(name) or PROFILE_RPC_DEFAULTS.get(name)
-        if handler is None:
-            raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=handler(self, params)))
+        def execute():
+            _refuse_on_event_loop(f"rpc({name!r}).execute()")
+            handler = self.rpc_handlers.get(name) or PROFILE_RPC_DEFAULTS.get(name)
+            if handler is None:
+                raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
+            return SimpleNamespace(data=handler(self, params))
+
+        return SimpleNamespace(execute=execute)
+
+
+def _refuse_on_event_loop(call):
+    """Fail a Supabase call made on the event loop, where it would stall every other request."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    raise AssertionError(f"{call} blocks the event loop; see 'Blocking calls' in backend/README.md")
 
 
 class FakeGateway:
@@ -229,7 +244,8 @@ class FakeGateway:
     be given its own. Auth answers come from the fake's ``auth.get_user``.
     ``operations`` records each table or function a handle opens as
     ``(identity, token, name)``: "anonymous", "caller" or "service", and the
-    caller's bearer token (None otherwise).
+    caller's bearer token (None otherwise). The gateway checks the thread for
+    Auth calls, and TestDatabase checks it when a query or RPC executes.
     """
 
     def __init__(self, database, service=None):
@@ -247,6 +263,7 @@ class FakeGateway:
         return FakeDatabase(self, self.service_database, "service")
 
     def get_user(self, access_token):
+        _refuse_on_event_loop("gateway.get_user()")
         return self.database.auth.get_user(access_token)
 
 

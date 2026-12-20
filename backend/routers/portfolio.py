@@ -31,7 +31,7 @@ POSITION_MARKET_COLUMNS = (
 
 
 @router.get("/portfolio/proposed-markets", response_model=list[MarketResponse])
-async def get_my_proposed_markets(
+def get_my_proposed_markets(
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,
 ):
@@ -48,7 +48,7 @@ async def get_my_proposed_markets(
 
 
 @router.get("/portfolio/win-streak", response_model=WinStreakResponse)
-async def get_my_win_streak(
+def get_my_win_streak(
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
 ):
@@ -57,7 +57,7 @@ async def get_my_win_streak(
 
 
 @router.get("/portfolio", response_model=list[PortfolioBetResponse])
-async def get_portfolio(
+def get_portfolio(
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,
 ):
@@ -97,7 +97,7 @@ def _eastern_midnight(day: date) -> str:
 
 
 @router.get("/transactions", response_model=list[TransactionResponse] | TransactionPage)
-async def get_transactions(
+def get_transactions(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     include_total: bool = False,
