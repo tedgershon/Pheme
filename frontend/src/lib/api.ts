@@ -48,7 +48,7 @@ import type {
   UserBadge,
   UserDirectoryPage,
   UserProfile,
-  VoteResponse,
+  VoteTally,
   WeeklyLeaderboardResponse,
   WinStreakEntry,
 } from "./types";
@@ -532,11 +532,11 @@ export function castDisputeVote(
   });
 }
 
-export function listDisputeVotes(
+export function getDisputeVoteTally(
   marketId: string,
   opts?: FetchOpts,
-): Promise<VoteResponse[]> {
-  return apiFetch(`/api/markets/${marketId}/dispute/votes`, {
+): Promise<VoteTally> {
+  return apiFetch(`/api/markets/${marketId}/dispute/votes/tally`, {
     signal: opts?.signal,
   });
 }
@@ -555,11 +555,11 @@ export function castCommunityVote(
   });
 }
 
-export function listCommunityVotes(
+export function getCommunityVoteTally(
   marketId: string,
   opts?: FetchOpts,
-): Promise<CommunityVote[]> {
-  return apiFetch(`/api/markets/${marketId}/community-votes`, {
+): Promise<VoteTally> {
+  return apiFetch(`/api/markets/${marketId}/community-votes/tally`, {
     signal: opts?.signal,
   });
 }

@@ -12,7 +12,7 @@ import {
   disputeEligibilityQuery,
   disputeQuery,
   disputeSubmissionsQuery,
-  disputeVotesQuery,
+  disputeVoteTallyQuery,
   hotMarketsQuery,
   marketQuery,
   marketsQuery,
@@ -179,7 +179,7 @@ describe("market detail", () => {
       [
         disputeEligibilityQuery(general.id),
         disputeSubmissionsQuery(general.id),
-        disputeVotesQuery(general.id),
+        disputeVoteTallyQuery(general.id),
       ].map(({ queryKey }) =>
         client.prefetchQuery({
           queryKey,

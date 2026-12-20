@@ -50,11 +50,11 @@ import {
 import { useMe } from "@/lib/query/queries/auth";
 import {
   betsForMarketQuery,
-  communityVotesQuery,
+  communityVoteTallyQuery,
   disputeEligibilityQuery,
   disputeQuery,
   disputeSubmissionsQuery,
-  disputeVotesQuery,
+  disputeVoteTallyQuery,
   marketQuery,
 } from "@/lib/query/queries/markets";
 import {
@@ -153,8 +153,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
     ...disputeQuery(id),
     enabled: market?.status === "disputed",
   });
-  const { data: disputeVotes, isPending: disputeVotesPending } = useQuery({
-    ...disputeVotesQuery(id),
+  const { data: disputeTally, isPending: disputeTallyPending } = useQuery({
+    ...disputeVoteTallyQuery(id),
     enabled: market?.status === "disputed",
   });
   const { data: disputeSubmissions, isPending: submissionsPending } = useQuery({
@@ -170,8 +170,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
       })
     : null;
   const isCommunityResolutionMode = stage?.kind === "community";
-  const { data: communityVotes, isPending: communityVotesPending } = useQuery({
-    ...communityVotesQuery(id),
+  const { data: communityTally, isPending: communityTallyPending } = useQuery({
+    ...communityVoteTallyQuery(id),
     enabled: isCommunityResolutionMode && !!stage?.deadline,
   });
 
@@ -208,30 +208,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmationAction | null>(null);
 
-  // derive tallies directly from the fetched vote lists, no parallel state
-  const voteTotals = useMemo(() => {
-    let yes = 0;
-    let no = 0;
-    for (const v of disputeVotes ?? []) {
-      if (v.selected_outcome === "YES") yes += 1;
-      else if (v.selected_outcome === "NO") no += 1;
-    }
-    return { yes, no };
-  }, [disputeVotes]);
-
-  const communityTally = useMemo(() => {
-    let yes = 0;
-    let no = 0;
-    for (const v of communityVotes ?? []) {
-      if (v.selected_outcome === "YES") yes += 1;
-      else no += 1;
-    }
-    return { yes, no };
-  }, [communityVotes]);
-
-  const userCommunityVote =
-    communityVotes?.find((v) => v.voter_id === user.id)?.selected_outcome ??
-    null;
+  const userCommunityVote = communityTally?.vote ?? null;
 
   const countdown = useResolutionCountdown(stage?.deadline, {
     showSeconds: isCommunityResolutionMode,
@@ -406,7 +383,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   async function handleCommunityVote(side: BetSide) {
     if (
       !market ||
-      !communityVotes ||
+      !communityTally ||
       isDemo ||
       isCreator ||
       userCommunityVote ||
@@ -960,7 +937,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                         </span>
                       </div>
 
-                      {communityVotes ? (
+                      {communityTally ? (
                         <>
                           <div className="flex items-center justify-between text-xs">
                             <span>YES votes: {communityTally.yes}</span>
@@ -980,7 +957,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                         </>
                       ) : (
                         <output className="text-xs text-muted-foreground">
-                          {communityVotesPending
+                          {communityTallyPending
                             ? "Loading community votes..."
                             : "Community votes are unavailable."}
                         </output>
@@ -1023,14 +1000,14 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             <Button
                               className="h-12 text-sm bg-success text-success-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)] hover:bg-success/90"
                               onClick={() => handleCommunityVote("YES")}
-                              disabled={communityVoting || !communityVotes}
+                              disabled={communityVoting || !communityTally}
                             >
                               Vote YES
                             </Button>
                             <Button
                               className="h-12 text-sm bg-danger text-danger-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] hover:bg-danger/90"
                               onClick={() => handleCommunityVote("NO")}
-                              disabled={communityVoting || !communityVotes}
+                              disabled={communityVoting || !communityTally}
                             >
                               Vote NO
                             </Button>
@@ -1223,14 +1200,14 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             : "Sign in with your CMU email address to vote."
                           : disputeVoteNote}
                       </div>
-                      {disputeVotes ? (
+                      {disputeTally ? (
                         <div className="flex items-center justify-between text-xs">
-                          <span>YES votes: {voteTotals.yes}</span>
-                          <span>NO votes: {voteTotals.no}</span>
+                          <span>YES votes: {disputeTally.yes}</span>
+                          <span>NO votes: {disputeTally.no}</span>
                         </div>
                       ) : (
                         <output className="text-xs text-muted-foreground">
-                          {disputeVotesPending
+                          {disputeTallyPending
                             ? "Loading dispute votes..."
                             : "Dispute votes are unavailable."}
                         </output>

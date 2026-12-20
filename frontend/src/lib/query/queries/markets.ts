@@ -129,16 +129,16 @@ export const disputeEligibilityQuery = (marketId: string) =>
     staleTime: STALE.VOTES,
   });
 
-export const disputeVotesQuery = (marketId: string) =>
+export const disputeVoteTallyQuery = (marketId: string) =>
   queryOptions({
     queryKey: queryKeys.disputes.votes(marketId),
-    queryFn: ({ signal }) => api.listDisputeVotes(marketId, { signal }),
+    queryFn: ({ signal }) => api.getDisputeVoteTally(marketId, { signal }),
     staleTime: STALE.VOTES,
   });
 
-export const communityVotesQuery = (marketId: string) =>
+export const communityVoteTallyQuery = (marketId: string) =>
   queryOptions({
     queryKey: queryKeys.communityVotes(marketId),
-    queryFn: ({ signal }) => api.listCommunityVotes(marketId, { signal }),
+    queryFn: ({ signal }) => api.getCommunityVoteTally(marketId, { signal }),
     staleTime: STALE.VOTES,
   });

@@ -23,7 +23,7 @@ export interface ResolutionStage {
   deadline: string | null;
   /** Who proposed the outcome, for the proposal and disputed stages. */
   proposer: "creator" | "admin" | null;
-  /** Which vote feed the stage reads: community votes or dispute votes. */
+  /** Which vote tally the stage reads: community votes or dispute votes. */
   voteFeed: "community" | "dispute" | null;
   /** A vote can be cast here (once the deadline has not passed). */
   acceptsVotes: boolean;

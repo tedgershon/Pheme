@@ -31,7 +31,8 @@ for which states and viewers apply.
 
 - **Source.** `backend/services/market_state_machine.py` (deadline
   transitions), `backend/routers/markets.py` (resolve, dispute, community
-  resolution), `backend/routers/resolution.py`, `backend/routers/admin.py`;
+  resolution), `backend/routers/resolution.py`, `backend/routers/admin.py`,
+  `backend/services/market_totals.py` (vote tallies and bettor counts);
   `frontend/src/app/markets/[id]/detail-client.tsx`,
   `frontend/src/app/resolutions/`, `frontend/src/app/admin/`,
   `frontend/src/components/dispute-concern-form.tsx`,
@@ -56,13 +57,16 @@ for which states and viewers apply.
   `/admin/resolve`.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_market_state_machine.py
   tests/test_admin_resolution_route.py tests/test_admin_review_queue.py
-  tests/test_dispute_submissions.py`. From `frontend/`: `pnpm exec vitest run
+  tests/test_dispute_submissions.py tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/admin-resolution.test.ts
   src/lib/__tests__/admin-dashboard.test.ts
   src/lib/__tests__/dispute-submissions.test.ts
   src/lib/__tests__/resolution-stage.test.ts
   src/__tests__/resolution-card.test.tsx
   src/__tests__/market-backroll.test.ts`.
+- **Beyond 1,000 rows.** `supabase/tests/complete_totals.sql` checks tallies,
+  participants, platform statistics and rankings on more rows than the API
+  returns at once; no browser test seeds that many.
 - **SQL first.** Settlement, payouts, refunds, eligibility and concurrency
   are proven in `supabase/tests/governance_*.sql` through
   `python scripts/db/test_migrations.py`, including real concurrent

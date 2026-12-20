@@ -19,14 +19,16 @@ async function expireLegacyWindow(market: StatedMarket) {
   if (error) throw new Error(`Window update failed: ${error.message}`);
 }
 
-/** Records every vote-feed request the page makes for this market. */
+/** Records every vote and tally request the page makes for this market. */
 function watchVoteFeeds(page: Page, market: StatedMarket) {
   const seen: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (
       url.pathname.includes(market.id) &&
-      /\/(community-votes?|dispute\/votes?)$/.test(url.pathname)
+      /\/(community-vote(s\/tally)?|dispute\/vote(s\/tally)?)$/.test(
+        url.pathname,
+      )
     ) {
       seen.push(`${request.method()} ${url.pathname}`);
     }
@@ -141,7 +143,9 @@ test("a community card counts to its window, records a vote and shows the reward
   await expect(card.getByText(/\(4% of pool\)/)).toBeVisible();
   await card.getByRole("button", { name: "Vote Yes" }).click();
   await expect(card.getByText(/You voted Yes/)).toBeVisible();
-  expect(feeds).toContain(`GET /api/markets/${market.id}/community-votes`);
+  expect(feeds).toContain(
+    `GET /api/markets/${market.id}/community-votes/tally`,
+  );
   expect(feeds).toContain(`POST /api/markets/${market.id}/community-vote`);
 });
 
@@ -188,7 +192,7 @@ test("a disputed card counts to the voting deadline and lets an eligible voter v
   ).toBeVisible();
   await card.getByRole("button", { name: "Vote No" }).click();
   await expect(card.getByText(/You voted No/)).toBeVisible();
-  expect(feeds).toContain(`GET /api/markets/${market.id}/dispute/votes`);
+  expect(feeds).toContain(`GET /api/markets/${market.id}/dispute/votes/tally`);
   expect(feeds).toContain(`POST /api/markets/${market.id}/dispute/vote`);
 });
 
