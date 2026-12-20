@@ -26,6 +26,7 @@ Preconditions: baseline from the [index](README.md); an open market seeded
 by `admin`, so the `user` fixture is not its creator.
 
 - **Source.** `backend/routers/markets.py`, `backend/routers/bets.py`,
+  `backend/schemas/bet.py`, `backend/rpc_errors.py`,
   `backend/services/market_slugs.py`, `backend/market_linter.py`;
   `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
   `frontend/src/lib/query/mutations/bets.ts`,
@@ -55,11 +56,12 @@ by `admin`, so the `user` fixture is not its creator.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_market_errors.py
   tests/test_market_schema_validation.py tests/test_market_slugs.py
   tests/test_market_privacy.py tests/test_market_limit_parity.py
-  tests/test_trending_markets.py`. From `frontend/`: `pnpm exec vitest run
+  tests/test_trending_markets.py tests/test_bet_error_reasons.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts`.
-- **SQL.** `supabase/tests/application.sql`, `supabase/tests/market_privacy.sql`
-  and `supabase/tests/market_slugs.sql` through the migration harness.
+- **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,
+  `supabase/tests/market_privacy.sql` and `supabase/tests/market_slugs.sql`
+  through the migration harness.
 - **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
   e2e/market-paths/ e2e/filter-paths/markets.spec.ts
   e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/
@@ -77,6 +79,12 @@ by `admin`, so the `user` fixture is not its creator.
 - A creator cannot bet on their own market; seed with `creatorRole: "admin"`
   when betting as `user`.
 - `BET_INVALID_AMOUNT` in `error-toasts/bets.spec.ts` is a canned response:
-  the backend refuses those amounts before the database function.
+  the request schema refuses a zero, negative or non-finite amount with a 422
+  field error before the database function, so the API never reaches
+  `bet.invalid_amount`.
+- The API maps `place_bet` refusals by their `pheme.reason=` detail, not their
+  message ([OBSERVABILITY.md](../../../../docs/OBSERVABILITY.md#database-error-reasons)).
+  A backend run against a database without migration `20261219000000` answers
+  every refused bet with a 500, so migrate first.
 - Market filters live in the path. A test that changes topic or order also
   changes the URL; assert both.
