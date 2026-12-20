@@ -13,6 +13,11 @@ from fastapi.testclient import TestClient
 from dependencies import get_supabase_gateway
 
 FAR = "2099-01-01T00:00:00+00:00"
+MARKET = "d7000000-0000-0000-0000-000000000001"
+TALLIES = pytest.mark.parametrize(("table", "path"), [
+    ("community_votes", f"/api/markets/{MARKET}/community-votes"),
+    ("resolution_votes", f"/api/markets/{MARKET}/dispute/votes"),
+])
 
 
 def ago(**delta):
@@ -54,14 +59,11 @@ def add_votes(database, table, market_id, yes, no, last):
     ]).execute()
 
 
-@pytest.mark.parametrize(("table", "path"), [
-    ("community_votes", "/api/markets/m/community-votes"),
-    ("resolution_votes", "/api/markets/m/dispute/votes"),
-])
+@TALLIES
 def test_tally_counts_votes_and_the_caller_past_the_feed(api, table, path):
-    add_market(api.database, "m")
-    api.database.table("disputes").insert({"id": "case-m", "market_id": "m"}).execute()
-    add_votes(api.database, table, "m", yes=1000, no=501, last=ROLE_IDS["user"])
+    add_market(api.database, MARKET)
+    api.database.table("disputes").insert({"id": f"case-{MARKET}", "market_id": MARKET}).execute()
+    add_votes(api.database, table, MARKET, yes=1000, no=501, last=ROLE_IDS["user"])
     add_votes(api.database, table, "other", yes=7, no=1, last=ROLE_IDS["admin"])
 
     feed = api(path, "user")
@@ -73,8 +75,51 @@ def test_tally_counts_votes_and_the_caller_past_the_feed(api, table, path):
 
     api.database.returned.clear()
     assert api(f"{path}/tally", "user") == {"yes": 1000, "no": 501, "vote": "NO"}
-    assert api.database.returned[table] == 1  # only the caller's own vote
+    assert api.database.returned[table] == 0  # counted in SQL, no vote rows transferred
     assert api(f"{path}/tally") == {"yes": 1000, "no": 501, "vote": None}
+
+
+@TALLIES
+def test_tally_is_one_snapshot_when_the_caller_votes_meanwhile(api, monkeypatch, table, path):
+    # The caller's vote from another tab commits right after the first read of votes.
+    database = api.database
+    database.table("disputes").insert({"id": f"case-{MARKET}", "market_id": MARKET}).execute()
+
+    def then_vote(open_read):
+        def opened(name, *args):
+            read = open_read(name, *args)
+            execute = read.execute
+
+            def execute_then_vote():
+                result = execute()
+                if name in {table, "market_tallies", "caller_vote_tallies"} and not database.rows[table]:
+                    database.rows[table].append(
+                        {"market_id": MARKET, "voter_id": ROLE_IDS["user"], "selected_outcome": "NO"})
+                return result
+
+            read.execute = execute_then_vote
+            return read
+        return opened
+
+    monkeypatch.setattr(database, "table", then_vote(database.table))
+    monkeypatch.setattr(database, "rpc", then_vote(database.rpc))
+
+    # Never the new vote beside counts that leave it out, or the reverse.
+    assert api(f"{path}/tally", "user") == {"yes": 0, "no": 0, "vote": None}
+    assert api(f"{path}/tally", "user") == {"yes": 0, "no": 1, "vote": "NO"}
+
+
+@pytest.mark.parametrize("path", ["community-votes/tally", "dispute/votes/tally"])
+def test_tally_refuses_a_malformed_market_id_before_reading(app_client, fixture_database, monkeypatch, path):
+    # The tallies take a uuid, so PostgREST would answer 400 and the route 500.
+    def unexpected(name, *_args):
+        raise AssertionError(f"The route read {name}")
+
+    monkeypatch.setattr(fixture_database, "table", unexpected)
+    monkeypatch.setattr(fixture_database, "rpc", unexpected)
+    response = app_client.get(f"/api/markets/not-a-uuid/{path}")
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "VALIDATION_FAILED"
 
 
 def test_admin_queues_count_every_market_on_the_page(api):

@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 from _totals import (
     admin_platform_stats,
+    caller_vote_tallies,
     market_participants,
     market_tallies,
     ranking_fields,
@@ -45,6 +46,8 @@ MAX_ROWS = 1000
 RPC_DEFAULTS = {
     "market_participants": lambda database, params: market_participants(database.rows, params["p_market_id"]),
     "market_tallies": lambda database, params: market_tallies(database.rows, params["p_market_ids"]),
+    "caller_vote_tallies": lambda database, params: caller_vote_tallies(
+        database.rows, params["p_market_id"], params["auth.uid()"]),
     "admin_platform_stats": lambda database, _params: admin_platform_stats(database.rows),
     "check_claim_eligibility": lambda _database, _params: {
         "claimed_today": False, "eligible": True, "claim_amount": 1000, "above_cap": False,
@@ -332,7 +335,12 @@ class FakeDatabase:
 
     def rpc(self, fn, params=None):
         self._gateway.operations.append((self.identity, self.token, fn))
-        return self._database.rpc(fn, {} if params is None else params)
+        params = {} if params is None else params
+        if fn == "caller_vote_tallies":
+            # SQL reads the voter from the token this handle sends; a guest has none.
+            user = self._gateway.get_user(self.token).user if self.token else None
+            params = {**params, "auth.uid()": user and user.id}
+        return self._database.rpc(fn, params)
 
 
 @pytest.fixture(scope="session")

@@ -3,6 +3,7 @@ import logging
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -726,11 +727,11 @@ def list_votes(
 
 @router.get("/{market_id}/dispute/votes/tally", response_model=CallerVoteTally, responses=error_responses(404))
 def get_dispute_vote_tally(
-    market_id: str,
+    market_id: UUID,
     anon: AnonymousDatabase,
     caller: CallerDatabase,
-    current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Every vote on a market's dispute, counted by outcome, and the caller's own vote."""
-    _market_dispute(anon, market_id, "id")
-    return caller_vote_tally(anon, caller, market_id, "dispute_votes", current_user)
+    _market_dispute(anon, str(market_id), "id")
+    return caller_vote_tally(caller, market_id, "dispute_votes")

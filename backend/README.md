@@ -73,7 +73,9 @@ tables and functions that return rows. Decide which kind of read a route makes:
 - **A complete total or set.** Aggregate in SQL and return one value, such as
   `jsonb` or an array: `market_tallies`, `market_participants`,
   `admin_platform_stats`. For one count, use `count="exact", head=True`. Never
-  count or sum returned rows.
+  count or sum returned rows. Each request reads its own snapshot, so values
+  that must agree come from one function: `caller_vote_tallies` returns the
+  totals with the caller's own vote.
 - **Every row.** Page by a unique key (`.order("id").gt("id", last)`), so a
   row that leaves the set does not shift the next page past another. See
   `_advance_due_proposals` in `routers/admin.py`.

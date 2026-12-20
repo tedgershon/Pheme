@@ -555,6 +555,20 @@ def test_a_members_list_reaches_their_due_proposal_past_the_row_limit(privacy_ap
     assert privacy_api.database.transitions == ["own"]
 
 
+def test_a_members_list_pages_through_over_1000_of_their_due_proposals(privacy_api):
+    # All 1,001 are the caller's, so the page is only right if the walk passes
+    # the row limit. Another user's due proposal sits among them.
+    replace_markets(privacy_api, *(
+        {"id": f"m{index:04}", "status": "pending_review", "creator_id": "b" if index == 500 else "a",
+         "close_at": PAST, "created_at": "2026-03-01T00:00:00+00:00"} for index in range(1002)
+    ))
+
+    response = privacy_api.client.get("/api/markets?status=denied&limit=2&offset=999", headers=headers("a"))
+
+    assert ids(response) == ["m1000", "m1001"]
+    assert privacy_api.database.transitions == [f"m{index:04}" for index in range(1002) if index != 500]
+
+
 def test_admin_approved_list_keeps_markets_after_they_leave_open(privacy_api):
     rows = privacy_api.database.rows["markets"]
     template = next(row for row in rows if row["status"] == "open")

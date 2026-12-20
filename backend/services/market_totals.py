@@ -2,24 +2,21 @@
 
 PostgREST returns at most 1,000 rows per request (``max_rows`` in
 ``supabase/config.toml``), so a total counted from returned rows can miss some.
-These read ``market_tallies``, which counts every row in SQL.
+These read SQL functions that count every row.
 """
 
 from __future__ import annotations
 
 from typing import Any, Literal
+from uuid import UUID
 
 from database import Database
 
 # The public vote lists are feeds of at most this many votes, oldest first.
 VOTE_FEED_LIMIT = 1000
 
-# Each vote's table, as market_tallies names its counts.
+# The two vote tracks, as the SQL functions name their counts.
 VoteKind = Literal["community_votes", "dispute_votes"]
-_VOTE_TABLES: dict[VoteKind, str] = {
-    "community_votes": "community_votes",
-    "dispute_votes": "resolution_votes",
-}
 
 
 def market_tallies(db: Database, market_ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -27,15 +24,10 @@ def market_tallies(db: Database, market_ids: list[str]) -> dict[str, dict[str, A
     return db.rpc("market_tallies", {"p_market_ids": market_ids}).execute().data
 
 
-def caller_vote_tally(anon: Database, caller: Database, market_id: str, kind: VoteKind, user: dict | None) -> dict:
-    """One market's complete tally, with the signed-in caller's own vote."""
-    # One market, so take its only entry: the key is the canonical spelling of the ID.
-    (tally,) = market_tallies(anon, [market_id]).values()
-    vote = None
-    if user is not None:
-        rows = (
-            caller.table(_VOTE_TABLES[kind]).select("selected_outcome")
-            .eq("market_id", market_id).eq("voter_id", user["id"]).limit(1).execute().data
-        )
-        vote = rows[0]["selected_outcome"] if rows else None
-    return {**tally[kind], "vote": vote}
+def caller_vote_tally(caller: Database, market_id: UUID, kind: VoteKind) -> dict:
+    """One market's complete tally, with the caller's own vote (None for a guest).
+
+    One call reads both, so a vote cast meanwhile is in the count and in
+    ``vote``, or in neither. SQL takes the voter from the caller's token.
+    """
+    return caller.rpc("caller_vote_tallies", {"p_market_id": str(market_id)}).execute().data[kind]

@@ -22,6 +22,21 @@ def market_tallies(rows, market_ids):
     }
 
 
+def caller_vote_tallies(rows, market_id, user_id):
+    """``user_id`` stands in for auth.uid(); None is a guest."""
+    tallies = market_tallies(rows, [market_id])[market_id]
+
+    def with_vote(kind, table):
+        own = [row["selected_outcome"] for row in rows.get(table, ())
+               if row["market_id"] == market_id and user_id and row["voter_id"] == user_id]
+        return {**tallies[kind], "vote": max(own, default=None)}
+
+    return {
+        "community_votes": with_vote("community_votes", "community_votes"),
+        "dispute_votes": with_vote("dispute_votes", "resolution_votes"),
+    }
+
+
 def market_participants(rows, market_id):
     creators = {market["creator_id"] for market in rows["markets"] if market["id"] == market_id}
     return sorted(creators | {bet["user_id"] for bet in rows["bets"] if bet["market_id"] == market_id})

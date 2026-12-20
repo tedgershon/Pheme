@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from postgrest.exceptions import APIError
@@ -165,19 +166,18 @@ def list_community_votes(
 
 @router.get("/{market_id}/community-votes/tally", response_model=CallerVoteTally)
 def get_community_vote_tally(
-    market_id: str,
-    anon: AnonymousDatabase,
+    market_id: UUID,
     caller: CallerDatabase,
-    current_user: Annotated[dict | None, Depends(get_current_user_optional)],
+    _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
     """Every community vote on a market, counted by outcome, and the caller's own vote."""
     try:
-        return caller_vote_tally(anon, caller, market_id, "community_votes", current_user)
+        return caller_vote_tally(caller, market_id, "community_votes")
     except APIError as exc:
         raise AppError(
             500,
             ErrorCode.INTERNAL_ERROR,
             'Failed to load community votes.',
             original=exc,
-            extras={'market_id': market_id},
+            extras={'market_id': str(market_id)},
         ) from exc
