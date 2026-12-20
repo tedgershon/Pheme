@@ -5,8 +5,8 @@ in-memory transport. The transport holds one chosen call until the test has
 seen an unrelated request answered, so the order of events decides the result.
 The timeout only ends a run in which the held call has stopped the loop.
 
-``FakeGateway`` in conftest.py enforces the same rule on every mounted route:
-it refuses a call made on the event loop.
+The shared fixtures in conftest.py enforce the same rule for Auth and
+for table and RPC execution.
 """
 
 import asyncio
@@ -186,6 +186,20 @@ async def test_logs_from_a_handler_name_its_request_and_user(supabase, caplog):
     assert response.status_code == 201
     warning, = [record for record in caplog.records if record.name == "routers.bets"]
     assert (warning.request_id, warning.user_id) == ("bet-request", USER_ID)
+
+
+@pytest.mark.parametrize("build", [
+    pytest.param(lambda db: db.table("profiles").select("id"), id="table"),
+    pytest.param(lambda db: db.rpc("check_claim_eligibility"), id="rpc"),
+])
+async def test_only_query_execution_requires_a_worker(fixture_database, build):
+    service = FakeGateway(fixture_database).service()
+    query = build(service)
+    assert (await run_in_threadpool(query.execute)).data is not None
+
+    query = await run_in_threadpool(build, service)
+    with pytest.raises(AssertionError, match="blocks the event loop"):
+        query.execute()
 
 
 def test_the_fake_gateway_accepts_async_handlers_that_move_blocking_calls(monkeypatch, fixture_database):

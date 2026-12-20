@@ -94,9 +94,10 @@ async def example(anon: AnonymousDatabase):
     return {"news": news.json(), "markets": await run_in_threadpool(open_markets, anon)}
 ```
 
-- The test fixtures' gateway fails any database or Auth call made on the event
-  loop, so a route's normal tests catch the mistake. They do not see other
-  blocking calls, such as SMTP or `time.sleep`.
+- The shared HTTP fixtures reject Auth's `get_user()` and table or RPC
+  `execute()` calls on the event loop. You can build a query there and use
+  `await run_in_threadpool(query.execute)` to send it. The fixtures do not
+  detect other blocking calls, such as SMTP or `time.sleep`.
 - A worker thread runs in a copy of the request's context. It sees the request
   ID, user and Sentry scope, but a `ContextVar` it sets is lost when it returns.
   That is why `get_caller`, which records the user, is `async def`.

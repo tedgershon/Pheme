@@ -167,6 +167,7 @@ class TestQuery:
         return row
 
     def execute(self):
+        _refuse_on_event_loop(f"table({self.name!r}).execute()")
         rows = self.database.rows[self.name]
         matching = [row for row in rows if all(test(row) for test in self.predicates)]
         if self.operation == "insert":
@@ -217,10 +218,14 @@ class TestDatabase:
         return TestQuery(self, name)
 
     def rpc(self, name, params):
-        handler = self.rpc_handlers.get(name) or PROFILE_RPC_DEFAULTS.get(name)
-        if handler is None:
-            raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=handler(self, params)))
+        def execute():
+            _refuse_on_event_loop(f"rpc({name!r}).execute()")
+            handler = self.rpc_handlers.get(name) or PROFILE_RPC_DEFAULTS.get(name)
+            if handler is None:
+                raise AssertionError(f"Unexpected RPC in HTTP fixture: {name}")
+            return SimpleNamespace(data=handler(self, params))
+
+        return SimpleNamespace(execute=execute)
 
 
 def _refuse_on_event_loop(call):
@@ -239,8 +244,8 @@ class FakeGateway:
     be given its own. Auth answers come from the fake's ``auth.get_user``.
     ``operations`` records each table or function a handle opens as
     ``(identity, token, name)``: "anonymous", "caller" or "service", and the
-    caller's bearer token (None otherwise). Like the real client's, a call
-    belongs on a worker thread, so one made on the event loop fails the test.
+    caller's bearer token (None otherwise). The gateway checks the thread for
+    Auth calls, and TestDatabase checks it when a query or RPC executes.
     """
 
     def __init__(self, database, service=None):
@@ -270,12 +275,10 @@ class FakeDatabase:
         self.identity, self.token = identity, token
 
     def table(self, name):
-        _refuse_on_event_loop(f"table({name!r})")
         self._gateway.operations.append((self.identity, self.token, name))
         return self._database.table(name)
 
     def rpc(self, fn, params=None):
-        _refuse_on_event_loop(f"rpc({fn!r})")
         self._gateway.operations.append((self.identity, self.token, fn))
         return self._database.rpc(fn, {} if params is None else params)
 
