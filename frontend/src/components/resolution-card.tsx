@@ -14,17 +14,14 @@ import {
   useCastCommunityVote,
   useCastDisputeVote,
 } from "@/lib/query/mutations/markets";
-import {
-  communityVoteTallyQuery,
-  disputeEligibilityQuery,
-  disputeVoteTallyQuery,
-} from "@/lib/query/queries/markets";
+import { communityVoteTallyQuery } from "@/lib/query/queries/markets";
 import {
   DEADLINE_LABEL,
   isProposer,
   resolutionStage,
 } from "@/lib/resolution-stage";
 import type { Market } from "@/lib/types";
+import { useDisputeVoting } from "@/lib/use-dispute-voting";
 import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";
 
@@ -52,25 +49,17 @@ export function ResolutionCard({
 
   // each card fetches its own tally via RQ, dedup + cache share if the
   // user opens the market detail page right after
-  const { data: disputeTally, isPending: disputeTallyPending } = useQuery({
-    ...disputeVoteTallyQuery(market.id),
-    enabled: isDisputeMode,
-  });
+  const dispute = useDisputeVoting(market.id, isDisputeMode, isDemo);
   const { data: communityTally, isPending: communityTallyPending } = useQuery({
     ...communityVoteTallyQuery(market.id),
     enabled: isCommunityMode,
   });
 
-  const { data: eligibility, isPending: eligibilityPending } = useQuery({
-    ...disputeEligibilityQuery(market.id),
-    enabled: isDisputeMode && !isDemo,
-  });
   const votesPending = isDisputeMode
-    ? disputeTallyPending
+    ? dispute.tallyPending
     : communityTallyPending;
-  const tally = isDisputeMode ? disputeTally : communityTally;
-  const userVote =
-    (isDisputeMode ? eligibility?.vote : communityTally?.vote) ?? null;
+  const tally = isDisputeMode ? dispute.tally : communityTally;
+  const userVote = isDisputeMode ? dispute.vote : communityTally?.vote;
 
   const disputeMut = useCastDisputeVote();
   const communityMut = useCastCommunityVote();
@@ -248,14 +237,15 @@ export function ResolutionCard({
             Sign in with your CMU email address to vote.
           </p>
         ) : !countdown ||
-          (isDisputeMode && !eligibility) ||
+          (isDisputeMode && (!dispute.eligibility || dispute.tallyPending)) ||
           (!isDisputeMode && !tally) ? (
           <p className="text-xs text-muted-foreground">
-            {countdown && (isDisputeMode ? eligibilityPending : votesPending)
+            {countdown &&
+            (votesPending || (isDisputeMode && dispute.eligibilityPending))
               ? "Checking voting eligibility..."
               : "Voting eligibility is unavailable."}
           </p>
-        ) : isDisputeMode && !eligibility?.can_vote ? (
+        ) : isDisputeMode && !dispute.canVote ? (
           <p className="text-xs text-muted-foreground">
             You are not eligible to vote in this dispute.
           </p>

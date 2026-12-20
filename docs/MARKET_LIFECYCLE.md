@@ -89,6 +89,11 @@ that old value beside its later `dispute_deadline`.
 | Community vote | `pending_resolution`, no `proposed_outcome` | `resolution_window_end` | `POST /community-vote`, with the totals read from `/community-votes/tally` | 4% of the pool shared among winning voters when the community vote settles the market |
 | Disputed proposal | `disputed` | `voting_ends_at` (the dispute's `voting_deadline`) | `POST /dispute/vote`, with the totals read from `/dispute/votes/tally`; shown only when the caller's dispute eligibility allows it | No |
 
+On both the resolution card and the market page, a recorded dispute vote
+prevents a second submission. If eligibility already shows the vote but
+the tally predates it, the screen confirms the vote and hides the old counts
+while it refreshes the tally.
+
 The notification bell shows the full close notice. It lists the creator's
 choices to propose YES or NO with a 24-hour concern window, or to start a
 24-hour community vote. Each voting countdown shows when voting ends. A vote

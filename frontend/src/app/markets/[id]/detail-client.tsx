@@ -51,10 +51,8 @@ import { useMe } from "@/lib/query/queries/auth";
 import {
   betsForMarketQuery,
   communityVoteTallyQuery,
-  disputeEligibilityQuery,
   disputeQuery,
   disputeSubmissionsQuery,
-  disputeVoteTallyQuery,
   marketQuery,
 } from "@/lib/query/queries/markets";
 import {
@@ -65,6 +63,7 @@ import {
 import { useSession } from "@/lib/SessionProvider";
 import type { Bet, BetSide, MarketOption, PricePoint } from "@/lib/types";
 import { getMarketProbability, isMarketOpen } from "@/lib/types";
+import { useDisputeVoting } from "@/lib/use-dispute-voting";
 import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";
 
@@ -153,10 +152,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
     ...disputeQuery(id),
     enabled: market?.status === "disputed",
   });
-  const { data: disputeTally, isPending: disputeTallyPending } = useQuery({
-    ...disputeVoteTallyQuery(id),
-    enabled: market?.status === "disputed",
-  });
+  const dispute = useDisputeVoting(id, market?.status === "disputed", isDemo);
   const { data: disputeSubmissions, isPending: submissionsPending } = useQuery({
     ...disputeSubmissionsQuery(id),
     enabled: market?.status === "disputed",
@@ -173,13 +169,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const { data: communityTally, isPending: communityTallyPending } = useQuery({
     ...communityVoteTallyQuery(id),
     enabled: isCommunityResolutionMode && !!stage?.deadline,
-  });
-
-  // the caller's own standing (creator, active/refunded bettor, existing vote)
-  // so the vote buttons are disabled with a reason; the vote RPC is the gate
-  const { data: disputeEligibility, isPending: eligibilityPending } = useQuery({
-    ...disputeEligibilityQuery(id),
-    enabled: market?.status === "disputed" && !isDemo,
   });
 
   // mutation hooks, optimistic helpers under the hood
@@ -283,19 +272,21 @@ export default function MarketDetailClient({ id }: { id: string }) {
     !isMarketCreator &&
     Boolean(votingEndsAt) &&
     !votingClosed &&
-    !!disputeEligibility?.can_vote;
+    dispute.canVote;
   const disputeVoteNote = isMarketCreator
     ? "You created this market, so you cannot vote on its dispute."
     : user.id === market.admin_proposer_id
       ? "You proposed this outcome, so you cannot vote on its dispute."
-      : disputeEligibility?.is_bettor
+      : dispute.eligibility?.is_bettor
         ? "You bet on this market, so you cannot vote on its dispute."
-        : disputeEligibility?.vote
-          ? `You voted ${disputeEligibility.vote}.`
+        : dispute.vote
+          ? `You voted ${dispute.vote}.`
           : votingClosed
             ? "Voting has ended."
-            : !votingEndsAt || !disputeEligibility
-              ? disputePending || eligibilityPending
+            : !votingEndsAt || !dispute.eligibility || dispute.tallyPending
+              ? disputePending ||
+                dispute.eligibilityPending ||
+                dispute.tallyPending
                 ? "Checking voting eligibility..."
                 : "Voting eligibility is unavailable."
               : "Cast your vote on the final outcome.";
@@ -1200,14 +1191,14 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             : "Sign in with your CMU email address to vote."
                           : disputeVoteNote}
                       </div>
-                      {disputeTally ? (
+                      {dispute.tally ? (
                         <div className="flex items-center justify-between text-xs">
-                          <span>YES votes: {disputeTally.yes}</span>
-                          <span>NO votes: {disputeTally.no}</span>
+                          <span>YES votes: {dispute.tally.yes}</span>
+                          <span>NO votes: {dispute.tally.no}</span>
                         </div>
                       ) : (
                         <output className="text-xs text-muted-foreground">
-                          {disputeTallyPending
+                          {dispute.tallyPending
                             ? "Loading dispute votes..."
                             : "Dispute votes are unavailable."}
                         </output>
