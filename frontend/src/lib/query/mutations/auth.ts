@@ -4,7 +4,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type { CreateProfileRequest, UserProfile } from "@/lib/types";
+import type {
+  CreateProfileRequest,
+  ProfileSaveResult,
+  UserProfile,
+} from "@/lib/types";
 import {
   invalidateAfterClaim,
   invalidateAfterProfileUpdate,
@@ -45,24 +49,36 @@ const EDITABLE_PROFILE_FIELDS = [
 ] as const satisfies readonly (keyof ProfileUpdate & keyof UserProfile)[];
 
 /**
- * Copies `fields` from a profile save's response into the cached account.
+ * The profile fields a save may copy into the cached account: the ones a save
+ * can change, plus the setup confirmation the first sign-in save sets. The
+ * wallet, claim and streak fields are not in this list, so no call can pass
+ * them to `mergeSavedProfileFields`.
+ */
+export type SavedProfileField =
+  | (typeof EDITABLE_PROFILE_FIELDS)[number]
+  | "username_confirmed";
+
+/**
+ * Copies `fields` from a profile save's result into the cached account.
  *
- * The profile endpoints return only the stored profile row. The wallet, claim
- * and streak fields that GET /auth/me computes come back as schema defaults
- * (`claimed_today: false`, `claim_eligible: true`, `claim_amount: 1000`), so
- * the response never replaces or seeds the cached account (#183).
+ * A save returns only the stored profile (#222), and a typed `ProfileSaveResult`
+ * is not assignable to `UserProfile`, so it cannot be cached as the account.
+ * Everything the save did not send, and all of the wallet, claim and streak
+ * fields that GET /auth/me computes, stays as cached until the refetch (#183).
+ * With no cached account there is nothing to copy into, and the save seeds none.
  */
 export function mergeSavedProfileFields(
   current: UserProfile | undefined,
-  saved: UserProfile,
-  fields: readonly (keyof UserProfile)[],
+  saved: ProfileSaveResult,
+  fields: readonly SavedProfileField[],
 ): UserProfile | undefined {
   if (!current) return current;
-  const next: Record<string, unknown> = { ...current };
+  const next: UserProfile = { ...current };
   for (const field of fields) {
-    if (field in saved) next[field] = saved[field];
+    // An absent field is left alone; null is a saved value, such as a cleared name.
+    if (field in saved) Object.assign(next, { [field]: saved[field] });
   }
-  return next as unknown as UserProfile;
+  return next;
 }
 
 /** The useUpdateProfile options, separate so tests can run them without React. */
@@ -77,9 +93,11 @@ export function updateProfileOptions(qc: QueryClient) {
       );
       return { rollbacks: [me.rollback] };
     },
-    onSuccess: (updated: UserProfile, body: ProfileUpdate) => {
+    onSuccess: (updated: ProfileSaveResult, body: ProfileUpdate) => {
       // Only the fields this save sent; everything else waits for the refetch.
-      const saved = EDITABLE_PROFILE_FIELDS.filter((field) => field in body);
+      const saved: SavedProfileField[] = EDITABLE_PROFILE_FIELDS.filter(
+        (field) => field in body,
+      );
       qc.setQueryData<UserProfile>(queryKeys.me, (current) =>
         mergeSavedProfileFields(current, updated, saved),
       );
@@ -102,12 +120,11 @@ export function useUpdateProfile() {
   return useMutation(updateProfileOptions(qc));
 }
 
-/** First sign-in setup; the app continues once the profile says it is done. */
-export function useCompleteProfileSetup() {
-  const qc = useQueryClient();
-  return useMutation({
+/** The useCompleteProfileSetup options, separate so tests can run them without React. */
+export function completeProfileSetupOptions(qc: QueryClient) {
+  return {
     mutationFn: (body: CreateProfileRequest) => api.createProfile(body),
-    onSuccess: (updated) => {
+    onSuccess: (updated: ProfileSaveResult) => {
       qc.setQueryData<UserProfile>(queryKeys.me, (current) =>
         mergeSavedProfileFields(current, updated, [
           "username",
@@ -117,5 +134,11 @@ export function useCompleteProfileSetup() {
       );
     },
     onSettled: () => invalidateAfterProfileUpdate(qc),
-  });
+  };
+}
+
+/** First sign-in setup; the app continues once the profile says it is done. */
+export function useCompleteProfileSetup() {
+  const qc = useQueryClient();
+  return useMutation(completeProfileSetupOptions(qc));
 }

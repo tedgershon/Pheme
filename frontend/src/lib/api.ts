@@ -39,6 +39,7 @@ import type {
   PlaceBetRequest,
   PlaceBetResponse,
   PointsEntry,
+  ProfileSaveResult,
   RankingPeriod,
   ResolveMarketRequest,
   ResolveMarketResponse,
@@ -345,13 +346,15 @@ export function submitContactRequest(
 // Auth  –  POST /api/auth/*
 // ---------------------------------------------------------------------------
 
+/** The account snapshot; also records today's login visit. */
 export function getMe(): Promise<UserProfile> {
   return apiFetch("/api/auth/me");
 }
 
+/** Saves the profile; the result is not the account snapshot (#222). */
 export function createProfile(
   body: CreateProfileRequest,
-): Promise<UserProfile> {
+): Promise<ProfileSaveResult> {
   return apiFetch("/api/auth/profile", {
     method: "POST",
     body: JSON.stringify(body),
@@ -364,7 +367,7 @@ export function updateProfile(body: {
   display_name?: string | null;
   equipped_badges?: EquippedBadgesMap;
   avatar_url?: string | null;
-}): Promise<UserProfile> {
+}): Promise<ProfileSaveResult> {
   return apiFetch("/api/auth/profile", {
     method: "PATCH",
     body: JSON.stringify(body),
