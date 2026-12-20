@@ -9,8 +9,11 @@ BADGE_TRACKS = ("steel_baron", "oracle", "architect", "degen", "whale")
 USERNAME_PATTERN = r"^[a-z0-9]{3,20}$"
 
 
-class UserProfileResponse(BaseModel):
-    """The caller's own profile. ``andrew_id`` is private: no other route returns it to other users."""
+class _ProfileIdentity(BaseModel):
+    """The stored profile fields that both account responses carry.
+
+    ``andrew_id`` is private: no other route returns it to other users.
+    """
 
     id: str
     andrew_id: str
@@ -18,25 +21,44 @@ class UserProfileResponse(BaseModel):
     # Optional; null when the user has not set one.
     display_name: str | None = None
     username_confirmed_at: datetime | None = Field(default=None, exclude=True)
-    tartan_coin_balance: float
     created_at: datetime
-    claimed_today: bool = False
     role: str = "user"
-    claim_eligible: bool = True
-    claim_amount: float = 1000
-    above_cap: bool = False
     equipped_badges: dict[str, str] = Field(default_factory=dict)
     avatar_url: str | None = None
-    # Login streaks, returned by GET /auth/me; null means they were not looked up
-    # or could not be, never a streak of zero.
-    current_streak: int | None = None
-    longest_streak: int | None = None
 
     @computed_field
     @property
     def username_confirmed(self) -> bool:
         """False until a new user confirms their username after first sign-in."""
         return self.username_confirmed_at is not None
+
+
+class ProfileSaveResponse(_ProfileIdentity):
+    """The caller's stored profile after ``POST`` or ``PATCH /auth/profile`` (#222).
+
+    It has only the profile row. The wallet, daily claim and login streak are
+    computed per request by ``GET /auth/me`` and are absent here, so a client
+    that holds a save result cannot mistake it for the account snapshot and
+    replace a cached claim status, balance or streak with a default.
+    """
+
+
+class UserProfileResponse(_ProfileIdentity):
+    """The caller's account snapshot from ``GET /auth/me``: profile, wallet, daily claim and streaks.
+
+    Every field is computed for this request. Each is required, so the
+    snapshot is never partly filled in with defaults.
+    """
+
+    tartan_coin_balance: float
+    claimed_today: bool
+    claim_eligible: bool
+    claim_amount: float
+    above_cap: bool
+    # Login streaks; null means they were not looked up or could not be, never
+    # a streak of zero.
+    current_streak: int | None
+    longest_streak: int | None
 
 
 class CreateProfileRequest(BaseModel):

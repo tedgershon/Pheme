@@ -76,5 +76,7 @@ def test_profile_updates_do_not_check_in(as_role, check_in):
     response = as_role("user").patch("/api/auth/profile", json={"display_name": "Test user"})
 
     assert response.status_code == 200
-    assert response.json()["current_streak"] is None
+    # A save is not the account snapshot: it carries no streak, not a null one.
+    assert "current_streak" not in response.json()
+    assert "longest_streak" not in response.json()
     assert calls == []
