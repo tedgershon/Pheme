@@ -14,6 +14,11 @@ restores them, so overlapping requests and failures cannot carry one request's
 identity into another's operations. Handles share the gateway's connection
 pools, which hold no credentials and keep no cookies: connections are reused,
 and each request sends only its own credentials.
+
+Every call here blocks its thread until Supabase answers, so make it from a
+worker thread and never from the event loop, where it would stall every other
+request. FastAPI runs a plain ``def`` handler or dependency on one; see
+"Blocking calls" in ``README.md``.
 """
 
 from __future__ import annotations
@@ -86,10 +91,15 @@ class _NoCookies(DefaultCookiePolicy):
 
 def _pool(timeout: httpx.Timeout, transport: httpx.BaseTransport | None) -> httpx.Client:
     """Connections any request may use: no default credentials and no cookie store,
-    so nothing one response sets reaches another request."""
+    so nothing one response sets reaches another request.
+
+    HTTP/1.1 only, so a connection carries one request at a time. Worker threads
+    share the pool, and httpcore's HTTP/2 connection does not lock its stream IDs
+    or header compression: overlapping requests can corrupt it.
+    """
     return httpx.Client(
         timeout=timeout,
-        http2=True,
+        http2=False,
         follow_redirects=True,
         cookies=CookieJar(policy=_NoCookies()),
         transport=transport,
