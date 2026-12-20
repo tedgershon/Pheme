@@ -14,6 +14,7 @@ import logging
 import socket
 import threading
 import uuid
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -22,6 +23,7 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 from starlette.concurrency import run_in_threadpool
 
+import dependencies
 import observability
 from database import SupabaseGateway
 from dependencies import ServiceDatabase, get_supabase_gateway
@@ -85,6 +87,41 @@ def one_loop_client():
     import main
 
     return httpx.AsyncClient(transport=httpx.ASGITransport(main.app), base_url="http://api.test")
+
+
+async def test_first_requests_share_one_gateway_without_blocking_health_checks(monkeypatch):
+    started = threading.Event()
+    release = threading.Event()
+    created = []
+
+    def build_gateway(*args):
+        gateway = object()
+        created.append(gateway)
+        started.set()
+        assert release.wait(TIMEOUT), "Gateway construction blocked the event loop"
+        return gateway
+
+    settings = SimpleNamespace(
+        supabase_url="http://supabase.test", supabase_key="public", supabase_service_role_key="service",
+    )
+    monkeypatch.setattr(dependencies, "_gateway", None)
+    monkeypatch.setattr(dependencies, "get_settings", lambda: settings)
+    monkeypatch.setattr(dependencies, "SupabaseGateway", build_gateway)
+
+    async with one_loop_client() as client:
+        first = asyncio.create_task(get_supabase_gateway())
+        try:
+            assert await asyncio.to_thread(started.wait, TIMEOUT)
+            second = asyncio.create_task(get_supabase_gateway())
+            health = await client.get("/")
+        finally:
+            release.set()
+        gateways = await asyncio.gather(first, second)
+
+    assert health.status_code == 200
+    assert len(created) == 1
+    assert gateways == [created[0], created[0]]
+    assert await get_supabase_gateway() is created[0]
 
 
 @pytest.mark.parametrize(("method", "path", "signed_in", "held_path"), [

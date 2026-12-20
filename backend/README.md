@@ -105,6 +105,8 @@ async def example(anon: AnonymousDatabase):
   function. Each RPC is still its own database transaction.
 - A process has 40 worker threads. When slow calls hold them all, further
   requests wait for a free one.
+- The first request initializes the shared gateway on a worker thread because
+  HTTPX loads TLS certificates synchronously. Later requests reuse the gateway.
 - The gateway uses HTTP/1.1 because threads cannot safely share `httpcore`'s
   HTTP/2 connections. Local Supabase never negotiates HTTP/2, so local runs
   would not show that problem.
