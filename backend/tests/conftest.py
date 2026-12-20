@@ -4,6 +4,7 @@ Database invariants are exercised by scripts/db/test_migrations.py against a
 disposable Supabase instance. Never use these fixtures as evidence of SQL safety.
 """
 
+import asyncio
 import json
 import sys
 from collections import defaultdict
@@ -222,6 +223,15 @@ class TestDatabase:
         return SimpleNamespace(execute=lambda: SimpleNamespace(data=handler(self, params)))
 
 
+def _refuse_on_event_loop(call):
+    """Fail a Supabase call made on the event loop, where it would stall every other request."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    raise AssertionError(f"{call} blocks the event loop; see 'Blocking calls' in backend/README.md")
+
+
 class FakeGateway:
     """Stands in for ``database.SupabaseGateway`` with in-memory databases.
 
@@ -229,7 +239,8 @@ class FakeGateway:
     be given its own. Auth answers come from the fake's ``auth.get_user``.
     ``operations`` records each table or function a handle opens as
     ``(identity, token, name)``: "anonymous", "caller" or "service", and the
-    caller's bearer token (None otherwise).
+    caller's bearer token (None otherwise). Like the real client's, a call
+    belongs on a worker thread, so one made on the event loop fails the test.
     """
 
     def __init__(self, database, service=None):
@@ -247,6 +258,7 @@ class FakeGateway:
         return FakeDatabase(self, self.service_database, "service")
 
     def get_user(self, access_token):
+        _refuse_on_event_loop("gateway.get_user()")
         return self.database.auth.get_user(access_token)
 
 
@@ -258,10 +270,12 @@ class FakeDatabase:
         self.identity, self.token = identity, token
 
     def table(self, name):
+        _refuse_on_event_loop(f"table({name!r})")
         self._gateway.operations.append((self.identity, self.token, name))
         return self._database.table(name)
 
     def rpc(self, fn, params=None):
+        _refuse_on_event_loop(f"rpc({fn!r})")
         self._gateway.operations.append((self.identity, self.token, fn))
         return self._database.rpc(fn, {} if params is None else params)
 
