@@ -12,6 +12,7 @@ from dependencies import (
     get_current_user_optional,
 )
 from observability import AppError, ErrorCode
+from rpc_errors import rpc_reason
 from schemas.bet import (
     BetResponse,
     PlaceBetRequest,
@@ -63,10 +64,13 @@ def place_bet(
             },
         ).execute()
     except APIError as exc:
-        detail = exc.message if exc.code == "P0001" else ""
-        if detail == "Only binary YES/NO markets are supported.":
+        # Map the reason place_bet attached (supabase/migrations/
+        # 20261219000000_bet_error_reasons.sql), never its message: wording is
+        # diagnostic. A refusal without a known reason stays an internal failure.
+        reason = rpc_reason(exc)
+        if reason == "bet.market_not_binary":
             raise AppError(400, ErrorCode.MULTICHOICE_DISABLED, "Only binary YES/NO markets are supported.") from exc
-        if "creators cannot place bets" in detail.lower():
+        if reason == "bet.creator_restricted":
             raise AppError(
                 status.HTTP_403_FORBIDDEN,
                 ErrorCode.BET_CREATOR_RESTRICTED,
@@ -74,7 +78,7 @@ def place_bet(
                 original=exc,
                 extras={'market_id': market_id},
             ) from exc
-        if "Insufficient balance" in detail:
+        if reason == "bet.insufficient_balance":
             raise AppError(
                 status.HTTP_409_CONFLICT,
                 ErrorCode.BET_INSUFFICIENT_BALANCE,
@@ -82,7 +86,7 @@ def place_bet(
                 original=exc,
                 extras={'market_id': market_id},
             ) from exc
-        if "Market has closed" in detail:
+        if reason == "bet.market_closed":
             raise AppError(
                 409,
                 ErrorCode.MARKET_CLOSE_DATE_PASSED,
@@ -90,7 +94,7 @@ def place_bet(
                 original=exc,
                 extras={'market_id': market_id},
             ) from exc
-        if "Market is not open" in detail:
+        if reason == "bet.market_not_open":
             raise AppError(
                 status.HTTP_409_CONFLICT,
                 ErrorCode.MARKET_NOT_OPEN,
@@ -98,7 +102,7 @@ def place_bet(
                 original=exc,
                 extras={'market_id': market_id},
             ) from exc
-        if "amount must be positive" in detail.lower():
+        if reason == "bet.invalid_amount":
             raise AppError(
                 400,
                 ErrorCode.BET_INVALID_AMOUNT,
@@ -106,7 +110,7 @@ def place_bet(
                 original=exc,
                 extras={'market_id': market_id},
             ) from exc
-        if "not found" in detail.lower():
+        if reason in ("bet.market_not_found", "bet.user_not_found"):
             raise AppError(
                 status.HTTP_404_NOT_FOUND,
                 ErrorCode.NOT_FOUND,
@@ -114,12 +118,13 @@ def place_bet(
                 original=exc,
                 extras={'market_id': market_id},
             ) from exc
+        # Includes bet.invalid_side, which the request schema makes unreachable.
         raise AppError(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             ErrorCode.INTERNAL_ERROR,
             'Failed to place bet.',
             original=exc,
-            extras={'market_id': market_id},
+            extras={'market_id': market_id, 'reason': reason},
         ) from exc
 
     _check_badges_safe(service, current_user["id"])

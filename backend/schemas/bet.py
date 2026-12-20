@@ -1,3 +1,4 @@
+import math
 from datetime import datetime
 from typing import Literal
 
@@ -13,7 +14,9 @@ class PlaceBetRequest(BaseModel):
     @field_validator("amount")
     @classmethod
     def amount_positive(cls, v: float) -> float:
-        if v <= 0:
+        # Python's JSON parser accepts NaN and Infinity, and `nan <= 0` is False,
+        # so a finite check must come first. Positive fractions stay valid.
+        if not math.isfinite(v) or v <= 0:
             raise ValueError("Bet amount must be positive")
         return v
 

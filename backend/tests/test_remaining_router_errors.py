@@ -212,19 +212,20 @@ def test_profile_validation_envelopes(api_database, method, payload, code):
     api_database.profile_query.update.assert_not_called()
 
 
+# Exhaustive per-reason coverage, wording changes and the unmapped cases: test_bet_error_reasons.py.
 BET_ERRORS = [
-    ("Insufficient balance", 409, "BET_INSUFFICIENT_BALANCE"),
-    ("Market is not open for betting", 409, "MARKET_NOT_OPEN"),
-    ("Market has closed", 409, "MARKET_CLOSE_DATE_PASSED"),
-    ("Market creators cannot place bets on their own markets", 403, "BET_CREATOR_RESTRICTED"),
-    ("Bet amount must be positive", 400, "BET_INVALID_AMOUNT"),
-    ("Market not found", 404, "NOT_FOUND"),
+    ("Insufficient balance", "bet.insufficient_balance", 409, "BET_INSUFFICIENT_BALANCE"),
+    ("Market is not open for betting", "bet.market_not_open", 409, "MARKET_NOT_OPEN"),
+    ("Market has closed", "bet.market_closed", 409, "MARKET_CLOSE_DATE_PASSED"),
+    ("Market creators cannot place bets on their own markets", "bet.creator_restricted", 403, "BET_CREATOR_RESTRICTED"),
+    ("Bet amount must be positive", "bet.invalid_amount", 400, "BET_INVALID_AMOUNT"),
+    ("Market not found", "bet.market_not_found", 404, "NOT_FOUND"),
 ]
 
 
-@pytest.mark.parametrize("message,status,code", BET_ERRORS)
-def test_bet_errors_capture_safe_codes(api_database, sentry_events, message, status, code):
-    error = APIError({"code": "P0001", "message": message, "details": "private details", "hint": "private hint"})
+@pytest.mark.parametrize("message,reason,status,code", BET_ERRORS)
+def test_bet_errors_capture_safe_codes(api_database, sentry_events, message, reason, status, code):
+    error = APIError({"code": "P0001", "message": message, "details": f"pheme.reason={reason}", "hint": "private hint"})
     api_database.database.rpc.return_value.execute.side_effect = error
     response = api_database.client.post("/api/markets/m1/bets", json={"side": "YES", "amount": 10}, headers={"Authorization": "Bearer fixture-user"})
     assert response.status_code == status
