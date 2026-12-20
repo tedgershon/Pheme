@@ -108,7 +108,7 @@ def _build_track_progress(
 
 
 @router.get("/rewards", responses=error_responses(400, 401))
-async def get_user_rewards(
+def get_user_rewards(
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
 ):
@@ -146,7 +146,7 @@ async def get_user_rewards(
 
 
 @router.get("/rewards/badges")
-async def get_badge_definitions(
+def get_badge_definitions(
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
@@ -160,7 +160,7 @@ async def get_badge_definitions(
 
 
 @router.get("/rewards/badges/{user_id}")
-async def get_user_badges(
+def get_user_badges(
     user_id: str,
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
@@ -185,7 +185,7 @@ async def get_user_badges(
 
 
 @router.post("/rewards/check", responses=error_responses(400, 401))
-async def check_badges(
+def check_badges(
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
 ):

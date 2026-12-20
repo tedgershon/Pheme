@@ -39,7 +39,7 @@ router = APIRouter(prefix="/api/markets", tags=["bets"])
     response_model=PlaceBetResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def place_bet(
+def place_bet(
     market_id: str,
     body: PlaceBetRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -141,7 +141,7 @@ async def place_multichoice_bet(
 
 
 @router.get("/{market_id}/bets", response_model=list[BetResponse])
-async def list_bets_for_market(
+def list_bets_for_market(
     market_id: str,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),

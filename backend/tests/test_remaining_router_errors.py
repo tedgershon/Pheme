@@ -119,14 +119,14 @@ def test_read_only_router_failures_use_global_safe_envelope(api_database, path):
 
 
 @pytest.mark.parametrize("missing", ["supabase_url", "supabase_key"])
-def test_auth_configuration_error_is_safe(monkeypatch, missing):
+async def test_auth_configuration_error_is_safe(monkeypatch, missing):
     import dependencies
 
     settings = {"supabase_url": "http://supabase.test", "supabase_key": "public", "supabase_service_role_key": "service"}
     monkeypatch.setattr(dependencies, "_gateway", None)
     monkeypatch.setattr(dependencies, "get_settings", lambda: SimpleNamespace(**{**settings, missing: ""}))
     with pytest.raises(observability.AppError) as raised:
-        dependencies.get_supabase_gateway()
+        await dependencies.get_supabase_gateway()
     assert raised.value.status_code == 503
     assert raised.value.detail == {"code": "INTERNAL_ERROR", "message": "Service temporarily unavailable."}
     assert dependencies._gateway is None

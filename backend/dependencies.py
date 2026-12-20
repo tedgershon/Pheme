@@ -8,6 +8,10 @@ described in ``database.py``):
 - ``ServiceDatabase``: the service role, which bypasses row-level security.
 
 FastAPI makes each handle for one request; no other request shares it.
+
+A dependency that waits for Supabase is a plain ``def``, which FastAPI runs on a
+worker thread. The ``async def`` ones here never wait for anything, so they run
+on the event loop without taking a thread.
 """
 
 from dataclasses import dataclass
@@ -28,8 +32,12 @@ _security = HTTPBearer(auto_error=False)
 _gateway: SupabaseGateway | None = None
 
 
-def get_supabase_gateway() -> SupabaseGateway:
-    """The process's gateway to Supabase, made on first use."""
+async def get_supabase_gateway() -> SupabaseGateway:
+    """The process's gateway to Supabase, made on first use.
+
+    Making it contacts nothing, and doing so on the event loop means overlapping
+    first requests cannot each make one.
+    """
     global _gateway
     if _gateway is None:
         s = get_settings()
@@ -126,17 +134,26 @@ def _resolve_user(token: str, gateway: SupabaseGateway, service: Database) -> di
     return profile_response.data
 
 
-async def get_caller(
+def authenticate(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_security)],
     gateway: Gateway,
     service: ServiceDatabase,
 ) -> Caller | None:
-    """The request's signed-in caller, checked once; None without a bearer token."""
+    """Check the bearer token with Supabase; use ``get_caller``, which also records the user."""
     if credentials is None:
         return None
-    profile = _resolve_user(credentials.credentials, gateway, service)
-    set_user_context(profile["id"])
-    return Caller(profile, credentials.credentials)
+    return Caller(_resolve_user(credentials.credentials, gateway, service), credentials.credentials)
+
+
+async def get_caller(caller: Annotated[Caller | None, Depends(authenticate)]) -> Caller | None:
+    """The request's signed-in caller, checked once; None without a bearer token.
+
+    The user is recorded here, not in ``authenticate``: a worker thread runs in a
+    copy of the request's context, so what it sets never reaches the handler.
+    """
+    if caller is not None:
+        set_user_context(caller.profile["id"])
+    return caller
 
 
 async def caller_database(

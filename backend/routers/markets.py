@@ -122,7 +122,7 @@ def _list_position(market: dict) -> tuple[timedelta, str]:
 
 
 @router.get("", response_model=list[MarketResponse])
-async def list_markets(
+def list_markets(
     market_status: str | None = Query(None, alias="status"),
     category: str | None = None,
     limit: int = Query(50, ge=1, le=100),
@@ -235,7 +235,7 @@ def _pool_volume(market: dict) -> float:
 
 
 @router.get("/hot", response_model=list[MarketResponse])
-async def get_hot_markets(
+def get_hot_markets(
     limit: int = Query(5, ge=1, le=10),
     *,
     anon: AnonymousDatabase,
@@ -256,7 +256,7 @@ async def get_hot_markets(
 
 
 @router.get("/trending", response_model=list[MarketResponse])
-async def get_trending_markets(
+def get_trending_markets(
     limit: int = Query(3, ge=1, le=10),
     *,
     anon: AnonymousDatabase,
@@ -311,7 +311,7 @@ async def get_trending_markets(
 
 
 @router.get("/top", response_model=list[MarketResponse])
-async def get_top_markets(
+def get_top_markets(
     limit: int = Query(3, ge=1, le=10),
     *,
     anon: AnonymousDatabase,
@@ -332,7 +332,7 @@ async def get_top_markets(
 
 
 @router.get("/{market_id}", response_model=MarketResponse, responses=error_responses(404))
-async def get_market(
+def get_market(
     market_id: str,
     caller: CallerDatabase,
     service: ServiceDatabase,
@@ -359,7 +359,7 @@ async def get_market(
 @router.post(
     "", response_model=MarketResponse, status_code=status.HTTP_201_CREATED, responses=error_responses(400, 401)
 )
-async def create_market(
+def create_market(
     body: CreateMarketRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
@@ -408,7 +408,7 @@ async def create_market(
 @router.post(
     "/{market_id}/resolve", response_model=ProposeResolutionResponse, responses=error_responses(400, 401, 403, 404)
 )
-async def propose_resolution(
+def propose_resolution(
     market_id: str,
     body: ProposeResolutionRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -450,7 +450,7 @@ async def propose_resolution(
 @router.post(
     "/{market_id}/community-resolution", response_model=MarketResponse, responses=error_responses(400, 401, 403, 404)
 )
-async def start_community_resolution(
+def start_community_resolution(
     market_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
@@ -509,7 +509,7 @@ async def start_community_resolution(
 @router.post(
     "/{market_id}/dispute", response_model=DisputeSubmissionResponse, responses=error_responses(400, 401, 403, 404, 409)
 )
-async def file_dispute(
+def file_dispute(
     market_id: str,
     body: FileDisputeRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -591,7 +591,7 @@ def _market_dispute(db: Database, market_id: str, columns: str) -> dict:
 
 
 @router.get("/{market_id}/dispute", response_model=DisputeResponse, responses=error_responses(404))
-async def get_dispute(
+def get_dispute(
     market_id: str,
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
@@ -601,7 +601,7 @@ async def get_dispute(
 
 
 @router.get("/{market_id}/dispute/submissions", response_model=DisputeSubmissionList)
-async def list_dispute_submissions(
+def list_dispute_submissions(
     market_id: str,
     caller: CallerDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
@@ -625,7 +625,7 @@ async def list_dispute_submissions(
 @router.get(
     "/{market_id}/dispute/eligibility", response_model=DisputeEligibility, responses=error_responses(400, 401, 404)
 )
-async def get_dispute_eligibility(
+def get_dispute_eligibility(
     market_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,
@@ -667,7 +667,7 @@ async def get_dispute_eligibility(
 @router.post(
     "/{market_id}/dispute/vote", response_model=CastVoteResponse, responses=error_responses(400, 401, 403, 404, 409)
 )
-async def cast_vote(
+def cast_vote(
     market_id: str,
     body: CastVoteRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -719,7 +719,7 @@ async def cast_vote(
 
 
 @router.get("/{market_id}/dispute/votes", response_model=list[VoteResponse], responses=error_responses(404))
-async def list_votes(
+def list_votes(
     market_id: str,
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],

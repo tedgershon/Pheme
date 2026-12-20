@@ -4,9 +4,9 @@ The real gateway and dependencies run against an in-memory httpx transport
 that answers as Supabase Auth and PostgREST. The transport records, for every
 request it receives, the identity its credentials name (anonymous, the service
 role, or which synthetic caller) and the API request that sent it, by
-``x-request-id``. In the overlap test each API request runs on its own event
-loop, as on its own worker thread, and waits at a barrier inside its first data
-request until every other one is there too, so all of them are in flight at
+``x-request-id``. In the overlap test every API request runs on one event loop,
+as in the server, and waits on its worker thread at a barrier inside its first
+data request until every other one is there too, so all of them are in flight at
 once on the gateway's shared pools.
 
 Keys, tokens and user IDs are random for each test. Recorded operations and
@@ -22,7 +22,6 @@ import secrets
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
@@ -173,18 +172,19 @@ def headers(supabase, request_id, caller=None):
 
 
 def send_together(requests):
-    """Send every request at once, each through its own TestClient and event loop."""
+    """Send every request at once to one app on one event loop."""
     import main
 
-    with ExitStack() as stack:
-        clients = [stack.enter_context(TestClient(main.app, raise_server_exceptions=False)) for _ in requests]
-        with ThreadPoolExecutor(len(requests)) as pool:
-            futures = [
-                # Copy this test's context so Sentry captures into sentry_events.
-                pool.submit(contextvars.copy_context().run, client.request, method, path, headers=sent)
-                for client, (method, path, sent) in zip(clients, requests, strict=True)
-            ]
-            return [future.result(timeout=30) for future in futures]
+    with (
+        TestClient(main.app, raise_server_exceptions=False) as client,
+        ThreadPoolExecutor(len(requests)) as pool,
+    ):
+        futures = [
+            # Copy this test's context so Sentry captures into sentry_events.
+            pool.submit(contextvars.copy_context().run, client.request, method, path, headers=sent)
+            for method, path, sent in requests
+        ]
+        return [future.result(timeout=30) for future in futures]
 
 
 def test_overlapping_requests_each_keep_their_own_identity(supabase, sentry_events):

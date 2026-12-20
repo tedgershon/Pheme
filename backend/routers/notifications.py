@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"], response
 
 
 @router.get("")
-async def list_notifications(
+def list_notifications(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     *,
@@ -43,7 +43,7 @@ def _metadata_market_id(notification: dict) -> object:
 
 
 @router.get("/unread-count")
-async def get_unread_count(
+def get_unread_count(
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,
 ):
@@ -55,7 +55,7 @@ async def get_unread_count(
 
 
 @router.post("/read")
-async def mark_notifications_read(
+def mark_notifications_read(
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,
 ):
@@ -69,7 +69,7 @@ async def mark_notifications_read(
 
 
 @router.post("/{notification_id}/read", responses=error_responses(404))
-async def mark_single_read(
+def mark_single_read(
     notification_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,
@@ -86,7 +86,7 @@ async def mark_single_read(
 
 
 @router.delete("/{notification_id}", responses=error_responses(404))
-async def delete_notification(
+def delete_notification(
     notification_id: str,
     current_user: Annotated[dict, Depends(get_current_user)],
     caller: CallerDatabase,

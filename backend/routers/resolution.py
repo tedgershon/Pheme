@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/markets", tags=["resolution"])
 
 
 @router.get("/resolutions")
-async def list_resolution_markets(
+def list_resolution_markets(
     anon: AnonymousDatabase,
     service: ServiceDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
@@ -67,7 +67,7 @@ async def list_resolution_markets(
 
 
 @router.post("/{market_id}/community-vote", responses=error_responses(400, 401, 403, 404, 409))
-async def cast_community_vote(
+def cast_community_vote(
     market_id: str,
     body: CastVoteRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -126,7 +126,7 @@ async def cast_community_vote(
 
 
 @router.get("/{market_id}/community-votes")
-async def list_community_votes(
+def list_community_votes(
     market_id: str,
     anon: AnonymousDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
