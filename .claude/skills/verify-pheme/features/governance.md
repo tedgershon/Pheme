@@ -41,6 +41,7 @@ for which states and viewers apply.
   `frontend/src/lib/resolution-stage.ts` (the one reading of a market's
   stage and deadline, shared by Home, `/resolutions` and the market page),
   `frontend/src/lib/use-resolution-countdown.ts`,
+  `frontend/src/lib/use-dispute-voting.ts` (reconciles eligibility and vote totals),
   `frontend/src/components/admin-dispute-submissions.tsx`,
   `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
   `frontend/src/lib/query/queries/markets.ts` (resolution reads),
@@ -63,6 +64,7 @@ for which states and viewers apply.
   src/lib/__tests__/dispute-submissions.test.ts
   src/lib/__tests__/resolution-stage.test.ts
   src/__tests__/resolution-card.test.tsx
+  src/__tests__/market-query-states.test.ts
   src/__tests__/market-backroll.test.ts`.
 - **Beyond 1,000 rows.** `supabase/tests/complete_totals.sql` checks tallies,
   participants, platform statistics and rankings on more rows than the API
@@ -84,6 +86,9 @@ for which states and viewers apply.
 
 ## Gotchas
 
+- The dispute card refresh test in `e2e/resolutions/stages.spec.ts` replays
+  the tally from before a real vote once. Eligibility and the next tally use
+  the live API. The component tests cover both response orders on both screens.
 - Closing a market fills `resolution_window_end` in SQL, so a proposal carries
   an old community window beside its later `dispute_deadline`. A card reads the
   stage from `status` and `proposed_outcome` (`resolutionStage`), never from

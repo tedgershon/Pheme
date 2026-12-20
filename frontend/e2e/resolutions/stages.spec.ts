@@ -196,6 +196,38 @@ test("a disputed card counts to the voting deadline and lets an eligible voter v
   expect(feeds).toContain(`POST /api/markets/${market.id}/dispute/vote`);
 });
 
+test("a dispute card refreshes counts that predate the caller's vote", async ({
+  page,
+  signInAs,
+  marketIn,
+  apiAs,
+}) => {
+  const market = await marketIn("disputed", { disputer: "super_admin" });
+  const path = `/api/markets/${market.id}/dispute`;
+  const before = await apiAs("user", "GET", `${path}/votes/tally`);
+  expect(before.body).toEqual({ yes: 0, no: 0, vote: null });
+  const vote = await apiAs("user", "POST", `${path}/vote`, { vote: "NO" });
+  expect(vote.status).toBe(200);
+
+  await signInAs("user");
+  // Replay the earlier snapshot once. Eligibility and the retry read the live vote.
+  await page.route(
+    `**${path}/votes/tally`,
+    (route) => route.fulfill({ json: before.body }),
+    { times: 1 },
+  );
+  const feeds = watchVoteFeeds(page, market);
+  await page.goto("/resolutions");
+  const card = cardFor(page, market);
+  await expect(card.getByText(/You voted No/)).toBeVisible();
+  await expect(
+    card.getByRole("img", { name: "0 Yes votes, 1 No votes" }),
+  ).toBeVisible();
+  expect(
+    feeds.filter((feed) => feed === `GET ${path}/votes/tally`),
+  ).toHaveLength(2);
+});
+
 test("a disputed card shows the tally and withholds voting from a refunded bettor", async ({
   page,
   signInAs,
