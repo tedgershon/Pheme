@@ -149,6 +149,75 @@ their local failure handlers capture the signed-in user with the event.
 Anonymous reads remain public. A rejected bearer returns 401 so the browser can refresh its session. An Auth service failure is a
 reported `503 INTERNAL_ERROR` on public and protected routes alike.
 
+### Database error reasons
+
+A stored function that refuses a request for an expected domain reason says
+which one in a machine field, so a router never reads the message. A function
+raises each expected refusal as:
+
+```sql
+RAISE EXCEPTION 'Insufficient balance'
+    USING DETAIL = 'pheme.reason=bet.insufficient_balance';
+```
+
+- The SQLSTATE stays the default `P0001`. The reason is `pheme.reason=` plus
+  `<domain>.<reason>` in lowercase letters, digits and underscores; PostgREST
+  returns it as the error's `details`.
+- The prose is for logs and may be reworded in a later migration without
+  changing any response. Do not add a router branch on message text, a
+  substring or `str(exc)`.
+- A reason is append-only: once released it is never renamed or given a second
+  meaning. A reason carries no user, balance or other private data.
+- A router reads it with `rpc_reason(exc)` from
+  [rpc_errors.py](../backend/rpc_errors.py), which accepts only a `P0001` error
+  whose details match the grammar exactly, and maps each reason it expects to an
+  `AppError`. Anything else (no reason, a reason the route does not map, a
+  constraint or connection error, or prose that merely resembles a refusal)
+  returns `INTERNAL_ERROR` with the error captured, so a database change that
+  breaks the mapping is reported rather than silently mislabelled.
+- Each function's reasons are checked against the real function in a SQL test
+  under [supabase/tests/](../supabase/tests/), which also fails when a `RAISE
+  EXCEPTION` has no reason, and in pytest through the HTTP response.
+
+Rollout: apply the migration first, then deploy the backend. The migration keeps
+the SQLSTATE and message, so the previous backend keeps working against it. A
+backend deployed before its migration answers every refusal of that function
+with `INTERNAL_ERROR` and reports it, until the migration is applied; no
+balance changes, because the function refused. Rolling the backend back is
+safe at any time. #211's generated table above still lists each
+`ErrorCode` and status: that scan reads literal `AppError` calls, so keep the
+status, code and message literal in the `if reason == ...` branch.
+
+`place_bet` is the pilot
+([20261219000000](../supabase/migrations/20261219000000_bet_error_reasons.sql)):
+
+| Reason | Status and `ErrorCode` |
+| --- | --- |
+| `bet.invalid_amount` | 400 `BET_INVALID_AMOUNT` |
+| `bet.market_not_found`, `bet.user_not_found` | 404 `NOT_FOUND` |
+| `bet.market_not_binary` | 400 `MULTICHOICE_DISABLED` (not reported) |
+| `bet.creator_restricted` | 403 `BET_CREATOR_RESTRICTED` |
+| `bet.market_not_open` | 409 `MARKET_NOT_OPEN` |
+| `bet.market_closed` | 409 `MARKET_CLOSE_DATE_PASSED` |
+| `bet.insufficient_balance` | 409 `BET_INSUFFICIENT_BALANCE` |
+| `bet.invalid_side` | none: `PlaceBetRequest` accepts only YES and NO, so it is an internal failure if it ever arrives |
+
+The request schema also refuses a bet amount that is not a finite number above
+zero (`NaN`, `Infinity`, zero, negatives and amounts that overflow a float)
+with a 422 `VALIDATION_FAILED` field error on `body.amount` before any database
+call. Positive fractions remain valid; the balance change stays in
+`place_bet`.
+
+Routers that still branch on message text, to move to reasons one RPC at a
+time in the same way:
+
+| Router | RPC |
+| --- | --- |
+| `routers/admin.py` | `admin_backroll_market`, `admin_resolve_market`, `review_market`, `admin_propose_resolution`, and the dashboard reads in `_dashboard_rpc` |
+| `routers/auth.py` | `claim_daily_tartan_coins`; the username-taken branch matches the `profiles_username_key` constraint name in a `23505` message |
+| `routers/markets.py` | `propose_resolution`, `file_dispute` (matches `str(exc)` without checking the SQLSTATE), `cast_dispute_vote` |
+| `routers/resolution.py` | `cast_community_vote` |
+
 ### Contact form delivery
 
 `POST /api/contact` sends the operator a notification through SMTP
@@ -242,7 +311,7 @@ context.
 From `backend/`, run:
 
 ```sh
-pytest tests/test_error_envelope.py tests/test_market_errors.py tests/test_rpc_error_handling.py tests/test_remaining_router_errors.py tests/test_authorization_inventory.py tests/test_sentry_capture.py
+pytest tests/test_error_envelope.py tests/test_market_errors.py tests/test_rpc_error_handling.py tests/test_remaining_router_errors.py tests/test_bet_error_reasons.py tests/test_authorization_inventory.py tests/test_sentry_capture.py
 ```
 
 The `sentry_events` fixture builds the SDK client from the production

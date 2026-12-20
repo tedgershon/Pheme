@@ -20,9 +20,14 @@ FAR_FUTURE = "2099-01-01T00:00:00+00:00"
 CLAIM_CAP = 5000
 
 
-def sql_error(message, code="P0001"):
-    """The error PostgREST raises for RAISE EXCEPTION (P0001) or a constraint."""
-    return APIError({"code": code, "message": message, "details": None, "hint": None})
+def sql_error(message, code="P0001", reason=None):
+    """The error PostgREST raises for RAISE EXCEPTION (P0001) or a constraint.
+
+    A function migrated to machine-readable reasons (docs/OBSERVABILITY.md) also
+    attaches `pheme.reason=<reason>` as the error's details.
+    """
+    details = f"pheme.reason={reason}" if reason else None
+    return APIError({"code": code, "message": message, "details": details, "hint": None})
 
 
 def _find(db, table, **where):
@@ -41,18 +46,21 @@ def _past(value):
 
 
 def place_bet(db, p):
+    # Reasons: supabase/migrations/20261219000000_bet_error_reasons.sql.
     if p["p_amount"] <= 0:
-        raise sql_error("Bet amount must be positive")
-    market = _market(db, p["p_market_id"])
+        raise sql_error("Bet amount must be positive", reason="bet.invalid_amount")
+    market = _find(db, "markets", id=p["p_market_id"])
+    if market is None:
+        raise sql_error("Market not found", reason="bet.market_not_found")
     if market.get("market_type", "binary") != "binary":
-        raise sql_error("Only binary YES/NO markets are supported.")
+        raise sql_error("Only binary YES/NO markets are supported.", reason="bet.market_not_binary")
     if p["p_user_id"] == market["creator_id"]:
-        raise sql_error("Market creators cannot place bets on their own markets")
+        raise sql_error("Market creators cannot place bets on their own markets", reason="bet.creator_restricted")
     if market["status"] != "open":
-        raise sql_error("Market is not open for betting")
+        raise sql_error("Market is not open for betting", reason="bet.market_not_open")
     balance = _find(db, "profiles", id=p["p_user_id"])["tartan_coin_balance"]
     if balance < p["p_amount"]:
-        raise sql_error("Insufficient balance")
+        raise sql_error("Insufficient balance", reason="bet.insufficient_balance")
     return {"bet_id": str(uuid4()), "new_balance": balance - p["p_amount"]}
 
 

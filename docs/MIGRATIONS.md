@@ -21,6 +21,7 @@ Supabase records timestamp versions in `supabase_migrations.schema_migrations`.
 | `20261206000000` | Adds the admin dashboard queue and activity aggregates used by #175. |
 | `20261206000100` | Adds the overdue creator follow-up queue, admin proposal attribution and the proposal function. Deploy this migration before the backend and dashboard for #176. |
 | `20261209000000` | Adds the service-only `admin_list_users` function and an index on the lowercased Andrew ID for the Manage User Roles directory (#161). Changes no data. Deploy it before the backend, whose `GET /api/admin/users` calls it. |
+| `20261219000000` | Replaces `place_bet` so every refusal carries a machine-readable `pheme.reason=bet.*` detail (#223). SQLSTATE, messages, checks and balance changes are unchanged. Apply it before the backend that maps the reasons; the previous backend keeps working against it. Contract: [OBSERVABILITY.md](OBSERVABILITY.md#database-error-reasons). Changes no data. |
 
 Deploy the backend with `GET /api/rewards/badges` before the leaderboard frontend that uses it. The catalog endpoint works with either set of tier names, so the badge rename migration can run independently.
 
@@ -238,6 +239,11 @@ CI runs `python scripts/db/test_migrations.py` too.
   version to check how existing rows carry over.
 - **Transactions:** balances, the ledger, settlement, privileges and
   concurrent requests are exercised in the database itself.
+- **Error reasons:** `supabase/tests/bet_error_reasons.sql` raises each
+  `place_bet` refusal and checks its SQLSTATE, message and `pheme.reason=`
+  detail, and fails when a `RAISE EXCEPTION` in the function has no reason.
+  A new domain refusal follows the
+  [database error reason contract](OBSERVABILITY.md#database-error-reasons).
 - **Settlement replay:** one settlement from the bounded model
   (`scripts/formal/settlement_trace.json`) runs step by step in separate
   sessions with real lock waits, and must match the model after each step
