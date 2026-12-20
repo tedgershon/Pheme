@@ -243,7 +243,10 @@ class ScenarioTests(unittest.TestCase):
         # Earlier versions of the local helper wrote it; the backend ignores it.
         old = custom_backend().replace(
             b"supabase_service_role_key=",
-            b"supabase_jwt_secret=dummy-old-jwt-secret\nsupabase_service_role_key=",
+            b"supabase_jwt_secret=dummy-old-jwt-secret\n"
+            b"export SUPABASE_JWT_SECRET=duplicate\n"
+            b"  export\tSupabase_Jwt_Secret = mixed-case\n"
+            b"supabase_service_role_key=",
         )
         for step in (self.local, self.hosted):
             with self.subTest(step.__name__):

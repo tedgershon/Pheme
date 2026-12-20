@@ -115,10 +115,11 @@ def apply_updates(text: str, updates: dict[str, str | None]) -> str:
     A value of None deletes the key's lines instead.
     """
     for key, value in updates.items():
-        pattern = _ASSIGNMENT.format(key=re.escape(key))
         if value is None:
+            pattern = _ASSIGNMENT.format(key=r"(?:export[ \t]+)?" + re.escape(key))
             text = re.sub(pattern + r"\n?", "", text)
             continue
+        pattern = _ASSIGNMENT.format(key=re.escape(key))
         line = f"{key}={value}"
         if re.search(pattern, text):
             text = re.sub(pattern, lambda _, replacement=line: replacement, text)
