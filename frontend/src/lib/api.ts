@@ -13,6 +13,7 @@ import type {
   BackrollResponse,
   BadgeDefinition,
   Bet,
+  CallerVoteTally,
   CastVoteRequest,
   CastVoteResponse,
   ClaimDailyResponse,
@@ -48,7 +49,6 @@ import type {
   UserBadge,
   UserDirectoryPage,
   UserProfile,
-  VoteTally,
   WeeklyLeaderboardResponse,
   WinStreakEntry,
 } from "./types";
@@ -535,7 +535,7 @@ export function castDisputeVote(
 export function getDisputeVoteTally(
   marketId: string,
   opts?: FetchOpts,
-): Promise<VoteTally> {
+): Promise<CallerVoteTally> {
   return apiFetch(`/api/markets/${marketId}/dispute/votes/tally`, {
     signal: opts?.signal,
   });
@@ -558,7 +558,7 @@ export function castCommunityVote(
 export function getCommunityVoteTally(
   marketId: string,
   opts?: FetchOpts,
-): Promise<VoteTally> {
+): Promise<CallerVoteTally> {
   return apiFetch(`/api/markets/${marketId}/community-votes/tally`, {
     signal: opts?.signal,
   });

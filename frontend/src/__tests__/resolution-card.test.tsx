@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PendingResolutionList } from "@/components/pending-resolution-list";
 import { ResolutionCard } from "@/components/resolution-card";
 import { queryKeys } from "@/lib/query/keys";
-import type { Market, VoteTally } from "@/lib/types";
+import type { CallerVoteTally, Market } from "@/lib/types";
 
 const HOUR = 3_600_000;
 const iso = (hours: number) =>
@@ -30,7 +30,7 @@ function render(
   m: Market,
   userId: string,
   isDemo = false,
-  tally: VoteTally = { yes: 0, no: 0, vote: null },
+  tally: CallerVoteTally = { yes: 0, no: 0, vote: null },
 ) {
   const client = new QueryClient();
   client.setQueryData(queryKeys.communityVotes(m.id), tally);

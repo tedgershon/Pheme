@@ -482,10 +482,8 @@ export interface CastVoteResponse {
   selected_outcome: BetSide;
 }
 
-/** Every vote on a dispute or community resolution, counted by the API. */
-export interface VoteTally {
-  yes: number;
-  no: number;
+/** Every vote on a dispute or community resolution, with the caller's own. */
+export interface CallerVoteTally extends VoteTally {
   /** The signed-in caller's own vote; null without one, and for guests. */
   vote: BetSide | null;
 }
