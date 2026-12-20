@@ -1,9 +1,11 @@
 // A profile save must not make the account look able to claim (#183). The
-// PATCH /api/auth/profile response carries schema defaults for the claim
-// fields (claimed_today false, claim_eligible true, claim_amount 1000); before
-// the fix the client cached them and the first-visit prompt opened with
-// "0 Tartan Coins are ready". Here the response always carries those
-// defaults, and the account refetch that follows the save is held open.
+// PATCH /api/auth/profile response once carried schema defaults for the claim
+// fields (claimed_today false, claim_eligible true, claim_amount 1000); the
+// client cached them and the first-visit prompt opened with "0 Tartan Coins
+// are ready". Saves now return only the stored profile (#222), and the API
+// test at the end checks that payload. The browser tests still force the old
+// defaults into every response, so the client stays safe if a server sends
+// them, and hold the account refetch that follows the save open.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
@@ -130,3 +132,79 @@ test("an eligible first visit prompts once, and a later profile save does not re
     });
   }
 });
+
+const STORED_FIELDS = [
+  "andrew_id",
+  "avatar_url",
+  "created_at",
+  "display_name",
+  "equipped_badges",
+  "id",
+  "role",
+  "username",
+  "username_confirmed",
+];
+const COMPUTED_FIELDS = [
+  "above_cap",
+  "claim_amount",
+  "claim_eligible",
+  "claimed_today",
+  "current_streak",
+  "longest_streak",
+  "tartan_coin_balance",
+];
+
+function pick(body: Record<string, unknown>, fields: string[]) {
+  return Object.fromEntries(fields.map((field) => [field, body[field]]));
+}
+
+for (const account of [
+  { name: "claimed today", balance: 500, claim: true },
+  { name: "at the 5,000 cap", balance: 5_000, claim: false },
+]) {
+  test(`both profile saves return the stored profile and leave the account ${account.name} unchanged`, async ({
+    apiAs,
+    setBalance,
+    resetDailyClaim,
+  }) => {
+    await resetDailyClaim("user");
+    await setBalance("user", account.balance);
+    if (account.claim) {
+      expect(
+        (await apiAs("user", "POST", "/api/auth/claim-daily")).status,
+      ).toBe(200);
+    }
+    const before = (await apiAs("user", "GET", "/api/auth/me")).body;
+    expect(Object.keys(before).sort()).toEqual(
+      [...STORED_FIELDS, ...COMPUTED_FIELDS].sort(),
+    );
+    try {
+      const patched = await apiAs("user", "PATCH", "/api/auth/profile", {
+        display_name: "Save Contract",
+      });
+      expect(patched.status).toBe(200);
+      expect(Object.keys(patched.body).sort()).toEqual(STORED_FIELDS);
+      expect(patched.body.display_name).toBe("Save Contract");
+      expect(patched.body.andrew_id).toBe(before.andrew_id);
+
+      // The first sign-in route, saving the unchanged username.
+      const created = await apiAs("user", "POST", "/api/auth/profile", {
+        username: before.username,
+        display_name: "Save Contract",
+      });
+      expect(created.status).toBe(201);
+      expect(Object.keys(created.body).sort()).toEqual(STORED_FIELDS);
+      expect(created.body.username_confirmed).toBe(true);
+
+      const after = (await apiAs("user", "GET", "/api/auth/me")).body;
+      expect(after.display_name).toBe("Save Contract");
+      expect(pick(after, COMPUTED_FIELDS)).toEqual(
+        pick(before, COMPUTED_FIELDS),
+      );
+    } finally {
+      await apiAs("user", "PATCH", "/api/auth/profile", {
+        display_name: before.display_name,
+      });
+    }
+  });
+}

@@ -17,7 +17,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   navigation and a reopened tab, the banner's manual reopen, and its return
   after Eastern midnight in a browser outside Eastern time. `claim-states.spec.ts`:
   what each balance offers, the view after a claim and the disabled states.
-  `profile-save.spec.ts`: a profile save never opens it. Which Eastern date is
+  `profile-save.spec.ts`: a profile save never opens it, and, through the live
+  API, both save routes return only the stored profile while `GET /auth/me`
+  keeps reporting a claimed or capped account (#222). Which Eastern date is
   stored, and when it rolls over, is checked in
   `src/lib/__tests__/first-visit-today.test.ts`.
 - `resolutions/`: a proposal's deadline, concern link and zero community-vote
