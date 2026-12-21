@@ -257,6 +257,7 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
     await expect(booth.getByText("Saving...")).toBeVisible();
     await expect(booth).toBeDisabled();
     await expect(booth).toBeFocused();
+    await expect(booth).toHaveAttribute("aria-pressed", "true");
   } finally {
     releaseSave();
   }
@@ -329,6 +330,34 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   );
 
   await page.goto("/rewards");
+  await expect(booth).toHaveAttribute("aria-pressed", "true");
+  let releaseFailure!: () => void;
+  const failureGate = new Promise<void>((resolve) => {
+    releaseFailure = resolve;
+  });
+  await page.route(
+    "**/api/auth/profile",
+    async (route) => {
+      await failureGate;
+      await route.fulfill({ status: 503, json: {} });
+    },
+    { times: 1 },
+  );
+  try {
+    await trendSetter.press("Enter");
+    await expect(trendSetter).toBeDisabled();
+    await expect(trendSetter).toHaveAttribute("aria-pressed", "true");
+    await expect(booth).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    releaseFailure();
+  }
+  await expect(trendSetter).toBeEnabled();
+  await expect(trendSetter).toHaveAttribute("aria-pressed", "false");
+  await expect(booth).toHaveAttribute("aria-pressed", "true");
+  const afterFailure = await apiAs("user", "GET", "/api/auth/me");
+  expect(afterFailure.status).toBe(200);
+  expect(afterFailure.body.equipped_badges).toEqual(entry?.equipped_badges);
+
   await booth.press("Space");
   await expect(booth.locator("svg.lucide-circle-plus")).toBeVisible();
   await expect(booth).toHaveAttribute("aria-pressed", "false");
