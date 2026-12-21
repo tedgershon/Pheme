@@ -41,6 +41,7 @@ import type {
   PlaceBetResponse,
   PointsEntry,
   ProfileSaveResult,
+  ProfileUpdateResult,
   RankingPeriod,
   ResolveMarketRequest,
   ResolveMarketResponse,
@@ -371,7 +372,7 @@ export function updateProfile(body: {
   display_name?: string | null;
   equipped_badges?: EquippedBadgesMap;
   avatar_url?: string | null;
-}): Promise<ProfileSaveResult> {
+}): Promise<ProfileUpdateResult> {
   return apiFetch("/api/auth/profile", {
     method: "PATCH",
     body: JSON.stringify(body),
@@ -394,10 +395,15 @@ export function avatarStore(userId: string): PhotoStore {
   });
 
   return {
-    async list() {
-      const { data, error } = await bucket().list(userId);
-      if (error) throw error;
-      return (data ?? []).map((file) => stored(`${userId}/${file.name}`));
+    pathOf(url) {
+      const folder = stored(`${userId}/`).url;
+      if (!url.startsWith(folder)) return null;
+      try {
+        const name = decodeURI(url.slice(folder.length));
+        return name && !name.includes("/") ? `${userId}/${name}` : null;
+      } catch {
+        return null;
+      }
     },
     async upload(file) {
       if (!file.type.startsWith("image/")) {

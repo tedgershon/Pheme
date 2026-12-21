@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const bucket = vi.hoisted(() => ({
-  list: vi.fn(),
   upload: vi.fn(),
   remove: vi.fn(),
+  // As storage-js builds it: the URL-encoded path under the bucket.
   getPublicUrl: vi.fn((path: string) => ({
-    data: { publicUrl: `https://cdn.test/avatars/${path}` },
+    data: { publicUrl: encodeURI(`https://cdn.test/avatars/${path}`) },
   })),
 }));
 const from = vi.hoisted(() => vi.fn(() => bucket));
@@ -27,24 +27,28 @@ describe("avatarStore", () => {
     bucket.remove.mockResolvedValue({ data: [], error: null });
   });
 
-  it("lists the user's folder with each file's public URL", async () => {
-    bucket.list.mockResolvedValue({
-      data: [{ name: "avatar.png" }, { name: "avatar-0a1b.jpg" }],
-      error: null,
-    });
+  it("finds the file a saved photo URL names, only in the user's own folder", () => {
+    const store = avatarStore(USER);
+    const folder = `https://cdn.test/avatars/${USER}`;
 
-    await expect(avatarStore(USER).list()).resolves.toEqual([
-      {
-        path: `${USER}/avatar.png`,
-        url: `https://cdn.test/avatars/${USER}/avatar.png`,
-      },
-      {
-        path: `${USER}/avatar-0a1b.jpg`,
-        url: `https://cdn.test/avatars/${USER}/avatar-0a1b.jpg`,
-      },
-    ]);
+    expect(store.pathOf(`${folder}/avatar-0a1b.jpg`)).toBe(
+      `${USER}/avatar-0a1b.jpg`,
+    );
+    // The fixed name photos had before #228.
+    expect(store.pathOf(`${folder}/avatar.png`)).toBe(`${USER}/avatar.png`);
+    expect(store.pathOf(`${folder}/avatar-0a1b.my%20photo`)).toBe(
+      `${USER}/avatar-0a1b.my photo`,
+    );
     expect(from).toHaveBeenCalledWith("avatars");
-    expect(bucket.list).toHaveBeenCalledWith(USER);
+    for (const other of [
+      "https://cdn.test/avatars/someone-else/avatar-0a1b.png",
+      `${folder}/nested/avatar.png`,
+      `${folder}/`,
+      `${folder}/%E0%A4%A`,
+      "https://lh3.googleusercontent.com/a/photo",
+    ]) {
+      expect(store.pathOf(other), other).toBeNull();
+    }
   });
 
   it("uploads each photo to a new path and never over an existing file", async () => {

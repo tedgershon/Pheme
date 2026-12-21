@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -17,11 +18,17 @@ import {
   MAX_PROFILE_AVATAR_BYTES,
   parseApiError,
 } from "@/lib/api";
-import { type PhotoChange, saveProfileWithPhoto } from "@/lib/profile-photo";
+import {
+  leftoverPhotos,
+  type PhotoChange,
+  saveProfileWithPhoto,
+} from "@/lib/profile-photo";
 import { primaryName } from "@/lib/public-name";
+import { queryKeys } from "@/lib/query/keys";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
+import type { UserProfile } from "@/lib/types";
 import {
   DISPLAY_NAME_TOO_LONG,
   isDisplayNameRuleMessage,
@@ -35,6 +42,7 @@ import { cn } from "@/lib/utils";
 export default function EditProfilePage() {
   const { isDemo } = useSession();
   const { user } = useMe();
+  const qc = useQueryClient();
   const updateProfile = useUpdateProfile();
 
   const [username, setUsername] = useState(user.username);
@@ -50,8 +58,9 @@ export default function EditProfilePage() {
   );
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [removingAvatar, setRemovingAvatar] = useState(false);
-  // Photo files a save replaced but could not delete; the next save retries.
-  const [leftoverPhotos, setLeftoverPhotos] = useState<string[]>([]);
+  // Photo files no profile names that could not be deleted yet; Save Changes
+  // retries them, so it stays available while any remain.
+  const [undeleted, setUndeleted] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -64,6 +73,11 @@ export default function EditProfilePage() {
       return () => URL.revokeObjectURL(avatarPreview);
     }
   }, [avatarPreview]);
+
+  // Files an earlier visit could not delete are kept in this browser.
+  useEffect(() => {
+    setUndeleted(leftoverPhotos.read(user.id));
+  }, [user.id]);
 
   if (isDemo) {
     return (
@@ -141,27 +155,25 @@ export default function EditProfilePage() {
           : { kind: "keep" };
 
       // A rejected save leaves the saved photo and its file as they were.
-      const { leftover } = await saveProfileWithPhoto({
+      // Files from another tab's failed deletions are retried here too.
+      const outcome = await saveProfileWithPhoto({
         fields,
         photo,
-        leftover: leftoverPhotos,
+        leftover: [...new Set([...undeleted, ...leftoverPhotos.read(user.id)])],
         store: avatarStore(user.id),
         save: (updates) => updateProfile.mutateAsync(updates),
+        savedPhoto: () =>
+          qc.getQueryData<UserProfile>(queryKeys.me)?.avatar_url ?? null,
       });
+      leftoverPhotos.write(user.id, outcome.leftover);
+      setUndeleted(outcome.leftover);
+      if (!outcome.saved) throw outcome.error;
 
       setAvatarFile(null);
       setRemovingAvatar(false);
-      setLeftoverPhotos(leftover);
       setUsername(normalizedUsername);
       setDisplayName(normalizedDisplayName ?? "");
-      setMessage(
-        leftover.length > 0
-          ? {
-              type: "error",
-              text: "Profile updated, but your previous photo could not be deleted. Select Save Changes to try again.",
-            }
-          : { type: "success", text: "Profile updated!" },
-      );
+      setMessage({ type: "success", text: "Profile updated!" });
     } catch (err) {
       console.error("Profile save error:", err);
       const { code, message } = parseApiError(err, "Failed to update profile.");
@@ -282,6 +294,13 @@ export default function EditProfilePage() {
             </p>
           )}
 
+          {undeleted.length > 0 && (
+            <output className="block text-sm text-destructive">
+              A photo you no longer use could not be deleted. Select Save
+              Changes to try again.
+            </output>
+          )}
+
           <button
             type="button"
             onClick={handleSave}
@@ -289,6 +308,7 @@ export default function EditProfilePage() {
               saving ||
               (!avatarFile &&
                 !removingAvatar &&
+                undeleted.length === 0 &&
                 normalizeUsername(username) === user.username &&
                 normalizeDisplayName(displayName) === user.display_name)
             }

@@ -231,3 +231,79 @@ test("a rejected photo save keeps the saved photo and its file; the retry replac
     if (leftover.length > 0) await folder.remove(leftover);
   }
 });
+
+// A removed photo whose file cannot be deleted stays public, so the editor
+// keeps that file and lets Save Changes retry it with nothing else to save,
+// also after leaving the page (#228, #65).
+test("a photo file that could not be deleted is deleted by a later Save Changes", async ({
+  page,
+  signInAs,
+  apiAs,
+}) => {
+  const original = (await apiAs("user", "GET", "/api/auth/me")).body;
+  const folder = serviceClient().storage.from("avatars");
+  const stored = async () => {
+    const { data, error } = await folder.list(original.id);
+    if (error) throw error;
+    return (data ?? []).map((file) => file.name).sort();
+  };
+  await signInAs("user");
+  try {
+    await page.goto("/profile/edit");
+    const save = page.getByRole("button", { name: "Save Changes" });
+    const undeleted = page.getByRole("status").filter({
+      hasText: "A photo you no longer use could not be deleted.",
+    });
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Upload profile photo" }).click();
+    await (await chooser).setFiles(
+      path.join(REPO_ROOT, "frontend/public/assets/miami-badge.png"),
+    );
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    const [photo] = await stored();
+    expect(photo).toMatch(/^avatar-[0-9a-f]+\.png$/);
+
+    // Storage refuses the first deletion of a file in the bucket.
+    let refused = 0;
+    await page.route(/\/storage\/v1\/object\/avatars$/, async (route) => {
+      if (route.request().method() !== "DELETE" || refused > 0) {
+        return route.fallback();
+      }
+      refused += 1;
+      await route.fulfill({
+        status: 500,
+        json: { statusCode: "500", error: "Internal", message: "unavailable" },
+      });
+    });
+    await page.getByRole("button", { name: "Remove photo" }).click();
+    await save.click();
+    await expect.poll(() => refused).toBe(1);
+    // With nothing else to save, Save Changes is the retry.
+    await expect(save).toBeEnabled();
+    await expect(undeleted).toBeVisible();
+    // The profile save stands; the file is still stored and public.
+    expect(
+      (await apiAs("user", "GET", "/api/auth/me")).body.avatar_url,
+    ).toBeNull();
+    expect(await stored()).toEqual([photo]);
+
+    // Leaving the editor keeps the file to delete.
+    await page.goto("/profile");
+    await page.goto("/profile/edit");
+    await expect(undeleted).toBeVisible();
+    await expect(save).toBeEnabled();
+
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    await expect(undeleted).toHaveCount(0);
+    expect(await stored()).toEqual([]);
+    await expect(save).toBeDisabled();
+  } finally {
+    await apiAs("user", "PATCH", "/api/auth/profile", {
+      avatar_url: original.avatar_url,
+    });
+    const leftover = (await stored()).map((name) => `${original.id}/${name}`);
+    if (leftover.length > 0) await folder.remove(leftover);
+  }
+});

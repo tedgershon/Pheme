@@ -38,7 +38,8 @@ Preconditions: baseline from the [index](README.md).
   (profile save and setup, which copies only the saved profile fields into
   the cached account), `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`
   (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
-  profile save returns); role preview:
+  profile save returns, `ProfileUpdateResult` the `PATCH` result with the
+  photo it replaced); role preview:
   `frontend/src/components/role-preview-bar.tsx`,
   `frontend/src/components/role-preview-toggle.tsx`,
   `frontend/src/lib/role-preview.ts`; navigation:
@@ -56,7 +57,7 @@ Preconditions: baseline from the [index](README.md).
   tests/test_route_coverage.py tests/test_authorization_inventory.py
   tests/test_request_identity.py tests/test_event_loop.py
   tests/test_admin_user_directory.py tests/test_username_terms.py
-  tests/test_profile_save_contract.py`. From
+  tests/test_profile_save_contract.py tests/test_profile_photo_save.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/role-preview.test.ts
@@ -74,8 +75,9 @@ Preconditions: baseline from the [index](README.md).
   and disappears after `signOut` and a reload; `apiAs("admin", "GET",
   "/api/auth/me")` returns `role: "admin"` and the anonymous call returns 401.
   A `PATCH` or `POST` to `/api/auth/profile` returns the stored profile only,
-  with no wallet, claim or streak field, and a `GET /api/auth/me` after it
-  reports the account as before. A photo save that the API refuses leaves `avatar_url` and the files in `avatars/<user id>/` as they were, and its retry stores one new file (`e2e/profile/editor.spec.ts`).
+  with no wallet, claim or streak field (a `PATCH` also names the photo it
+  replaced in `replaced_avatar_url`), and a `GET /api/auth/me` after it
+  reports the account as before. A photo save that the API refuses leaves `avatar_url` and the files in `avatars/<user id>/` as they were, and its retry stores one new file; a photo file Storage refuses to delete is deleted by a later Save Changes (`e2e/profile/editor.spec.ts`).
 
 ## Gotchas
 

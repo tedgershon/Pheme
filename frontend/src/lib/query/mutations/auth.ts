@@ -8,6 +8,7 @@ import * as api from "@/lib/api";
 import type {
   CreateProfileRequest,
   ProfileSaveResult,
+  ProfileUpdateResult,
   UserProfile,
 } from "@/lib/types";
 import {
@@ -108,7 +109,7 @@ export function updateProfileOptions(qc: QueryClient) {
       me: await beginCacheWrite<UserProfile>(qc, queryKeys.me, () => body),
     }),
     onSuccess: (
-      updated: ProfileSaveResult,
+      updated: ProfileUpdateResult,
       body: ProfileUpdate,
       ctx: AccountWrite | undefined,
     ) => {

@@ -96,7 +96,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   and photo saves, recent positions, and badge selection, retry and removal.
   A photo save the API refuses (#228) leaves the saved photo and the stored
   files as they were, and its retry stores one new file or removes them all.
-  Overlaps with other saves and failed deletions are in
+  A removed photo whose file Storage refuses to delete keeps Save Changes
+  available, also after leaving the editor, and the next Save Changes deletes
+  it. Overlaps with saves in other tabs are in
   `src/lib/__tests__/profile-photo.test.ts`.
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default
   after clearing a lower-tier selection, and badges on regular and pinned

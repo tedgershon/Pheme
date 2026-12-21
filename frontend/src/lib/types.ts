@@ -58,6 +58,15 @@ export interface UserProfile extends ProfileIdentity {
  */
 export type ProfileSaveResult = ProfileIdentity;
 
+/**
+ * What PATCH /auth/profile returns: the stored profile, and the photo the save
+ * replaced (null when it left the photo as it was). Overlapping saves each
+ * report the photo they replaced, so the caller deletes that file (#228).
+ */
+export type ProfileUpdateResult = ProfileSaveResult & {
+  replaced_avatar_url: string | null;
+};
+
 export interface AdminStats {
   total_users: number;
   users_by_role: Record<string, number>;
