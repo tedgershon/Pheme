@@ -61,6 +61,22 @@ disjoint, such as a backend-only task and a frontend-only task.
    commit and PR formatting and [section 8](CONTRIBUTING.md#8-maintainer-review-and-merge)
    for maintainer reviews, required checks and the squash message.
 
+## Implementation scope and simplicity
+
+- Make the smallest maintainable change that meets the acceptance criteria.
+  Reuse existing utilities, types, fixtures and test infrastructure.
+- Avoid speculative abstractions, compatibility wrappers with no production
+  callers and unrelated defensive hardening.
+- Add focused tests for distinct regressions. Test computed rules in unit
+  tests and reserve browser tests for behavior that needs a browser. Follow
+  [the testing guidance](CONTRIBUTING.md#5-local-checks).
+- Run exhaustive checks during development when useful. Commit the cases
+  that protect distinct behavior or satisfy explicit coverage requirements.
+- Before opening a PR, review the full diff and remove anything unnecessary
+  while preserving correctness and required coverage.
+- If a small bug fix adds more than 200 lines, explain why in the PR
+  description. This threshold prompts review and imposes no size limit.
+
 ## Rules
 
 See CONTRIBUTING.md section 4. The short version: resolution always goes
