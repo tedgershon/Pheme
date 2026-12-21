@@ -33,7 +33,7 @@ Preconditions: baseline from the [index](README.md).
   `frontend/src/components/profile-name-fields.tsx`,
   `frontend/src/components/username-setup.tsx`,
   `frontend/src/components/visibility-pill.tsx`,
-  `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/public-name.ts`,
+  `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/profile-photo.ts` (the order of photo uploads, the save and deletions), `frontend/src/lib/public-name.ts`,
   `frontend/src/lib/username.ts`, `frontend/src/lib/query/mutations/auth.ts`
   (profile save and setup, which copies only the saved profile fields into
   the cached account), `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`
@@ -60,7 +60,7 @@ Preconditions: baseline from the [index](README.md).
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/role-preview.test.ts
-  src/lib/__tests__/profile-save-cache.test.ts`.
+  src/lib/__tests__/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts src/lib/__tests__/profile-photo.test.ts src/lib/__tests__/avatar.test.ts`.
 - **SQL.** `supabase/tests/signup_exceptions.sql`,
   `supabase/tests/admin_user_directory.sql`,
   `supabase/tests/private_andrew_ids.sql` through the migration harness.
@@ -75,7 +75,7 @@ Preconditions: baseline from the [index](README.md).
   "/api/auth/me")` returns `role: "admin"` and the anonymous call returns 401.
   A `PATCH` or `POST` to `/api/auth/profile` returns the stored profile only,
   with no wallet, claim or streak field, and a `GET /api/auth/me` after it
-  reports the account as before.
+  reports the account as before. A photo save that the API refuses leaves `avatar_url` and the files in `avatars/<user id>/` as they were, and its retry stores one new file (`e2e/profile/editor.spec.ts`).
 
 ## Gotchas
 
