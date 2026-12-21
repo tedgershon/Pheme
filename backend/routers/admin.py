@@ -38,6 +38,7 @@ from schemas.market import (
     ResolveMarketRequest,
     ResolveMarketResponse,
     ReviewMarketRequest,
+    ReviewMarketResponse,
 )
 from services.market_state_machine import (
     ID_BATCH_SIZE,
@@ -569,7 +570,8 @@ def list_markets_for_review(
     }
 
 
-@router.post("/markets/{market_id}/review", responses=error_responses(404, 409))
+@router.post("/markets/{market_id}/review", response_model=ReviewMarketResponse,
+             responses=error_responses(404, 409))
 def review_market(
     market_id: str,
     body: ReviewMarketRequest,

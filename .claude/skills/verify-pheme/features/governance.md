@@ -32,7 +32,8 @@ for which states and viewers apply.
 - **Source.** `backend/services/market_state_machine.py` (deadline
   transitions), `backend/routers/markets.py` (resolve, dispute, community
   resolution), `backend/routers/resolution.py`, `backend/routers/admin.py`,
-  `backend/services/market_totals.py` (vote tallies and bettor counts);
+  `backend/services/market_totals.py` (vote tallies and bettor counts),
+  `backend/schemas/market.py` (the two review responses);
   `frontend/src/app/markets/[id]/detail-client.tsx`,
   `frontend/src/app/resolutions/`, `frontend/src/app/admin/`,
   `frontend/src/components/dispute-concern-form.tsx`,
@@ -47,8 +48,9 @@ for which states and viewers apply.
   `frontend/src/lib/query/queries/markets.ts` (resolution reads),
   `frontend/src/lib/query/mutations/markets.ts` (proposals, disputes, votes),
   `frontend/src/lib/query/queries/admin.ts`,
-  `frontend/src/lib/query/mutations/admin.ts`; settlement and governance
-  functions in `supabase/migrations/`.
+  `frontend/src/lib/query/mutations/admin.ts`, `frontend/src/lib/api.ts`
+  (`reviewMarket`, typed by action) and `frontend/src/lib/types.ts` (the review
+  response types); settlement and governance functions in `supabase/migrations/`.
 - **Fixtures.** `marketIn` from `frontend/e2e/controls/market-states.ts`
   builds `open`, `closed`, `resolved`, `proposed`, `disputed`, `community`
   and `admin_review` markets with real bettors, disputers and voters made
@@ -58,8 +60,9 @@ for which states and viewers apply.
   `/admin/resolve`.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_market_state_machine.py
   tests/test_admin_resolution_route.py tests/test_admin_review_queue.py
-  tests/test_dispute_submissions.py tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
-  src/lib/__tests__/admin-resolution.test.ts
+  tests/test_dispute_submissions.py tests/test_row_limits.py
+  tests/test_admin_review_response.py`. From `frontend/`: `pnpm exec vitest run
+  src/lib/__tests__/api.test.ts src/lib/__tests__/admin-resolution.test.ts
   src/lib/__tests__/admin-dashboard.test.ts
   src/lib/__tests__/dispute-submissions.test.ts
   src/lib/__tests__/resolution-stage.test.ts

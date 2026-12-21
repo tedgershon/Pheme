@@ -180,14 +180,34 @@ def admin_backroll_market(db, p):
     return {"market_id": market["id"], "bets_cancelled": 0, "total_refunded": 0}
 
 
+# Columns of `markets` that a fixture row may leave out and SQL fills with null
+# or false. `to_jsonb(row)` always carries all of them, so a denied market's
+# fields are those of the `markets` table once every migration has run.
+_NULLABLE_MARKET_COLUMNS = (
+    "resolved_outcome", "resolved_at", "resolution_reminder_sent_at", "official_source", "yes_criteria",
+    "no_criteria", "ambiguity_criteria", "proposed_outcome", "proposed_at", "admin_proposer_id",
+    "admin_proposer_name", "proposal_evidence", "dispute_deadline", "link", "multichoice_type",
+    "resolution_window_end", "backrolled_at", "backrolled_by", "backroll_cutoff_at",
+    "backroll_bets_cancelled", "backroll_total_refunded",
+)
+
+
 def review_market(db, p):
     market = _market(db, p["p_market_id"])
     if market["status"] != "pending_review":
         raise sql_error(f"Market is not pending review (current status: {market['status']})")
     if _past(market["close_at"]):
         raise sql_error("Market close date has passed")
-    market.update(p["p_edits"], status="open" if p["p_action"] == "approve" else "denied", reviewed_by=p["p_admin_id"])
-    if "categories" in p["p_edits"]:
+    approved = p["p_action"] == "approve"
+    notes = p["p_notes"] if approved or p["p_notes"] is None else p["p_notes"].strip()
+    market.update(
+        p["p_edits"], status="open" if approved else "denied", reviewed_by=p["p_admin_id"],
+        review_date=datetime.now(tz=UTC).isoformat(), review_notes=notes,
+    )
+    for column in _NULLABLE_MARKET_COLUMNS:
+        market.setdefault(column, None)
+    market.setdefault("resolved_automatically", False)
+    if market.get("categories"):
         market["category"] = market["categories"][0]
     return dict(market)
 

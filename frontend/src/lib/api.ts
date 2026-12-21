@@ -42,7 +42,10 @@ import type {
   RankingPeriod,
   ResolveMarketRequest,
   ResolveMarketResponse,
+  ReviewApprovalResponse,
+  ReviewedMarket,
   ReviewMarketRequest,
+  ReviewMarketResponse,
   RewardsResponse,
   Transaction,
   TransactionCategory,
@@ -789,10 +792,26 @@ export function getMarketsForReview(): Promise<{
   return apiFetch("/api/admin/markets/review");
 }
 
+/**
+ * The two actions answer differently: approving returns a summary, denying an
+ * array holding the denied market. The overloads follow `body.action`.
+ */
+export function reviewMarket(
+  marketId: string,
+  body: ReviewMarketRequest & { action: "approve" },
+): Promise<ReviewApprovalResponse>;
+export function reviewMarket(
+  marketId: string,
+  body: ReviewMarketRequest & { action: "deny" },
+): Promise<ReviewedMarket[]>;
 export function reviewMarket(
   marketId: string,
   body: ReviewMarketRequest,
-): Promise<unknown> {
+): Promise<ReviewMarketResponse>;
+export function reviewMarket(
+  marketId: string,
+  body: ReviewMarketRequest,
+): Promise<ReviewMarketResponse> {
   return apiFetch(`/api/admin/markets/${marketId}/review`, {
     method: "POST",
     body: JSON.stringify(body),

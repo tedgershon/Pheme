@@ -5,7 +5,14 @@ import {
   INVALID_RESPONSE,
   listMarkets,
   parseApiError,
+  reviewMarket,
 } from "../api";
+import type {
+  ReviewApprovalResponse,
+  ReviewedMarket,
+  ReviewMarketRequest,
+  ReviewMarketResponse,
+} from "../types";
 
 const { captureException } = vi.hoisted(() => ({ captureException: vi.fn() }));
 
@@ -255,5 +262,114 @@ describe("ApiError through the fetch helper", () => {
       requestId: "rid-404",
     });
     expect(captureException).not.toHaveBeenCalled();
+  });
+});
+
+describe("reviewMarket", () => {
+  const approval: ReviewApprovalResponse = {
+    market_id: "m1",
+    status: "open",
+    reviewed_by: "admin-1",
+  };
+  const denied: ReviewedMarket = {
+    id: "m1",
+    slug: "will-it-rain",
+    title: "Will it rain?",
+    description: "Pittsburgh",
+    creator_id: "creator-1",
+    created_at: "2026-12-01T00:00:00Z",
+    close_at: "2027-01-01T00:00:00Z",
+    status: "denied",
+    resolution_criteria: "Official gauge",
+    yes_pool_total: 0,
+    no_pool_total: 0,
+    category: "All",
+    categories: ["All"],
+    resolved_outcome: null,
+    resolved_at: null,
+    resolved_automatically: false,
+    resolution_reminder_sent_at: null,
+    official_source: null,
+    yes_criteria: null,
+    no_criteria: null,
+    ambiguity_criteria: null,
+    proposed_outcome: null,
+    proposed_at: null,
+    admin_proposer_id: null,
+    admin_proposer_name: null,
+    proposal_evidence: null,
+    dispute_deadline: null,
+    reviewed_by: "admin-1",
+    review_date: "2026-12-02T00:00:00Z",
+    review_notes: "Needs sharper criteria.",
+    link: null,
+    market_type: "binary",
+    multichoice_type: null,
+    resolution_window_end: null,
+    backrolled_at: null,
+    backrolled_by: null,
+    backroll_cutoff_at: null,
+    backroll_bets_cancelled: null,
+    backroll_total_refunded: null,
+  };
+
+  function answerWith(body: unknown) {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:8000"));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("returns the approval summary and sends the edits unchanged", async () => {
+    const fetchMock = answerWith(approval);
+
+    // The declared type is checked by `tsc`: a denial's array does not fit it.
+    const result: ReviewApprovalResponse = await reviewMarket("m1", {
+      action: "approve",
+      notes: "Looks good",
+      title: "Sharper title",
+    });
+
+    expect(result).toEqual(approval);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://localhost:8000/api/admin/markets/m1/review");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({
+      action: "approve",
+      notes: "Looks good",
+      title: "Sharper title",
+    });
+  });
+
+  it("returns the denied market in an array", async () => {
+    answerWith([denied]);
+
+    const result: ReviewedMarket[] = await reviewMarket("m1", {
+      action: "deny",
+      notes: "Needs sharper criteria.",
+    });
+
+    expect(result).toEqual([denied]);
+    expect(result[0].review_notes).toBe("Needs sharper criteria.");
+  });
+
+  it("types a runtime action as either response", async () => {
+    answerWith([denied]);
+    const request: ReviewMarketRequest = {
+      action: "deny",
+      notes: "Needs sharper criteria.",
+    };
+
+    const result: ReviewMarketResponse = await reviewMarket("m1", request);
+
+    expect(Array.isArray(result)).toBe(true);
   });
 });

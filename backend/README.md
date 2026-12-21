@@ -147,6 +147,40 @@ async def example(anon: AnonymousDatabase):
   HTTP/2 connections. Local Supabase never negotiates HTTP/2, so local runs
   would not show that problem.
 
+## Response contracts
+
+A route's success response is written down twice, as its `response_model` (which
+is what OpenAPI publishes) and as the TypeScript type its client function
+returns. Keep the two equal and tested, route by route. No whole-client
+generator is required.
+
+- Give the route a `response_model`: a model, `list[Model]`, or a union. Return
+  the data the model describes and let FastAPI validate it. List the error
+  statuses with `error_responses`.
+- A route that answers differently by action declares each answer as its own
+  model and publishes their union. Do not merge them into one model whose
+  fields are all optional. `POST /api/admin/markets/{id}/review` is the example:
+  approving returns `ReviewApprovalResponse` and denying returns
+  `list[ReviewedMarket]` (`ReviewMarketResponse` in `schemas/market.py`).
+- To model a stored row, name every column and give each column that can be
+  empty a `None` default. Set `json_schema_serialization_defaults_required`, so
+  the schema lists every key the response always sends. A column added later
+  reaches the response only when you add it to the model.
+- Changing a shape that a caller reads is a breaking change. Add the new shape
+  beside the old one, move the callers, then retire the old one in a later
+  change. Do not alter a shape and its callers in one step.
+- On the client, declare an interface with the same field names in
+  `frontend/src/lib/types.ts` and return it from the function in
+  `frontend/src/lib/api.ts`; never `Promise<unknown>`. When the answer depends
+  on a field of the request, overload the function on that field.
+- Test the route through the HTTP fixtures. Validate each real response against
+  the schema in `app.openapi()` with `jsonschema`, and show that the schema
+  rejects a wrong shape. Compare the `types.ts` interface with the published
+  schema as text, so the check runs without a frontend build.
+  `tests/test_admin_review_response.py` is the pattern; add a Vitest case that
+  assigns the client's result to the declared type, so `tsc` checks the
+  overloads.
+
 ## Checks and implementation references
 
 ```sh
