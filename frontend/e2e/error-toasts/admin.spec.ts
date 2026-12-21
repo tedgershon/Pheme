@@ -340,13 +340,24 @@ test("MARKET_ALREADY_BACKROLLED → 'This market has already been backrolled.'",
   signInAs,
   marketIn,
   apiAs,
+  getBalance,
 }) => {
   const market = await marketIn("open", {
     creator: "user",
     bettors: ["admin"],
   });
+  const before = await getBalance("admin");
   await signInAs("admin");
   await openBackroll(page, market);
+  const balance = (amount: number) =>
+    page.getByRole("link", {
+      name: `Coin balance: ${amount.toLocaleString("en-US")} Tartan Coins`,
+    });
+  const activity = page.locator("section", {
+    has: page.getByRole("heading", { name: "Recent activity" }),
+  });
+  await expect(balance(before)).toBeVisible();
+  await expect(activity.getByText("You", { exact: true })).toBeVisible();
 
   // Another admin backrolls the market while this page is open.
   const other = await apiAs(
@@ -359,10 +370,13 @@ test("MARKET_ALREADY_BACKROLLED → 'This market has already been backrolled.'",
 
   const response = await confirmBackroll(page);
 
-  // The refetch after the refusal shows the other admin's result.
+  // The refetch after the refusal shows the other admin's result, including
+  // this admin's refunded bet (#228).
   expect(response.status()).toBe(409);
   await expectSafeMessage(page, "This market has already been backrolled.");
   await expectBackrollDone(page);
+  await expect(balance(before + 10)).toBeVisible();
+  await expect(activity.getByText("No activity yet.")).toBeVisible();
 });
 
 test("CREATOR_FOLLOW_UP_UNAVAILABLE when the creator acts while the form is open", async ({

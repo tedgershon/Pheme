@@ -8,7 +8,11 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `smoke/`: one test per fixture.
 - `betting/`: a YES bet from the market page: the success note, navbar
   balance and Yes Pool update, the stored balance and the public bet list
-  hold it, and a reload shows the same.
+  hold it, and a reload shows the same. A backroll of the admin's own bet
+  (#228) updates the navbar balance and Recent activity, and back on
+  Portfolio the position and the refund in Transaction History, without a
+  reload. The refresh after a refused backroll is in
+  `error-toasts/admin.spec.ts`.
 - `page-gating/`: [AUTHZ_MATRIX.md](../../docs/AUTHZ_MATRIX.md) section 5.
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).

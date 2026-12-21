@@ -90,12 +90,25 @@ export const invalidateAfterAdminReview = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
   ]);
 
+// A backroll deletes the bets after its cutoff and refunds them as payouts,
+// and can close the market. The submitting admin may be one of the bettors, so
+// their balance, positions, ledger and badge progress (bet count, largest bet,
+// balance) move with the market's pools, bet list and status. The rankings
+// the app shows count only resolved markets, which cannot be backrolled, so
+// they stay cached.
 export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.markets.detail(marketId) }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.bets.forMarket(marketId) }),
+    qc.invalidateQueries({ queryKey: queryKeys.me }),
+    qc.invalidateQueries({ queryKey: queryKeys.portfolio.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.rewards }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.stats }),
     qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
+    // A closed market leaves the review and dispute queues.
+    qc.invalidateQueries({ queryKey: queryKeys.admin.reviewQueue }),
+    qc.invalidateQueries({ queryKey: queryKeys.admin.disputeCases }),
   ]);
 
 // Settlement moves wallets, positions and rankings, not just the queue row.

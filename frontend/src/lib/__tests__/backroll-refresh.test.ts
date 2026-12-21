@@ -1,0 +1,157 @@
+// What a backroll refreshes in the submitting admin's client (#228). The SQL
+// deletes the bets after the cutoff, refunds them as payouts to their bettors
+// (the admin may be one) and can close the market. Pages that are open
+// refetch at once, others are marked stale, and a failed backroll refreshes
+// the same pages, since another admin may have backrolled the market first.
+
+import {
+  MutationObserver,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api";
+import { invalidateAfterBackroll } from "../query/invalidators";
+import { queryKeys } from "../query/keys";
+import { backrollMarketOptions } from "../query/mutations/admin";
+import { meQuery } from "../query/queries/auth";
+import { pointsLeaderboardQuery } from "../query/queries/leaderboard";
+import { betsForMarketQuery } from "../query/queries/markets";
+import { portfolioQuery } from "../query/queries/portfolio";
+import { GUEST_USER } from "../SessionProvider";
+import type { UserProfile } from "../types";
+
+const api = vi.hoisted(() => ({
+  getMe: vi.fn(),
+  backrollMarket: vi.fn(),
+  listBetsForMarket: vi.fn(),
+  getPortfolio: vi.fn(),
+  getPointsLeaderboard: vi.fn(),
+}));
+vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api")>()),
+  ...api,
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+const ADMIN: UserProfile = {
+  ...GUEST_USER,
+  id: "admin",
+  username: "admin",
+  role: "admin",
+  tartan_coin_balance: 990,
+};
+const MARKET_BETS = [{ id: "b1", user_id: "admin", amount: 10 }];
+
+/** The admin on the market page, with Portfolio and a ranking cached. */
+function marketPage() {
+  const qc = new QueryClient();
+  qc.setQueryData(meQuery().queryKey, ADMIN);
+  qc.setQueryData(betsForMarketQuery("m1").queryKey, MARKET_BETS as never);
+  qc.setQueryData(portfolioQuery().queryKey, MARKET_BETS as never);
+  qc.setQueryData(pointsLeaderboardQuery("weekly", null).queryKey, []);
+  // Mounted, as on the page, so an invalidation refetches each at once.
+  const stops = [
+    meQuery(),
+    betsForMarketQuery("m1"),
+    portfolioQuery(),
+    pointsLeaderboardQuery("weekly", null),
+  ].map((query) =>
+    new QueryObserver(qc, {
+      ...(query as ReturnType<typeof meQuery>),
+      staleTime: Infinity,
+    }).subscribe(() => {}),
+  );
+  api.getMe.mockResolvedValue({ ...ADMIN, tartan_coin_balance: 1000 });
+  api.listBetsForMarket.mockResolvedValue([]);
+  api.getPortfolio.mockResolvedValue([]);
+  api.getPointsLeaderboard.mockResolvedValue([]);
+  return {
+    qc,
+    stop: () => {
+      for (const stop of stops) stop();
+    },
+  };
+}
+
+describe("a backroll's refresh", () => {
+  it.each([
+    ["succeeds", () => Promise.resolve({ bets_cancelled: 1 })],
+    [
+      "is refused because another admin backrolled first",
+      () =>
+        Promise.reject(
+          new ApiError(
+            409,
+            JSON.stringify({
+              detail: {
+                code: "MARKET_ALREADY_BACKROLLED",
+                message: "This market has already been backrolled.",
+              },
+            }),
+          ),
+        ),
+    ],
+  ])(
+    "refetches the open wallet, bets and positions when it %s, and leaves the ranking cached",
+    async (_outcome, answer) => {
+      const { qc, stop } = marketPage();
+      api.backrollMarket.mockImplementation(answer);
+
+      await new MutationObserver(qc, backrollMarketOptions(qc))
+        .mutate({
+          marketId: "m1",
+          body: { cutoff_date: "2026-12-01T00:00:00Z", close_market: true },
+        })
+        .catch(() => {});
+
+      expect(api.getMe).toHaveBeenCalledTimes(1);
+      expect(api.listBetsForMarket).toHaveBeenCalledTimes(1);
+      expect(api.getPortfolio).toHaveBeenCalledTimes(1);
+      expect(qc.getQueryData(queryKeys.me)).toMatchObject({
+        tartan_coin_balance: 1000,
+      });
+      expect(qc.getQueryData(betsForMarketQuery("m1").queryKey)).toEqual([]);
+      expect(qc.getQueryData(portfolioQuery().queryKey)).toEqual([]);
+      expect(api.getPointsLeaderboard).not.toHaveBeenCalled();
+      const ranking = pointsLeaderboardQuery("weekly", null).queryKey;
+      expect(qc.getQueryState(ranking)?.isInvalidated).toBe(false);
+      expect(qc.getQueryData(ranking)).toEqual([]);
+      stop();
+    },
+  );
+
+  it("marks the admin's ledger, badge progress and queues stale and leaves other markets' bets alone", async () => {
+    const qc = new QueryClient();
+    const affected = [
+      queryKeys.portfolio.transactionsPage({}, { size: 10, page: 0 }),
+      queryKeys.markets.detail("m1"),
+      queryKeys.markets.list(),
+      queryKeys.rewards,
+      queryKeys.admin.dashboard,
+      queryKeys.admin.reviewQueue,
+      queryKeys.admin.disputeCases,
+    ];
+    const unrelated = [
+      queryKeys.bets.forMarket("m2"),
+      queryKeys.disputes.detail("m2"),
+      queryKeys.notifications.unreadCount,
+      queryKeys.pointsLeaderboard("weekly", null),
+    ];
+    for (const key of [...affected, ...unrelated]) {
+      qc.setQueryData(key, "cached");
+    }
+
+    await invalidateAfterBackroll(qc, "m1");
+
+    for (const key of affected) {
+      expect(qc.getQueryState(key)?.isInvalidated, String(key)).toBe(true);
+    }
+    for (const key of unrelated) {
+      expect(qc.getQueryState(key)?.isInvalidated, String(key)).toBe(false);
+      expect(qc.getQueryData(key)).toBe("cached");
+    }
+  });
+});
