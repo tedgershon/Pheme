@@ -8,7 +8,11 @@ import {
   MAX_MARKET_TITLE_LENGTH,
   MIN_CLOSE_AT_HOURS,
 } from "./constants";
-import { formatInstantInZone, zonedLocalDateTimeToUtcDate } from "./datetime";
+import {
+  formatInstantInZone,
+  formatUtcOffset,
+  zonedInstants,
+} from "./datetime";
 
 const URL_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/;
 // A leading "name:" is a scheme unless digits follow, as in a "host:8080" port.
@@ -20,6 +24,7 @@ export function normalizeMarketLink(raw: string): string {
   if (!link || SCHEME_PREFIX.test(link)) return link;
   return `https://${link}`;
 }
+const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
 /**
@@ -59,18 +64,62 @@ export type FieldErrors = Record<string, string>;
  * The picker bounds for close_at, as wall-clock strings in `timeZone`.
  * The backend window is absolute (now + 1h .. two calendar years), so it is computed
  * on the instant and only then rendered in the selected zone; this stays
- * correct across DST changes.
+ * correct across DST changes. The minimum rounds up to the next whole minute
+ * so the first enabled minute is never earlier than now + 1h; the maximum
+ * rounds down so the last one is never later than the limit.
  */
 export function closeAtPickerBounds(now: Date, timeZone: string) {
+  const earliest = now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS;
   return {
     min: formatInstantInZone(
-      new Date(now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS),
+      new Date(Math.ceil(earliest / MINUTE_MS) * MINUTE_MS),
       timeZone,
     ),
     max: formatInstantInZone(
       addCalendarYears(now, MAX_CLOSE_AT_YEARS),
       timeZone,
     ),
+  };
+}
+
+export function resolveCloseAt(closeAt: string, timeZone: string, now: Date) {
+  if (!closeAt) return { error: "Close date is required." };
+  const matches = zonedInstants(closeAt, timeZone);
+  if (!matches) return { error: "Close date and timezone are invalid." };
+  const [first, second] = matches;
+  if (!first) {
+    return {
+      error: `This time does not exist in ${timeZone} because clocks skip forward. Choose a different time.`,
+    };
+  }
+
+  const minimum = now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS;
+  const instant = matches.find((date) => date.getTime() >= minimum);
+  if (!instant) {
+    return {
+      error: `Close date must be at least ${MIN_CLOSE_AT_HOURS} hour from now.`,
+    };
+  }
+  if (instant > addCalendarYears(now, MAX_CLOSE_AT_YEARS)) {
+    return {
+      error: `Close date must be no more than ${MAX_CLOSE_AT_YEARS} years from now.`,
+    };
+  }
+
+  const utc = instant.toISOString().slice(0, 16).replace("T", " ");
+  const local = instant.toLocaleString("en-US", {
+    timeZone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const offset = formatUtcOffset(instant, timeZone);
+  const occurrence = instant === first ? "first" : "second";
+  const note = second
+    ? ` This time occurs twice (${formatUtcOffset(first, timeZone)}, then ${formatUtcOffset(second, timeZone)}). Using the ${occurrence} occurrence.`
+    : "";
+  return {
+    instant,
+    preview: `Closes ${local} (${offset}), which is ${utc} UTC.${note}`,
   };
 }
 
@@ -132,6 +181,7 @@ function requiredText(
 export function validateMarketForm(
   values: MarketFormValues,
   now: Date,
+  previewedCloseAt?: Date | null,
 ): FieldErrors {
   const errors: FieldErrors = {};
 
@@ -158,25 +208,15 @@ export function validateMarketForm(
     MAX_MARKET_OFFICIAL_SOURCE_LENGTH,
   );
 
-  if (!values.closeAt) {
-    errors.close_at = "Close date is required.";
-  } else {
-    const closeDate = zonedLocalDateTimeToUtcDate(
-      values.closeAt,
-      values.closeTimezone,
-    );
-    if (!closeDate || Number.isNaN(closeDate.getTime())) {
-      errors.close_at = "Close date and timezone are invalid.";
-    } else if (
-      closeDate.getTime() <
-      now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS
-    ) {
-      errors.close_at = `Close date must be at least ${MIN_CLOSE_AT_HOURS} hour from now.`;
-    } else if (
-      closeDate.getTime() > addCalendarYears(now, MAX_CLOSE_AT_YEARS).getTime()
-    ) {
-      errors.close_at = `Close date must be no more than ${MAX_CLOSE_AT_YEARS} years from now.`;
-    }
+  const close = resolveCloseAt(values.closeAt, values.closeTimezone, now);
+  if (close.error) {
+    errors.close_at = close.error;
+  } else if (
+    previewedCloseAt !== undefined &&
+    close.instant?.getTime() !== previewedCloseAt?.getTime()
+  ) {
+    errors.close_at =
+      "The close time shown has changed. Check it and submit again.";
   }
 
   const link = normalizeMarketLink(values.link);

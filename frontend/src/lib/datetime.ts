@@ -54,22 +54,6 @@ export function formatTimeUntilClose(closeAt: string, now = Date.now()) {
   })}`;
 }
 
-export function parseDateTimeLocal(value: string) {
-  const [datePart, timePart] = value.split("T");
-  if (!datePart || !timePart) return null;
-
-  const [yearStr, monthStr, dayStr] = datePart.split("-");
-  const [hourStr, minuteStr] = timePart.split(":");
-  const year = Number(yearStr);
-  const month = Number(monthStr);
-  const day = Number(dayStr);
-  const hour = Number(hourStr);
-  const minute = Number(minuteStr);
-
-  if ([year, month, day, hour, minute].some(Number.isNaN)) return null;
-  return { year, month, day, hour, minute };
-}
-
 function getOffsetMinutesAt(utcDate: Date, timeZone: string): number {
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -92,45 +76,31 @@ function getOffsetMinutesAt(utcDate: Date, timeZone: string): number {
   return sign * (hours * 60 + minutes);
 }
 
-/** Interpret a datetime-local wall-clock value in `timeZone` and return the UTC instant. */
-export function zonedLocalDateTimeToUtcDate(
-  value: string,
-  timeZone: string,
-): Date | null {
-  const parsed = parseDateTimeLocal(value);
-  if (!parsed) return null;
+/** Invalid input returns null. A clock change can leave zero or two matching instants. */
+export function zonedInstants(value: string, timeZone: string): Date[] | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  if (new Date(wall).toISOString().slice(0, 16) !== value) return null;
 
-  let utcMillis = Date.UTC(
-    parsed.year,
-    parsed.month - 1,
-    parsed.day,
-    parsed.hour,
-    parsed.minute,
-    0,
-    0,
-  );
-
-  for (let i = 0; i < 3; i += 1) {
-    const offsetMinutes = getOffsetMinutesAt(new Date(utcMillis), timeZone);
-    const corrected =
-      Date.UTC(
-        parsed.year,
-        parsed.month - 1,
-        parsed.day,
-        parsed.hour,
-        parsed.minute,
-        0,
-        0,
-      ) -
-      offsetMinutes * 60_000;
-    if (corrected === utcMillis) break;
-    utcMillis = corrected;
+  // Probe both sides of a possible offset change, then reject shifted wall times.
+  const matches = new Set<number>();
+  try {
+    for (const probe of [wall - DAY_MS, wall + DAY_MS]) {
+      const offset = getOffsetMinutesAt(new Date(probe), timeZone);
+      const candidate = wall - offset * MINUTE_MS;
+      if (formatInstantInZone(new Date(candidate), timeZone) === value) {
+        matches.add(candidate);
+      }
+    }
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
   }
-
-  return new Date(utcMillis);
+  return [...matches].sort((a, b) => a - b).map((ms) => new Date(ms));
 }
 
-/** Inverse of zonedLocalDateTimeToUtcDate: a UTC instant as YYYY-MM-DDTHH:mm wall clock in `timeZone`. */
 export function formatInstantInZone(date: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -144,4 +114,13 @@ export function formatInstantInZone(date: Date, timeZone: string): string {
   const get = (type: string) =>
     parts.find((part) => part.type === type)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** The offset of `timeZone` at `date`, as "UTC-05:00". */
+export function formatUtcOffset(date: Date, timeZone: string): string {
+  const minutes = getOffsetMinutesAt(date, timeZone);
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }

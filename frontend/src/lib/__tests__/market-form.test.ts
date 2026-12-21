@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { MAX_MARKET_TITLE_LENGTH } from "../constants";
-import { formatInstantInZone, zonedLocalDateTimeToUtcDate } from "../datetime";
+import { formatInstantInZone, zonedInstants } from "../datetime";
 import {
   addCalendarYears,
   closeAtPickerBounds,
   type MarketFormValues,
   mapFieldErrors,
   normalizeMarketLink,
+  resolveCloseAt,
   validateMarketForm,
 } from "../market-form";
 
@@ -82,12 +83,73 @@ describe("closeAtPickerBounds", () => {
   it("round-trips through the zoned conversion across a DST change", () => {
     const now = new Date("2026-03-07T12:00:00Z");
     const { min, max } = closeAtPickerBounds(now, "America/New_York");
-    expect(zonedLocalDateTimeToUtcDate(min, "America/New_York")).toEqual(
+    expect(zonedInstants(min, "America/New_York")?.[0]).toEqual(
       new Date(now.getTime() + 3_600_000),
     );
-    expect(zonedLocalDateTimeToUtcDate(max, "America/New_York")).toEqual(
+    expect(zonedInstants(max, "America/New_York")?.[0]).toEqual(
       addCalendarYears(now, 2),
     );
+  });
+});
+
+describe("market close time", () => {
+  const ny = "America/New_York";
+  const repeated = values({ closeAt: "2027-11-07T01:30", closeTimezone: ny });
+
+  it.each([
+    ["2026-06-01T12:00:30.250Z", "2026-06-01T09:01"],
+    ["2027-03-14T05:59:59Z", "2027-03-14T03:00"],
+    ["2027-11-07T04:59:59Z", "2027-11-07T01:00"],
+  ])("enables a valid first minute at %s", (clock, expected) => {
+    const now = new Date(clock);
+    const { min, max } = closeAtPickerBounds(now, ny);
+    expect(min).toBe(expected);
+    for (const closeAt of [min, max]) {
+      expect(
+        validateMarketForm(values({ closeAt, closeTimezone: ny }), now)
+          .close_at,
+      ).toBeUndefined();
+    }
+  });
+
+  it("rejects a skipped time at the field", () => {
+    const input = values({ closeAt: "2027-03-14T02:30", closeTimezone: ny });
+    expect(validateMarketForm(input, NOW).close_at).toMatch(
+      /does not exist in America\/New_York/,
+    );
+  });
+
+  it.each([
+    ["2027-03-14T01:59", ny, "2027-03-14T06:59Z"],
+    ["2027-03-14T03:00", ny, "2027-03-14T07:00Z"],
+    ["2027-01-15T09:30", ny, "2027-01-15T14:30Z"],
+    ["2027-01-15T09:30", "America/Los_Angeles", "2027-01-15T17:30Z"],
+  ])("resolves %s in %s", (wall, zone, expected) => {
+    expect(resolveCloseAt(wall, zone, NOW).instant).toEqual(new Date(expected));
+  });
+
+  it("requires review if the first occurrence becomes too soon before submit", () => {
+    const wall = repeated.closeAt;
+    const first = resolveCloseAt(wall, ny, NOW);
+    expect(first.instant).toEqual(new Date("2027-11-07T05:30Z"));
+    const later = new Date("2027-11-07T05:30Z");
+    expect(validateMarketForm(repeated, later, first.instant).close_at).toMatch(
+      /has changed/,
+    );
+    const second = resolveCloseAt(wall, ny, later);
+    expect(second.instant).toEqual(new Date("2027-11-07T06:30Z"));
+    expect(second.preview).toContain("second occurrence");
+    expect(
+      validateMarketForm(repeated, later, second.instant).close_at,
+    ).toBeUndefined();
+    expect(
+      validateMarketForm(repeated, new Date(later.getTime() + 1)).close_at,
+    ).toMatch(/at least 1 hour/);
+  });
+
+  it("distinguishes malformed inputs from a clock change", () => {
+    expect(zonedInstants("2027-02-30T10:00", ny)).toBeNull();
+    expect(zonedInstants(repeated.closeAt, "Mars/Base")).toBeNull();
   });
 });
 

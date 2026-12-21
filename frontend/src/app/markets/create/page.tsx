@@ -18,22 +18,34 @@ import {
   storedCategories,
   TIME_ZONE_OPTIONS,
 } from "@/lib/constants";
-import { zonedLocalDateTimeToUtcDate } from "@/lib/datetime";
 import {
   closeAtPickerBounds,
   type FieldErrors,
   mapFieldErrors,
   normalizeMarketLink,
+  resolveCloseAt,
   validateMarketForm,
 } from "@/lib/market-form";
 import { MARKET_GUIDELINES_PATH } from "@/lib/market-guidelines";
 import { useCreateMarket } from "@/lib/query/mutations/markets";
 import { cn } from "@/lib/utils";
 
-function FieldError({ id, message }: { id: string; message?: string }) {
+function FieldError({
+  id,
+  message,
+  live,
+}: {
+  id: string;
+  message?: string;
+  live?: boolean;
+}) {
   if (!message) return null;
   return (
-    <p id={`${id}-error`} className="text-xs text-danger">
+    <p
+      id={`${id}-error`}
+      role={live ? "alert" : undefined}
+      className="text-xs text-danger"
+    >
       {message}
     </p>
   );
@@ -247,6 +259,14 @@ export default function CreateMarketPage() {
     [mountedAt, closeTimezone],
   );
 
+  const closeResolution = useMemo(
+    () =>
+      mountedAt && closeAt
+        ? resolveCloseAt(closeAt, closeTimezone, mountedAt)
+        : null,
+    [mountedAt, closeAt, closeTimezone],
+  );
+
   useEffect(() => {
     if (!draftLoaded || submitted) return;
     try {
@@ -383,25 +403,25 @@ export default function CreateMarketPage() {
   async function handleSubmit() {
     setSubmitError(null);
 
-    const clientErrors = validateMarketForm(formValues(), new Date());
-    if (Object.keys(clientErrors).length > 0) {
+    const now = new Date();
+    const clientErrors = validateMarketForm(
+      formValues(),
+      now,
+      closeResolution?.instant ?? null,
+    );
+    if (Object.keys(clientErrors).length > 0 || !closeResolution?.instant) {
+      if (clientErrors.close_at) setMountedAt(now);
       showErrors(clientErrors);
       return;
     }
     setErrorsByField({});
-
-    const convertedCloseAt = zonedLocalDateTimeToUtcDate(
-      closeAt,
-      closeTimezone,
-    );
-    if (!convertedCloseAt) return;
 
     setSubmitting(true);
     try {
       await createMarket.mutateAsync({
         title: title.trim(),
         description: description.trim(),
-        close_at: convertedCloseAt.toISOString(),
+        close_at: closeResolution.instant.toISOString(),
         close_timezone: closeTimezone,
         resolution_criteria: resolutionCriteria.trim(),
         categories: storedCategories(topics),
@@ -810,10 +830,22 @@ export default function CreateMarketPage() {
                   className={inputClassFor("close_at")}
                   {...invalid("close_at")}
                 />
-                <FieldError id="close_at" message={errorsByField.close_at} />
+                <FieldError
+                  id="close_at"
+                  message={errorsByField.close_at ?? closeResolution?.error}
+                  live
+                />
                 <p className="text-xs text-muted-foreground">
                   Selected timezone: {closeTimezone}
                 </p>
+                {closeResolution?.preview && (
+                  <p
+                    id="close-at-preview"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {closeResolution.preview}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">

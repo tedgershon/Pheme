@@ -46,6 +46,7 @@ by `admin`, so the `user` fixture is not its creator.
   `frontend/src/components/market-topic-badges.tsx`,
   `frontend/src/components/topic-menu.tsx`, `frontend/src/lib/constants.ts`;
   proposals: `frontend/src/lib/market-form.ts`,
+  `frontend/src/lib/datetime.ts` (close time in the selected zone),
   `frontend/src/lib/market-guidelines.ts`,
   `frontend/src/components/guidelines-reference.tsx`; the `place_bet`
   function in `supabase/migrations/`.
@@ -66,12 +67,12 @@ by `admin`, so the `user` fixture is not its creator.
 - **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
   e2e/market-paths/ e2e/filter-paths/markets.spec.ts
   e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/
-  e2e/controls/market-detail.spec.ts`.
+  e2e/controls/market-detail.spec.ts e2e/close-time/`.
 - **Observable result.** `e2e/betting/place-bet.spec.ts`: after a 25-coin YES
   bet the page shows `Placed 25 on YES!`, the navbar link is named
   `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
   balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
-  user, and a reload shows the same balance and pool. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
+  user, and a reload shows the same balance and pool. `e2e/close-time/close-time.spec.ts`: the wizard rejects a skipped New York time. Switching a repeated 01:30 from New York to Los Angeles updates the preview from 05:30 to 08:30 UTC, and the request sends 08:30 UTC. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
 
 ## Gotchas
 
