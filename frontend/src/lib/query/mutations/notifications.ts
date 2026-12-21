@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
 import { invalidateAfterNotificationsRead } from "../invalidators";
 
-// mark every unread notification as read (used when the page first mounts)
+// Mark every unread notification as read when the bell opens with known unread.
 export function useMarkNotificationsRead() {
   const qc = useQueryClient();
   return useMutation({
