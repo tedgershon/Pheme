@@ -318,6 +318,66 @@ export interface ReviewMarketRequest {
   link?: string | null;
 }
 
+/** What approving a proposed market returns: a summary, not the market. */
+export interface ReviewApprovalResponse {
+  market_id: string;
+  /** `"open"` in practice. */
+  status: MarketStatus;
+  reviewed_by: string;
+}
+
+/**
+ * The `markets` row a denial returns, as the only element of an array. It is
+ * the table row, not a `Market`: no options, no dispute timestamps, and the
+ * table's bookkeeping columns.
+ */
+export interface ReviewedMarket {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  creator_id: string;
+  created_at: string;
+  close_at: string;
+  /** `"denied"` in practice. */
+  status: MarketStatus;
+  resolution_criteria: string;
+  yes_pool_total: number;
+  no_pool_total: number;
+  /** The first of `categories`. */
+  category: string | null;
+  categories: string[];
+  resolved_outcome: ResolvedOutcome | null;
+  resolved_at: string | null;
+  resolved_automatically: boolean;
+  resolution_reminder_sent_at: string | null;
+  official_source: string | null;
+  yes_criteria: string | null;
+  no_criteria: string | null;
+  ambiguity_criteria: string | null;
+  proposed_outcome: BetSide | null;
+  proposed_at: string | null;
+  admin_proposer_id: string | null;
+  admin_proposer_name: string | null;
+  proposal_evidence: string | null;
+  dispute_deadline: string | null;
+  reviewed_by: string;
+  review_date: string;
+  review_notes: string;
+  link: string | null;
+  market_type: "binary" | "multichoice";
+  multichoice_type: "exclusive" | "non_exclusive" | null;
+  resolution_window_end: string | null;
+  backrolled_at: string | null;
+  backrolled_by: string | null;
+  backroll_cutoff_at: string | null;
+  backroll_bets_cancelled: number | null;
+  backroll_total_refunded: number | null;
+}
+
+/** An approval answers with the summary, a denial with the denied market in an array. */
+export type ReviewMarketResponse = ReviewApprovalResponse | ReviewedMarket[];
+
 export interface ResolveMarketRequest {
   outcome: BetSide;
 }

@@ -3,7 +3,13 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 MAX_MARKET_TITLE_LENGTH = 120
 MAX_MARKET_DESCRIPTION_LENGTH = 800
@@ -448,6 +454,76 @@ class ReviewMarketRequest(_CategorySelection):
     @classmethod
     def validate_review_link(cls, v: str | None) -> str | None:
         return _normalize_link(v)
+
+
+class ReviewApprovalResponse(BaseModel):
+    """What approving a proposed market returns: a summary, not the market."""
+
+    market_id: str
+    # "open" in practice; typed as any status so a database change cannot turn a
+    # committed review into a failed response.
+    status: MarketStatus
+    reviewed_by: str
+
+
+class ReviewedMarket(BaseModel):
+    """The markets row that denying a proposal returns, one per call.
+
+    This is the row `review_market` serializes with `to_jsonb`, not a
+    `MarketResponse`: it has no options and no dispute timestamps, and it keeps
+    the table's bookkeeping columns. A new `markets` column reaches this
+    response only when it is added here. Every field is always present, null when
+    the column is empty.
+    """
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    id: str
+    slug: str
+    title: str
+    description: str
+    creator_id: str
+    created_at: datetime
+    close_at: datetime
+    # "denied" in practice; see ReviewApprovalResponse.
+    status: MarketStatus
+    resolution_criteria: str
+    yes_pool_total: float
+    no_pool_total: float
+    # Generated from the first of `categories`.
+    category: str | None = None
+    categories: list[str]
+    resolved_outcome: Literal["YES", "NO", "AMBIGUOUS"] | None = None
+    resolved_at: datetime | None = None
+    resolved_automatically: bool
+    resolution_reminder_sent_at: datetime | None = None
+    official_source: str | None = None
+    yes_criteria: str | None = None
+    no_criteria: str | None = None
+    ambiguity_criteria: str | None = None
+    proposed_outcome: Literal["YES", "NO"] | None = None
+    proposed_at: datetime | None = None
+    admin_proposer_id: str | None = None
+    admin_proposer_name: str | None = None
+    proposal_evidence: str | None = None
+    dispute_deadline: datetime | None = None
+    reviewed_by: str
+    review_date: datetime
+    review_notes: str
+    link: str | None = None
+    market_type: Literal["binary", "multichoice"]
+    multichoice_type: Literal["exclusive", "non_exclusive"] | None = None
+    resolution_window_end: datetime | None = None
+    backrolled_at: datetime | None = None
+    backrolled_by: str | None = None
+    backroll_cutoff_at: datetime | None = None
+    backroll_bets_cancelled: int | None = None
+    backroll_total_refunded: float | None = None
+
+
+# `POST /api/admin/markets/{id}/review` answers an approval with the summary and
+# a denial with a one-element list of the denied market.
+ReviewMarketResponse = ReviewApprovalResponse | list[ReviewedMarket]
 
 
 class ProposeResolutionRequest(BaseModel):
