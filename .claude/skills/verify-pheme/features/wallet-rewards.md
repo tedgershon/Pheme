@@ -31,7 +31,10 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   daily claim: `frontend/src/components/daily-claim-modal.tsx`,
   `frontend/src/components/daily-claim-banner.tsx`,
   `frontend/src/lib/daily-claim.ts`, `frontend/src/lib/use-first-visit-today.ts`,
-  `frontend/src/lib/query/mutations/auth.ts` (`useClaimDaily`); streaks:
+  `frontend/src/lib/query/mutations/auth.ts` (`useClaimDaily`, and the profile
+  save, which never writes a claim, wallet or streak field into the cached
+  account), `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`
+  (`UserProfile`, the `GET /auth/me` snapshot); streaks:
   `frontend/src/components/streak-pill.tsx`, `frontend/src/lib/streak.ts`;
   rewards: `frontend/src/app/rewards/`, `frontend/src/components/badge.tsx`,
   `frontend/src/components/badge-art.tsx`, `frontend/src/components/badge-icon.tsx`,
@@ -50,8 +53,9 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_rewards_tracks.py
   tests/test_leaderboard_badges.py tests/test_login_streaks.py
   tests/test_win_streaks.py tests/test_points_leaderboard.py
-  tests/test_top_climbers.py`. From `frontend/`: `pnpm exec vitest run
-  src/lib/__tests__/daily-claim.test.ts
+  tests/test_top_climbers.py tests/test_profile_save_contract.py`. From
+  `frontend/`: `pnpm exec vitest run src/lib/__tests__/daily-claim.test.ts
+  src/lib/__tests__/profile-save-cache.test.ts
   src/lib/__tests__/first-visit-today.test.ts
   src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,

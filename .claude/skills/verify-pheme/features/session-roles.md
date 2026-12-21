@@ -35,7 +35,10 @@ Preconditions: baseline from the [index](README.md).
   `frontend/src/components/visibility-pill.tsx`,
   `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/public-name.ts`,
   `frontend/src/lib/username.ts`, `frontend/src/lib/query/mutations/auth.ts`
-  (profile save and setup); role preview:
+  (profile save and setup, which copies only the saved profile fields into
+  the cached account), `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`
+  (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
+  profile save returns); role preview:
   `frontend/src/components/role-preview-bar.tsx`,
   `frontend/src/components/role-preview-toggle.tsx`,
   `frontend/src/lib/role-preview.ts`; navigation:
@@ -52,21 +55,27 @@ Preconditions: baseline from the [index](README.md).
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_endpoint_matrix.py
   tests/test_route_coverage.py tests/test_authorization_inventory.py
   tests/test_request_identity.py tests/test_event_loop.py
-  tests/test_admin_user_directory.py tests/test_username_terms.py`. From
+  tests/test_admin_user_directory.py tests/test_username_terms.py
+  tests/test_profile_save_contract.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
-  src/lib/__tests__/role-preview.test.ts`.
+  src/lib/__tests__/role-preview.test.ts
+  src/lib/__tests__/profile-save-cache.test.ts`.
 - **SQL.** `supabase/tests/signup_exceptions.sql`,
   `supabase/tests/admin_user_directory.sql`,
   `supabase/tests/private_andrew_ids.sql` through the migration harness.
 - **Browser.** `pnpm e2e e2e/smoke/ e2e/page-gating/ e2e/controls/
-  e2e/admin-users/ e2e/profile/ e2e/error-toasts/auth-claims.spec.ts`.
+  e2e/admin-users/ e2e/profile/ e2e/error-toasts/auth-claims.spec.ts
+  e2e/daily-claim/profile-save.spec.ts`.
 - **Permission boundary.** `pnpm e2e e2e/page-gating/admin.spec.ts -g "user → redirect"`:
   the first response to each admin page is already a redirect to `/`, and
   the browser shows the home page without the admin heading.
 - **Observable result.** The `Account menu` button appears after `signInAs`
   and disappears after `signOut` and a reload; `apiAs("admin", "GET",
   "/api/auth/me")` returns `role: "admin"` and the anonymous call returns 401.
+  A `PATCH` or `POST` to `/api/auth/profile` returns the stored profile only,
+  with no wallet, claim or streak field, and a `GET /api/auth/me` after it
+  reports the account as before.
 
 ## Gotchas
 

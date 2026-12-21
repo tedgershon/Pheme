@@ -18,7 +18,8 @@ export type ResolvedOutcome = BetSide | "AMBIGUOUS";
 export type UserRole = "user" | "admin" | "super_admin";
 export type EquippedBadgesMap = Record<string, string>;
 
-export interface UserProfile {
+/** The stored profile fields that GET /auth/me and a profile save both return. */
+interface ProfileIdentity {
   id: string;
   /** Private: only the owner receives it (#160). */
   andrew_id: string;
@@ -28,18 +29,34 @@ export interface UserProfile {
   display_name: string | null;
   /** False until a new user confirms their username after first sign-in. */
   username_confirmed: boolean;
-  tartan_coin_balance: number;
   created_at: string;
-  claimed_today: boolean;
-  current_streak: number | null;
-  longest_streak: number | null;
   role: UserRole;
-  claim_eligible: boolean;
-  claim_amount: number;
-  above_cap: boolean;
   equipped_badges: EquippedBadgesMap;
   avatar_url: string | null;
 }
+
+/**
+ * The account snapshot from GET /auth/me: the profile plus the wallet, today's
+ * claim and the login streaks, all computed for that request. This is the
+ * cached `queryKeys.me` entry; only a refetch of it may replace the entry.
+ */
+export interface UserProfile extends ProfileIdentity {
+  tartan_coin_balance: number;
+  claimed_today: boolean;
+  claim_eligible: boolean;
+  claim_amount: number;
+  above_cap: boolean;
+  /** Null means the streak was not looked up, never a streak of zero. */
+  current_streak: number | null;
+  longest_streak: number | null;
+}
+
+/**
+ * What POST and PATCH /auth/profile return (#222): the stored profile only.
+ * It has no wallet, claim or streak field, so it is not assignable to
+ * `UserProfile` and cannot seed or replace the cached account snapshot.
+ */
+export type ProfileSaveResult = ProfileIdentity;
 
 export interface AdminStats {
   total_users: number;

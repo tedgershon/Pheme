@@ -15,6 +15,7 @@ from schemas.user import (
     BADGE_TRACKS,
     USERNAME_PATTERN,
     CreateProfileRequest,
+    ProfileSaveResponse,
     UpdateProfileRequest,
     UserProfileResponse,
 )
@@ -153,9 +154,11 @@ def get_me(
     current_user: Annotated[dict, Depends(get_current_user)],
     service: ServiceDatabase,
 ):
-    """Return the user's profile with daily claim status and login streaks.
+    """Return the account snapshot: profile, wallet, daily claim status and login streaks.
 
-    Each call also records today's visit for the login streak.
+    Each call also records today's visit for the login streak. The profile save
+    routes return a ``ProfileSaveResponse`` instead, which has none of the
+    computed fields and records no visit.
     """
     eligibility = service.rpc("check_claim_eligibility", {
         "p_user_id": current_user["id"]
@@ -172,7 +175,7 @@ def get_me(
 
 @router.post(
     "/profile",
-    response_model=UserProfileResponse,
+    response_model=ProfileSaveResponse,
     status_code=status.HTTP_201_CREATED,
     responses=error_responses(409),
 )
@@ -185,7 +188,8 @@ def create_or_update_profile(
 
     The display name is optional. Calling this again after setup changes the
     same fields. The Andrew ID cannot be set here or anywhere else. Every field
-    is validated before anything is written, the username first.
+    is validated before anything is written, the username first. The response
+    is the stored profile only, with no wallet, claim or streak fields.
     """
     username = _validate_username(body.username, current_user.get("username"))
     display_name = _validate_display_name(body.display_name, current_user.get("display_name"))
@@ -196,7 +200,7 @@ def create_or_update_profile(
     })
 
 
-@router.patch("/profile", response_model=UserProfileResponse, responses=error_responses(409))
+@router.patch("/profile", response_model=ProfileSaveResponse, responses=error_responses(409))
 def update_profile(
     body: UpdateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -206,6 +210,8 @@ def update_profile(
 
     A blank or null display name clears it. The Andrew ID is not a field here.
     Every field is validated before anything is written, the username first.
+    The response is the stored profile only, with no wallet, claim or streak
+    fields, and the save records no login visit.
     """
     updates: dict = {}
     fields_set = body.model_fields_set or set()

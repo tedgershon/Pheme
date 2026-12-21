@@ -4,6 +4,7 @@ from schemas.transaction import TransactionResponse, TransactionType
 from schemas.user import (
     CreateProfileRequest,
     LeaderboardEntry,
+    ProfileSaveResponse,
     UserProfileResponse,
 )
 
@@ -16,6 +17,7 @@ __all__ = [
     "MarketStatus",
     "PlaceBetRequest",
     "PlaceBetResponse",
+    "ProfileSaveResponse",
     "TransactionResponse",
     "TransactionType",
     "UserProfileResponse",
