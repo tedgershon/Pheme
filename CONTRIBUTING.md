@@ -83,17 +83,41 @@ it already covers the work. Keep issue references current when docs move.
    [.claude/settings.json](.claude/settings.json) blocks the reset for Claude
    Code agents and requires a prompt before any push.
 
-**Review comments.** Review the comments that the current change introduces,
-edits, or makes inaccurate. Leave alone comments that explain a non-obvious
-reason or external requirement. For example, the scoped
-`biome-ignore lint/correctness/noEmptyPattern` directives in
-`frontend/e2e/fixtures.ts` explain why Playwright needs the empty destructuring
-pattern.
+**Review comments.** Start with no comment. Review the comments that the
+current change introduces, edits or makes inaccurate in production code, tests,
+scripts and SQL. Leave unrelated files and already-merged migrations alone. Keep
+a comment only when deleting it would leave a maintainer guessing why a
+reasonable-looking change would be wrong.
 
-- When a comment states a durable, checkable requirement, enforce it with the
-  cheapest suitable existing mechanism (type, validation, test or lint rule),
-  then remove the redundant "keep in sync" wording. If that replacement is
-  declined or out of scope, keep any still-accurate warning and record the open
+- **Delete** a comment that restates an operation, labels an obvious block,
+  repeats a test name or narrates each step. It needs no replacement, and
+  deleting it is not a reason to add a test.
+- **Rename or simplify** instead of decoding an unclear name or tangled
+  condition in a comment. Do not extract a one-use abstraction just to remove a
+  sentence.
+- **Move history to the issue or PR:** ticket numbers, implementation diary,
+  reviewer conversation and temporary debugging observations. Durable
+  operational instructions belong in the relevant existing guide.
+- **Keep the reason** for an external limitation, surprising ordering
+  constraint, tradeoff or failure that the code cannot express. Write the
+  shortest explanation that still makes sense after the code moves, as in the
+  note beside the request queue in `frontend/src/lib/query/optimistic.ts` about
+  when its count changes relative to `onSettled`.
+- **Preserve** required notices, shebangs, type-test directives such as the
+  `@ts-expect-error` lines in `frontend/src/lib/__tests__/profile-save-cache.test.ts`,
+  meaningful public API documentation and scoped lint suppressions. Say
+  narrowly why a suppression is needed, as the `biome-ignore
+  lint/correctness/noEmptyPattern` directives in `frontend/e2e/fixtures.ts` do
+  for Playwright's empty destructuring pattern.
+- When a comment states what must always be true, confirm the contract against
+  the issue, docs or the code that consumes it, then look for an existing check.
+  If one covers it, delete the wording. Otherwise enforce it with the cheapest
+  suitable mechanism: a shared definition or type for an invalid state,
+  validation for untrusted data, or a focused regression or parity check for
+  behavior across a boundary, as `backend/tests/test_market_limit_parity.py` does
+  for the market limits. Use lint only for a recurring pattern that tooling can
+  distinguish reliably. Never add a test only to replace prose. If enforcing a
+  still-valid warning is outside the change, keep it and record the open
   question in the issue or PR. An unverified or ambiguous comment does not
   establish a new requirement on its own.
 - Keep task-specific corrections and rationale on the issue or PR. Promote one
