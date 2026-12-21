@@ -73,7 +73,10 @@ disjoint, such as a backend-only task and a frontend-only task.
 - Run exhaustive checks during development when useful. Commit the cases
   that protect distinct behavior or satisfy explicit coverage requirements.
 - Before opening a PR, review the full diff and remove anything unnecessary
-  while preserving correctness and required coverage.
+  while preserving correctness and required coverage. Include the comments the
+  change adds or affects, test narration among them: start with none and keep
+  only non-obvious reasons, valid warnings and required directives, per
+  [Review comments](CONTRIBUTING.md#4-rules-enforced-in-review).
 - If a small bug fix adds more than 200 lines, explain why in the PR
   description. This threshold prompts review and imposes no size limit.
 
