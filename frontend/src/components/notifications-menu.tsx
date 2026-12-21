@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
@@ -39,12 +39,6 @@ export function NotificationsMenu() {
   const [error, setError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  function setMenuOpen(next: boolean) {
-    setOpen(next);
-    if (!next) setError(null);
-  }
-  useClickOutside(menuRef, () => setMenuOpen(false));
-
   const { data: unread, isError: unreadError } = useQuery(unreadCountQuery());
   const unreadCount = unread?.count;
   const hasUnread = unreadCount !== undefined && unreadCount > 0;
@@ -57,10 +51,24 @@ export function NotificationsMenu() {
   const markAll = useMarkNotificationsRead();
   const remove = useDeleteNotification();
 
-  // auto-mark on open: clears the unread badge as soon as the user sees the list
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only fire on open edge
-  useEffect(() => {
-    if (open && hasUnread) {
+  function closeMenu() {
+    if (!open) return;
+    setOpen(false);
+    setError(null);
+    // Keep a late failure from appearing on a later open. The mutation still
+    // reconciles the queries when its request finishes.
+    markAll.reset();
+  }
+  useClickOutside(menuRef, closeMenu);
+
+  function toggleMenu() {
+    if (open) {
+      closeMenu();
+      return;
+    }
+
+    setOpen(true);
+    if (hasUnread) {
       markAll.mutate(undefined, {
         onError: (err) =>
           setError(
@@ -68,7 +76,7 @@ export function NotificationsMenu() {
           ),
       });
     }
-  }, [open]);
+  }
 
   return (
     <div ref={menuRef} className="relative">
@@ -76,7 +84,7 @@ export function NotificationsMenu() {
       <IconTooltip label="Notifications" disabled={open}>
         <button
           type="button"
-          onClick={() => setMenuOpen(!open)}
+          onClick={toggleMenu}
           aria-label={
             hasUnread ? `Notifications, ${unreadCount} unread` : "Notifications"
           }
@@ -184,7 +192,7 @@ export function NotificationsMenu() {
                       {href ? (
                         <Link
                           href={href}
-                          onClick={() => setMenuOpen(false)}
+                          onClick={closeMenu}
                           className={cn(
                             contentClass,
                             "rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",

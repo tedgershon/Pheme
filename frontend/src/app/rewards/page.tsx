@@ -10,7 +10,7 @@ import {
   Medal,
   Trophy,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BadgeIcon, badgeEmoji } from "@/components/badge-icon";
 import {
   Card,
@@ -137,12 +137,14 @@ function TrackCard({
   track,
   equippedBadgeId,
   showHighestEarned,
+  equipDisabled,
   isSaving,
   onEquip,
 }: {
   track: TrackProgress;
   equippedBadgeId: string | null;
   showHighestEarned: boolean;
+  equipDisabled: boolean;
   isSaving: boolean;
   onEquip: (track: string, badgeId: string | null) => void;
 }) {
@@ -220,9 +222,9 @@ function TrackCard({
                 aria-labelledby={isEarned ? nameId : undefined}
                 aria-describedby={isEarned ? detailsId : undefined}
                 aria-pressed={isEarned ? isEquipped : undefined}
-                aria-disabled={isEarned && isSaving ? true : undefined}
+                aria-disabled={isEarned && equipDisabled ? true : undefined}
                 onClick={
-                  isEarned && !isSaving
+                  isEarned && !equipDisabled
                     ? () => onEquip(track.track, isEquipped ? null : tier.id)
                     : undefined
                 }
@@ -231,7 +233,7 @@ function TrackCard({
                     ? "border-green-500 bg-green-500/10"
                     : "border-border"
                 } ${
-                  isEarned && !isSaving
+                  isEarned && !equipDisabled
                     ? "cursor-pointer hover:border-green-300 hover:bg-green-50/40"
                     : ""
                 }`}
@@ -307,7 +309,7 @@ function TrackCard({
                 {isEarned ? (
                   <IconTooltip
                     label={isEquipped ? "Equipped" : "Equip"}
-                    disabled={isSaving}
+                    disabled={equipDisabled}
                     anchor={() => document.getElementById(equipIconId)}
                     alignOffset={-6}
                   >
@@ -331,17 +333,11 @@ export default function RewardsPage() {
   const updateProfile = useUpdateProfile();
 
   const [savingTrack, setSavingTrack] = useState<string | null>(null);
-  const [equippedByTrack, setEquippedByTrack] = useState<EquippedBadgesMap>(
-    normalizeEquippedBadges(user.equipped_badges),
-  );
+  const equippedByTrack = normalizeEquippedBadges(user.equipped_badges);
 
-  // keep our local optimistic map in sync when the cached user changes
-  useEffect(() => {
-    setEquippedByTrack(normalizeEquippedBadges(user.equipped_badges));
-  }, [user.equipped_badges]);
-
-  async function handleEquip(track: string, badgeId: string | null) {
-    const prev = { ...equippedByTrack };
+  function handleEquip(track: string, badgeId: string | null) {
+    // Each save replaces the entire map, so wait for the current edit to settle.
+    if (savingTrack !== null) return;
     const next = { ...equippedByTrack };
     if (badgeId) {
       next[track] = badgeId;
@@ -350,15 +346,10 @@ export default function RewardsPage() {
     }
 
     setSavingTrack(track);
-    setEquippedByTrack(next);
-
-    try {
-      await updateProfile.mutateAsync({ equipped_badges: next });
-    } catch {
-      setEquippedByTrack(prev);
-    } finally {
-      setSavingTrack(null);
-    }
+    updateProfile.mutate(
+      { equipped_badges: next },
+      { onSettled: () => setSavingTrack(null) },
+    );
   }
 
   return (
@@ -389,6 +380,7 @@ export default function RewardsPage() {
                 track={track}
                 equippedBadgeId={equippedByTrack[track.track] ?? null}
                 showHighestEarned={Object.keys(equippedByTrack).length === 0}
+                equipDisabled={savingTrack !== null}
                 isSaving={savingTrack === track.track}
                 onEquip={handleEquip}
               />

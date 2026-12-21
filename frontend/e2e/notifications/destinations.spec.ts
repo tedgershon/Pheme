@@ -21,6 +21,7 @@ const row = (page: Page, title: string) =>
   page.getByRole("listitem").filter({ hasText: title });
 const rewardsHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Rewards", exact: true });
+const MARK_READ = "**/api/notifications/read";
 
 interface SeedOptions {
   type: string;
@@ -84,6 +85,11 @@ test("a badge award opens Rewards by click and by Enter, and closes the menu", a
       }),
     );
     await signInAs("user");
+    let readRequests = 0;
+    await page.route(MARK_READ, (route) => {
+      readRequests++;
+      return route.continue();
+    });
     await page.goto("/");
     // The menu marks rows read when it opens with unread ones counted.
     await expect(bell(page)).toHaveAccessibleName(/, \d+ unread$/);
@@ -98,6 +104,7 @@ test("a badge award opens Rewards by click and by Enter, and closes the menu", a
         .in("id", ids);
       expect(data?.map((n) => n.is_read)).toEqual([true, true]);
     }).toPass();
+    expect(readRequests).toBe(1);
 
     const link = row(page, award).getByRole("link");
     await expect(link).toHaveAttribute("href", "/rewards");
@@ -111,8 +118,81 @@ test("a badge award opens Rewards by click and by Enter, and closes the menu", a
     await legacyLink.focus();
     await page.keyboard.press("Enter");
     await expectRewardsWithMenuClosed(page);
+    expect(readRequests).toBe(1);
   } finally {
     await deleteNotifications(ids);
+  }
+});
+
+test("a count that resolves while open waits for the next open to mark read", async ({
+  page,
+  signInAs,
+}) => {
+  const title = `E2E unread ${crypto.randomUUID()}`;
+  const id = await seedNotification({ type: "system", title, metadata: {} });
+  let releaseCount!: () => void;
+  const countGate = new Promise<void>((resolve) => {
+    releaseCount = resolve;
+  });
+  let readRequests = 0;
+  try {
+    await signInAs("user");
+    await page.route("**/api/notifications/unread-count", async (route) => {
+      await countGate;
+      await route.continue();
+    });
+    await page.route(MARK_READ, (route) => {
+      readRequests++;
+      if (readRequests === 1) return route.fulfill({ status: 503, json: {} });
+      return route.continue();
+    });
+    await page.goto("/");
+    await openNotifications(page);
+    await expect(row(page, title)).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName("Notifications");
+    releaseCount();
+
+    await expect(bell(page)).toHaveAccessibleName(/, \d+ unread$/);
+    expect(readRequests).toBe(0);
+    await page.getByRole("main").click({ position: { x: 0, y: 0 } });
+    await expect(notificationList(page)).toHaveCount(0);
+    expect(readRequests).toBe(0);
+
+    await bell(page).click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "The server sent an unexpected response." }),
+    ).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName(/, \d+ unread$/);
+    expect(readRequests).toBe(1);
+    const failed = await serviceClient()
+      .from("notifications")
+      .select("is_read")
+      .eq("id", id)
+      .single()
+      .throwOnError();
+    expect(failed.data?.is_read).toBe(false);
+
+    await bell(page).click();
+    await expect(notificationList(page)).toHaveCount(0);
+    await bell(page).click();
+    await expect(row(page, title)).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName("Notifications");
+    expect(readRequests).toBe(2);
+    await expect(
+      page.getByText("The server sent an unexpected response."),
+    ).toHaveCount(0);
+    const saved = await serviceClient()
+      .from("notifications")
+      .select("is_read")
+      .eq("id", id)
+      .single()
+      .throwOnError();
+    expect(saved.data?.is_read).toBe(true);
+  } finally {
+    releaseCount();
+    await deleteNotifications([id]);
   }
 });
 
