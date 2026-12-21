@@ -15,7 +15,7 @@ import {
   invalidateAfterProfileUpdate,
 } from "../invalidators";
 import { queryKeys } from "../keys";
-import { beginCacheWrite, type CacheWrite } from "../optimistic";
+import { beginCacheWrite, type CacheWrite, sendInOrder } from "../optimistic";
 
 /** A mutation's write to the cached account. */
 type AccountWrite = { me: CacheWrite<UserProfile> };
@@ -23,7 +23,9 @@ type AccountWrite = { me: CacheWrite<UserProfile> };
 /** The useClaimDaily options, separate so tests can run them without React. */
 export function claimDailyOptions(qc: QueryClient) {
   return mutationOptions({
-    mutationFn: () => api.claimDaily(),
+    // After any bet or claim started earlier: its new balance then includes
+    // their stakes, and no stake still pending is in it.
+    mutationFn: () => sendInOrder(qc, "wallet", () => api.claimDaily()),
     // Nothing shows before the answer. The write is opened here so that the
     // result keeps any change still pending on top of it, and is dropped if
     // the session changes first.
@@ -96,7 +98,10 @@ export function mergeSavedProfileFields(
 /** The useUpdateProfile options, separate so tests can run them without React. */
 export function updateProfileOptions(qc: QueryClient) {
   return {
-    mutationFn: (body: ProfileUpdate) => api.updateProfile(body),
+    // Each save replaces whole fields, such as the badge map, so saves from
+    // any page reach the server in the order they started.
+    mutationFn: (body: ProfileUpdate) =>
+      sendInOrder(qc, "profile", () => api.updateProfile(body)),
     // The sent fields show at once. A failure takes back only those fields, so
     // a balance or claim that completed meanwhile stays.
     onMutate: async (body: ProfileUpdate): Promise<AccountWrite> => ({
@@ -129,7 +134,8 @@ export function useUpdateProfile() {
 /** The useCompleteProfileSetup options, separate so tests can run them without React. */
 export function completeProfileSetupOptions(qc: QueryClient) {
   return {
-    mutationFn: (body: CreateProfileRequest) => api.createProfile(body),
+    mutationFn: (body: CreateProfileRequest) =>
+      sendInOrder(qc, "profile", () => api.createProfile(body)),
     // Not optimistic: setup completes only once the server has saved it.
     onMutate: async (): Promise<AccountWrite> => ({
       me: await beginCacheWrite<UserProfile>(qc, queryKeys.me),

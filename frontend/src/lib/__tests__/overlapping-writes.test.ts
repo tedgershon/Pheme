@@ -3,6 +3,9 @@
 // a chosen order, to show what a late failure may and may not undo. A
 // mutation's promise settles only after its refetch, so the tests wait for
 // the refetch request (`getMe`) as the sign that a mutation has finished.
+// Bets and claims share one lane, and profile saves another: a request is
+// sent only once the one before it in its lane is answered, and the account
+// is refetched after the last of them.
 
 import {
   MutationObserver,
@@ -22,6 +25,7 @@ import { meQuery } from "../query/queries/auth";
 import { GUEST_USER } from "../SessionProvider";
 import type {
   ClaimDailyResponse,
+  PlaceBetResponse,
   ProfileSaveResult,
   UserProfile,
 } from "../types";
@@ -38,7 +42,8 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...api,
 }));
 
-afterEach(() => vi.clearAllMocks());
+// Also drops answers a failed test left queued for the next one.
+afterEach(() => vi.resetAllMocks());
 
 /** A request held open until the test settles it. */
 function deferred<T>() {
@@ -98,6 +103,8 @@ const CLAIMED = {
   claimed_today: true,
   claim_eligible: false,
 };
+/** A 100-coin bet's response: the balance after it. */
+const BET: PlaceBetResponse = { bet_id: "b1", new_balance: 900 };
 
 /**
  * A client with the account cached and observed, as the session gate does,
@@ -119,6 +126,9 @@ function signedIn() {
 const refetches = (count: number) =>
   vi.waitFor(() => expect(api.getMe).toHaveBeenCalledTimes(count));
 
+/** Lets every callback of a response that has already arrived run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 const saveProfile = (
   qc: QueryClient,
   body: Parameters<typeof api.updateProfile>[0],
@@ -135,7 +145,7 @@ describe("a profile save and a balance change on the same account", () => {
   it("a save that fails after a bet completed takes back its name and keeps the bet", async () => {
     const { qc, seen, stop, me } = signedIn();
     const save = deferred<ProfileSaveResult>();
-    const bet = deferred<unknown>();
+    const bet = deferred<PlaceBetResponse>();
     const refetch = deferred<UserProfile>();
     api.updateProfile.mockReturnValue(save.promise);
     api.placeBet.mockReturnValue(bet.promise);
@@ -150,7 +160,7 @@ describe("a profile save and a balance change on the same account", () => {
       }),
     );
 
-    bet.resolve({});
+    bet.resolve(BET);
     await refetches(1);
     const afterBet = seen.length;
     expect(me()).toMatchObject({
@@ -176,7 +186,7 @@ describe("a profile save and a balance change on the same account", () => {
   it("a save that fails while a bet is pending leaves the bet, which then completes", async () => {
     const { qc, seen, stop, me } = signedIn();
     const save = deferred<ProfileSaveResult>();
-    const bet = deferred<unknown>();
+    const bet = deferred<PlaceBetResponse>();
     const refetch = deferred<UserProfile>();
     api.updateProfile.mockReturnValue(save.promise);
     api.placeBet.mockReturnValue(bet.promise);
@@ -191,7 +201,7 @@ describe("a profile save and a balance change on the same account", () => {
     await refetches(1);
     expect(me()).toEqual({ ...ACCOUNT, tartan_coin_balance: 900 });
 
-    bet.resolve({});
+    bet.resolve(BET);
     await refetches(2);
     expect(me()).toEqual({ ...ACCOUNT, tartan_coin_balance: 900 });
 
@@ -208,7 +218,7 @@ describe("a profile save and a balance change on the same account", () => {
   it("a bet that fails after a save completed takes back only its stake", async () => {
     const { qc, stop, me } = signedIn();
     const save = deferred<ProfileSaveResult>();
-    const bet = deferred<unknown>();
+    const bet = deferred<PlaceBetResponse>();
     const refetch = deferred<UserProfile>();
     api.updateProfile.mockReturnValue(save.promise);
     api.placeBet.mockReturnValue(bet.promise);
@@ -293,10 +303,13 @@ describe("a profile save and a balance change on the same account", () => {
 });
 
 describe("two saves of the same field", () => {
+  // The later save is sent only once the earlier one is answered, and the
+  // account is refetched only after the last of them, so the refetch cannot
+  // land before the server runs the later save and end its change.
   const one = { oracle: "oracle-1" };
   const both = { oracle: "oracle-1", degen: "degen-2" };
 
-  it("an earlier badge save that fails leaves a later pending one showing", async () => {
+  it("an earlier badge save that fails leaves the later one showing, which is then sent", async () => {
     const { qc, stop, me } = signedIn();
     const first = deferred<ProfileSaveResult>();
     const second = deferred<ProfileSaveResult>();
@@ -309,17 +322,20 @@ describe("two saves of the same field", () => {
     const equipping = saveProfile(qc, { equipped_badges: one });
     const equippingBoth = saveProfile(qc, { equipped_badges: both });
     await vi.waitFor(() => expect(me()?.equipped_badges).toEqual(both));
+    await settle();
+    expect(api.updateProfile).toHaveBeenCalledTimes(1);
 
     first.reject(new Error("offline"));
+    await expect(equipping).rejects.toThrow("offline");
+    await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(2));
+    expect(me()?.equipped_badges).toEqual(both);
+    expect(api.getMe).not.toHaveBeenCalled();
+
+    second.resolve(saveResult({ equipped_badges: both }));
     await refetches(1);
     expect(me()?.equipped_badges).toEqual(both);
 
-    second.resolve(saveResult({ equipped_badges: both }));
-    await refetches(2);
-    expect(me()?.equipped_badges).toEqual(both);
-
     refetch.resolve({ ...ACCOUNT, equipped_badges: both });
-    await expect(equipping).rejects.toThrow("offline");
     await equippingBoth;
     stop();
   });
@@ -336,20 +352,118 @@ describe("two saves of the same field", () => {
 
     const equipping = saveProfile(qc, { equipped_badges: one });
     const equippingBoth = saveProfile(qc, { equipped_badges: both });
-    await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));
 
     first.resolve(saveResult({ equipped_badges: one }));
-    await refetches(1);
+    await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(2));
+    await equipping;
     // The later save is still pending, so it still shows.
     expect(me()?.equipped_badges).toEqual(both);
+    expect(api.getMe).not.toHaveBeenCalled();
 
     second.reject(new Error("offline"));
-    await refetches(2);
+    await refetches(1);
     expect(me()?.equipped_badges).toEqual(one);
 
     refetch.resolve({ ...ACCOUNT, equipped_badges: one });
-    await equipping;
     await expect(equippingBoth).rejects.toThrow("offline");
+    stop();
+  });
+});
+
+describe("a bet and a daily claim on the same wallet", () => {
+  // The server runs the two requests in the order they were made, so each
+  // response states the balance after the requests before it. Each case makes
+  // one request, then the other, and answers them in the order given. Every
+  // refetch of the account fails, so only the responses can set the balance.
+  it.each([
+    ["bet", "claim", "claim"],
+    ["bet", "claim", "bet"],
+    ["claim", "bet", "claim"],
+    ["claim", "bet", "bet"],
+  ] as const)(
+    "a %s, then a %s, answered %s first: the stake and the claim each count once",
+    async (first, second, answeredFirst) => {
+      const { qc, seen, stop, me } = signedIn();
+      const bet = deferred<PlaceBetResponse>();
+      const claimed = deferred<ClaimDailyResponse>();
+      api.placeBet.mockReturnValue(bet.promise);
+      api.claimDaily.mockReturnValue(claimed.promise);
+      api.getMe.mockRejectedValue(new Error("offline"));
+      const betFirst = first === "bet";
+      const start = { bet: () => placeBet(qc, 100), claim: () => claim(qc) };
+      const answer = {
+        bet: () =>
+          bet.resolve({ bet_id: "b1", new_balance: betFirst ? 900 : 1900 }),
+        claim: () =>
+          claimed.resolve({ ...CLAIM, new_balance: betFirst ? 1900 : 2000 }),
+      };
+
+      const firstDone = start[first]();
+      await vi.waitFor(() =>
+        expect(betFirst ? api.placeBet : api.claimDaily).toHaveBeenCalled(),
+      );
+      const secondDone = start[second]();
+      await settle();
+      answer[answeredFirst]();
+      await settle();
+      answer[answeredFirst === "bet" ? "claim" : "bet"]();
+      await Promise.all([firstDone, secondDone]);
+
+      expect(me()).toEqual({
+        ...ACCOUNT,
+        ...CLAIMED,
+        tartan_coin_balance: 1900,
+      });
+      // No value counted the stake twice, or showed the claim without it once
+      // the stake had shown.
+      const balances = seen.map((user) => user.tartan_coin_balance);
+      expect(balances).not.toContain(1800);
+      expect(balances.slice(balances.indexOf(900))).not.toContain(2000);
+      stop();
+    },
+  );
+});
+
+describe("badge saves from two pages", () => {
+  // Rewards saves one badge; the profile page, opened while that save is on
+  // its way, saves the whole map with a second badge. Each replaces the map.
+  const one = { oracle: "oracle-1" };
+  const both = { oracle: "oracle-1", degen: "degen-2" };
+
+  it("a later save answered first is never hidden by the earlier one, and the next save keeps it", async () => {
+    const { qc, stop, me } = signedIn();
+    const first = deferred<ProfileSaveResult>();
+    const second = deferred<ProfileSaveResult>();
+    const third = deferred<ProfileSaveResult>();
+    api.updateProfile
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockReturnValueOnce(third.promise);
+    api.getMe.mockRejectedValue(new Error("offline"));
+
+    const equipping = saveProfile(qc, { equipped_badges: one });
+    const equippingBoth = saveProfile(qc, { equipped_badges: both });
+    await vi.waitFor(() => expect(me()?.equipped_badges).toEqual(both));
+
+    // The server saved them in the order they were made, so it holds both
+    // badges; the later save is answered first.
+    second.resolve(saveResult({ equipped_badges: both }));
+    await settle();
+    expect(me()?.equipped_badges).toEqual(both);
+    first.resolve(saveResult({ equipped_badges: one }));
+    await Promise.all([equipping, equippingBoth]);
+    expect(me()?.equipped_badges).toEqual(both);
+
+    // A third change made from what the page shows keeps the second badge.
+    const architect = { ...me()?.equipped_badges, architect: "architect-3" };
+    const equippingThird = saveProfile(qc, { equipped_badges: architect });
+    await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(3));
+    expect(api.updateProfile).toHaveBeenLastCalledWith({
+      equipped_badges: { ...both, architect: "architect-3" },
+    });
+    third.resolve(saveResult({ equipped_badges: architect }));
+    await equippingThird;
     stop();
   });
 });
@@ -379,7 +493,7 @@ describe("server values end pending changes", () => {
     stop();
   });
 
-  it("writes from the previous session never reach the next account", async () => {
+  it("writes from the previous session never reach the next account, and those still waiting are never sent", async () => {
     const { qc, seen, stop, me } = signedIn();
     const next: UserProfile = {
       ...ACCOUNT,
@@ -389,29 +503,34 @@ describe("server values end pending changes", () => {
       tartan_coin_balance: 300,
     };
     const failing = deferred<ProfileSaveResult>();
-    const succeeding = deferred<ProfileSaveResult>();
     const claimed = deferred<ClaimDailyResponse>();
-    api.updateProfile
-      .mockReturnValueOnce(failing.promise)
-      .mockReturnValueOnce(succeeding.promise);
+    api.updateProfile.mockReturnValue(failing.promise);
     api.claimDaily.mockReturnValue(claimed.promise);
     api.getMe.mockResolvedValue(next);
 
+    // Sent before the switch: a save that fails and a claim that succeeds.
     const failed = saveProfile(qc, { display_name: "Rejected" });
-    const saved = saveProfile(qc, { username: "renamed" });
     const claiming = claim(qc);
+    // Still waiting in their lanes at the switch.
+    const renaming = saveProfile(qc, { username: "renamed" });
+    const betting = placeBet(qc, 100);
     await vi.waitFor(() => expect(api.claimDaily).toHaveBeenCalled());
+    await vi.waitFor(() => expect(me()?.username).toBe("renamed"));
 
     await resetAfterSessionChange(qc);
     await vi.waitFor(() => expect(me()).toEqual(next));
     const afterSwitch = seen.length;
 
     failing.reject(taken());
-    succeeding.resolve(saveResult({ username: "renamed" }));
     claimed.resolve(CLAIM);
     await expect(failed).rejects.toThrow("That username is taken.");
-    await saved;
     await claiming;
+    // Never sent with the next account's session.
+    const notSent = "The account changed before this change was sent.";
+    await expect(renaming).rejects.toThrow(notSent);
+    await expect(betting).rejects.toThrow(notSent);
+    expect(api.updateProfile).toHaveBeenCalledTimes(1);
+    expect(api.placeBet).not.toHaveBeenCalled();
 
     expect(me()).toEqual(next);
     for (const user of seen.slice(afterSwitch)) {

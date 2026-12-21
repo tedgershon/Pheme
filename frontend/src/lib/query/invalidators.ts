@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useUiStore } from "../stores/uiStore";
 import { queryKeys } from "./keys";
-import { endCacheWrites } from "./optimistic";
+import { endCacheWrites, type WriteLane, writesWaiting } from "./optimistic";
 
 /**
  * Named invalidation helpers. The **only** place post-mutation invalidation
@@ -12,12 +12,22 @@ import { endCacheWrites } from "./optimistic";
  * Change it here, and every mutation that calls the helper picks it up.
  */
 
+/**
+ * The account refetch after a write in `lane`. While a later request in the
+ * lane is still waiting, the refetch could land before the server runs it and
+ * end that write's change; the last write's own refetch covers both.
+ */
+const invalidateAccount = (qc: QueryClient, lane: WriteLane) =>
+  writesWaiting(qc, lane)
+    ? Promise.resolve()
+    : qc.invalidateQueries({ queryKey: queryKeys.me });
+
 export const invalidateAfterBet = (qc: QueryClient, marketId: string) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.markets.detail(marketId) }),
     qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
     qc.invalidateQueries({ queryKey: queryKeys.portfolio.all }),
-    qc.invalidateQueries({ queryKey: queryKeys.me }),
+    invalidateAccount(qc, "wallet"),
     qc.invalidateQueries({ queryKey: queryKeys.bets.forMarket(marketId) }),
   ]);
 
@@ -61,13 +71,13 @@ export const invalidateAfterCommunityVote = (
 
 export const invalidateAfterClaim = (qc: QueryClient) =>
   Promise.all([
-    qc.invalidateQueries({ queryKey: queryKeys.me }),
+    invalidateAccount(qc, "wallet"),
     qc.invalidateQueries({ queryKey: queryKeys.portfolio.transactions() }),
   ]);
 
 export const invalidateAfterProfileUpdate = (qc: QueryClient) =>
   Promise.all([
-    qc.invalidateQueries({ queryKey: queryKeys.me }),
+    invalidateAccount(qc, "profile"),
     qc.invalidateQueries({ queryKey: queryKeys.leaderboardAll }),
   ]);
 

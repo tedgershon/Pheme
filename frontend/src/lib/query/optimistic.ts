@@ -21,14 +21,25 @@ import {
  * - **Failure.** The change is removed and the value recomputed from the
  *   confirmed value and the changes still pending. Nothing is restored from a
  *   snapshot, so a failure cannot undo another mutation's completed change.
+ * - **Order.** Writes that set the same fields send their requests one at a
+ *   time, in the order they started (`sendInOrder`): a lane for the wallet
+ *   (bets and daily claims) and one for the profile (saves). The server then
+ *   runs them in that order, so a response is never older than one already
+ *   shown, and the changes still pending when it arrives belong to requests
+ *   the server has not run. A claim's balance therefore never includes a
+ *   pending stake, and a badge save answered first is never hidden by an
+ *   earlier one. Writes in different lanes set different fields.
  * - **Server values.** A write this module did not make, such as a refetch,
  *   becomes the confirmed value and ends every pending change on that key.
  *   An ended change is neither kept nor removed by its mutation; only the
  *   fields its response confirms are still written. The `onSettled`
- *   invalidation, which runs after success and failure, reconciles the rest.
+ *   invalidation, which runs after success and failure, reconciles the rest;
+ *   it refetches the account only once its lane has no request waiting
+ *   (`writesWaiting`), so it never ends a later write's change.
  * - **Session change.** `endCacheWrites` (called by `resetAfterSessionChange`)
  *   ends every write, so a mutation from the previous session never writes
- *   into the cache again.
+ *   into the cache again, and a request still waiting in a lane is never sent
+ *   with the next account's session.
  *
  * Manual cache writes in mutation hooks follow these rules:
  *
@@ -46,15 +57,16 @@ import {
  * - Everything else refreshes through `invalidators.ts` in `onSettled`.
  *
  * @example
+ *   mutationFn: (vars) =>
+ *     sendInOrder(qc, "wallet", () => api.placeBet(id, vars)),
  *   onMutate: async (vars) => ({
- *     writes: [
- *       await beginCacheWrite<UserProfile>(qc, queryKeys.me, (u) => ({
- *         tartan_coin_balance: u.tartan_coin_balance - vars.amount,
- *       })),
- *     ],
+ *     me: await beginCacheWrite<UserProfile>(qc, queryKeys.me, (u) => ({
+ *       tartan_coin_balance: u.tartan_coin_balance - vars.amount,
+ *     })),
  *   }),
- *   onSuccess: (_d, _v, ctx) => commitWrites(ctx),
- *   onError: (_e, _v, ctx) => rollbackWrites(ctx),
+ *   onSuccess: (res, _v, ctx) =>
+ *     ctx?.me.commit(() => ({ tartan_coin_balance: res.new_balance })),
+ *   onError: (_e, _v, ctx) => ctx?.me.rollback(),
  *   onSettled: () => invalidateAfterBet(qc, id),
  */
 
@@ -73,9 +85,6 @@ export interface CacheWrite<T> extends PendingWrite {
   /** After success, also writes the fields `confirmed` returns from the response. */
   commit(confirmed?: CacheChange<T>): void;
 }
-
-/** What `onMutate` returns for a mutation that writes several keys. */
-export type CacheWrites = { writes: PendingWrite[] };
 
 /** The optimistic changes still pending on one cached value. */
 interface Ledger {
@@ -184,22 +193,70 @@ export async function beginCacheWrite<T extends object>(
   };
 }
 
-export function commitWrites(ctx: CacheWrites | undefined) {
-  ctx?.writes.forEach((write) => {
-    write.commit();
-  });
+/** Writes whose requests must reach the server in the order they started. */
+export type WriteLane = "wallet" | "profile";
+
+/** One session's lanes: the last request of each, and how many are unanswered. */
+type Lanes = Map<WriteLane, { last: Promise<unknown>; waiting: number }>;
+
+const lanes = new WeakMap<QueryClient, Lanes>();
+
+/**
+ * Sends `request` once every earlier request in `lane` has been answered.
+ * Call it from `mutationFn`. A request still waiting when the session
+ * changes is never sent; its mutation fails with an `AbortError`.
+ */
+export function sendInOrder<T>(
+  qc: QueryClient,
+  lane: WriteLane,
+  request: () => Promise<T>,
+): Promise<T> {
+  let session = lanes.get(qc);
+  if (!session) {
+    session = new Map();
+    lanes.set(qc, session);
+  }
+  const queue = session.get(lane) ?? { last: Promise.resolve(), waiting: 0 };
+  session.set(lane, queue);
+  const owner = session;
+  queue.waiting += 1;
+  const answered = queue.last
+    .then(() => {
+      if (lanes.get(qc) !== owner) {
+        throw new DOMException(
+          "The account changed before this change was sent.",
+          "AbortError",
+        );
+      }
+      return request();
+    })
+    // Before the mutation sees the answer, so its onSettled counts only
+    // the requests after it.
+    .finally(() => {
+      queue.waiting -= 1;
+    });
+  queue.last = answered.then(
+    () => {},
+    () => {},
+  );
+  return answered;
 }
 
-export function rollbackWrites(ctx: CacheWrites | undefined) {
-  ctx?.writes.forEach((write) => {
-    write.rollback();
-  });
+/**
+ * Whether a request in `lane` is still unanswered or not yet sent. A refetch
+ * of a value the lane writes waits for the last one, since it could land
+ * before that request runs and end its change.
+ */
+export function writesWaiting(qc: QueryClient, lane: WriteLane) {
+  return (lanes.get(qc)?.get(lane)?.waiting ?? 0) > 0;
 }
 
 /**
  * Ends every pending write on `qc`. After a session change, a mutation that
- * started before it neither keeps, removes nor confirms anything.
+ * started before it neither keeps, removes nor confirms anything, and its
+ * request is not sent if it was still waiting in a lane.
  */
 export function endCacheWrites(qc: QueryClient) {
   ledgers.delete(qc);
+  lanes.delete(qc);
 }
