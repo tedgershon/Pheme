@@ -14,7 +14,10 @@ import {
   invalidateAfterResolution,
 } from "../invalidators";
 import { queryKeys } from "../keys";
-import { type RollbackContext, snapshotAndUpdate } from "../optimistic";
+import { beginCacheWrite, type CacheWrite } from "../optimistic";
+
+/** A mutation's write to one cached market. */
+type MarketWrite = { market: CacheWrite<Market> };
 
 export function useCreateMarket() {
   const qc = useQueryClient();
@@ -31,38 +34,29 @@ export function useResolveMarket() {
   return useMutation({
     mutationFn: (vars: { marketId: string; outcome: BetSide }) =>
       api.resolveMarket(vars.marketId, { outcome: vars.outcome }),
-    onMutate: async (vars): Promise<RollbackContext> => {
-      const market = await snapshotAndUpdate<Market>(
-        qc,
-        queryKeys.markets.detail(vars.marketId),
-        (m) =>
-          m && {
-            ...m,
+    onMutate: async (vars): Promise<MarketWrite> => {
+      const proposedAt = new Date().toISOString();
+      return {
+        market: await beginCacheWrite<Market>(
+          qc,
+          queryKeys.markets.detail(vars.marketId),
+          () => ({
             status: "pending_resolution",
             proposed_outcome: vars.outcome,
-            proposed_at: new Date().toISOString(),
-          },
-      );
-      return { rollbacks: [market.rollback] };
+            proposed_at: proposedAt,
+          }),
+        ),
+      };
     },
-    onSuccess: (res: ResolveMarketResponse, vars) => {
+    onSuccess: (res: ResolveMarketResponse, _vars, ctx) => {
       // server may return an authoritative dispute_deadline, reflect it
-      qc.setQueryData<Market>(queryKeys.markets.detail(vars.marketId), (m) =>
-        m
-          ? {
-              ...m,
-              status: res.status ?? m.status,
-              proposed_outcome: res.proposed_outcome ?? m.proposed_outcome,
-              dispute_deadline: res.dispute_deadline ?? m.dispute_deadline,
-            }
-          : m,
-      );
+      ctx?.market.commit((m) => ({
+        status: res.status ?? m.status,
+        proposed_outcome: res.proposed_outcome ?? m.proposed_outcome,
+        dispute_deadline: res.dispute_deadline ?? m.dispute_deadline,
+      }));
     },
-    onError: (_e, _v, ctx) => {
-      ctx?.rollbacks.forEach((r) => {
-        r();
-      });
-    },
+    onError: (_e, _v, ctx) => ctx?.market.rollback(),
     onSettled: (_d, _e, vars) => invalidateAfterResolution(qc, vars.marketId),
   });
 }
@@ -84,35 +78,25 @@ export function useDisputeMarket() {
   return useMutation({
     mutationFn: (vars: { marketId: string; explanation: string }) =>
       api.fileDispute(vars.marketId, { explanation: vars.explanation }),
-    onMutate: async (vars): Promise<RollbackContext> => {
-      const market = await snapshotAndUpdate<Market>(
+    onMutate: async (vars): Promise<MarketWrite> => ({
+      market: await beginCacheWrite<Market>(
         qc,
         queryKeys.markets.detail(vars.marketId),
-        (m) => m && { ...m, status: "disputed" },
-      );
-      return { rollbacks: [market.rollback] };
+        () => ({ status: "disputed" }),
+      ),
+    }),
+    onSuccess: (res, _vars, ctx) => {
+      ctx?.market.commit(() => ({
+        status: "disputed",
+        // Later submissions join the case; they never change its metadata.
+        ...(res.opened_case && {
+          disputed_at: res.created_at,
+          disputed_by: res.submitter_id,
+        }),
+        voting_ends_at: res.voting_deadline,
+      }));
     },
-    onSuccess: (res, vars) => {
-      qc.setQueryData<Market>(queryKeys.markets.detail(vars.marketId), (m) =>
-        m
-          ? {
-              ...m,
-              status: "disputed",
-              // Later submissions join the case; they never change its metadata.
-              ...(res.opened_case && {
-                disputed_at: res.created_at,
-                disputed_by: res.submitter_id,
-              }),
-              voting_ends_at: res.voting_deadline,
-            }
-          : m,
-      );
-    },
-    onError: (_e, _v, ctx) => {
-      ctx?.rollbacks.forEach((r) => {
-        r();
-      });
-    },
+    onError: (_e, _v, ctx) => ctx?.market.rollback(),
     onSettled: (_d, _e, vars) => invalidateAfterDispute(qc, vars.marketId),
   });
 }

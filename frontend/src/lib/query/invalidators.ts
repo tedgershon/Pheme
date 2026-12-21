@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useUiStore } from "../stores/uiStore";
 import { queryKeys } from "./keys";
+import { endCacheWrites } from "./optimistic";
 
 /**
  * Named invalidation helpers. The **only** place post-mutation invalidation
@@ -136,8 +137,11 @@ export const invalidateAfterBadgeCheck = (qc: QueryClient) =>
 // Reset cancels old requests, clears data and refetches mounted observers with
 // the new session; invalidation alone would keep the previous account's data.
 // It also ends an admin role preview so a different account never inherits
-// one. Toggling the preview is not a session change and must not call this.
+// one, and ends every pending mutation's cache write, so a request from the
+// previous session that finishes later writes nothing into the new one.
+// Toggling the preview is not a session change and must not call this.
 export const resetAfterSessionChange = (qc: QueryClient) => {
   useUiStore.getState().clearRolePreview();
+  endCacheWrites(qc);
   return qc.resetQueries();
 };
