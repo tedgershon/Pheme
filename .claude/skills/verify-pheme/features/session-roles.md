@@ -39,7 +39,7 @@ Preconditions: baseline from the [index](README.md).
   the cached account), `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`
   (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
   profile save returns, `ProfileUpdateResult` the `PATCH` result with the
-  photo it replaced); role preview:
+  photo it replaced and the current avatar revision); role preview:
   `frontend/src/components/role-preview-bar.tsx`,
   `frontend/src/components/role-preview-toggle.tsx`,
   `frontend/src/lib/role-preview.ts`; navigation:
@@ -75,8 +75,8 @@ Preconditions: baseline from the [index](README.md).
   and disappears after `signOut` and a reload; `apiAs("admin", "GET",
   "/api/auth/me")` returns `role: "admin"` and the anonymous call returns 401.
   A `PATCH` or `POST` to `/api/auth/profile` returns the stored profile only,
-  with no wallet, claim or streak field (a `PATCH` also names the photo it
-  replaced in `replaced_avatar_url`), and a `GET /api/auth/me` after it
+  with no wallet, claim or streak field. A `PATCH` also names the photo it
+  replaced and returns `avatar_revision`. A `GET /api/auth/me` after it
   reports the account as before. A photo save that the API refuses leaves `avatar_url` and the files in `avatars/<user id>/` as they were, and its retry stores one new file; a photo file Storage refuses to delete is deleted by a later Save Changes (`e2e/profile/editor.spec.ts`).
 
 ## Gotchas

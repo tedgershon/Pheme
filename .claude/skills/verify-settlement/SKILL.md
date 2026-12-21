@@ -259,6 +259,10 @@ only to that function at that statement.
 | Statement | Code | Reason |
 | --- | --- | --- |
 
+The avatar revision migration adds owner-only photo metadata to `profiles`.
+It leaves the settlement functions, wallet fields and their grants unchanged.
+See [the migration](../../../supabase/migrations/20261221010000_avatar_revision.sql).
+
 ### Retired tracking
 
 When code stops taking part in settlement, move its row here with the reason

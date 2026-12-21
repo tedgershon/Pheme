@@ -98,8 +98,8 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   files as they were, and its retry stores one new file or removes them all.
   A removed photo whose file Storage refuses to delete keeps Save Changes
   available, also after leaving the editor, and the next Save Changes deletes
-  it. Overlaps with saves in other tabs are in
-  `src/lib/__tests__/profile-photo.test.ts`.
+  it. Deferred save overlaps, session changes, concurrent cleanup retries and
+  abandoned avatar files are covered in `src/lib/__tests__/profile-photo.test.ts`.
 - `rewards/`: CMU tier names and artwork on Rewards, the leaderboard default
   after clearing a lower-tier selection, and badges on regular and pinned
   points rows, the podium, Top Climbers and Hot Streaks.
