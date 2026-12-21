@@ -70,9 +70,25 @@ export function parseDateTimeLocal(value: string) {
   return { year, month, day, hour, minute };
 }
 
+// Building an Intl formatter is far slower than using one, and resolving a
+// wall time formats several instants.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function cachedFormatter(
+  kind: string,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${kind}|${timeZone}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 function getOffsetMinutesAt(utcDate: Date, timeZone: string): number {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+  const formatter = cachedFormatter("offset", timeZone, {
     hour: "2-digit",
     minute: "2-digit",
     timeZoneName: "shortOffset",
@@ -92,48 +108,81 @@ function getOffsetMinutesAt(utcDate: Date, timeZone: string): number {
   return sign * (hours * 60 + minutes);
 }
 
-/** Interpret a datetime-local wall-clock value in `timeZone` and return the UTC instant. */
+/**
+ * What a wall-clock time means in a zone. A time the clock skips (spring
+ * forward) has no instant; a time it repeats (fall back) has two.
+ */
+export type ZonedResolution =
+  | { kind: "invalid" }
+  | { kind: "gap" }
+  | { kind: "unique"; instant: Date }
+  | { kind: "repeated"; earlier: Date; later: Date };
+
+const WALL_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/**
+ * Find every instant whose wall clock in `timeZone` reads exactly `value`
+ * (YYYY-MM-DDTHH:mm). Each candidate is checked by formatting it back, so a
+ * skipped time is reported as a gap instead of being shifted to another hour.
+ */
+export function resolveZonedLocalDateTime(
+  value: string,
+  timeZone: string,
+): ZonedResolution {
+  const match = WALL_TIME.exec(value);
+  if (!match) return { kind: "invalid" };
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const wallMillis = Date.UTC(year, month - 1, day, hour, minute);
+  // Date.UTC rolls an impossible date (Feb 30, 25:00) over; the wall clock of
+  // the same millis in UTC must read back as typed.
+  if (formatInstantInZone(new Date(wallMillis), "UTC") !== value) {
+    return { kind: "invalid" };
+  }
+
+  const found = new Set<number>();
+  try {
+    // A zone changes offset at most once within two days, so the offsets a
+    // day either side of the wall time cover both sides of any change.
+    for (const probe of [wallMillis - DAY_MS, wallMillis + DAY_MS]) {
+      const offset = getOffsetMinutesAt(new Date(probe), timeZone);
+      const candidate = wallMillis - offset * 60_000;
+      if (formatInstantInZone(new Date(candidate), timeZone) === value) {
+        found.add(candidate);
+      }
+    }
+  } catch {
+    return { kind: "invalid" };
+  }
+
+  const [earlier, later] = [...found].sort((a, b) => a - b);
+  if (earlier === undefined) return { kind: "gap" };
+  if (later === undefined)
+    return { kind: "unique", instant: new Date(earlier) };
+  return {
+    kind: "repeated",
+    earlier: new Date(earlier),
+    later: new Date(later),
+  };
+}
+
+/**
+ * Interpret a datetime-local wall-clock value in `timeZone` and return the UTC
+ * instant. A skipped time returns null; a repeated time returns its first
+ * occurrence (use resolveZonedLocalDateTime to see both).
+ */
 export function zonedLocalDateTimeToUtcDate(
   value: string,
   timeZone: string,
 ): Date | null {
-  const parsed = parseDateTimeLocal(value);
-  if (!parsed) return null;
-
-  let utcMillis = Date.UTC(
-    parsed.year,
-    parsed.month - 1,
-    parsed.day,
-    parsed.hour,
-    parsed.minute,
-    0,
-    0,
-  );
-
-  for (let i = 0; i < 3; i += 1) {
-    const offsetMinutes = getOffsetMinutesAt(new Date(utcMillis), timeZone);
-    const corrected =
-      Date.UTC(
-        parsed.year,
-        parsed.month - 1,
-        parsed.day,
-        parsed.hour,
-        parsed.minute,
-        0,
-        0,
-      ) -
-      offsetMinutes * 60_000;
-    if (corrected === utcMillis) break;
-    utcMillis = corrected;
-  }
-
-  return new Date(utcMillis);
+  const resolution = resolveZonedLocalDateTime(value, timeZone);
+  if (resolution.kind === "unique") return resolution.instant;
+  if (resolution.kind === "repeated") return resolution.earlier;
+  return null;
 }
 
 /** Inverse of zonedLocalDateTimeToUtcDate: a UTC instant as YYYY-MM-DDTHH:mm wall clock in `timeZone`. */
 export function formatInstantInZone(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+  const parts = cachedFormatter("wall", timeZone, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -144,4 +193,50 @@ export function formatInstantInZone(date: Date, timeZone: string): string {
   const get = (type: string) =>
     parts.find((part) => part.type === type)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** The offset of `timeZone` at `date`, as "UTC-05:00". */
+export function formatUtcOffset(date: Date, timeZone: string): string {
+  const minutes = getOffsetMinutesAt(date, timeZone);
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+/** An instant as a readable wall clock in `timeZone`: "Sun, Nov 7, 2027, 1:30 AM EST". */
+export function formatInstantLong(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(date);
+}
+
+/** A YYYY-MM-DDTHH:mm wall clock as typed, with no zone: "Mar 14, 2027, 2:30 AM". */
+export function formatWallTime(value: string): string {
+  const parsed = parseDateTimeLocal(value);
+  if (!parsed) return value;
+  const moment = new Date(
+    Date.UTC(
+      parsed.year,
+      parsed.month - 1,
+      parsed.day,
+      parsed.hour,
+      parsed.minute,
+    ),
+  );
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(moment);
 }

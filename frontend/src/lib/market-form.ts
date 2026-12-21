@@ -8,7 +8,13 @@ import {
   MAX_MARKET_TITLE_LENGTH,
   MIN_CLOSE_AT_HOURS,
 } from "./constants";
-import { formatInstantInZone, zonedLocalDateTimeToUtcDate } from "./datetime";
+import {
+  formatInstantInZone,
+  formatInstantLong,
+  formatUtcOffset,
+  formatWallTime,
+  resolveZonedLocalDateTime,
+} from "./datetime";
 
 const URL_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/;
 // A leading "name:" is a scheme unless digits follow, as in a "host:8080" port.
@@ -20,6 +26,7 @@ export function normalizeMarketLink(raw: string): string {
   if (!link || SCHEME_PREFIX.test(link)) return link;
   return `https://${link}`;
 }
+const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
 /**
@@ -59,18 +66,96 @@ export type FieldErrors = Record<string, string>;
  * The picker bounds for close_at, as wall-clock strings in `timeZone`.
  * The backend window is absolute (now + 1h .. two calendar years), so it is computed
  * on the instant and only then rendered in the selected zone; this stays
- * correct across DST changes.
+ * correct across DST changes. The minimum rounds up to the next whole minute
+ * so the first enabled minute is never earlier than now + 1h; the maximum
+ * rounds down so the last one is never later than the limit.
  */
 export function closeAtPickerBounds(now: Date, timeZone: string) {
+  const earliest = now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS;
   return {
     min: formatInstantInZone(
-      new Date(now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS),
+      new Date(Math.ceil(earliest / MINUTE_MS) * MINUTE_MS),
       timeZone,
     ),
     max: formatInstantInZone(
       addCalendarYears(now, MAX_CLOSE_AT_YEARS),
       timeZone,
     ),
+  };
+}
+
+export type CloseAtResolution =
+  | {
+      ok: true;
+      instant: Date;
+      /** Set when the wall time happens twice; `chosen` is the one used. */
+      repeated: {
+        first: Date;
+        second: Date;
+        chosen: "first" | "second";
+      } | null;
+    }
+  | { ok: false; message: string };
+
+/**
+ * The one instant a close_at wall time stands for in `timeZone`, or why there
+ * is none. A time the clock skips is rejected. A time it repeats is the first
+ * occurrence, unless that is earlier than `reference` + 1h (the picker's
+ * minimum), in which case it is the second. The preview and the submission
+ * both use this, so they show and send the same instant.
+ */
+export function resolveCloseAt(
+  closeAt: string,
+  timeZone: string,
+  reference: Date,
+): CloseAtResolution {
+  const resolution = resolveZonedLocalDateTime(closeAt, timeZone);
+  switch (resolution.kind) {
+    case "invalid":
+      return { ok: false, message: "Close date and timezone are invalid." };
+    case "gap":
+      return {
+        ok: false,
+        message: `${formatWallTime(closeAt)} does not exist in ${timeZone}: clocks skip forward then. Choose a different time.`,
+      };
+    case "unique":
+      return { ok: true, instant: resolution.instant, repeated: null };
+    case "repeated": {
+      const minimum = reference.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS;
+      const chosen =
+        resolution.earlier.getTime() >= minimum ? "first" : "second";
+      return {
+        ok: true,
+        instant: chosen === "first" ? resolution.earlier : resolution.later,
+        repeated: {
+          first: resolution.earlier,
+          second: resolution.later,
+          chosen,
+        },
+      };
+    }
+  }
+}
+
+/** The line shown under the picker, and a note when the time is repeated. */
+export function describeCloseAt(
+  resolution: Extract<CloseAtResolution, { ok: true }>,
+  closeAt: string,
+  timeZone: string,
+): { summary: string; note: string | null } {
+  const { instant, repeated } = resolution;
+  const utc = `${formatInstantInZone(instant, "UTC").replace("T", " ")} UTC`;
+  const summary = `Closes ${formatInstantLong(instant, timeZone)} (${formatUtcOffset(instant, timeZone)}), which is ${utc}.`;
+  if (!repeated) return { summary, note: null };
+  const first = formatUtcOffset(repeated.first, timeZone);
+  const second = formatUtcOffset(repeated.second, timeZone);
+  const why =
+    repeated.chosen === "first"
+      ? "the first"
+      : `the second, because the first is less than ${MIN_CLOSE_AT_HOURS} hour from now`;
+  return {
+    summary,
+    note: `${formatWallTime(closeAt)} happens twice in ${timeZone} (${first}, then ${second}). Using ${why}.`,
   };
 }
 
@@ -161,19 +246,17 @@ export function validateMarketForm(
   if (!values.closeAt) {
     errors.close_at = "Close date is required.";
   } else {
-    const closeDate = zonedLocalDateTimeToUtcDate(
-      values.closeAt,
-      values.closeTimezone,
-    );
-    if (!closeDate || Number.isNaN(closeDate.getTime())) {
-      errors.close_at = "Close date and timezone are invalid.";
+    const resolved = resolveCloseAt(values.closeAt, values.closeTimezone, now);
+    if (!resolved.ok) {
+      errors.close_at = resolved.message;
     } else if (
-      closeDate.getTime() <
+      resolved.instant.getTime() <
       now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS
     ) {
       errors.close_at = `Close date must be at least ${MIN_CLOSE_AT_HOURS} hour from now.`;
     } else if (
-      closeDate.getTime() > addCalendarYears(now, MAX_CLOSE_AT_YEARS).getTime()
+      resolved.instant.getTime() >
+      addCalendarYears(now, MAX_CLOSE_AT_YEARS).getTime()
     ) {
       errors.close_at = `Close date must be no more than ${MAX_CLOSE_AT_YEARS} years from now.`;
     }
