@@ -434,6 +434,16 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
 
 
 class Targets(unittest.TestCase):
+    def test_name_conflict_is_busy_before_the_holder_is_visible(self):
+        conflict = subprocess.CompletedProcess(
+            ["docker", "run"], 125, "", 'Conflict. The container name "/pheme-verification-test" is already in use.'
+        )
+        with (mock.patch.object(stack_lock, "check_existing"),
+              mock.patch.object(stack_lock, "docker", return_value=conflict) as docker,
+              self.assertRaisesRegex(stack_lock.StackBusy, "pending claim")):
+            stack_lock.reserve("test", "simultaneous contender")
+        self.assertTrue(all(call.args[0] == "run" for call in docker.call_args_list))
+
     def test_concurrent_sql_callers_can_all_observe_a_terminal_notice(self):
         # Both the handshake and part of a notice can arrive in the same
         # packet. The lease is shared by the harness's SQL thread pool.

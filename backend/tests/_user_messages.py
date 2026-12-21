@@ -58,6 +58,7 @@ USER_FACING_MESSAGES = {
     "RESOLUTION_WINDOW_EXPIRED": "The resolution window has expired.",
     "SUPER_ADMIN_REQUIRED": "Super admin access required.",
     "USERNAME_TAKEN": "That username is taken. Choose another.",
+    "AVATAR_CHANGED": "Your photo changed while you were editing. Select Save Changes to try again.",
 }
 
 VARIANT_MESSAGES = {
@@ -90,6 +91,7 @@ DYNAMIC_CODES = {
         "Display name contains unsupported characters. Use letters, numbers, spaces, periods, underscores, or hyphens.",
         "Explanation must be 1 to 1000 characters.",
         "No fields to update",
+        "Choose a photo from your own account.",
         "Notes are required when denying a market.",
         "One or more equipped badge ids are invalid",
         "Role must be 'user' or 'admin'.",

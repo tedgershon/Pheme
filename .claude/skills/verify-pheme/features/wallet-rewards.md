@@ -55,7 +55,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   tests/test_win_streaks.py tests/test_points_leaderboard.py
   tests/test_top_climbers.py tests/test_profile_save_contract.py`. From
   `frontend/`: `pnpm exec vitest run src/lib/__tests__/daily-claim.test.ts
-  src/lib/__tests__/profile-save-cache.test.ts
+  src/lib/__tests__/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
   src/lib/__tests__/first-visit-today.test.ts
   src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,

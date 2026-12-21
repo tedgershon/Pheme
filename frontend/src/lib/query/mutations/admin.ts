@@ -1,4 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as api from "@/lib/api";
 import type {
   BackrollRequest,
@@ -14,6 +18,7 @@ import {
   invalidateAfterUserRoleUpdate,
 } from "../invalidators";
 import { queryKeys } from "../keys";
+import { sendInOrder } from "../optimistic";
 
 export function useReviewMarket() {
   const qc = useQueryClient();
@@ -35,13 +40,24 @@ export function useAdminResolveMarket() {
   });
 }
 
+type BackrollVars = { marketId: string; body: BackrollRequest };
+
+/** The useBackrollMarket options, separate so tests can run them without React. */
+export function backrollMarketOptions(qc: QueryClient) {
+  return {
+    mutationFn: (vars: BackrollVars) =>
+      sendInOrder(qc, "wallet", () =>
+        api.backrollMarket(vars.marketId, vars.body),
+      ),
+    // Also on failure: another admin may already have backrolled the market.
+    onSettled: (_d: unknown, _e: unknown, vars: BackrollVars) =>
+      invalidateAfterBackroll(qc, vars.marketId),
+  };
+}
+
 export function useBackrollMarket() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: { marketId: string; body: BackrollRequest }) =>
-      api.backrollMarket(vars.marketId, vars.body),
-    onSettled: (_d, _e, vars) => invalidateAfterBackroll(qc, vars.marketId),
-  });
+  return useMutation(backrollMarketOptions(qc));
 }
 
 export function useUpdateUserRole() {

@@ -43,6 +43,18 @@ class ProfileSaveResponse(_ProfileIdentity):
     """
 
 
+class ProfileUpdateResponse(ProfileSaveResponse):
+    """``PATCH /auth/profile``: the stored profile, and the photo this save replaced (#228).
+
+    A photo save advances ``avatar_revision`` and reports the previous photo
+    in ``replaced_avatar_url``, null when the URL did not change. The browser
+    uses the revision to remove files that can no longer be published.
+    """
+
+    replaced_avatar_url: str | None = None
+    avatar_revision: int = 0
+
+
 class UserProfileResponse(_ProfileIdentity):
     """The caller's account snapshot from ``GET /auth/me``: profile, wallet, daily claim and streaks.
 
@@ -50,6 +62,7 @@ class UserProfileResponse(_ProfileIdentity):
     snapshot is never partly filled in with defaults.
     """
 
+    avatar_revision: int = 0
     tartan_coin_balance: float
     claimed_today: bool
     claim_eligible: bool

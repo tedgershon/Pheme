@@ -126,11 +126,13 @@ def reserve(project, purpose, *, owner_pid=None):
                          "--env", f"PHEME_CLAIM_TOKEN={token}", IMAGE, "python", "-c", source)
         if not started.returncode:
             break
-        if "already in use" in started.stderr:
+        error = started.stderr.strip()
+        if "container name" in error.lower() and "already in use" in error.lower():
             continue
-        raise ClaimError(f"Could not start the claim for {project}: {started.stderr.strip()}")
+        raise ClaimError(f"Could not start the claim for {project}: {error}")
     else:
-        raise ClaimError(f"Ownership of {project} changed during acquisition; retry.")
+        # Docker can reserve the name before inspect sees the container.
+        raise StackBusy(f"Supabase project '{project}' has a pending claim; retry.")
     container = started.stdout.strip()
     try:
         port = docker("port", container, f"{stack_holder.PORT}/tcp")

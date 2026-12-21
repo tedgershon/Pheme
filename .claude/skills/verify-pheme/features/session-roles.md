@@ -33,12 +33,13 @@ Preconditions: baseline from the [index](README.md).
   `frontend/src/components/profile-name-fields.tsx`,
   `frontend/src/components/username-setup.tsx`,
   `frontend/src/components/visibility-pill.tsx`,
-  `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/public-name.ts`,
+  `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/profile-photo.ts` (the order of photo uploads, the save and deletions), `frontend/src/lib/public-name.ts`,
   `frontend/src/lib/username.ts`, `frontend/src/lib/query/mutations/auth.ts`
   (profile save and setup, which copies only the saved profile fields into
   the cached account), `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`
   (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
-  profile save returns); role preview:
+  profile save returns, `ProfileUpdateResult` the `PATCH` result with the
+  photo it replaced and the current avatar revision); role preview:
   `frontend/src/components/role-preview-bar.tsx`,
   `frontend/src/components/role-preview-toggle.tsx`,
   `frontend/src/lib/role-preview.ts`; navigation:
@@ -56,11 +57,11 @@ Preconditions: baseline from the [index](README.md).
   tests/test_route_coverage.py tests/test_authorization_inventory.py
   tests/test_request_identity.py tests/test_event_loop.py
   tests/test_admin_user_directory.py tests/test_username_terms.py
-  tests/test_profile_save_contract.py`. From
+  tests/test_profile_save_contract.py tests/test_profile_photo_save.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/role-preview.test.ts
-  src/lib/__tests__/profile-save-cache.test.ts`.
+  src/lib/__tests__/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts src/lib/__tests__/profile-photo.test.ts src/lib/__tests__/avatar.test.ts`.
 - **SQL.** `supabase/tests/signup_exceptions.sql`,
   `supabase/tests/admin_user_directory.sql`,
   `supabase/tests/private_andrew_ids.sql` through the migration harness.
@@ -74,8 +75,9 @@ Preconditions: baseline from the [index](README.md).
   and disappears after `signOut` and a reload; `apiAs("admin", "GET",
   "/api/auth/me")` returns `role: "admin"` and the anonymous call returns 401.
   A `PATCH` or `POST` to `/api/auth/profile` returns the stored profile only,
-  with no wallet, claim or streak field, and a `GET /api/auth/me` after it
-  reports the account as before.
+  with no wallet, claim or streak field. A `PATCH` also names the photo it
+  replaced and returns `avatar_revision`. A `GET /api/auth/me` after it
+  reports the account as before. A photo save that the API refuses leaves `avatar_url` and the files in `avatars/<user id>/` as they were, and its retry stores one new file; a photo file Storage refuses to delete is deleted by a later Save Changes (`e2e/profile/editor.spec.ts`).
 
 ## Gotchas
 

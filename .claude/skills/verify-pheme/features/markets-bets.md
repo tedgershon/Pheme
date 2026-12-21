@@ -29,7 +29,7 @@ by `admin`, so the `user` fixture is not its creator.
   `backend/schemas/bet.py`, `backend/rpc_errors.py`,
   `backend/services/market_slugs.py`, `backend/market_linter.py`;
   `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
-  `frontend/src/lib/query/mutations/bets.ts`,
+  `frontend/src/lib/query/mutations/bets.ts`, `frontend/src/lib/query/optimistic.ts` (who owns each optimistic change when mutations overlap),
   `frontend/src/lib/query/mutations/markets.ts`,
   `frontend/src/lib/query/queries/markets.ts`; browsing:
   `frontend/src/components/hottest-market.tsx`,
@@ -59,7 +59,7 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_trending_markets.py tests/test_bet_error_reasons.py
   tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
-  src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts`.
+  src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts src/lib/__tests__/overlapping-writes.test.ts`.
 - **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,
   `supabase/tests/market_privacy.sql`, `supabase/tests/market_slugs.sql` and
   `supabase/tests/complete_totals.sql` (rankings) through the migration harness.
@@ -71,7 +71,7 @@ by `admin`, so the `user` fixture is not its creator.
   bet the page shows `Placed 25 on YES!`, the navbar link is named
   `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
   balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
-  user, and a reload shows the same balance and pool.
+  user, and a reload shows the same balance and pool. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
 
 ## Gotchas
 

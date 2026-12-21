@@ -48,7 +48,7 @@ for which states and viewers apply.
   `frontend/src/lib/query/queries/markets.ts` (resolution reads),
   `frontend/src/lib/query/mutations/markets.ts` (proposals, disputes, votes),
   `frontend/src/lib/query/queries/admin.ts`,
-  `frontend/src/lib/query/mutations/admin.ts`, `frontend/src/lib/api.ts`
+  `frontend/src/lib/query/mutations/admin.ts`, `frontend/src/lib/query/invalidators.ts` (what each action refreshes; a backroll also refreshes the admin's wallet, bets, positions and ledger), `frontend/src/lib/api.ts`
   (`reviewMarket`, typed by action) and `frontend/src/lib/types.ts` (the review
   response types); settlement and governance functions in `supabase/migrations/`.
 - **Fixtures.** `marketIn` from `frontend/e2e/controls/market-states.ts`
@@ -68,7 +68,7 @@ for which states and viewers apply.
   src/lib/__tests__/resolution-stage.test.ts
   src/__tests__/resolution-card.test.tsx
   src/__tests__/market-query-states.test.ts
-  src/__tests__/market-backroll.test.ts`.
+  src/__tests__/market-backroll.test.ts src/lib/__tests__/backroll-refresh.test.ts`.
 - **Beyond 1,000 rows.** `supabase/tests/complete_totals.sql` checks tallies,
   participants, platform statistics and rankings on more rows than the API
   returns at once; no browser test seeds that many.
@@ -82,7 +82,7 @@ for which states and viewers apply.
   every order of concurrent requests within its bounds.
 - **Browser.** `pnpm e2e e2e/controls/market-detail.spec.ts
   e2e/resolutions/ e2e/controls/admin-pages.spec.ts e2e/admin-dashboard/
-  e2e/error-toasts/resolution.spec.ts e2e/error-toasts/admin.spec.ts`.
+  e2e/error-toasts/resolution.spec.ts e2e/error-toasts/admin.spec.ts e2e/betting/backroll.spec.ts`.
 - **Observable result.** In each state the market page shows exactly the
   controls AUTHZ_MATRIX.md section 6a lists for the viewer, and a refused
   action returns the status section 6d names through `apiAs`.

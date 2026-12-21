@@ -7,14 +7,14 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { BadgeIcon } from "@/components/badge-icon";
 import { buttonVariants } from "@/components/ui/button";
-import { useUpdateProfile } from "@/lib/query/mutations/auth";
+import { useBadgeProfileUpdate } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
 import type { TrackProgress } from "@/lib/types";
 
 function BadgeSlot({ track }: { track: TrackProgress }) {
   const { user } = useMe();
-  const update = useUpdateProfile();
+  const { update, badgeSavePending, badgeMapForEdit } = useBadgeProfileUpdate();
   const [open, setOpen] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const equipment = user.equipped_badges;
@@ -27,7 +27,8 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
   const name = track.track_display_name;
 
   function save(badgeId: string | null) {
-    const next = { ...equipment };
+    const next = badgeMapForEdit();
+    if (!next) return;
     if (badgeId) next[track.track] = badgeId;
     else delete next[track.track];
     const isSwap = Boolean(equipped && badgeId);
@@ -96,7 +97,7 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
                 <button
                   key={tier.id}
                   type="button"
-                  disabled={update.isPending}
+                  disabled={badgeSavePending}
                   onClick={() => save(tier.id)}
                   className="flex w-full items-center gap-3 rounded-lg border border-border p-2 text-left text-sm font-medium hover:bg-accent disabled:opacity-60"
                 >
@@ -122,7 +123,7 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
           {equipped && (
             <button
               type="button"
-              disabled={update.isPending}
+              disabled={badgeSavePending}
               onClick={() => save(null)}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
@@ -137,6 +138,7 @@ function BadgeSlot({ track }: { track: TrackProgress }) {
               Could not save your badge.
               <button
                 type="button"
+                disabled={badgeSavePending}
                 className="font-semibold underline"
                 onClick={() =>
                   save(update.variables?.equipped_badges?.[track.track] ?? null)

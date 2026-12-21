@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test } from "../fixtures";
 import { fixtureUsername, REPO_ROOT } from "../support/local-stack";
+import { serviceClient } from "../support/supabase";
 
 test("the name card reveals its pencil on hover and opens the editor with the keyboard", async ({
   page,
@@ -125,7 +126,7 @@ test("profile changes are validated and the name, upload and removal require Sav
     await expect(identity.getByRole("heading")).toHaveText("Updated User");
     await expect(identity.locator("img")).toHaveAttribute(
       "src",
-      /\/avatars\/.+\/avatar\.png/,
+      /\/avatars\/.+\/avatar-v[0-9]+-[0-9a-f]+\.png/,
     );
     await identity.getByRole("link", { name: "Edit profile" }).click();
     await page.getByRole("button", { name: "Remove photo" }).click();
@@ -142,5 +143,167 @@ test("profile changes are validated and the name, upload and removal require Sav
       display_name: original.display_name,
       avatar_url: original.avatar_url,
     });
+  }
+});
+
+// A photo save that the API rejects changes neither the saved photo nor the
+// stored files (#228): an upload goes to a new file, deleted when the save is
+// rejected, and a removal deletes files only after its save succeeds.
+test("a rejected photo save keeps the saved photo and its file; the retry replaces or removes it", async ({
+  page,
+  signInAs,
+  apiAs,
+}) => {
+  const original = (await apiAs("user", "GET", "/api/auth/me")).body;
+  const folder = serviceClient().storage.from("avatars");
+  const stored = async () => {
+    const { data, error } = await folder.list(original.id);
+    if (error) throw error;
+    return (data ?? []).map((file) => file.name).sort();
+  };
+  const savedPhoto = async () =>
+    (await apiAs("user", "GET", "/api/auth/me")).body.avatar_url;
+  await signInAs("user");
+  try {
+    await page.goto("/profile/edit");
+    const username = page.getByRole("textbox", { name: "Username" });
+    const save = page.getByRole("button", { name: "Save Changes" });
+    const alert = page.getByRole("main").getByRole("alert");
+    const navbarPhoto = page
+      .getByRole("button", { name: "Account menu" })
+      .locator("img");
+    const pickPhoto = async () => {
+      const chooser = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "Upload profile photo" }).click();
+      await (await chooser).setFiles(
+        path.join(REPO_ROOT, "frontend/public/assets/miami-badge.png"),
+      );
+    };
+    const saveRejected = async () => {
+      await username.fill(fixtureUsername("admin"));
+      await save.click();
+      await expect(alert).toHaveText("That username is taken. Choose another.");
+    };
+    const saveAccepted = async () => {
+      await username.fill(original.username);
+      await save.click();
+      await expect(page.getByText("Profile updated!")).toBeVisible();
+    };
+    const filesBefore = await stored();
+
+    await pickPhoto();
+    await saveRejected();
+    expect(await stored()).toEqual(filesBefore);
+    expect(await savedPhoto()).toBe(original.avatar_url);
+
+    await saveAccepted();
+    const files = await stored();
+    expect(files).toHaveLength(1);
+    const [first] = files;
+    const firstUrl = await savedPhoto();
+    expect(firstUrl).toMatch(new RegExp(`/avatars/${original.id}/${first}$`));
+    await expect(navbarPhoto).toHaveAttribute("src", new RegExp(first));
+
+    // The same file type again: the saved file is neither replaced nor deleted.
+    await pickPhoto();
+    await saveRejected();
+    expect(await stored()).toEqual([first]);
+    expect(await savedPhoto()).toBe(firstUrl);
+    await expect(navbarPhoto).toHaveAttribute("src", new RegExp(first));
+
+    await page.getByRole("button", { name: "Remove photo" }).click();
+    await saveRejected();
+    expect(await stored()).toEqual([first]);
+    expect(await savedPhoto()).toBe(firstUrl);
+    expect((await page.request.get(firstUrl)).ok()).toBe(true);
+    await expect(navbarPhoto).toHaveAttribute("src", new RegExp(first));
+
+    await saveAccepted();
+    expect(await stored()).toEqual([]);
+    expect(await savedPhoto()).toBeNull();
+    await expect(navbarPhoto).toHaveCount(0);
+  } finally {
+    await apiAs("user", "PATCH", "/api/auth/profile", {
+      username: original.username,
+      avatar_url: original.avatar_url,
+    });
+    const leftover = (await stored()).map((name) => `${original.id}/${name}`);
+    if (leftover.length > 0) await folder.remove(leftover);
+  }
+});
+
+// A removed photo whose file cannot be deleted stays public, so the editor
+// keeps that file and lets Save Changes retry it with nothing else to save,
+// also after leaving the page (#228, #65).
+test("a photo file that could not be deleted is deleted by a later Save Changes", async ({
+  page,
+  signInAs,
+  apiAs,
+}) => {
+  const original = (await apiAs("user", "GET", "/api/auth/me")).body;
+  const folder = serviceClient().storage.from("avatars");
+  const stored = async () => {
+    const { data, error } = await folder.list(original.id);
+    if (error) throw error;
+    return (data ?? []).map((file) => file.name).sort();
+  };
+  await signInAs("user");
+  try {
+    await page.goto("/profile/edit");
+    const save = page.getByRole("button", { name: "Save Changes" });
+    const undeleted = page.getByRole("status").filter({
+      hasText: "A photo you no longer use could not be deleted.",
+    });
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Upload profile photo" }).click();
+    await (await chooser).setFiles(
+      path.join(REPO_ROOT, "frontend/public/assets/miami-badge.png"),
+    );
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    const [photo] = await stored();
+    expect(photo).toMatch(/^avatar-v[0-9]+-[0-9a-f]+\.png$/);
+
+    // Storage refuses the first deletion of a file in the bucket.
+    let refused = 0;
+    await page.route(/\/storage\/v1\/object\/avatars$/, async (route) => {
+      if (route.request().method() !== "DELETE" || refused > 0) {
+        return route.fallback();
+      }
+      refused += 1;
+      await route.fulfill({
+        status: 500,
+        json: { statusCode: "500", error: "Internal", message: "unavailable" },
+      });
+    });
+    await page.getByRole("button", { name: "Remove photo" }).click();
+    await save.click();
+    await expect.poll(() => refused).toBe(1);
+    // With nothing else to save, Save Changes is the retry.
+    await expect(save).toBeEnabled();
+    await expect(undeleted).toBeVisible();
+    // The profile save stands; the file is still stored and public.
+    expect(
+      (await apiAs("user", "GET", "/api/auth/me")).body.avatar_url,
+    ).toBeNull();
+    expect(await stored()).toEqual([photo]);
+
+    // Leaving the editor keeps the file to delete.
+    await page.goto("/profile");
+    await page.goto("/profile/edit");
+    await expect(undeleted).toBeVisible();
+    await expect(save).toBeEnabled();
+
+    await save.click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+    await expect(undeleted).toHaveCount(0);
+    expect(await stored()).toEqual([]);
+    await expect(save).toBeDisabled();
+  } finally {
+    await apiAs("user", "PATCH", "/api/auth/profile", {
+      avatar_url: original.avatar_url,
+    });
+    const leftover = (await stored()).map((name) => `${original.id}/${name}`);
+    if (leftover.length > 0) await folder.remove(leftover);
   }
 });

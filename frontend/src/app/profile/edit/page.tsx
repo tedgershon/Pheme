@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -13,13 +14,19 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  avatarStore,
+  getMe,
   MAX_PROFILE_AVATAR_BYTES,
   parseApiError,
-  removeAvatar,
-  uploadAvatar,
 } from "@/lib/api";
+import {
+  type PhotoChange,
+  photoCleanupQueue,
+  saveProfileWithPhoto,
+} from "@/lib/profile-photo";
 import { primaryName } from "@/lib/public-name";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
+import { cacheWriteSession } from "@/lib/query/optimistic";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import {
@@ -35,6 +42,7 @@ import { cn } from "@/lib/utils";
 export default function EditProfilePage() {
   const { isDemo } = useSession();
   const { user } = useMe();
+  const qc = useQueryClient();
   const updateProfile = useUpdateProfile();
 
   const [username, setUsername] = useState(user.username);
@@ -45,11 +53,14 @@ export default function EditProfilePage() {
   const [displayNameFieldError, setDisplayNameFieldError] = useState<
     string | null
   >(null);
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(
-    user.avatar_url,
-  );
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [removingAvatar, setRemovingAvatar] = useState(false);
+  const avatarPreview =
+    localPreview ?? (removingAvatar ? null : user.avatar_url);
+  // Photo files no profile names that could not be deleted yet; Save Changes
+  // retries them, so it stays available while any remain.
+  const [cleanupPending, setCleanupPending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -58,10 +69,16 @@ export default function EditProfilePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (avatarPreview?.startsWith("blob:")) {
-      return () => URL.revokeObjectURL(avatarPreview);
-    }
-  }, [avatarPreview]);
+    if (localPreview) return () => URL.revokeObjectURL(localPreview);
+  }, [localPreview]);
+
+  // Files an earlier visit could not delete are kept in this browser.
+  useEffect(() => {
+    const queue = photoCleanupQueue(user.id);
+    const sync = () => setCleanupPending(queue.entries().length > 0);
+    sync();
+    return queue.subscribe(sync);
+  }, [user.id]);
 
   if (isDemo) {
     return (
@@ -88,14 +105,14 @@ export default function EditProfilePage() {
     }
 
     setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    setLocalPreview(URL.createObjectURL(file));
     setRemovingAvatar(false);
     setMessage(null);
   }
 
   function handleRemovePhoto() {
     setAvatarFile(null);
-    setAvatarPreview(null);
+    setLocalPreview(null);
     // Only a saved photo needs deleting; discarding an unsaved pick is enough otherwise.
     setRemovingAvatar(user.avatar_url !== null);
     setMessage(null);
@@ -125,35 +142,32 @@ export default function EditProfilePage() {
     setSaving(true);
 
     try {
-      let newAvatarUrl = user.avatar_url;
-
-      // avatar upload still goes through supabase storage directly, not via
-      // the API layer, so we call uploadAvatar first then patch the profile
-      if (avatarFile) {
-        newAvatarUrl = await uploadAvatar(user.id, avatarFile);
-      } else if (removingAvatar) {
-        // Delete the files first: if the profile update then fails, the photo
-        // is still set and the user can retry, rather than leaving a public file.
-        await removeAvatar(user.id);
-        newAvatarUrl = null;
-      }
-
-      const updates: Record<string, string | null> = {};
+      const fields: { username?: string; display_name?: string | null } = {};
       if (normalizedUsername !== user.username) {
-        updates.username = normalizedUsername;
+        fields.username = normalizedUsername;
       }
       if (normalizedDisplayName !== user.display_name) {
-        updates.display_name = normalizedDisplayName;
+        fields.display_name = normalizedDisplayName;
       }
-      if (newAvatarUrl !== user.avatar_url) {
-        updates.avatar_url = newAvatarUrl;
-      }
+      const photo: PhotoChange = avatarFile
+        ? { kind: "replace", file: avatarFile }
+        : removingAvatar
+          ? { kind: "remove" }
+          : { kind: "keep" };
 
-      if (Object.keys(updates).length > 0) {
-        await updateProfile.mutateAsync(updates);
-      }
+      const session = { userId: user.id, isCurrent: cacheWriteSession(qc) };
+      await saveProfileWithPhoto({
+        fields,
+        photo,
+        store: avatarStore(user.id),
+        save: (updates) => updateProfile.mutateAsync({ ...updates, session }),
+        readPhoto: () => getMe(session),
+        cleanup: photoCleanupQueue(user.id),
+        ownsSession: session.isCurrent,
+      });
 
       setAvatarFile(null);
+      setLocalPreview(null);
       setRemovingAvatar(false);
       setUsername(normalizedUsername);
       setDisplayName(normalizedDisplayName ?? "");
@@ -278,6 +292,13 @@ export default function EditProfilePage() {
             </p>
           )}
 
+          {cleanupPending && (
+            <output className="block text-sm text-destructive">
+              A photo you no longer use could not be deleted. Select Save
+              Changes to try again.
+            </output>
+          )}
+
           <button
             type="button"
             onClick={handleSave}
@@ -285,6 +306,7 @@ export default function EditProfilePage() {
               saving ||
               (!avatarFile &&
                 !removingAvatar &&
+                !cleanupPending &&
                 normalizeUsername(username) === user.username &&
                 normalizeDisplayName(displayName) === user.display_name)
             }

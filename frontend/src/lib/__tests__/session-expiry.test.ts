@@ -25,8 +25,10 @@ const unauthorized = () =>
   );
 const ok = () => new Response(JSON.stringify({ id: "me" }), { status: 200 });
 
-function session(token: string | null) {
-  return { data: { session: token ? { access_token: token } : null } };
+function session(token: string | null, id = "me") {
+  return {
+    data: { session: token ? { access_token: token, user: { id } } : null },
+  };
 }
 
 /** Bearer tokens sent, in order. */
@@ -223,5 +225,41 @@ describe("requests without a token", () => {
     await expect(getMe()).rejects.toMatchObject({ status: 403 });
     expect(auth.refreshSession).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe("an editor save bound to its initiating account", () => {
+  const owner = { userId: "me", isCurrent: () => true };
+
+  it("does not dispatch with a different account before the session observer sees it", async () => {
+    const { updateProfile } = await loadApi();
+    auth.getSession.mockResolvedValue(session("other-token", "other"));
+
+    await expect(
+      updateProfile({ display_name: "After" }, owner),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not retry with the next account after a 401", async () => {
+    const { updateProfile } = await loadApi();
+    fetchMock.mockResolvedValueOnce(unauthorized());
+    auth.refreshSession.mockResolvedValueOnce(session("other-token", "other"));
+
+    await expect(
+      updateProfile({ display_name: "After" }, owner),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(sentTokens()).toEqual(["Bearer stale-token"]);
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("can refresh and retry for the initiating account", async () => {
+    const { updateProfile } = await loadApi();
+    fetchMock.mockResolvedValueOnce(unauthorized()).mockResolvedValueOnce(ok());
+
+    await expect(
+      updateProfile({ display_name: "After" }, owner),
+    ).resolves.toEqual({ id: "me" });
+    expect(sentTokens()).toEqual(["Bearer stale-token", "Bearer fresh-token"]);
   });
 });
