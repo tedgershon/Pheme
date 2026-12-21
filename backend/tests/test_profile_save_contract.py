@@ -25,7 +25,8 @@ SNAPSHOT_FIELDS = {
     "current_streak", "longest_streak",
 }
 # What each save route returns: the stored fields, and for PATCH the photo it replaced.
-SAVE_FIELDS = {"POST": STORED_FIELDS, "PATCH": STORED_FIELDS | {"replaced_avatar_url"}}
+PHOTO_REVISION = {"avatar_revision"}
+SAVE_FIELDS = {"POST": STORED_FIELDS, "PATCH": STORED_FIELDS | PHOTO_REVISION | {"replaced_avatar_url"}}
 
 ACCOUNTS = {
     "claimed": {
@@ -91,7 +92,7 @@ def test_snapshot_reports_every_computed_field(as_role, account):
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == STORED_FIELDS | SNAPSHOT_FIELDS
+    assert set(body) == STORED_FIELDS | SNAPSHOT_FIELDS | PHOTO_REVISION
     assert computed_fields(body) == snapshot_of(account)
     assert body["andrew_id"] == "test-user"
     assert account["calls"] == ["check_claim_eligibility", "record_login_check_in"]
@@ -188,7 +189,7 @@ def test_openapi_documents_the_two_contracts(app_client):
     assert response_schema("patch", PROFILE, "200") == "ProfileUpdateResponse"
 
     snapshot, save = schemas["UserProfileResponse"], schemas["ProfileSaveResponse"]
-    assert set(snapshot["properties"]) == STORED_FIELDS | SNAPSHOT_FIELDS
+    assert set(snapshot["properties"]) == STORED_FIELDS | SNAPSHOT_FIELDS | PHOTO_REVISION
     assert set(save["properties"]) == SAVE_FIELDS["POST"]
     assert set(schemas["ProfileUpdateResponse"]["properties"]) == SAVE_FIELDS["PATCH"]
     # A snapshot is never partly defaulted: every computed field is required.
@@ -204,5 +205,5 @@ def test_models_match_the_documented_fields():
         SAVE_FIELDS["PATCH"] - {"username_confirmed"}
     )
     assert set(UserProfileResponse.model_fields) - {"username_confirmed_at"} == (
-        STORED_FIELDS - {"username_confirmed"} | SNAPSHOT_FIELDS
+        STORED_FIELDS - {"username_confirmed"} | SNAPSHOT_FIELDS | PHOTO_REVISION
     )

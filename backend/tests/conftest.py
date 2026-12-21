@@ -354,6 +354,8 @@ def test_profiles():
             "username": f"test{role.replace('_', '')}",
             "display_name": f"Test {role}",
             "username_confirmed_at": "2026-01-01T00:00:00+00:00",
+            "avatar_url": None,
+            "avatar_revision": 0,
             "tartan_coin_balance": 1000,
             "created_at": "2026-01-01T00:00:00+00:00",
             "role": role,

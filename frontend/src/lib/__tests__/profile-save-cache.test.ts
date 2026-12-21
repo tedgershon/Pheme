@@ -164,6 +164,7 @@ function saveResult(
   changes: Partial<ProfileSaveResult> = {},
 ): ProfileSaveResult {
   const {
+    avatar_revision: _avatarRevision,
     tartan_coin_balance: _balance,
     claimed_today: _claimed,
     claim_eligible: _eligible,

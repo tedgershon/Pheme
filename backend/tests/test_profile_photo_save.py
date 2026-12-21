@@ -2,7 +2,7 @@
 
 The client deletes that photo's file from Storage, and only that file, so two
 tabs never delete a photo the other is saving. The save is a compare-and-set
-on ``avatar_url``: of two saves that overlap, each reports the photo it
+on ``avatar_revision``: of two saves that overlap, each reports the photo it
 actually replaced, and no replaced photo goes unreported.
 """
 
@@ -46,6 +46,7 @@ def test_a_save_reports_the_photo_it_replaced(as_role, profile, payload, stored,
     assert body["avatar_url"] == stored
     assert body["replaced_avatar_url"] == replaced
     assert profile["avatar_url"] == stored
+    assert body["avatar_revision"] == profile["avatar_revision"] == int("avatar_url" in payload)
 
 
 def test_removing_no_photo_reports_none(as_role, profile):
@@ -85,6 +86,7 @@ def overlap(fixture_database, monkeypatch, *winners):
                     row for row in fixture_database.rows["profiles"] if row["id"] == ROLE_IDS["user"]
                 )
                 row["avatar_url"] = pending.pop(0)
+                row["avatar_revision"] += 1
             return execute()
 
         query.execute = execute_after_another_save
@@ -130,3 +132,61 @@ def test_a_refused_photo_save_writes_nothing(as_role, profile):
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "USERNAME_TAKEN"
     assert profile["avatar_url"] == OLD
+
+
+def upload_url(revision, owner=ROLE_IDS["user"]):
+    return f"https://cdn.test/storage/v1/object/public/avatars/{owner}/avatar-v{revision}-0123456789abcdef.png"
+
+
+def test_an_upload_cannot_publish_after_removal_even_if_avatar_was_already_null(as_role, profile):
+    profile["avatar_url"] = None
+    client = as_role("user")
+
+    removed = client.patch(PROFILE, json={"avatar_url": None})
+    assert removed.json()["avatar_revision"] == 1
+    stale = client.patch(PROFILE, json={"avatar_url": upload_url(0), "display_name": "Before removal"})
+
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "AVATAR_CHANGED"
+    assert profile["avatar_url"] is None
+    assert profile["display_name"] != "Before removal"
+
+
+def test_a_revision_conflict_that_occurs_during_the_write_rejects_the_upload(
+    as_role, profile, fixture_database, monkeypatch,
+):
+    overlap(fixture_database, monkeypatch, OTHER)
+
+    stale = as_role("user").patch(PROFILE, json={"avatar_url": upload_url(0)})
+
+    assert stale.status_code == 409
+    assert profile["avatar_url"] == OTHER
+
+
+def test_a_fresh_upload_advances_the_revision_and_reports_the_replaced_photo(as_role, profile):
+    response = as_role("user").patch(PROFILE, json={"avatar_url": upload_url(0)})
+
+    assert response.status_code == 200
+    assert response.json()["replaced_avatar_url"] == OLD
+    assert response.json()["avatar_revision"] == 1
+    assert profile["avatar_url"] == upload_url(0)
+    assert as_role("user").get(ME).json()["avatar_revision"] == 1
+
+
+def test_a_managed_upload_is_tied_to_the_callers_folder(as_role, profile):
+    response = as_role("user").patch(PROFILE, json={"avatar_url": upload_url(0, ROLE_IDS["admin"])})
+
+    assert response.status_code == 400
+    assert profile["avatar_url"] == OLD
+    assert profile["avatar_revision"] == 0
+
+
+def test_an_old_editor_cannot_restore_a_legacy_file_after_removal(as_role, profile):
+    client = as_role("user")
+    legacy = f"https://cdn.test/storage/v1/object/public/avatars/{ROLE_IDS['user']}/avatar.png"
+
+    assert client.patch(PROFILE, json={"avatar_url": legacy}).status_code == 200
+    assert client.patch(PROFILE, json={"avatar_url": None}).status_code == 200
+
+    assert client.patch(PROFILE, json={"avatar_url": legacy}).status_code == 409
+    assert profile["avatar_url"] is None

@@ -18,6 +18,7 @@ import {
   invalidateAfterUserRoleUpdate,
 } from "../invalidators";
 import { queryKeys } from "../keys";
+import { sendInOrder } from "../optimistic";
 
 export function useReviewMarket() {
   const qc = useQueryClient();
@@ -45,7 +46,9 @@ type BackrollVars = { marketId: string; body: BackrollRequest };
 export function backrollMarketOptions(qc: QueryClient) {
   return {
     mutationFn: (vars: BackrollVars) =>
-      api.backrollMarket(vars.marketId, vars.body),
+      sendInOrder(qc, "wallet", () =>
+        api.backrollMarket(vars.marketId, vars.body),
+      ),
     // Also on failure: another admin may already have backrolled the market.
     onSettled: (_d: unknown, _e: unknown, vars: BackrollVars) =>
       invalidateAfterBackroll(qc, vars.marketId),

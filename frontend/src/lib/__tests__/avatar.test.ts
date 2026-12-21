@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const bucket = vi.hoisted(() => ({
   upload: vi.fn(),
+  list: vi.fn(),
   remove: vi.fn(),
   // As storage-js builds it: the URL-encoded path under the bucket.
   getPublicUrl: vi.fn((path: string) => ({
@@ -54,11 +55,11 @@ describe("avatarStore", () => {
   it("uploads each photo to a new path and never over an existing file", async () => {
     const store = avatarStore(USER);
 
-    const first = await store.upload(image("me.png"));
-    const second = await store.upload(image("me.png"));
+    const first = await store.upload(image("me.png"), 3);
+    const second = await store.upload(image("me.png"), 3);
 
     expect(first.path).toMatch(
-      new RegExp(`^${USER}/avatar-[0-9a-f]{16}\\.png$`),
+      new RegExp(`^${USER}/avatar-v3-[0-9a-f]{16}\\.png$`),
     );
     expect(second.path).not.toBe(first.path);
     expect(first.url).toBe(`https://cdn.test/avatars/${first.path}`);
@@ -71,6 +72,7 @@ describe("avatarStore", () => {
     await expect(
       avatarStore(USER).upload(
         new File(["x"], "a.txt", { type: "text/plain" }),
+        0,
       ),
     ).rejects.toThrow("Please select an image file.");
     expect(bucket.upload).not.toHaveBeenCalled();
@@ -97,7 +99,7 @@ describe("avatarStore", () => {
     await expect(avatarStore(USER).remove([`${USER}/a.png`])).rejects.toBe(
       failure,
     );
-    await expect(avatarStore(USER).upload(image("me.png"))).rejects.toBe(
+    await expect(avatarStore(USER).upload(image("me.png"), 0)).rejects.toBe(
       failure,
     );
   });

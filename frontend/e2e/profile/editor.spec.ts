@@ -126,7 +126,7 @@ test("profile changes are validated and the name, upload and removal require Sav
     await expect(identity.getByRole("heading")).toHaveText("Updated User");
     await expect(identity.locator("img")).toHaveAttribute(
       "src",
-      /\/avatars\/.+\/avatar-[0-9a-f]+\.png/,
+      /\/avatars\/.+\/avatar-v[0-9]+-[0-9a-f]+\.png/,
     );
     await identity.getByRole("link", { name: "Edit profile" }).click();
     await page.getByRole("button", { name: "Remove photo" }).click();
@@ -262,7 +262,7 @@ test("a photo file that could not be deleted is deleted by a later Save Changes"
     await save.click();
     await expect(page.getByText("Profile updated!")).toBeVisible();
     const [photo] = await stored();
-    expect(photo).toMatch(/^avatar-[0-9a-f]+\.png$/);
+    expect(photo).toMatch(/^avatar-v[0-9]+-[0-9a-f]+\.png$/);
 
     // Storage refuses the first deletion of a file in the bucket.
     let refused = 0;

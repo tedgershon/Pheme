@@ -1,7 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
+import type { Session } from "@supabase/supabase-js";
 import { isRejectedSession } from "./auth-errors";
 import type { ContactRequest } from "./contact";
 import type { PhotoStore, StoredPhoto } from "./profile-photo";
+import { sessionChanged } from "./query/optimistic";
 import { SESSION_EXPIRED, signInPath } from "./sign-in-redirect";
 import { supabase } from "./supabase";
 import type {
@@ -185,20 +187,29 @@ export function parseApiError(
   return { code: "UNKNOWN", message: fallback, fieldErrors: [] };
 }
 
-async function accessToken(): Promise<string | null> {
+export interface ProfileSession {
+  userId: string;
+  isCurrent(): boolean;
+}
+
+function checkProfileSession(owner?: ProfileSession, session?: Session | null) {
+  if (owner && (!owner.isCurrent() || owner.userId !== session?.user.id)) {
+    throw sessionChanged();
+  }
+}
+
+async function accessToken(owner?: ProfileSession): Promise<string | null> {
   // browser client can't read cookies on the server — skip auth there
   // (server prefetch only hits public endpoints anyway)
   if (typeof window === "undefined") return null;
   if (!supabase) throw authUnavailable();
-  try {
-    const { data, error } = await supabase.auth.getSession();
-    if (!error) {
-      if (!data.session) return null;
-      if (data.session.access_token) return data.session.access_token;
-    }
-  } catch {
+  const { data, error } = await supabase.auth.getSession().catch(() => {
     throw authUnavailable();
-  }
+  });
+  if (error) throw authUnavailable();
+  checkProfileSession(owner, data.session);
+  if (!data.session) return null;
+  if (data.session.access_token) return data.session.access_token;
   throw authUnavailable();
 }
 
@@ -219,10 +230,10 @@ function authUnavailable() {
 // refreshes it once and retries; if the retry is rejected too, it clears the
 // local session and sends the user to sign in, then back to this page. Shared
 // across concurrent requests, so a burst of 401s refreshes and redirects once.
-let refreshing: Promise<string | null> | null = null;
+let refreshing: Promise<Session | null> | null = null;
 let sessionEnded = false;
 
-function refreshAccessToken(): Promise<string | null> {
+function refreshAccessToken(): Promise<Session | null> {
   const client = supabase;
   if (!client || sessionEnded) return Promise.resolve(null);
   refreshing ??= Promise.resolve()
@@ -233,7 +244,7 @@ function refreshAccessToken(): Promise<string | null> {
         throw error;
       }
       if (!data.session) return null;
-      if (data.session.access_token) return data.session.access_token;
+      if (data.session.access_token) return data.session;
       throw authUnavailable();
     })
     .catch(() => {
@@ -278,7 +289,10 @@ function send(
 async function apiFetch<T>(
   path: string,
   options?: RequestInit,
-  { anonymous = false }: { anonymous?: boolean } = {},
+  {
+    anonymous = false,
+    owner,
+  }: { anonymous?: boolean; owner?: ProfileSession } = {},
 ): Promise<T> {
   const apiBase = process.env.NEXT_PUBLIC_API_URL;
   if (!apiBase) {
@@ -293,15 +307,23 @@ async function apiFetch<T>(
     );
   }
   // Anonymous requests skip the session, so they work while Auth is down.
-  const token = anonymous ? null : await accessToken();
+  const token = anonymous ? null : await accessToken(owner);
+  if (owner && !owner.isCurrent()) throw sessionChanged();
   let res = await send(apiBase, path, options, token);
 
   // Without a token a 401 is ordinary (anonymous browsing): no refresh, no
   // redirect. A 401 is sent before the handler runs, so a retry is safe.
   if (res.status === 401 && token) {
+    if (owner && !owner.isCurrent()) throw sessionChanged();
     const refreshed = await refreshAccessToken();
-    if (refreshed) res = await send(apiBase, path, options, refreshed);
-    if (res.status === 401) await endRejectedSession();
+    if (refreshed) {
+      checkProfileSession(owner, refreshed);
+      res = await send(apiBase, path, options, refreshed.access_token);
+    }
+    if (res.status === 401) {
+      if (owner && !owner.isCurrent()) throw sessionChanged();
+      await endRejectedSession();
+    }
   }
 
   const raw = await res.text();
@@ -352,8 +374,8 @@ export function submitContactRequest(
 // ---------------------------------------------------------------------------
 
 /** The account snapshot; also records today's login visit. */
-export function getMe(): Promise<UserProfile> {
-  return apiFetch("/api/auth/me");
+export function getMe(owner?: ProfileSession): Promise<UserProfile> {
+  return apiFetch("/api/auth/me", undefined, { owner });
 }
 
 /** Saves the profile; the result is not the account snapshot (#222). */
@@ -366,17 +388,24 @@ export function createProfile(
   });
 }
 
-export function updateProfile(body: {
-  username?: string;
-  /** Null clears it. */
-  display_name?: string | null;
-  equipped_badges?: EquippedBadgesMap;
-  avatar_url?: string | null;
-}): Promise<ProfileUpdateResult> {
-  return apiFetch("/api/auth/profile", {
-    method: "PATCH",
-    body: JSON.stringify(body),
-  });
+export function updateProfile(
+  body: {
+    username?: string;
+    /** Null clears it. */
+    display_name?: string | null;
+    equipped_badges?: EquippedBadgesMap;
+    avatar_url?: string | null;
+  },
+  owner?: ProfileSession,
+): Promise<ProfileUpdateResult> {
+  return apiFetch(
+    "/api/auth/profile",
+    {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    },
+    { owner },
+  );
 }
 
 /**
@@ -405,7 +434,25 @@ export function avatarStore(userId: string): PhotoStore {
         return null;
       }
     },
-    async upload(file) {
+    async list() {
+      const paths = [];
+      // Use the same ordering on each page, and collect all paths before deleting.
+      for (let offset = 0; ; offset += 100) {
+        const { data, error } = await bucket().list(userId, {
+          limit: 100,
+          offset,
+          sortBy: { column: "name", order: "asc" },
+        });
+        if (error) throw error;
+        paths.push(
+          ...(data ?? [])
+            .filter((item) => item.id)
+            .map((item) => `${userId}/${item.name}`),
+        );
+        if (!data || data.length < 100) return paths;
+      }
+    },
+    async upload(file, revision) {
       if (!file.type.startsWith("image/")) {
         throw new Error("Please select an image file.");
       }
@@ -416,7 +463,7 @@ export function avatarStore(userId: string): PhotoStore {
       }
       const ext = file.name.split(".").pop() ?? "jpg";
       // A new name each time, so the file a saved profile names is never replaced.
-      const path = `${userId}/avatar-${randomHex(8)}.${ext}`;
+      const path = `${userId}/avatar-v${revision}-${randomHex(8)}.${ext}`;
       const { error } = await bucket().upload(path, file, { upsert: false });
       if (error) throw error;
       return stored(path);

@@ -16,7 +16,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
 import { resetAfterSessionChange } from "../query/invalidators";
 import { queryKeys } from "../query/keys";
+import { backrollMarketOptions } from "../query/mutations/admin";
 import {
+  badgeMapForEdit,
   claimDailyOptions,
   updateProfileOptions,
 } from "../query/mutations/auth";
@@ -34,6 +36,7 @@ const api = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   placeBet: vi.fn(),
   claimDaily: vi.fn(),
+  backrollMarket: vi.fn(),
   getMe: vi.fn(),
 }));
 vi.mock("../supabase", () => ({ supabase: null }));
@@ -538,4 +541,88 @@ describe("server values end pending changes", () => {
     }
     stop();
   });
+});
+
+it("waits for a committed bet response before sending the backroll that refunds it", async () => {
+  const { qc, me, stop } = signedIn();
+  let balance = 1000;
+  const delayedBet = deferred<PlaceBetResponse>();
+  const delayedBackroll = deferred<{ bets_cancelled: number }>();
+  api.placeBet.mockImplementation(() => {
+    balance -= 100;
+    return delayedBet.promise;
+  });
+  api.backrollMarket.mockImplementation(async () => {
+    balance += 100;
+    return delayedBackroll.promise;
+  });
+  api.getMe.mockImplementation(async () => ({
+    ...ACCOUNT,
+    tartan_coin_balance: balance,
+  }));
+
+  const betting = placeBet(qc, 100);
+  await vi.waitFor(() => expect(api.placeBet).toHaveBeenCalledOnce());
+  const backrolling = new MutationObserver(
+    qc,
+    backrollMarketOptions(qc),
+  ).mutate({
+    marketId: "m1",
+    body: { cutoff_date: "2026-12-01T00:00:00Z", close_market: true },
+  });
+  await settle();
+  expect(api.backrollMarket).not.toHaveBeenCalled();
+  expect(me()?.tartan_coin_balance).toBe(900);
+
+  delayedBet.resolve(BET);
+  await betting;
+  await vi.waitFor(() => expect(api.backrollMarket).toHaveBeenCalledOnce());
+  expect(api.getMe).not.toHaveBeenCalled();
+
+  delayedBackroll.resolve({ bets_cancelled: 1 });
+  await backrolling;
+  expect(api.getMe).toHaveBeenCalledOnce();
+  expect(me()?.tartan_coin_balance).toBe(1000);
+
+  api.getMe.mockRejectedValueOnce(new Error("offline"));
+  await qc.invalidateQueries({ queryKey: queryKeys.me });
+  expect(me()?.tartan_coin_balance).toBe(1000);
+  stop();
+});
+
+it("blocks a second page's badge edit while a claim refresh shows an older equipment map", async () => {
+  const { qc, me, stop } = signedIn();
+  const badge = deferred<ProfileSaveResult>();
+  const preSaveRead = deferred<UserProfile>();
+  const first = { oracle: "oracle-1" };
+  let persisted = {};
+  api.updateProfile.mockImplementationOnce(() => badge.promise);
+  api.claimDaily.mockResolvedValue(CLAIM);
+  api.getMe
+    .mockReturnValueOnce(preSaveRead.promise)
+    .mockRejectedValue(new Error("offline"));
+
+  const saving = saveProfile(qc, { equipped_badges: first });
+  await vi.waitFor(() => expect(me()?.equipped_badges).toEqual(first));
+  const claiming = claim(qc);
+  await refetches(1);
+  persisted = first;
+  preSaveRead.resolve({ ...ACCOUNT, ...CLAIMED });
+  await claiming;
+  expect(me()?.equipped_badges).toEqual({});
+  // Both Profile and Rewards use this guard before building a replacement map.
+  expect(badgeMapForEdit(qc)).toBeNull();
+  expect(api.updateProfile).toHaveBeenCalledOnce();
+
+  badge.resolve(saveResult({ equipped_badges: first }));
+  await saving;
+  const next = badgeMapForEdit(qc);
+  expect(next).toEqual(first);
+  api.updateProfile.mockImplementationOnce(async (body) => {
+    persisted = body.equipped_badges;
+    return saveResult(body);
+  });
+  await saveProfile(qc, { equipped_badges: { ...next, degen: "degen-2" } });
+  expect(persisted).toEqual({ ...first, degen: "degen-2" });
+  stop();
 });

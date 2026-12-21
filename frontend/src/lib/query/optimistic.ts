@@ -23,7 +23,7 @@ import {
  *   snapshot, so a failure cannot undo another mutation's completed change.
  * - **Order.** Writes that set the same fields send their requests one at a
  *   time, in the order they started (`sendInOrder`): a lane for the wallet
- *   (bets and daily claims) and one for the profile (saves). The server then
+ *   (bets, daily claims and backrolls) and one for profile saves. The server then
  *   runs them in that order, so a response is never older than one already
  *   shown, and the changes still pending when it arrives belong to requests
  *   the server has not run. A claim's balance therefore never includes a
@@ -34,8 +34,11 @@ import {
  *   An ended change is neither kept nor removed by its mutation; only the
  *   fields its response confirms are still written. The `onSettled`
  *   invalidation, which runs after success and failure, reconciles the rest;
- *   it refetches the account only once its lane has no request waiting
- *   (`writesWaiting`), so it never ends a later write's change.
+ *   it refetches the account once its lane has no request waiting
+ *   (`writesWaiting`). Badge editors wait for a pending map replacement before
+ *   constructing another, even when another lane triggers a refetch.
+ * - **Lifetime.** The last write to finish releases the ledger, including
+ *   writes which only apply a confirmed response.
  * - **Session change.** `endCacheWrites` (called by `resetAfterSessionChange`)
  *   ends every write, so a mutation from the previous session never writes
  *   into the cache again, and a request still waiting in a lane is never sent
@@ -95,6 +98,7 @@ interface Ledger {
   /** What this module last left in the cache, to notice writes it did not make. */
   shown: unknown;
   updates: number;
+  active: number;
 }
 
 const ledgers = new WeakMap<QueryClient, Map<string, Ledger>>();
@@ -112,6 +116,7 @@ function ledgerFor(qc: QueryClient, hash: string): Ledger {
       pending: [],
       shown: undefined,
       updates: 0,
+      active: 0,
     };
     byKey.set(hash, ledger);
   }
@@ -149,10 +154,13 @@ export async function beginCacheWrite<T extends object>(
   key: QueryKey,
   change?: CacheChange<T>,
 ): Promise<CacheWrite<T>> {
+  const ownsSession = cacheWriteSession(qc);
   // A response that was already on its way must not land on top of the change.
   await qc.cancelQueries({ queryKey: key });
+  if (!ownsSession()) throw sessionChanged();
   const hash = hashKey(key);
   const ledger = ledgerFor(qc, hash);
+  ledger.active += 1;
   catchUp(qc, key, ledger);
   const entry =
     change && ledger.confirmed !== undefined
@@ -163,8 +171,18 @@ export async function beginCacheWrite<T extends object>(
     show(qc, key, ledger);
   }
 
-  // Ended by a session change: the ledger is no longer the key's.
-  const ended = () => ledgers.get(qc)?.get(hash) !== ledger;
+  let settled = false;
+  const finish = (apply: () => void) => {
+    if (settled || !ownsSession()) return;
+    settled = true;
+    try {
+      catchUp(qc, key, ledger);
+      apply();
+    } finally {
+      ledger.active -= 1;
+      if (ledger.active === 0) ledgers.get(qc)?.delete(hash);
+    }
+  };
   /** Takes this write's change out of the pending list; false if it was ended. */
   const withdraw = () => {
     const index = entry ? ledger.pending.indexOf(entry) : -1;
@@ -173,23 +191,21 @@ export async function beginCacheWrite<T extends object>(
   };
 
   return {
-    commit(confirmed) {
-      if (ended()) return;
-      catchUp(qc, key, ledger);
-      let value = ledger.confirmed;
-      if (value === undefined) return;
-      const kept = entry !== null && withdraw();
-      if (!kept && !confirmed) return;
-      if (kept) value = { ...value, ...entry.change(value) };
-      if (confirmed) value = { ...value, ...confirmed(value as T) };
-      ledger.confirmed = value;
-      show(qc, key, ledger);
-    },
-    rollback() {
-      if (ended()) return;
-      catchUp(qc, key, ledger);
-      if (withdraw()) show(qc, key, ledger);
-    },
+    commit: (confirmed) =>
+      finish(() => {
+        let value = ledger.confirmed;
+        if (value === undefined) return;
+        const kept = entry !== null && withdraw();
+        if (!kept && !confirmed) return;
+        if (kept) value = { ...value, ...entry.change(value) };
+        if (confirmed) value = { ...value, ...confirmed(value as T) };
+        ledger.confirmed = value;
+        show(qc, key, ledger);
+      }),
+    rollback: () =>
+      finish(() => {
+        if (withdraw()) show(qc, key, ledger);
+      }),
   };
 }
 
@@ -201,6 +217,28 @@ type Lanes = Map<WriteLane, { last: Promise<unknown>; waiting: number }>;
 
 const lanes = new WeakMap<QueryClient, Lanes>();
 
+function lanesFor(qc: QueryClient): Lanes {
+  let session = lanes.get(qc);
+  if (!session) {
+    session = new Map();
+    lanes.set(qc, session);
+  }
+  return session;
+}
+
+/** Capture session ownership before the first asynchronous part of an operation. */
+export function cacheWriteSession(qc: QueryClient) {
+  const session = lanesFor(qc);
+  return () => lanes.get(qc) === session;
+}
+
+export function sessionChanged() {
+  return new DOMException(
+    "The account changed before this change was sent.",
+    "AbortError",
+  );
+}
+
 /**
  * Sends `request` once every earlier request in `lane` has been answered.
  * Call it from `mutationFn`. A request still waiting when the session
@@ -211,23 +249,13 @@ export function sendInOrder<T>(
   lane: WriteLane,
   request: () => Promise<T>,
 ): Promise<T> {
-  let session = lanes.get(qc);
-  if (!session) {
-    session = new Map();
-    lanes.set(qc, session);
-  }
+  const session = lanesFor(qc);
   const queue = session.get(lane) ?? { last: Promise.resolve(), waiting: 0 };
   session.set(lane, queue);
-  const owner = session;
   queue.waiting += 1;
   const answered = queue.last
     .then(() => {
-      if (lanes.get(qc) !== owner) {
-        throw new DOMException(
-          "The account changed before this change was sent.",
-          "AbortError",
-        );
-      }
+      if (lanes.get(qc) !== session) throw sessionChanged();
       return request();
     })
     // Before the mutation sees the answer, so its onSettled counts only

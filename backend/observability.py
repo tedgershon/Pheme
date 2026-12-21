@@ -101,6 +101,7 @@ class ErrorCode(str, Enum):
 
     # Profile
     USERNAME_TAKEN = "USERNAME_TAKEN"
+    AVATAR_CHANGED = "AVATAR_CHANGED"
 
     # Admin / super-admin
     ADMIN_REQUIRED = "ADMIN_REQUIRED"

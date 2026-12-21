@@ -1,6 +1,7 @@
 import {
   mutationOptions,
   type QueryClient,
+  useIsMutating,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -16,10 +17,17 @@ import {
   invalidateAfterProfileUpdate,
 } from "../invalidators";
 import { queryKeys } from "../keys";
-import { beginCacheWrite, type CacheWrite, sendInOrder } from "../optimistic";
+import {
+  beginCacheWrite,
+  type CacheWrite,
+  cacheWriteSession,
+  sendInOrder,
+  sessionChanged,
+} from "../optimistic";
 
 /** A mutation's write to the cached account. */
 type AccountWrite = { me: CacheWrite<UserProfile> };
+type ProfileWrite = AccountWrite & { ownsSession: () => boolean };
 
 /** The useClaimDaily options, separate so tests can run them without React. */
 export function claimDailyOptions(qc: QueryClient) {
@@ -42,6 +50,7 @@ export function claimDailyOptions(qc: QueryClient) {
         claim_eligible: false,
       }));
     },
+    onError: (_error, _vars, ctx) => ctx?.me.rollback(),
     onSettled: () => invalidateAfterClaim(qc),
   });
 }
@@ -51,7 +60,25 @@ export function useClaimDaily() {
   return useMutation(claimDailyOptions(qc));
 }
 
-type ProfileUpdate = Parameters<typeof api.updateProfile>[0];
+type ProfileUpdate = Parameters<typeof api.updateProfile>[0] & {
+  session?: api.ProfileSession;
+};
+
+const profileMutationKey = ["updateProfile"] as const;
+const pendingBadgeSaves = {
+  mutationKey: profileMutationKey,
+  predicate: (mutation: { state: { variables: unknown } }) =>
+    Boolean(
+      (mutation.state.variables as ProfileUpdate | undefined)?.equipped_badges,
+    ),
+};
+
+/** A whole-map edit can start only after the preceding badge save settles. */
+export function badgeMapForEdit(qc: QueryClient) {
+  if (qc.isMutating(pendingBadgeSaves)) return null;
+  const account = qc.getQueryData<UserProfile>(queryKeys.me);
+  return account ? { ...account.equipped_badges } : null;
+}
 
 /** The fields PATCH /auth/profile can save. */
 const EDITABLE_PROFILE_FIELDS = [
@@ -101,25 +128,54 @@ export function updateProfileOptions(qc: QueryClient) {
   return {
     // Each save replaces whole fields, such as the badge map, so saves from
     // any page reach the server in the order they started.
-    mutationFn: (body: ProfileUpdate) =>
-      sendInOrder(qc, "profile", () => api.updateProfile(body)),
+    mutationKey: profileMutationKey,
+    mutationFn: ({ session, ...body }: ProfileUpdate) =>
+      sendInOrder(qc, "profile", () => {
+        if (!session) return api.updateProfile(body);
+        if (!session.isCurrent()) throw sessionChanged();
+        return api.updateProfile(body, session);
+      }),
     // The sent fields show at once. A failure takes back only those fields, so
     // a balance or claim that completed meanwhile stays.
-    onMutate: async (body: ProfileUpdate): Promise<AccountWrite> => ({
-      me: await beginCacheWrite<UserProfile>(qc, queryKeys.me, () => body),
-    }),
+    onMutate: async ({
+      session,
+      ...body
+    }: ProfileUpdate): Promise<ProfileWrite> => {
+      if (session && !session.isCurrent()) throw sessionChanged();
+      const ownsSession = cacheWriteSession(qc);
+      const me = await beginCacheWrite<UserProfile>(
+        qc,
+        queryKeys.me,
+        () => body,
+      );
+      return { me, ownsSession };
+    },
     onSuccess: (
       updated: ProfileUpdateResult,
       body: ProfileUpdate,
-      ctx: AccountWrite | undefined,
+      ctx: ProfileWrite | undefined,
     ) => {
+      if (!ctx?.ownsSession()) return;
+      // A read started before a badge save finished can hold the old map.
+      // Cancel it before exposing the confirmed map to another badge editor.
+      if (
+        body.equipped_badges &&
+        qc.getQueryData<UserProfile>(queryKeys.me)?.id === updated.id
+      ) {
+        void qc.cancelQueries({ queryKey: queryKeys.me });
+      }
       // Only the fields this save sent; everything else waits for the refetch.
       const saved: SavedProfileField[] = EDITABLE_PROFILE_FIELDS.filter(
         (field) => field in body,
       );
-      ctx?.me.commit(
-        (current) => mergeSavedProfileFields(current, updated, saved) ?? {},
-      );
+      ctx.me.commit((current) => {
+        if (current.id !== updated.id) return {};
+        const merged = mergeSavedProfileFields(current, updated, saved);
+        if ("avatar_url" in body && merged) {
+          merged.avatar_revision = updated.avatar_revision;
+        }
+        return merged ?? {};
+      });
     },
     onError: (_e: unknown, _v: ProfileUpdate, ctx: AccountWrite | undefined) =>
       ctx?.me.rollback(),
@@ -130,6 +186,17 @@ export function updateProfileOptions(qc: QueryClient) {
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation(updateProfileOptions(qc));
+}
+
+export function useBadgeProfileUpdate() {
+  const qc = useQueryClient();
+  const update = useUpdateProfile();
+  const badgeSavePending = useIsMutating(pendingBadgeSaves) > 0;
+  return {
+    update,
+    badgeSavePending,
+    badgeMapForEdit: () => badgeMapForEdit(qc),
+  };
 }
 
 /** The useCompleteProfileSetup options, separate so tests can run them without React. */
@@ -155,6 +222,11 @@ export function completeProfileSetupOptions(qc: QueryClient) {
           ]) ?? {},
       );
     },
+    onError: (
+      _e: unknown,
+      _v: CreateProfileRequest,
+      ctx: AccountWrite | undefined,
+    ) => ctx?.me.rollback(),
     onSettled: () => invalidateAfterProfileUpdate(qc),
   };
 }

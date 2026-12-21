@@ -46,13 +46,13 @@ class ProfileSaveResponse(_ProfileIdentity):
 class ProfileUpdateResponse(ProfileSaveResponse):
     """``PATCH /auth/profile``: the stored profile, and the photo this save replaced (#228).
 
-    ``replaced_avatar_url`` is the photo the profile named until this save
-    changed it, null when the save left the photo as it was. Overlapping saves
-    each report the photo they replaced, so every replaced photo is reported
-    to exactly one save, whose client deletes its file from Storage.
+    A photo save advances ``avatar_revision`` and reports the previous photo
+    in ``replaced_avatar_url``, null when the URL did not change. The browser
+    uses the revision to remove files that can no longer be published.
     """
 
     replaced_avatar_url: str | None = None
+    avatar_revision: int = 0
 
 
 class UserProfileResponse(_ProfileIdentity):
@@ -62,6 +62,7 @@ class UserProfileResponse(_ProfileIdentity):
     snapshot is never partly filled in with defaults.
     """
 
+    avatar_revision: int = 0
     tartan_coin_balance: float
     claimed_today: bool
     claim_eligible: bool

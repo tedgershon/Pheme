@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
-import { useUpdateProfile } from "@/lib/query/mutations/auth";
+import { useBadgeProfileUpdate } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
 import type { EquippedBadgesMap, TrackProgress } from "@/lib/types";
@@ -330,15 +330,19 @@ function TrackCard({
 export default function RewardsPage() {
   const { user } = useMe();
   const { data, isLoading } = useQuery(rewardsQuery());
-  const updateProfile = useUpdateProfile();
+  const {
+    update: updateProfile,
+    badgeSavePending,
+    badgeMapForEdit,
+  } = useBadgeProfileUpdate();
 
   const [savingTrack, setSavingTrack] = useState<string | null>(null);
   const equippedByTrack = normalizeEquippedBadges(user.equipped_badges);
 
   function handleEquip(track: string, badgeId: string | null) {
     // Each save replaces the entire map, so wait for the current edit to settle.
-    if (savingTrack !== null) return;
-    const next = { ...equippedByTrack };
+    const next = badgeMapForEdit();
+    if (!next) return;
     if (badgeId) {
       next[track] = badgeId;
     } else {
@@ -380,7 +384,7 @@ export default function RewardsPage() {
                 track={track}
                 equippedBadgeId={equippedByTrack[track.track] ?? null}
                 showHighestEarned={Object.keys(equippedByTrack).length === 0}
-                equipDisabled={savingTrack !== null}
+                equipDisabled={badgeSavePending}
                 isSaving={savingTrack === track.track}
                 onEquip={handleEquip}
               />

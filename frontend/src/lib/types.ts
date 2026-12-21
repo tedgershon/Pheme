@@ -41,6 +41,7 @@ interface ProfileIdentity {
  * cached `queryKeys.me` entry; only a refetch of it may replace the entry.
  */
 export interface UserProfile extends ProfileIdentity {
+  avatar_revision: number;
   tartan_coin_balance: number;
   claimed_today: boolean;
   claim_eligible: boolean;
@@ -59,12 +60,12 @@ export interface UserProfile extends ProfileIdentity {
 export type ProfileSaveResult = ProfileIdentity;
 
 /**
- * What PATCH /auth/profile returns: the stored profile, and the photo the save
- * replaced (null when it left the photo as it was). Overlapping saves each
- * report the photo they replaced, so the caller deletes that file (#228).
+ * PATCH /auth/profile returns the stored profile and current avatar revision.
+ * It also names the displaced photo, if the URL changed (#228).
  */
 export type ProfileUpdateResult = ProfileSaveResult & {
   replaced_avatar_url: string | null;
+  avatar_revision: number;
 };
 
 export interface AdminStats {

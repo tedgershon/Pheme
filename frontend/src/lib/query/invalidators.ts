@@ -118,12 +118,14 @@ export const invalidateAfterAdminReview = (qc: QueryClient) =>
 // they stay cached. The confirmation closes before the backroll is answered,
 // so a page opened meanwhile can have read the data before the refund.
 export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
-  Promise.all(
-    [
+  Promise.all([
+    writesWaiting(qc, "wallet")
+      ? Promise.resolve()
+      : refetchAfterChange(qc, queryKeys.me),
+    ...[
       queryKeys.markets.detail(marketId),
       queryKeys.markets.all,
       queryKeys.bets.forMarket(marketId),
-      queryKeys.me,
       queryKeys.portfolio.all,
       queryKeys.rewards,
       queryKeys.admin.stats,
@@ -132,7 +134,7 @@ export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
       queryKeys.admin.reviewQueue,
       queryKeys.admin.disputeCases,
     ].map((queryKey) => refetchAfterChange(qc, queryKey)),
-  );
+  ]);
 
 // Settlement moves wallets, positions and rankings, not just the queue row.
 export const invalidateAfterAdminResolution = (

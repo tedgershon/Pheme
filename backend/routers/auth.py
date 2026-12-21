@@ -2,6 +2,7 @@ import logging
 import re
 from datetime import UTC, datetime
 from typing import Annotated
+from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter, Depends, status
 from postgrest.exceptions import APIError
@@ -108,9 +109,10 @@ def _username_taken(exc: Exception | None = None) -> AppError:
     )
 
 
-# A photo save is a compare-and-set on the photo; each lost round reads again.
+# Unversioned photo changes can retry if another writer won the comparison.
 _PHOTO_SAVE_ATTEMPTS = 5
-_ANY_PHOTO = object()
+_VERSIONED_AVATAR = re.compile(r"/avatars/([^/]+)/avatar-v([0-9]{1,10})-[0-9a-f]{16}\.[^/]+$")
+_LEGACY_AVATAR = re.compile(r"/object/public/avatars/([^/]+)/avatar(?:-[0-9a-f]{16})?\.[^/]+$")
 
 
 def _profile_save_failed() -> AppError:
@@ -122,11 +124,11 @@ def _profile_save_failed() -> AppError:
 
 
 def _update_profile_row(
-    service: Database, user_id: str, updates: dict, *, photo: object = _ANY_PHOTO
+    service: Database, user_id: str, updates: dict, *, avatar_revision: int | None = None
 ) -> dict | None:
     """Write the caller's own profile; a username held by anyone else is a conflict.
 
-    With ``photo``, the row is written only while it still names that photo.
+    With an avatar revision, the row is written only while it has that revision.
     Returns the stored row, or None when no row was written.
     """
     username = updates.get("username")
@@ -141,8 +143,8 @@ def _update_profile_row(
         if holder.data:
             raise _username_taken()
     query = service.table("profiles").update(updates).eq("id", user_id)
-    if photo is not _ANY_PHOTO:
-        query = query.is_("avatar_url", "null") if photo is None else query.eq("avatar_url", photo)
+    if avatar_revision is not None:
+        query = query.eq("avatar_revision", avatar_revision)
     try:
         result = query.execute()
     except APIError as exc:
@@ -162,24 +164,41 @@ def _save_profile(service: Database, user_id: str, updates: dict) -> dict:
 
 
 def _save_profile_photo(service: Database, user_id: str, updates: dict) -> dict:
-    """Save a change that sets the photo, and report the photo it replaced (#228).
+    """Advance the revision and report the photo this successful write displaced."""
+    avatar = updates["avatar_url"]
+    try:
+        path = unquote(urlsplit(avatar or "").path)
+    except ValueError:
+        path = ""
+    managed = _VERSIONED_AVATAR.search(path)
+    legacy = _LEGACY_AVATAR.search(path)
+    upload_revision = None
+    if managed:
+        owner, revision = managed.groups()
+        if owner != user_id:
+            raise AppError(400, ErrorCode.VALIDATION_FAILED, "Choose a photo from your own account.")
+        upload_revision = int(revision)
 
-    The row is written only while it still names the photo read just before,
-    so of two overlapping photo saves each reports the photo it actually
-    replaced, and no replaced photo goes unreported. The caller's client
-    deletes that file; Storage policies let it delete only its own folder.
-    """
     for _ in range(_PHOTO_SAVE_ATTEMPTS):
         current = (
-            service.table("profiles").select("avatar_url").eq("id", user_id).execute()
+            service.table("profiles").select("avatar_url, avatar_revision").eq("id", user_id).execute()
         )
         if not current.data:
             break
-        previous = current.data[0].get("avatar_url")
-        saved = _update_profile_row(service, user_id, updates, photo=previous)
+        previous = current.data[0]["avatar_url"]
+        revision = current.data[0]["avatar_revision"]
+        stale_upload = upload_revision is not None and upload_revision != revision
+        retired_legacy = legacy and legacy[1] == user_id and revision > 0 and previous != avatar
+        if stale_upload or retired_legacy:
+            raise AppError(
+                409, ErrorCode.AVATAR_CHANGED,
+                "Your photo changed while you were editing. Select Save Changes to try again.",
+            )
+        saved = _update_profile_row(
+            service, user_id, {**updates, "avatar_revision": revision + 1}, avatar_revision=revision,
+        )
         if saved is not None:
-            replaced = previous if previous != updates["avatar_url"] else None
-            return {**saved, "replaced_avatar_url": replaced}
+            return {**saved, "replaced_avatar_url": previous if previous != avatar else None}
     raise _profile_save_failed()
 
 

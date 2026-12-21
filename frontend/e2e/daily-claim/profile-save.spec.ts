@@ -145,7 +145,11 @@ const STORED_FIELDS = [
   "username_confirmed",
 ];
 // PATCH also names the photo the save replaced (#228).
-const PATCH_FIELDS = [...STORED_FIELDS, "replaced_avatar_url"].sort();
+const PATCH_FIELDS = [
+  ...STORED_FIELDS,
+  "avatar_revision",
+  "replaced_avatar_url",
+].sort();
 const COMPUTED_FIELDS = [
   "above_cap",
   "claim_amount",
@@ -178,7 +182,7 @@ for (const account of [
     }
     const before = (await apiAs("user", "GET", "/api/auth/me")).body;
     expect(Object.keys(before).sort()).toEqual(
-      [...STORED_FIELDS, ...COMPUTED_FIELDS].sort(),
+      [...STORED_FIELDS, "avatar_revision", ...COMPUTED_FIELDS].sort(),
     );
     try {
       const patched = await apiAs("user", "PATCH", "/api/auth/profile", {
@@ -187,6 +191,7 @@ for (const account of [
       expect(patched.status).toBe(200);
       expect(Object.keys(patched.body).sort()).toEqual(PATCH_FIELDS);
       expect(patched.body.replaced_avatar_url).toBeNull();
+      expect(patched.body.avatar_revision).toBe(before.avatar_revision);
       expect(patched.body.display_name).toBe("Save Contract");
       expect(patched.body.andrew_id).toBe(before.andrew_id);
 

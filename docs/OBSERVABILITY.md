@@ -87,6 +87,7 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `ADMIN_REQUIRED` | 403 | Admin access required. |
 | `ADMIN_RESOLUTION_CREATOR_RESTRICTED` | 403 | You cannot resolve a market you created. |
 | `AUTH_PROFILE_INCOMPLETE` | 400 | User profile not found. Please complete onboarding. |
+| `AVATAR_CHANGED` | 409 | Your photo changed while you were editing. Select Save Changes to try again. |
 | `BET_CREATOR_RESTRICTED` | 403 | You cannot bet on a market you created. |
 | `BET_INSUFFICIENT_BALANCE` | 409 | Insufficient Tartan Coin balance. |
 | `BET_INVALID_AMOUNT` | 400 | Bet amount must be positive. |

@@ -40,6 +40,7 @@ export const GUEST_USER: UserProfile = {
   above_cap: false,
   equipped_badges: {},
   avatar_url: null,
+  avatar_revision: 0,
 };
 
 interface SessionContextValue {

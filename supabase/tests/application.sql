@@ -27,6 +27,26 @@ SELECT pg_temp.assert((SELECT count(*) = 4 FROM transactions WHERE transaction_t
     AND user_id::text LIKE '10000000-%'), 'signup creates profiles and grant ledger');
 SELECT pg_temp.assert((SELECT bool_and(role = 'user') FROM profiles WHERE id::text LIKE '10000000-%'),
     'no implicit privileged account');
+SELECT pg_temp.assert((SELECT bool_and(avatar_revision = 0) FROM profiles WHERE id::text LIKE '10000000-%'),
+    'new profiles have avatar revision zero');
+SELECT pg_temp.assert(has_column_privilege('service_role', 'public.profiles', 'avatar_revision', 'UPDATE'),
+    'profile API can advance the avatar revision');
+SELECT pg_temp.assert(NOT has_column_privilege('authenticated', 'public.profiles', 'avatar_revision', 'UPDATE'),
+    'clients cannot directly advance the avatar revision');
+SET LOCAL ROLE service_role;
+WITH removed AS (
+    UPDATE profiles SET avatar_url = NULL, avatar_revision = 1
+    WHERE id = '10000000-0000-0000-0000-000000000001' AND avatar_revision = 0
+    RETURNING avatar_revision
+)
+SELECT pg_temp.assert((SELECT avatar_revision = 1 FROM removed), 'removal advances the revision even with no photo');
+WITH stale AS (
+    UPDATE profiles SET avatar_url = 'stale.png', avatar_revision = 1
+    WHERE id = '10000000-0000-0000-0000-000000000001' AND avatar_revision = 0
+    RETURNING id
+)
+SELECT pg_temp.assert(NOT EXISTS (SELECT FROM stale), 'a stale revision cannot publish its photo');
+RESET ROLE;
 UPDATE profiles SET role = 'admin' WHERE id = '10000000-0000-0000-0000-000000000004';
 
 INSERT INTO markets (id, title, description, creator_id, close_at, resolution_criteria, status, market_type) VALUES
