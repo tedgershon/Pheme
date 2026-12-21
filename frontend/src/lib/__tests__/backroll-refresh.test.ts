@@ -17,7 +17,11 @@ import { backrollMarketOptions } from "../query/mutations/admin";
 import { meQuery } from "../query/queries/auth";
 import { pointsLeaderboardQuery } from "../query/queries/leaderboard";
 import { betsForMarketQuery } from "../query/queries/markets";
-import { portfolioQuery } from "../query/queries/portfolio";
+import {
+  portfolioQuery,
+  transactionsPageQuery,
+} from "../query/queries/portfolio";
+import { rewardsQuery } from "../query/queries/rewards";
 import { GUEST_USER } from "../SessionProvider";
 import type { UserProfile } from "../types";
 
@@ -26,6 +30,8 @@ const api = vi.hoisted(() => ({
   backrollMarket: vi.fn(),
   listBetsForMarket: vi.fn(),
   getPortfolio: vi.fn(),
+  getTransactionsPage: vi.fn(),
+  getUserRewards: vi.fn(),
   getPointsLeaderboard: vi.fn(),
 }));
 vi.mock("../supabase", () => ({ supabase: null }));
@@ -44,6 +50,32 @@ const ADMIN: UserProfile = {
   tartan_coin_balance: 990,
 };
 const MARKET_BETS = [{ id: "b1", user_id: "admin", amount: 10 }];
+
+const REFUSED = () =>
+  Promise.reject(
+    new ApiError(
+      409,
+      JSON.stringify({
+        detail: {
+          code: "MARKET_ALREADY_BACKROLLED",
+          message: "This market has already been backrolled.",
+        },
+      }),
+    ),
+  );
+const BACKROLL = {
+  marketId: "m1",
+  body: { cutoff_date: "2026-12-01T00:00:00Z", close_market: true },
+};
+
+/** A request held open until the test answers it. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
 
 /** The admin on the market page, with Portfolio and a ranking cached. */
 function marketPage() {
@@ -79,21 +111,7 @@ function marketPage() {
 describe("a backroll's refresh", () => {
   it.each([
     ["succeeds", () => Promise.resolve({ bets_cancelled: 1 })],
-    [
-      "is refused because another admin backrolled first",
-      () =>
-        Promise.reject(
-          new ApiError(
-            409,
-            JSON.stringify({
-              detail: {
-                code: "MARKET_ALREADY_BACKROLLED",
-                message: "This market has already been backrolled.",
-              },
-            }),
-          ),
-        ),
-    ],
+    ["is refused because another admin backrolled first", REFUSED],
   ])(
     "refetches the open wallet, bets and positions when it %s, and leaves the ranking cached",
     async (_outcome, answer) => {
@@ -101,10 +119,7 @@ describe("a backroll's refresh", () => {
       api.backrollMarket.mockImplementation(answer);
 
       await new MutationObserver(qc, backrollMarketOptions(qc))
-        .mutate({
-          marketId: "m1",
-          body: { cutoff_date: "2026-12-01T00:00:00Z", close_market: true },
-        })
+        .mutate(BACKROLL)
         .catch(() => {});
 
       expect(api.getMe).toHaveBeenCalledTimes(1);
@@ -120,6 +135,87 @@ describe("a backroll's refresh", () => {
       expect(qc.getQueryState(ranking)?.isInvalidated).toBe(false);
       expect(qc.getQueryData(ranking)).toEqual([]);
       stop();
+    },
+  );
+
+  // The admin opens a page while the backroll runs. Its first request reads
+  // the page before the refund but is answered only after the backroll: the
+  // refresh must not take that answer as the page after the backroll.
+  it.each([
+    ["succeeds", () => Promise.resolve({ bets_cancelled: 1 })],
+    ["is refused because another admin backrolled first", REFUSED],
+  ])(
+    "requests again each page whose first request was on its way when it %s",
+    async (_outcome, answer) => {
+      const qc = new QueryClient();
+      qc.setQueryData(meQuery().queryKey, ADMIN);
+      api.getMe.mockResolvedValue(ADMIN);
+      const pages = [
+        {
+          load: api.getPortfolio,
+          open: () => new QueryObserver(qc, portfolioQuery()),
+        },
+        {
+          load: api.getTransactionsPage,
+          open: () =>
+            new QueryObserver(
+              qc,
+              transactionsPageQuery({}, { size: 10, page: 0 }),
+            ),
+        },
+        {
+          load: api.listBetsForMarket,
+          open: () => new QueryObserver(qc, betsForMarketQuery("m1")),
+        },
+        {
+          load: api.getUserRewards,
+          open: () => new QueryObserver(qc, rewardsQuery()),
+        },
+      ].map(({ load, open }) => {
+        const beforeRefund = deferred<unknown>();
+        const afterRefund = deferred<unknown>();
+        load
+          .mockReturnValueOnce(beforeRefund.promise)
+          .mockReturnValueOnce(afterRefund.promise);
+        const observer = open();
+        return {
+          load,
+          beforeRefund,
+          afterRefund,
+          query: { queryKey: observer.options.queryKey },
+          stop: observer.subscribe(() => {}),
+        };
+      });
+      for (const { load } of pages) {
+        await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+      }
+
+      api.backrollMarket.mockImplementation(answer);
+      const settled = new MutationObserver(qc, backrollMarketOptions(qc))
+        .mutate(BACKROLL)
+        .catch(() => {});
+      // The refresh has begun.
+      for (const { query } of pages) {
+        await vi.waitFor(() =>
+          expect(qc.getQueryState(query.queryKey)?.isInvalidated).toBe(true),
+        );
+      }
+      for (const { beforeRefund, afterRefund } of pages) {
+        beforeRefund.resolve(["before the refund"]);
+        afterRefund.resolve(["after the refund"]);
+      }
+      await settled;
+
+      for (const { query, load, stop } of pages) {
+        await vi.waitFor(() =>
+          expect(
+            qc.getQueryData(query.queryKey),
+            String(query.queryKey),
+          ).toEqual(["after the refund"]),
+        );
+        expect(load).toHaveBeenCalledTimes(2);
+        stop();
+      }
     },
   );
 

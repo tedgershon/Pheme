@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { useUiStore } from "../stores/uiStore";
 import { queryKeys } from "./keys";
 import { endCacheWrites, type WriteLane, writesWaiting } from "./optimistic";
@@ -21,6 +21,16 @@ const invalidateAccount = (qc: QueryClient, lane: WriteLane) =>
   writesWaiting(qc, lane)
     ? Promise.resolve()
     : qc.invalidateQueries({ queryKey: queryKeys.me });
+
+/**
+ * Invalidates `queryKey` after cancelling its requests in flight. A request
+ * already on its way may have read the data before the change; without the
+ * cancel, a page's first request would be reused and its answer kept as fresh.
+ */
+const refetchAfterChange = async (qc: QueryClient, queryKey: QueryKey) => {
+  await qc.cancelQueries({ queryKey });
+  await qc.invalidateQueries({ queryKey });
+};
 
 export const invalidateAfterBet = (qc: QueryClient, marketId: string) =>
   Promise.all([
@@ -105,21 +115,24 @@ export const invalidateAfterAdminReview = (qc: QueryClient) =>
 // their balance, positions, ledger and badge progress (bet count, largest bet,
 // balance) move with the market's pools, bet list and status. The rankings
 // the app shows count only resolved markets, which cannot be backrolled, so
-// they stay cached.
+// they stay cached. The confirmation closes before the backroll is answered,
+// so a page opened meanwhile can have read the data before the refund.
 export const invalidateAfterBackroll = (qc: QueryClient, marketId: string) =>
-  Promise.all([
-    qc.invalidateQueries({ queryKey: queryKeys.markets.detail(marketId) }),
-    qc.invalidateQueries({ queryKey: queryKeys.markets.all }),
-    qc.invalidateQueries({ queryKey: queryKeys.bets.forMarket(marketId) }),
-    qc.invalidateQueries({ queryKey: queryKeys.me }),
-    qc.invalidateQueries({ queryKey: queryKeys.portfolio.all }),
-    qc.invalidateQueries({ queryKey: queryKeys.rewards }),
-    qc.invalidateQueries({ queryKey: queryKeys.admin.stats }),
-    qc.invalidateQueries({ queryKey: queryKeys.admin.dashboard }),
-    // A closed market leaves the review and dispute queues.
-    qc.invalidateQueries({ queryKey: queryKeys.admin.reviewQueue }),
-    qc.invalidateQueries({ queryKey: queryKeys.admin.disputeCases }),
-  ]);
+  Promise.all(
+    [
+      queryKeys.markets.detail(marketId),
+      queryKeys.markets.all,
+      queryKeys.bets.forMarket(marketId),
+      queryKeys.me,
+      queryKeys.portfolio.all,
+      queryKeys.rewards,
+      queryKeys.admin.stats,
+      queryKeys.admin.dashboard,
+      // A closed market leaves the review and dispute queues.
+      queryKeys.admin.reviewQueue,
+      queryKeys.admin.disputeCases,
+    ].map((queryKey) => refetchAfterChange(qc, queryKey)),
+  );
 
 // Settlement moves wallets, positions and rankings, not just the queue row.
 export const invalidateAfterAdminResolution = (
