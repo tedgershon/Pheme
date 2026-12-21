@@ -3,12 +3,13 @@
 ``GET /api/auth/me`` computes the wallet, today's claim and the login streaks
 for the request. The two profile save routes return only the stored profile,
 so a save can never present a default claim status or streak as the account's.
+``PATCH`` also names the photo the save replaced (#228).
 """
 
 import pytest
 from conftest import ROLE_IDS
 
-from schemas.user import ProfileSaveResponse, UserProfileResponse
+from schemas.user import ProfileSaveResponse, ProfileUpdateResponse, UserProfileResponse
 
 ME = "/api/auth/me"
 PROFILE = "/api/auth/profile"
@@ -23,6 +24,8 @@ SNAPSHOT_FIELDS = {
     "tartan_coin_balance", "claimed_today", "claim_eligible", "claim_amount", "above_cap",
     "current_streak", "longest_streak",
 }
+# What each save route returns: the stored fields, and for PATCH the photo it replaced.
+SAVE_FIELDS = {"POST": STORED_FIELDS, "PATCH": STORED_FIELDS | {"replaced_avatar_url"}}
 
 ACCOUNTS = {
     "claimed": {
@@ -102,7 +105,8 @@ def test_save_returns_only_the_stored_profile(as_role, account, method):
 
     assert response.status_code == status
     body = response.json()
-    assert set(body) == STORED_FIELDS
+    assert set(body) == SAVE_FIELDS[method]
+    assert body.get("replaced_avatar_url") is None
     assert body["display_name"] == "After"
     assert body["andrew_id"] == "test-user"
     assert body["username_confirmed"] is True
@@ -181,11 +185,12 @@ def test_openapi_documents_the_two_contracts(app_client):
 
     assert response_schema("get", ME, "200") == "UserProfileResponse"
     assert response_schema("post", PROFILE, "201") == "ProfileSaveResponse"
-    assert response_schema("patch", PROFILE, "200") == "ProfileSaveResponse"
+    assert response_schema("patch", PROFILE, "200") == "ProfileUpdateResponse"
 
     snapshot, save = schemas["UserProfileResponse"], schemas["ProfileSaveResponse"]
     assert set(snapshot["properties"]) == STORED_FIELDS | SNAPSHOT_FIELDS
-    assert set(save["properties"]) == STORED_FIELDS
+    assert set(save["properties"]) == SAVE_FIELDS["POST"]
+    assert set(schemas["ProfileUpdateResponse"]["properties"]) == SAVE_FIELDS["PATCH"]
     # A snapshot is never partly defaulted: every computed field is required.
     assert SNAPSHOT_FIELDS <= set(snapshot["required"])
     assert "username_confirmed" in save["required"]
@@ -195,6 +200,9 @@ def test_openapi_documents_the_two_contracts(app_client):
 
 def test_models_match_the_documented_fields():
     assert set(ProfileSaveResponse.model_fields) - {"username_confirmed_at"} == STORED_FIELDS - {"username_confirmed"}
+    assert set(ProfileUpdateResponse.model_fields) - {"username_confirmed_at"} == (
+        SAVE_FIELDS["PATCH"] - {"username_confirmed"}
+    )
     assert set(UserProfileResponse.model_fields) - {"username_confirmed_at"} == (
         STORED_FIELDS - {"username_confirmed"} | SNAPSHOT_FIELDS
     )

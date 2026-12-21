@@ -144,6 +144,8 @@ const STORED_FIELDS = [
   "username",
   "username_confirmed",
 ];
+// PATCH also names the photo the save replaced (#228).
+const PATCH_FIELDS = [...STORED_FIELDS, "replaced_avatar_url"].sort();
 const COMPUTED_FIELDS = [
   "above_cap",
   "claim_amount",
@@ -183,7 +185,8 @@ for (const account of [
         display_name: "Save Contract",
       });
       expect(patched.status).toBe(200);
-      expect(Object.keys(patched.body).sort()).toEqual(STORED_FIELDS);
+      expect(Object.keys(patched.body).sort()).toEqual(PATCH_FIELDS);
+      expect(patched.body.replaced_avatar_url).toBeNull();
       expect(patched.body.display_name).toBe("Save Contract");
       expect(patched.body.andrew_id).toBe(before.andrew_id);
 

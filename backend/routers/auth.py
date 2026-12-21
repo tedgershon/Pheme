@@ -16,6 +16,7 @@ from schemas.user import (
     USERNAME_PATTERN,
     CreateProfileRequest,
     ProfileSaveResponse,
+    ProfileUpdateResponse,
     UpdateProfileRequest,
     UserProfileResponse,
 )
@@ -107,8 +108,27 @@ def _username_taken(exc: Exception | None = None) -> AppError:
     )
 
 
-def _save_profile(service: Database, user_id: str, updates: dict) -> dict:
-    """Write the caller's own profile; a username held by anyone else is a conflict."""
+# A photo save is a compare-and-set on the photo; each lost round reads again.
+_PHOTO_SAVE_ATTEMPTS = 5
+_ANY_PHOTO = object()
+
+
+def _profile_save_failed() -> AppError:
+    return AppError(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        ErrorCode.INTERNAL_ERROR,
+        'Failed to update profile',
+    )
+
+
+def _update_profile_row(
+    service: Database, user_id: str, updates: dict, *, photo: object = _ANY_PHOTO
+) -> dict | None:
+    """Write the caller's own profile; a username held by anyone else is a conflict.
+
+    With ``photo``, the row is written only while it still names that photo.
+    Returns the stored row, or None when no row was written.
+    """
     username = updates.get("username")
     if username is not None:
         holder = (
@@ -120,20 +140,47 @@ def _save_profile(service: Database, user_id: str, updates: dict) -> dict:
         )
         if holder.data:
             raise _username_taken()
+    query = service.table("profiles").update(updates).eq("id", user_id)
+    if photo is not _ANY_PHOTO:
+        query = query.is_("avatar_url", "null") if photo is None else query.eq("avatar_url", photo)
     try:
-        result = service.table("profiles").update(updates).eq("id", user_id).execute()
+        result = query.execute()
     except APIError as exc:
         # The unique constraint settles concurrent claims to the same name.
         if exc.code == "23505" and "profiles_username_key" in (exc.message or ""):
             raise _username_taken(exc) from exc
         raise
-    if not result.data:
-        raise AppError(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            ErrorCode.INTERNAL_ERROR,
-            'Failed to update profile',
+    return result.data[0] if result.data else None
+
+
+def _save_profile(service: Database, user_id: str, updates: dict) -> dict:
+    """Write the caller's own profile; a username held by anyone else is a conflict."""
+    saved = _update_profile_row(service, user_id, updates)
+    if saved is None:
+        raise _profile_save_failed()
+    return saved
+
+
+def _save_profile_photo(service: Database, user_id: str, updates: dict) -> dict:
+    """Save a change that sets the photo, and report the photo it replaced (#228).
+
+    The row is written only while it still names the photo read just before,
+    so of two overlapping photo saves each reports the photo it actually
+    replaced, and no replaced photo goes unreported. The caller's client
+    deletes that file; Storage policies let it delete only its own folder.
+    """
+    for _ in range(_PHOTO_SAVE_ATTEMPTS):
+        current = (
+            service.table("profiles").select("avatar_url").eq("id", user_id).execute()
         )
-    return result.data[0]
+        if not current.data:
+            break
+        previous = current.data[0].get("avatar_url")
+        saved = _update_profile_row(service, user_id, updates, photo=previous)
+        if saved is not None:
+            replaced = previous if previous != updates["avatar_url"] else None
+            return {**saved, "replaced_avatar_url": replaced}
+    raise _profile_save_failed()
 
 
 def _record_login_check_in(service: Database, user_id: str) -> dict:
@@ -200,7 +247,7 @@ def create_or_update_profile(
     })
 
 
-@router.patch("/profile", response_model=ProfileSaveResponse, responses=error_responses(409))
+@router.patch("/profile", response_model=ProfileUpdateResponse, responses=error_responses(409))
 def update_profile(
     body: UpdateProfileRequest,
     current_user: Annotated[dict, Depends(get_current_user)],
@@ -210,8 +257,9 @@ def update_profile(
 
     A blank or null display name clears it. The Andrew ID is not a field here.
     Every field is validated before anything is written, the username first.
-    The response is the stored profile only, with no wallet, claim or streak
-    fields, and the save records no login visit.
+    The response is the stored profile, with no wallet, claim or streak
+    fields, and the photo this save replaced (``replaced_avatar_url``, null
+    when the photo did not change). The save records no login visit.
     """
     updates: dict = {}
     fields_set = body.model_fields_set or set()
@@ -302,6 +350,8 @@ def update_profile(
     if not updates:
         raise AppError(status.HTTP_400_BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "No fields to update")
 
+    if "avatar_url" in updates:
+        return _save_profile_photo(service, current_user["id"], updates)
     return _save_profile(service, current_user["id"], updates)
 
 

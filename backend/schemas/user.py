@@ -43,6 +43,18 @@ class ProfileSaveResponse(_ProfileIdentity):
     """
 
 
+class ProfileUpdateResponse(ProfileSaveResponse):
+    """``PATCH /auth/profile``: the stored profile, and the photo this save replaced (#228).
+
+    ``replaced_avatar_url`` is the photo the profile named until this save
+    changed it, null when the save left the photo as it was. Overlapping saves
+    each report the photo they replaced, so every replaced photo is reported
+    to exactly one save, whose client deletes its file from Storage.
+    """
+
+    replaced_avatar_url: str | None = None
+
+
 class UserProfileResponse(_ProfileIdentity):
     """The caller's account snapshot from ``GET /auth/me``: profile, wallet, daily claim and streaks.
 
