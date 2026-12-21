@@ -13,11 +13,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  avatarStore,
   MAX_PROFILE_AVATAR_BYTES,
   parseApiError,
-  removeAvatar,
-  uploadAvatar,
 } from "@/lib/api";
+import { type PhotoChange, saveProfileWithPhoto } from "@/lib/profile-photo";
 import { primaryName } from "@/lib/public-name";
 import { useUpdateProfile } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
@@ -50,6 +50,8 @@ export default function EditProfilePage() {
   );
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [removingAvatar, setRemovingAvatar] = useState(false);
+  // Photo files a save replaced but could not delete; the next save retries.
+  const [leftoverPhotos, setLeftoverPhotos] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -125,39 +127,41 @@ export default function EditProfilePage() {
     setSaving(true);
 
     try {
-      let newAvatarUrl = user.avatar_url;
-
-      // avatar upload still goes through supabase storage directly, not via
-      // the API layer, so we call uploadAvatar first then patch the profile
-      if (avatarFile) {
-        newAvatarUrl = await uploadAvatar(user.id, avatarFile);
-      } else if (removingAvatar) {
-        // Delete the files first: if the profile update then fails, the photo
-        // is still set and the user can retry, rather than leaving a public file.
-        await removeAvatar(user.id);
-        newAvatarUrl = null;
-      }
-
-      const updates: Record<string, string | null> = {};
+      const fields: { username?: string; display_name?: string | null } = {};
       if (normalizedUsername !== user.username) {
-        updates.username = normalizedUsername;
+        fields.username = normalizedUsername;
       }
       if (normalizedDisplayName !== user.display_name) {
-        updates.display_name = normalizedDisplayName;
+        fields.display_name = normalizedDisplayName;
       }
-      if (newAvatarUrl !== user.avatar_url) {
-        updates.avatar_url = newAvatarUrl;
-      }
+      const photo: PhotoChange = avatarFile
+        ? { kind: "replace", file: avatarFile }
+        : removingAvatar
+          ? { kind: "remove" }
+          : { kind: "keep" };
 
-      if (Object.keys(updates).length > 0) {
-        await updateProfile.mutateAsync(updates);
-      }
+      // A rejected save leaves the saved photo and its file as they were.
+      const { leftover } = await saveProfileWithPhoto({
+        fields,
+        photo,
+        leftover: leftoverPhotos,
+        store: avatarStore(user.id),
+        save: (updates) => updateProfile.mutateAsync(updates),
+      });
 
       setAvatarFile(null);
       setRemovingAvatar(false);
+      setLeftoverPhotos(leftover);
       setUsername(normalizedUsername);
       setDisplayName(normalizedDisplayName ?? "");
-      setMessage({ type: "success", text: "Profile updated!" });
+      setMessage(
+        leftover.length > 0
+          ? {
+              type: "error",
+              text: "Profile updated, but your previous photo could not be deleted. Select Save Changes to try again.",
+            }
+          : { type: "success", text: "Profile updated!" },
+      );
     } catch (err) {
       console.error("Profile save error:", err);
       const { code, message } = parseApiError(err, "Failed to update profile.");

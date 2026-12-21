@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { isRejectedSession } from "./auth-errors";
 import type { ContactRequest } from "./contact";
+import type { PhotoStore, StoredPhoto } from "./profile-photo";
 import { SESSION_EXPIRED, signInPath } from "./sign-in-redirect";
 import { supabase } from "./supabase";
 import type {
@@ -377,52 +378,56 @@ export function updateProfile(body: {
   });
 }
 
-export async function uploadAvatar(
-  userId: string,
-  file: File,
-): Promise<string> {
-  const { supabase } = await import("./supabase");
-  if (!supabase) throw new Error("Supabase not configured");
-
-  if (!file.type.startsWith("image/")) {
-    throw new Error("Please select an image file.");
+/**
+ * The user's folder in the public avatars bucket, which the browser writes
+ * directly (storage policies limit each user to their own folder). The order
+ * of uploads, the profile save and deletions is in `saveProfileWithPhoto`.
+ */
+export function avatarStore(userId: string): PhotoStore {
+  function bucket() {
+    if (!supabase) throw new Error("Supabase not configured");
+    return supabase.storage.from("avatars");
   }
-  if (file.size > MAX_PROFILE_AVATAR_BYTES) {
-    throw new Error(
-      "Profile photo is too large. Please upload an image under 5 MB.",
-    );
-  }
+  const stored = (path: string): StoredPhoto => ({
+    path,
+    url: bucket().getPublicUrl(path).data.publicUrl,
+  });
 
-  const ext = file.name.split(".").pop() ?? "jpg";
-  const path = `${userId}/avatar.${ext}`;
-
-  const { error } = await supabase.storage
-    .from("avatars")
-    .upload(path, file, { upsert: true });
-
-  if (error) throw error;
-
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from("avatars").getPublicUrl(path);
-
-  return publicUrl;
+  return {
+    async list() {
+      const { data, error } = await bucket().list(userId);
+      if (error) throw error;
+      return (data ?? []).map((file) => stored(`${userId}/${file.name}`));
+    },
+    async upload(file) {
+      if (!file.type.startsWith("image/")) {
+        throw new Error("Please select an image file.");
+      }
+      if (file.size > MAX_PROFILE_AVATAR_BYTES) {
+        throw new Error(
+          "Profile photo is too large. Please upload an image under 5 MB.",
+        );
+      }
+      const ext = file.name.split(".").pop() ?? "jpg";
+      // A new name each time, so the file a saved profile names is never replaced.
+      const path = `${userId}/avatar-${randomHex(8)}.${ext}`;
+      const { error } = await bucket().upload(path, file, { upsert: false });
+      if (error) throw error;
+      return stored(path);
+    },
+    async remove(paths) {
+      if (paths.length === 0) return;
+      const { error } = await bucket().remove(paths);
+      if (error) throw error;
+    },
+  };
 }
 
-/** Delete every stored file in the user's avatars folder. */
-export async function removeAvatar(userId: string): Promise<void> {
-  const { supabase } = await import("./supabase");
-  if (!supabase) throw new Error("Supabase not configured");
-
-  const bucket = supabase.storage.from("avatars");
-  const { data, error } = await bucket.list(userId);
-  if (error) throw error;
-
-  const paths = (data ?? []).map((file) => `${userId}/${file.name}`);
-  if (paths.length === 0) return;
-
-  const { error: removeError } = await bucket.remove(paths);
-  if (removeError) throw removeError;
+/** Random hex digits; `crypto.randomUUID` needs a secure context, this does not. */
+function randomHex(bytes: number) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 export function claimDaily(): Promise<ClaimDailyResponse> {

@@ -24,7 +24,7 @@ constraints and RPC definitions live in `supabase/migrations/`; read
   - The whole request is validated before anything is written, the username first, and one error is returned at a time: a refused display name leaves the stored display name, username and other submitted fields unchanged, and first sign-in stays incomplete. The rule is checked only when the name changes: a name equal to the stored one after whitespace normalization is not rechecked, omitting the field in `PATCH` keeps it, and null or blank clears it without a check. Existing display names are not scanned.
 - `tartan_coin_balance` — current coin balance (excludes coins locked in active bets)
 - `role` — `'user'`, `'admin'`, or `'super_admin'` (default: `'user'`)
-- `avatar_url` — optional profile image URL; uploads use the public `avatars` storage bucket under `<user id>/`. Removing a photo deletes that folder's files, then sets this to null so the initials fallback shows
+- `avatar_url` — optional profile image URL; uploads use the public `avatars` storage bucket under `<user id>/`, each to a new file, so the file a saved profile names never changes. A save deletes the files it replaced only after the profile update succeeds, and a rejected save deletes only the file it uploaded ([#228](https://github.com/tedgershon/Pheme/issues/228), `frontend/src/lib/profile-photo.ts`). Removing a photo sets this to null so the initials fallback shows, then deletes the folder's files
 - `equipped_badges` — JSONB map of track to equipped badge ID, default `{}`
 - `created_at` — timestamp
 
