@@ -13,6 +13,12 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   Portfolio the position and the refund in Transaction History, without a
   reload. The refresh after a refused backroll is in
   `error-toasts/admin.spec.ts`.
+- `close-time/`: the Create Market close time across US clock changes (#235).
+  The next spring-forward 02:30 is refused with a reason beside the field and
+  nothing is sent; the next fall-back 01:30 states both offsets and sends the
+  first, as the preview prints it; an ordinary day follows a zone switch. The
+  gap, repeat and minute-boundary rules themselves are in
+  `src/lib/__tests__/market-form.test.ts`.
 - `page-gating/`: [AUTHZ_MATRIX.md](../../docs/AUTHZ_MATRIX.md) section 5.
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).

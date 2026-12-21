@@ -70,7 +70,7 @@ Add a new feature file to the table below and to that record.
 | Area | File | Browser folders |
 | --- | --- | --- |
 | Session, roles and account | [session-roles.md](session-roles.md) | `smoke/`, `page-gating/`, `controls/`, `admin-users/`, `profile/` |
-| Markets and bets | [markets-bets.md](markets-bets.md) | `betting/`, `market-paths/`, `filter-paths/`, `section-filters/`, `trending/`, `market-guidelines/` |
+| Markets and bets | [markets-bets.md](markets-bets.md) | `betting/`, `close-time/`, `market-paths/`, `filter-paths/`, `section-filters/`, `trending/`, `market-guidelines/` |
 | Governance: resolution, disputes, voting, admin review | [governance.md](governance.md) | `controls/`, `admin-dashboard/`, `error-toasts/` |
 | Wallet and rewards | [wallet-rewards.md](wallet-rewards.md) | `daily-claim/`, `rewards/`, `leaderboard/` |
 | Portfolio | [portfolio.md](portfolio.md) | `portfolio-pages/`, `section-filters/`, `controls/portfolio.spec.ts` |

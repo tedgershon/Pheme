@@ -18,22 +18,35 @@ import {
   storedCategories,
   TIME_ZONE_OPTIONS,
 } from "@/lib/constants";
-import { zonedLocalDateTimeToUtcDate } from "@/lib/datetime";
 import {
   closeAtPickerBounds,
+  describeCloseAt,
   type FieldErrors,
   mapFieldErrors,
   normalizeMarketLink,
+  resolveCloseAt,
   validateMarketForm,
 } from "@/lib/market-form";
 import { MARKET_GUIDELINES_PATH } from "@/lib/market-guidelines";
 import { useCreateMarket } from "@/lib/query/mutations/markets";
 import { cn } from "@/lib/utils";
 
-function FieldError({ id, message }: { id: string; message?: string }) {
+function FieldError({
+  id,
+  message,
+  live,
+}: {
+  id: string;
+  message?: string;
+  live?: boolean;
+}) {
   if (!message) return null;
   return (
-    <p id={`${id}-error`} className="text-xs text-danger">
+    <p
+      id={`${id}-error`}
+      role={live ? "alert" : undefined}
+      className="text-xs text-danger"
+    >
       {message}
     </p>
   );
@@ -247,6 +260,19 @@ export default function CreateMarketPage() {
     [mountedAt, closeTimezone],
   );
 
+  // What the typed wall time means in the selected zone. The preview below the
+  // picker and the submitted close_at both come from this resolution.
+  const closeResolution = useMemo(
+    () =>
+      mountedAt && closeAt
+        ? resolveCloseAt(closeAt, closeTimezone, mountedAt)
+        : null,
+    [mountedAt, closeAt, closeTimezone],
+  );
+  const closePreview = closeResolution?.ok
+    ? describeCloseAt(closeResolution, closeAt, closeTimezone)
+    : null;
+
   useEffect(() => {
     if (!draftLoaded || submitted) return;
     try {
@@ -390,11 +416,22 @@ export default function CreateMarketPage() {
     }
     setErrorsByField({});
 
-    const convertedCloseAt = zonedLocalDateTimeToUtcDate(
-      closeAt,
-      closeTimezone,
-    );
-    if (!convertedCloseAt) return;
+    // The preview was resolved against mountedAt. Send exactly that instant;
+    // if the clock moved far enough to change it, refresh the preview first.
+    const submitResolution = resolveCloseAt(closeAt, closeTimezone, new Date());
+    if (
+      !closeResolution?.ok ||
+      !submitResolution.ok ||
+      submitResolution.instant.getTime() !== closeResolution.instant.getTime()
+    ) {
+      setMountedAt(new Date());
+      showErrors({
+        close_at:
+          "The close time shown has changed. Check it and submit again.",
+      });
+      return;
+    }
+    const convertedCloseAt = closeResolution.instant;
 
     setSubmitting(true);
     try {
@@ -810,10 +847,28 @@ export default function CreateMarketPage() {
                   className={inputClassFor("close_at")}
                   {...invalid("close_at")}
                 />
-                <FieldError id="close_at" message={errorsByField.close_at} />
+                <FieldError
+                  id="close_at"
+                  message={
+                    errorsByField.close_at ??
+                    (closeResolution && !closeResolution.ok
+                      ? closeResolution.message
+                      : undefined)
+                  }
+                  live
+                />
                 <p className="text-xs text-muted-foreground">
                   Selected timezone: {closeTimezone}
                 </p>
+                {closePreview && (
+                  <div
+                    id="close-at-preview"
+                    className="space-y-0.5 text-xs text-muted-foreground"
+                  >
+                    <p>{closePreview.summary}</p>
+                    {closePreview.note && <p>{closePreview.note}</p>}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">
