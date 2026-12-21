@@ -72,7 +72,7 @@ by `admin`, so the `user` fixture is not its creator.
   bet the page shows `Placed 25 on YES!`, the navbar link is named
   `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
   balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
-  user, and a reload shows the same balance and pool. `e2e/close-time/close-time.spec.ts`: on the next US spring-forward Sunday, 02:30 in the New York zone is refused beside the field and sends nothing; on the next fall-back Sunday, 01:30 names both offsets and the request carries the first, the instant the preview prints; on a fixed-offset day the preview and request follow a zone switch. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
+  user, and a reload shows the same balance and pool. `e2e/close-time/close-time.spec.ts`: the wizard rejects a skipped New York time. Switching a repeated 01:30 from New York to Los Angeles updates the preview from 05:30 to 08:30 UTC, and the request sends 08:30 UTC. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
 
 ## Gotchas
 

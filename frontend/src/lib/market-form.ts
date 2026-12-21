@@ -10,10 +10,8 @@ import {
 } from "./constants";
 import {
   formatInstantInZone,
-  formatInstantLong,
   formatUtcOffset,
-  formatWallTime,
-  resolveZonedLocalDateTime,
+  zonedInstants,
 } from "./datetime";
 
 const URL_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/;
@@ -84,78 +82,44 @@ export function closeAtPickerBounds(now: Date, timeZone: string) {
   };
 }
 
-export type CloseAtResolution =
-  | {
-      ok: true;
-      instant: Date;
-      /** Set when the wall time happens twice; `chosen` is the one used. */
-      repeated: {
-        first: Date;
-        second: Date;
-        chosen: "first" | "second";
-      } | null;
-    }
-  | { ok: false; message: string };
-
-/**
- * The one instant a close_at wall time stands for in `timeZone`, or why there
- * is none. A time the clock skips is rejected. A time it repeats is the first
- * occurrence, unless that is earlier than `reference` + 1h (the picker's
- * minimum), in which case it is the second. The preview and the submission
- * both use this, so they show and send the same instant.
- */
-export function resolveCloseAt(
-  closeAt: string,
-  timeZone: string,
-  reference: Date,
-): CloseAtResolution {
-  const resolution = resolveZonedLocalDateTime(closeAt, timeZone);
-  switch (resolution.kind) {
-    case "invalid":
-      return { ok: false, message: "Close date and timezone are invalid." };
-    case "gap":
-      return {
-        ok: false,
-        message: `${formatWallTime(closeAt)} does not exist in ${timeZone}: clocks skip forward then. Choose a different time.`,
-      };
-    case "unique":
-      return { ok: true, instant: resolution.instant, repeated: null };
-    case "repeated": {
-      const minimum = reference.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS;
-      const chosen =
-        resolution.earlier.getTime() >= minimum ? "first" : "second";
-      return {
-        ok: true,
-        instant: chosen === "first" ? resolution.earlier : resolution.later,
-        repeated: {
-          first: resolution.earlier,
-          second: resolution.later,
-          chosen,
-        },
-      };
-    }
+export function resolveCloseAt(closeAt: string, timeZone: string, now: Date) {
+  if (!closeAt) return { error: "Close date is required." };
+  const matches = zonedInstants(closeAt, timeZone);
+  if (!matches) return { error: "Close date and timezone are invalid." };
+  const [first, second] = matches;
+  if (!first) {
+    return {
+      error: `This time does not exist in ${timeZone} because clocks skip forward. Choose a different time.`,
+    };
   }
-}
 
-/** The line shown under the picker, and a note when the time is repeated. */
-export function describeCloseAt(
-  resolution: Extract<CloseAtResolution, { ok: true }>,
-  closeAt: string,
-  timeZone: string,
-): { summary: string; note: string | null } {
-  const { instant, repeated } = resolution;
-  const utc = `${formatInstantInZone(instant, "UTC").replace("T", " ")} UTC`;
-  const summary = `Closes ${formatInstantLong(instant, timeZone)} (${formatUtcOffset(instant, timeZone)}), which is ${utc}.`;
-  if (!repeated) return { summary, note: null };
-  const first = formatUtcOffset(repeated.first, timeZone);
-  const second = formatUtcOffset(repeated.second, timeZone);
-  const why =
-    repeated.chosen === "first"
-      ? "the first"
-      : `the second, because the first is less than ${MIN_CLOSE_AT_HOURS} hour from now`;
+  const minimum = now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS;
+  const instant = matches.find((date) => date.getTime() >= minimum);
+  if (!instant) {
+    return {
+      error: `Close date must be at least ${MIN_CLOSE_AT_HOURS} hour from now.`,
+    };
+  }
+  if (instant > addCalendarYears(now, MAX_CLOSE_AT_YEARS)) {
+    return {
+      error: `Close date must be no more than ${MAX_CLOSE_AT_YEARS} years from now.`,
+    };
+  }
+
+  const utc = instant.toISOString().slice(0, 16).replace("T", " ");
+  const local = instant.toLocaleString("en-US", {
+    timeZone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const offset = formatUtcOffset(instant, timeZone);
+  const occurrence = instant === first ? "first" : "second";
+  const note = second
+    ? ` This time occurs twice (${formatUtcOffset(first, timeZone)}, then ${formatUtcOffset(second, timeZone)}). Using the ${occurrence} occurrence.`
+    : "";
   return {
-    summary,
-    note: `${formatWallTime(closeAt)} happens twice in ${timeZone} (${first}, then ${second}). Using ${why}.`,
+    instant,
+    preview: `Closes ${local} (${offset}), which is ${utc} UTC.${note}`,
   };
 }
 
@@ -217,6 +181,7 @@ function requiredText(
 export function validateMarketForm(
   values: MarketFormValues,
   now: Date,
+  previewedCloseAt?: Date | null,
 ): FieldErrors {
   const errors: FieldErrors = {};
 
@@ -243,23 +208,15 @@ export function validateMarketForm(
     MAX_MARKET_OFFICIAL_SOURCE_LENGTH,
   );
 
-  if (!values.closeAt) {
-    errors.close_at = "Close date is required.";
-  } else {
-    const resolved = resolveCloseAt(values.closeAt, values.closeTimezone, now);
-    if (!resolved.ok) {
-      errors.close_at = resolved.message;
-    } else if (
-      resolved.instant.getTime() <
-      now.getTime() + MIN_CLOSE_AT_HOURS * HOUR_MS
-    ) {
-      errors.close_at = `Close date must be at least ${MIN_CLOSE_AT_HOURS} hour from now.`;
-    } else if (
-      resolved.instant.getTime() >
-      addCalendarYears(now, MAX_CLOSE_AT_YEARS).getTime()
-    ) {
-      errors.close_at = `Close date must be no more than ${MAX_CLOSE_AT_YEARS} years from now.`;
-    }
+  const close = resolveCloseAt(values.closeAt, values.closeTimezone, now);
+  if (close.error) {
+    errors.close_at = close.error;
+  } else if (
+    previewedCloseAt !== undefined &&
+    close.instant?.getTime() !== previewedCloseAt?.getTime()
+  ) {
+    errors.close_at =
+      "The close time shown has changed. Check it and submit again.";
   }
 
   const link = normalizeMarketLink(values.link);
