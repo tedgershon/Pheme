@@ -265,6 +265,41 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
   await expect(equippedIcon).toBeVisible();
   await expect(booth).not.toContainText("Equipped");
   await expect(booth).toHaveAttribute("aria-pressed", "true");
+  const savedProfile = await apiAs("user", "GET", "/api/auth/me");
+  expect(savedProfile.status).toBe(200);
+  expect(savedProfile.body.equipped_badges).toEqual(
+    expect.objectContaining({ architect: expect.any(String) }),
+  );
+  const fencePainter = architect.getByRole("button", { name: "Fence Painter" });
+  let releaseFailure!: () => void;
+  const failureGate = new Promise<void>((resolve) => {
+    releaseFailure = resolve;
+  });
+  await page.route(
+    "**/api/auth/profile",
+    async (route) => {
+      await failureGate;
+      await route.fulfill({ status: 503, json: {} });
+    },
+    { times: 1 },
+  );
+  try {
+    await fencePainter.press("Enter");
+    await expect(fencePainter).toBeDisabled();
+    await expect(fencePainter).toHaveAttribute("aria-pressed", "true");
+    await expect(booth).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    releaseFailure();
+  }
+  await expect(fencePainter).toBeEnabled();
+  await expect(fencePainter).toHaveAttribute("aria-pressed", "false");
+  await expect(booth).toHaveAttribute("aria-pressed", "true");
+  const afterFailure = await apiAs("user", "GET", "/api/auth/me");
+  expect(afterFailure.status).toBe(200);
+  expect(afterFailure.body.equipped_badges).toEqual(
+    savedProfile.body.equipped_badges,
+  );
+
   await equippedIcon.hover();
   await expect(tooltip(page)).toBeVisible();
   await expect(tooltip(page)).toHaveText("Equipped");
@@ -331,33 +366,6 @@ test("an equipped Booth Builder stays on the leaderboard after earning Trend Set
 
   await page.goto("/rewards");
   await expect(booth).toHaveAttribute("aria-pressed", "true");
-  let releaseFailure!: () => void;
-  const failureGate = new Promise<void>((resolve) => {
-    releaseFailure = resolve;
-  });
-  await page.route(
-    "**/api/auth/profile",
-    async (route) => {
-      await failureGate;
-      await route.fulfill({ status: 503, json: {} });
-    },
-    { times: 1 },
-  );
-  try {
-    await trendSetter.press("Enter");
-    await expect(trendSetter).toBeDisabled();
-    await expect(trendSetter).toHaveAttribute("aria-pressed", "true");
-    await expect(booth).toHaveAttribute("aria-pressed", "false");
-  } finally {
-    releaseFailure();
-  }
-  await expect(trendSetter).toBeEnabled();
-  await expect(trendSetter).toHaveAttribute("aria-pressed", "false");
-  await expect(booth).toHaveAttribute("aria-pressed", "true");
-  const afterFailure = await apiAs("user", "GET", "/api/auth/me");
-  expect(afterFailure.status).toBe(200);
-  expect(afterFailure.body.equipped_badges).toEqual(entry?.equipped_badges);
-
   await booth.press("Space");
   await expect(booth.locator("svg.lucide-circle-plus")).toBeVisible();
   await expect(booth).toHaveAttribute("aria-pressed", "false");
