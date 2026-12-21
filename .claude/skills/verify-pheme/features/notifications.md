@@ -7,7 +7,9 @@ read, links each row to its market or to Rewards, and deletes single rows.
 ## Sub-features
 
 - `notif-count` shows `Notifications, N unread` on the bell and polls for changes.
-- `notif-open` opens the list and marks the shown notices read.
+- `notif-open` opens the list and marks unread notices read when the bell
+  already has a positive unread count. A count that arrives while the list
+  is open takes effect on the next open.
 - `notif-follow` follows a market notice to its market and a badge award to Rewards.
 - `notif-delete` removes one row and keeps the menu open.
 - `notif-produce` creates notices from reviews, resolutions and rewards.
@@ -44,7 +46,8 @@ Preconditions: baseline from the [index](README.md).
 - **Observable result.** A seeded badge-award row opens `/rewards` with the
   menu closed, and `Delete notification` removes only that row. For the
   stored result, confirm with `apiAs("user", "GET", "/api/notifications")`
-  that the deleted row is gone.
+  that the deleted row is gone. The destination spec also counts read
+  requests and checks `is_read` after opening, a rejected write, and retry.
 
 ## Gotchas
 

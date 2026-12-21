@@ -68,6 +68,9 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   it shows `Balance 1,500.` Confirm the stored balance with
   `getBalance("user")`, and that a second `apiAs("user", "POST",
   "/api/auth/claim-daily")` returns 409 (`CLAIM_ALREADY_TODAY`).
+  The Rewards badge spec holds a profile save while the selected row becomes
+  pressed, then checks that a rejected swap restores the original selection.
+  `GET /api/auth/me` confirms the equipped map after the rejection.
 
 ## Gotchas
 

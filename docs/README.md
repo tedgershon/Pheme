@@ -10,6 +10,7 @@
 | [DATA_MODEL.md](DATA_MODEL.md) | Persistent entities, relationships and database invariants |
 | [MIGRATIONS.md](MIGRATIONS.md) | SQL layout, setup limitations and change procedure |
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Error handling, logging and Sentry configuration |
+| [REACT_EFFECTS.md](REACT_EFFECTS.md) | React state ownership, external synchronization and effect review |
 
 Use [GitHub Issues](https://github.com/tedgershon/Pheme/issues) for feature
 designs, implementation steps and acceptance criteria. A documented policy is
