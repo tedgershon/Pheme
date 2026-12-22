@@ -40,7 +40,7 @@ function cardFor(page: Page, market: StatedMarket) {
     .filter({ has: page.getByRole("link", { name: market.title }) });
 }
 
-test("a proposal card counts to the dispute deadline and asks for no community vote", async ({
+test("a proposal counts to the dispute deadline on Resolutions and Home and asks for no community vote", async ({
   page,
   signInAs,
   marketIn,
@@ -64,16 +64,6 @@ test("a proposal card counts to the dispute deadline and asks for no community v
   await expect(page).toHaveURL(new RegExp(`/markets/${market.slug}$`));
   await expect(page.getByText("Dispute Resolution")).toBeVisible();
   expect(feeds).toEqual([]);
-});
-
-test("Home shows the same proposal deadline", async ({
-  page,
-  signInAs,
-  marketIn,
-}) => {
-  const market = await marketIn("proposed", { creator: "admin" });
-  await expireLegacyWindow(market);
-  await signInAs("user");
 
   await page.goto("/");
   const row = page

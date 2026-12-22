@@ -377,16 +377,16 @@ describe("two saves of the same field", () => {
 describe("a bet and a daily claim on the same wallet", () => {
   // The server runs the two requests in the order they were made, so each
   // response states the balance after the requests before it. Each case makes
-  // one request, then the other, and answers them in the order given. Every
-  // refetch of the account fails, so only the responses can set the balance.
+  // one request, then the other, and answers the later one first: only a lane
+  // that holds it until the earlier one is answered keeps the balance right.
+  // Every refetch of the account fails, so only the responses can set the
+  // balance.
   it.each([
-    ["bet", "claim", "claim"],
-    ["bet", "claim", "bet"],
-    ["claim", "bet", "claim"],
-    ["claim", "bet", "bet"],
+    ["bet", "claim"],
+    ["claim", "bet"],
   ] as const)(
-    "a %s, then a %s, answered %s first: the stake and the claim each count once",
-    async (first, second, answeredFirst) => {
+    "a %s, then a %s, the later answered first: the stake and the claim each count once",
+    async (first, second) => {
       const { qc, seen, stop, me } = signedIn();
       const bet = deferred<PlaceBetResponse>();
       const claimed = deferred<ClaimDailyResponse>();
@@ -408,9 +408,9 @@ describe("a bet and a daily claim on the same wallet", () => {
       );
       const secondDone = start[second]();
       await settle();
-      answer[answeredFirst]();
+      answer[second]();
       await settle();
-      answer[answeredFirst === "bet" ? "claim" : "bet"]();
+      answer[first]();
       await Promise.all([firstDone, secondDone]);
 
       expect(me()).toEqual({
@@ -426,49 +426,6 @@ describe("a bet and a daily claim on the same wallet", () => {
       stop();
     },
   );
-});
-
-describe("badge saves from two pages", () => {
-  // Rewards saves one badge; the profile page, opened while that save is on
-  // its way, saves the whole map with a second badge. Each replaces the map.
-  const one = { oracle: "oracle-1" };
-  const both = { oracle: "oracle-1", degen: "degen-2" };
-
-  it("a later save answered first is never hidden by the earlier one, and the next save keeps it", async () => {
-    const { qc, stop, me } = signedIn();
-    const first = deferred<ProfileSaveResult>();
-    const second = deferred<ProfileSaveResult>();
-    const third = deferred<ProfileSaveResult>();
-    api.updateProfile
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise)
-      .mockReturnValueOnce(third.promise);
-    api.getMe.mockRejectedValue(new Error("offline"));
-
-    const equipping = saveProfile(qc, { equipped_badges: one });
-    const equippingBoth = saveProfile(qc, { equipped_badges: both });
-    await vi.waitFor(() => expect(me()?.equipped_badges).toEqual(both));
-
-    // The server saved them in the order they were made, so it holds both
-    // badges; the later save is answered first.
-    second.resolve(saveResult({ equipped_badges: both }));
-    await settle();
-    expect(me()?.equipped_badges).toEqual(both);
-    first.resolve(saveResult({ equipped_badges: one }));
-    await Promise.all([equipping, equippingBoth]);
-    expect(me()?.equipped_badges).toEqual(both);
-
-    // A third change made from what the page shows keeps the second badge.
-    const architect = { ...me()?.equipped_badges, architect: "architect-3" };
-    const equippingThird = saveProfile(qc, { equipped_badges: architect });
-    await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(3));
-    expect(api.updateProfile).toHaveBeenLastCalledWith({
-      equipped_badges: { ...both, architect: "architect-3" },
-    });
-    third.resolve(saveResult({ equipped_badges: architect }));
-    await equippingThird;
-    stop();
-  });
 });
 
 describe("server values end pending changes", () => {

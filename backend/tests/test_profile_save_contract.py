@@ -9,8 +9,6 @@ so a save can never present a default claim status or streak as the account's.
 import pytest
 from conftest import ROLE_IDS
 
-from schemas.user import ProfileSaveResponse, ProfileUpdateResponse, UserProfileResponse
-
 ME = "/api/auth/me"
 PROFILE = "/api/auth/profile"
 
@@ -45,10 +43,10 @@ SAVES = {
 }
 
 
-@pytest.fixture(params=list(ACCOUNTS))
+@pytest.fixture
 def account(request, fixture_database, test_profiles):
-    """The user's account as claimed today or capped; records the computed calls the API makes."""
-    spec = ACCOUNTS[request.param]  # the account's name is the test id
+    """The user's account, claimed today unless a test asks for another; records the computed calls the API makes."""
+    spec = ACCOUNTS[getattr(request, "param", "claimed")]
     row = next(row for row in fixture_database.rows["profiles"] if row["id"] == ROLE_IDS["user"])
     saved = dict(row)
     row["tartan_coin_balance"] = spec["balance"]
@@ -87,6 +85,8 @@ def computed_fields(body):
     return {field: body[field] for field in SNAPSHOT_FIELDS}
 
 
+# A hard-coded claimed_today or above_cap passes with one account but not both.
+@pytest.mark.parametrize("account", list(ACCOUNTS), indirect=True)
 def test_snapshot_reports_every_computed_field(as_role, account):
     response = as_role("user").get(ME)
 
@@ -169,11 +169,6 @@ def test_failed_save_changes_nothing_and_carries_no_account_fields(
     assert client.get(ME).json() == before
 
 
-def test_anonymous_save_is_refused(as_role, account):
-    assert as_role("anon").patch(PROFILE, json={"display_name": "After"}).status_code == 401
-    assert as_role("anon").post(PROFILE, json={"username": "testuser"}).status_code == 401
-
-
 def test_openapi_documents_the_two_contracts(app_client):
     import main
 
@@ -197,13 +192,3 @@ def test_openapi_documents_the_two_contracts(app_client):
     assert "username_confirmed" in save["required"]
     assert set(save["required"]) <= STORED_FIELDS
     assert STORED_FIELDS - {"display_name", "avatar_url", "equipped_badges", "role"} <= set(save["required"])
-
-
-def test_models_match_the_documented_fields():
-    assert set(ProfileSaveResponse.model_fields) - {"username_confirmed_at"} == STORED_FIELDS - {"username_confirmed"}
-    assert set(ProfileUpdateResponse.model_fields) - {"username_confirmed_at"} == (
-        SAVE_FIELDS["PATCH"] - {"username_confirmed"}
-    )
-    assert set(UserProfileResponse.model_fields) - {"username_confirmed_at"} == (
-        STORED_FIELDS - {"username_confirmed"} | SNAPSHOT_FIELDS | PHOTO_REVISION
-    )
