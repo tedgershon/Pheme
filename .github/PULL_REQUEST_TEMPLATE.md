@@ -39,5 +39,6 @@
 
 - [ ] CI is green
 - [ ] Tested locally (backend and/or frontend, as relevant)
+- [ ] Reviewed added comments for necessity and redundancy
 - [ ] No secrets or `.env` values committed
 - [ ] Docs updated if behavior changed (`README.md`, `docs/`)
