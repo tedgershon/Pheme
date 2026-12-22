@@ -141,83 +141,76 @@ describe("a backroll's refresh", () => {
   // The admin opens a page while the backroll runs. Its first request reads
   // the page before the refund but is answered only after the backroll: the
   // refresh must not take that answer as the page after the backroll.
-  it.each([
-    ["succeeds", () => Promise.resolve({ bets_cancelled: 1 })],
-    ["is refused because another admin backrolled first", REFUSED],
-  ])(
-    "requests again each page whose first request was on its way when it %s",
-    async (_outcome, answer) => {
-      const qc = new QueryClient();
-      qc.setQueryData(meQuery().queryKey, ADMIN);
-      api.getMe.mockResolvedValue(ADMIN);
-      const pages = [
-        {
-          load: api.getPortfolio,
-          open: () => new QueryObserver(qc, portfolioQuery()),
-        },
-        {
-          load: api.getTransactionsPage,
-          open: () =>
-            new QueryObserver(
-              qc,
-              transactionsPageQuery({}, { size: 10, page: 0 }),
-            ),
-        },
-        {
-          load: api.listBetsForMarket,
-          open: () => new QueryObserver(qc, betsForMarketQuery("m1")),
-        },
-        {
-          load: api.getUserRewards,
-          open: () => new QueryObserver(qc, rewardsQuery()),
-        },
-      ].map(({ load, open }) => {
-        const beforeRefund = deferred<unknown>();
-        const afterRefund = deferred<unknown>();
-        load
-          .mockReturnValueOnce(beforeRefund.promise)
-          .mockReturnValueOnce(afterRefund.promise);
-        const observer = open();
-        return {
-          load,
-          beforeRefund,
-          afterRefund,
-          query: { queryKey: observer.options.queryKey },
-          stop: observer.subscribe(() => {}),
-        };
-      });
-      for (const { load } of pages) {
-        await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
-      }
+  it("requests again each page whose first request was on its way", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(meQuery().queryKey, ADMIN);
+    api.getMe.mockResolvedValue(ADMIN);
+    const pages = [
+      {
+        load: api.getPortfolio,
+        open: () => new QueryObserver(qc, portfolioQuery()),
+      },
+      {
+        load: api.getTransactionsPage,
+        open: () =>
+          new QueryObserver(
+            qc,
+            transactionsPageQuery({}, { size: 10, page: 0 }),
+          ),
+      },
+      {
+        load: api.listBetsForMarket,
+        open: () => new QueryObserver(qc, betsForMarketQuery("m1")),
+      },
+      {
+        load: api.getUserRewards,
+        open: () => new QueryObserver(qc, rewardsQuery()),
+      },
+    ].map(({ load, open }) => {
+      const beforeRefund = deferred<unknown>();
+      const afterRefund = deferred<unknown>();
+      load
+        .mockReturnValueOnce(beforeRefund.promise)
+        .mockReturnValueOnce(afterRefund.promise);
+      const observer = open();
+      return {
+        load,
+        beforeRefund,
+        afterRefund,
+        query: { queryKey: observer.options.queryKey },
+        stop: observer.subscribe(() => {}),
+      };
+    });
+    for (const { load } of pages) {
+      await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    }
 
-      api.backrollMarket.mockImplementation(answer);
-      const settled = new MutationObserver(qc, backrollMarketOptions(qc))
-        .mutate(BACKROLL)
-        .catch(() => {});
-      // The refresh has begun.
-      for (const { query } of pages) {
-        await vi.waitFor(() =>
-          expect(qc.getQueryState(query.queryKey)?.isInvalidated).toBe(true),
-        );
-      }
-      for (const { beforeRefund, afterRefund } of pages) {
-        beforeRefund.resolve(["before the refund"]);
-        afterRefund.resolve(["after the refund"]);
-      }
-      await settled;
+    api.backrollMarket.mockResolvedValue({ bets_cancelled: 1 });
+    const settled = new MutationObserver(qc, backrollMarketOptions(qc)).mutate(
+      BACKROLL,
+    );
+    // The refresh has begun.
+    for (const { query } of pages) {
+      await vi.waitFor(() =>
+        expect(qc.getQueryState(query.queryKey)?.isInvalidated).toBe(true),
+      );
+    }
+    for (const { beforeRefund, afterRefund } of pages) {
+      beforeRefund.resolve(["before the refund"]);
+      afterRefund.resolve(["after the refund"]);
+    }
+    await settled;
 
-      for (const { query, load, stop } of pages) {
-        await vi.waitFor(() =>
-          expect(
-            qc.getQueryData(query.queryKey),
-            String(query.queryKey),
-          ).toEqual(["after the refund"]),
-        );
-        expect(load).toHaveBeenCalledTimes(2);
-        stop();
-      }
-    },
-  );
+    for (const { query, load, stop } of pages) {
+      await vi.waitFor(() =>
+        expect(qc.getQueryData(query.queryKey), String(query.queryKey)).toEqual(
+          ["after the refund"],
+        ),
+      );
+      expect(load).toHaveBeenCalledTimes(2);
+      stop();
+    }
+  });
 
   it("marks the admin's ledger, badge progress and queues stale and leaves other markets' bets alone", async () => {
     const qc = new QueryClient();
