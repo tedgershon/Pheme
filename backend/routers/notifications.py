@@ -29,6 +29,7 @@ def list_notifications(
         .select("*")
         .eq("user_id", current_user["id"])
         .order("created_at", desc=True)
+        .order("id", desc=True)
         .range(offset, offset + limit - 1)
         .execute()
     )
