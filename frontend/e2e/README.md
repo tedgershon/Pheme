@@ -25,9 +25,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   after Eastern midnight in a browser outside Eastern time. `claim-states.spec.ts`:
   what each balance offers, the view after a claim and the disabled states.
   `profile-save.spec.ts`: a profile save never opens it, even when the save's
-  response carries the old claim defaults. What each save route returns is
-  checked in `backend/tests/test_profile_save_contract.py` (#222). Which
-  Eastern date is stored, and when it rolls over, is checked in
+  response carries the old claim defaults. A live API check verifies that
+  both profile saves preserve the wallet, daily claim and streak. Response
+  fields are checked in `backend/tests/test_profile_save_contract.py`.
+  The Eastern date and its rollover are checked in
   `src/lib/__tests__/first-visit-today.test.ts`.
 - `resolutions/`: a proposal's deadline, concern link and zero community-vote
   requests with an old community window left in place. Home shows the proposal

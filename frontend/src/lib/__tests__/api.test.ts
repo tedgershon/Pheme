@@ -307,18 +307,23 @@ describe("reviewMarket", () => {
     });
   });
 
-  it("declares the denial's array and either response for a runtime action", async () => {
-    const request: ReviewMarketRequest = { action: "deny", notes: "No." };
+  it("preserves the denied market and its review notes", async () => {
+    const notes = "No.";
+    const request: ReviewMarketRequest = { action: "deny", notes };
 
-    // Checked by `tsc`, like the approval above.
-    answerWith([]);
+    const response = [
+      { id: "m1", status: "denied", review_notes: notes },
+    ] satisfies Partial<ReviewedMarket>[];
+
+    answerWith(response);
     const denied: ReviewedMarket[] = await reviewMarket("m1", {
       action: "deny",
-      notes: "No.",
+      notes,
     });
-    answerWith([]);
-    const either: ReviewMarketResponse = await reviewMarket("m1", request);
+    expect(denied).toEqual(response);
 
-    expect([denied, either]).toEqual([[], []]);
+    answerWith(response);
+    const either: ReviewMarketResponse = await reviewMarket("m1", request);
+    expect(either).toEqual(response);
   });
 });

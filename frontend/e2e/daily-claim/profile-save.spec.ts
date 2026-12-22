@@ -1,12 +1,3 @@
-// A profile save must not make the account look able to claim (#183). The
-// PATCH /api/auth/profile response once carried schema defaults for the claim
-// fields (claimed_today false, claim_eligible true, claim_amount 1000); the
-// client cached them and the first-visit prompt opened with "0 Tartan Coins
-// are ready". Saves now return only the stored profile, which
-// backend/tests/test_profile_save_contract.py checks. These tests still force
-// the old defaults into every response, so the client stays safe if a server
-// sends them, and hold the account refetch that follows the save open.
-
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import {
@@ -129,6 +120,45 @@ test("an eligible first visit prompts once, and a later profile save does not re
   } finally {
     await apiAs("user", "PATCH", "/api/auth/profile", {
       display_name: original.display_name,
+    });
+  }
+});
+
+test("both profile saves preserve the wallet, daily claim and streak", async ({
+  apiAs,
+  resetDailyClaim,
+  setBalance,
+}) => {
+  await resetDailyClaim("user");
+  await setBalance("user", 500);
+  const claim = await apiAs("user", "POST", "/api/auth/claim-daily");
+  expect(claim.status).toBe(200);
+
+  const account = () => apiAs("user", "GET", "/api/auth/me");
+  const { status, body: before } = await account();
+  expect(status).toBe(200);
+  expect(before).toMatchObject({
+    claimed_today: true,
+    tartan_coin_balance: 1500,
+    current_streak: expect.any(Number),
+    longest_streak: expect.any(Number),
+  });
+
+  try {
+    for (const [method, expectedStatus, changes] of [
+      ["PATCH", 200, { display_name: "Edited" }],
+      ["POST", 201, { username: before.username, display_name: "Confirmed" }],
+    ] as const) {
+      const saved = await apiAs("user", method, "/api/auth/profile", changes);
+      expect(saved.status).toBe(expectedStatus);
+      expect(await account()).toEqual({
+        status: 200,
+        body: { ...before, ...changes },
+      });
+    }
+  } finally {
+    await apiAs("user", "PATCH", "/api/auth/profile", {
+      display_name: before.display_name,
     });
   }
 });
