@@ -72,10 +72,12 @@ disjoint, such as a backend-only task and a frontend-only task.
   [the testing guidance](CONTRIBUTING.md#5-local-checks).
 - Run exhaustive checks during development when useful. Commit the cases
   that protect distinct behavior or satisfy explicit coverage requirements.
+- Default to writing no comments. Do not copy surrounding comment patterns
+  just for consistency. Prefer clear names, types and control flow.
 - Before opening a PR, review the full diff and remove anything unnecessary
-  while preserving correctness and required coverage. Include the comments the
-  change adds or affects, test narration among them: start with none and keep
-  only non-obvious reasons, valid warnings and required directives, per
+  while preserving correctness and required coverage. Review every comment
+  the change adds or affects, including test narration. Keep useful rationale,
+  valid warnings and required directives as described in
   [Review comments](CONTRIBUTING.md#4-rules-enforced-in-review).
 - If a small bug fix adds more than 200 lines, explain why in the PR
   description. This threshold prompts review and imposes no size limit.
