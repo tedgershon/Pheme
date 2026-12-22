@@ -200,8 +200,12 @@ For changes to binary settlement (its SQL functions' guards, locks or writes)
 or to the lifecycle dispatcher in `backend/services/market_state_machine.py`,
 also run `python scripts/formal/check_settlement.py` from the repository root.
 It needs only Python and takes about a minute. The
-[verify-settlement skill](.claude/skills/verify-settlement/SKILL.md) lists the
+[verify-settlement skill](.agents/skills/verify-settlement/SKILL.md) lists the
 covered code and how to read a failure.
+
+Edit verification skills in `.agents/skills/`. Claude Code discovers them
+through relative symlinks in `.claude/skills/`. On Windows, enable Developer
+Mode before cloning with `git clone -c core.symlinks=true` to use those links.
 
 Before opening a PR, run `python scripts/skill_upkeep.py check` and
 `python scripts/skill_upkeep.py changes --base origin/main` from the

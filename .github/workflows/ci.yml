@@ -162,7 +162,7 @@ jobs:
           {
             echo '### Verification skills this change affects'
             echo
-            echo 'Follow `.claude/skills/<skill>/UPKEEP.md` for each file or property listed.'
+            echo 'Follow `.agents/skills/<skill>/UPKEEP.md` for each file or property listed.'
             echo
             echo '```text'
             cat "$RUNNER_TEMP/upkeep-changes.txt"

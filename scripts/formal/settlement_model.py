@@ -4,7 +4,7 @@ One binary market starts `closed` with its bets placed. The model explores every
 order of the steps below and checks the properties at the end of this file in
 every reachable state. Each action names the code it stands for; error texts are
 the SQL functions' own exception messages, so the PostgreSQL replay can compare
-them. Read .claude/skills/verify-settlement/SKILL.md for the bounds, the
+them. Read .agents/skills/verify-settlement/SKILL.md for the bounds, the
 assumptions and what the model leaves out.
 
 Transactions. Every modeled SQL function starts by locking the market row
