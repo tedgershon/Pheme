@@ -59,6 +59,11 @@ export function isOpenPosition(position: PortfolioPosition): boolean | null {
   return position.status == null ? null : position.status !== "resolved";
 }
 
+/** Positions whose market status confirms that their stakes are unsettled. */
+export function unsettledPositions(positions: PortfolioPosition[]) {
+  return positions.filter((position) => isOpenPosition(position) === true);
+}
+
 /**
  * The positions that match, in the chosen order. One whose market details are
  * unknown never matches a topic or status, and sorts last.
