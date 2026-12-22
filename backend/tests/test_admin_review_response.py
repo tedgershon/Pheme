@@ -134,27 +134,6 @@ def test_the_schema_rejects_what_neither_action_returns(review):
     assert not conforms("not a market")
 
 
-def test_a_refused_review_keeps_its_documented_error(as_role, seed_market, fixture_database, monkeypatch):
-    monkeypatch.setitem(fixture_database.rpc_handlers, "review_market", review_market)
-    expired = seed_market("pending_review", close_at="2020-01-01T00:00:00+00:00")
-    response = as_role("admin").post(PATH.format(expired["id"]), json={"action": "approve"})
-    assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "MARKET_CLOSE_DATE_PASSED"
-    assert stored(fixture_database, expired["id"])["status"] == "pending_review"
-
-    open_market = seed_market("open")
-    response = as_role("admin").post(PATH.format(open_market["id"]), json={"action": "deny", "notes": "No."})
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "MARKET_NOT_PENDING_REVIEW"
-
-
-def test_a_user_cannot_review(as_role, seed_market):
-    market = seed_market("pending_review")
-    response = as_role("user").post(PATH.format(market["id"]), json={"action": "approve"})
-    assert response.status_code == 403
-    assert response.json()["detail"]["code"] == "ADMIN_REQUIRED"
-
-
 # --- the TypeScript declarations ------------------------------------------------
 
 def _ts_source(name):

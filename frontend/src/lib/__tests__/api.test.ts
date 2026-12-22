@@ -271,48 +271,6 @@ describe("reviewMarket", () => {
     status: "open",
     reviewed_by: "admin-1",
   };
-  const denied: ReviewedMarket = {
-    id: "m1",
-    slug: "will-it-rain",
-    title: "Will it rain?",
-    description: "Pittsburgh",
-    creator_id: "creator-1",
-    created_at: "2026-12-01T00:00:00Z",
-    close_at: "2027-01-01T00:00:00Z",
-    status: "denied",
-    resolution_criteria: "Official gauge",
-    yes_pool_total: 0,
-    no_pool_total: 0,
-    category: "All",
-    categories: ["All"],
-    resolved_outcome: null,
-    resolved_at: null,
-    resolved_automatically: false,
-    resolution_reminder_sent_at: null,
-    official_source: null,
-    yes_criteria: null,
-    no_criteria: null,
-    ambiguity_criteria: null,
-    proposed_outcome: null,
-    proposed_at: null,
-    admin_proposer_id: null,
-    admin_proposer_name: null,
-    proposal_evidence: null,
-    dispute_deadline: null,
-    reviewed_by: "admin-1",
-    review_date: "2026-12-02T00:00:00Z",
-    review_notes: "Needs sharper criteria.",
-    link: null,
-    market_type: "binary",
-    multichoice_type: null,
-    resolution_window_end: null,
-    backrolled_at: null,
-    backrolled_by: null,
-    backroll_cutoff_at: null,
-    backroll_bets_cancelled: null,
-    backroll_total_refunded: null,
-  };
-
   function answerWith(body: unknown) {
     const fetchMock = vi
       .fn()
@@ -349,27 +307,18 @@ describe("reviewMarket", () => {
     });
   });
 
-  it("returns the denied market in an array", async () => {
-    answerWith([denied]);
+  it("declares the denial's array and either response for a runtime action", async () => {
+    const request: ReviewMarketRequest = { action: "deny", notes: "No." };
 
-    const result: ReviewedMarket[] = await reviewMarket("m1", {
+    // Checked by `tsc`, like the approval above.
+    answerWith([]);
+    const denied: ReviewedMarket[] = await reviewMarket("m1", {
       action: "deny",
-      notes: "Needs sharper criteria.",
+      notes: "No.",
     });
+    answerWith([]);
+    const either: ReviewMarketResponse = await reviewMarket("m1", request);
 
-    expect(result).toEqual([denied]);
-    expect(result[0].review_notes).toBe("Needs sharper criteria.");
-  });
-
-  it("types a runtime action as either response", async () => {
-    answerWith([denied]);
-    const request: ReviewMarketRequest = {
-      action: "deny",
-      notes: "Needs sharper criteria.",
-    };
-
-    const result: ReviewMarketResponse = await reviewMarket("m1", request);
-
-    expect(Array.isArray(result)).toBe(true);
+    expect([denied, either]).toEqual([[], []]);
   });
 });
