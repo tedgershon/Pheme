@@ -38,8 +38,6 @@ service_port() {
   esac
 }
 
-# ---- process inspection -----------------------------------------------------
-
 # Start time of a pid, whitespace-normalised. Empty when the pid does not exist.
 proc_start() {
   LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/  */ /g' || true
@@ -69,8 +67,6 @@ group_alive() {
 describe_pid() {
   ps -o pid=,user=,command= -p "$1" 2>/dev/null | sed 's/^ *//' | cut -c1-140 || true
 }
-
-# ---- listeners and locks ----------------------------------------------------
 
 have_listener_tool() {
   command -v lsof >/dev/null 2>&1 || command -v ss >/dev/null 2>&1
@@ -126,8 +122,6 @@ lock_held() {
   [ -n "$(file_holders "$1")" ]
 }
 
-# ---- state records ----------------------------------------------------------
-
 state_file() { printf '%s/%s.state' "$STATE_DIR" "$1"; }
 
 state_get() {
@@ -152,8 +146,6 @@ state_write() {
     printf 'started=%s\n' "$started"
   } >"$f.tmp.$$" && mv "$f.tmp.$$" "$f"
 }
-
-# ---- one start/stop per checkout at a time ----------------------------------
 
 DEV_LOCK_HELD=0
 
@@ -191,8 +183,6 @@ dev_unlock() {
     DEV_LOCK_HELD=0
   fi
 }
-
-# ---- stopping ---------------------------------------------------------------
 
 # Signal a verified process group and wait for it to empty. Refuses pgid <= 1
 # and this script's own group.

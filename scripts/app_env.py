@@ -96,9 +96,6 @@ def run_cli(root: Path, args: list[str]):
         ) from error
 
 
-# --- reading and merging environment text -----------------------------------
-
-
 def read_env(path: Path) -> tuple[str, str]:
     """Return the file's text with "\\n" line endings, and its original ending."""
     raw = path.read_bytes().decode("utf-8")
@@ -149,9 +146,6 @@ def load_values(path: Path) -> dict[str, str]:
     return parse_env(read_env(path)[0]) if path.exists() else {}
 
 
-# --- contact delivery -------------------------------------------------------
-
-
 def mail_mode(values: dict[str, str]) -> str:
     """Classify contact delivery settings as mailpit, custom, incomplete or unconfigured."""
     host = values.get("contact_smtp_host", "").strip()
@@ -176,9 +170,6 @@ def mail_updates(local: bool, requested: str, current: dict[str, str]) -> dict[s
     if local and mail_mode(current) == "unconfigured":
         return dict(MAILPIT_SETTINGS)
     return {}
-
-
-# --- staging and validation -------------------------------------------------
 
 
 @dataclass
@@ -258,9 +249,6 @@ def refuse_unfinished_switch(root: Path) -> None:
                 f"holds the settings from before it. Check {env}, move that file back over "
                 f"it if {env} is wrong, delete it, then rerun. No files changed."
             )
-
-
-# --- publishing -------------------------------------------------------------
 
 
 def _write_durable(path: Path, data: bytes) -> None:
