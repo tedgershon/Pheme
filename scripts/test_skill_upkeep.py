@@ -12,8 +12,8 @@ import skill_upkeep as upkeep
 
 SCRIPT = Path(__file__).resolve().parent / "skill_upkeep.py"
 ROOT = SCRIPT.parents[1]
-PHEME = ".claude/skills/verify-pheme"
-SETTLEMENT = ".claude/skills/verify-settlement"
+PHEME = upkeep.PHEME
+SETTLEMENT = upkeep.SETTLEMENT
 BANNER = "frontend/src/components/daily-claim-banner.tsx"
 MOVED_BANNER = "frontend/src/features/daily-claim/daily-claim-banner.tsx"
 CLAIM_RULES = "frontend/src/lib/claim-rules.ts"
@@ -239,6 +239,19 @@ class Upkeep(unittest.TestCase):
         report = self.changes()
         self.assertIn("No change to a cited path.", report)
         self.assertIn("No change to tracked settlement code", report)
+
+    def test_skill_move_preserves_prior_citations_and_tracking(self):
+        self.git("mv", ".agents", ".claude")
+        self.git("commit", "--quiet", "-m", "Use original skill paths")
+        self.git("switch", "--quiet", "-c", "shared-skills")
+        self.git("mv", ".claude", ".agents")
+        row = f"| `normalize_market_state` | `{MACHINE}` | dispatcher |\n"
+        self.commit({**self.edit(SKILL, row, ""), **self.edit(WALLET, f"`{BANNER}`; ", "")})
+
+        self.assert_check_fails("normalize_market_state was tracked at", args=("--base", "main"))
+        report = self.changes("--base", "main")
+        self.assertIn(f"No longer cites: {BANNER}", report)
+        self.assertIn("No longer tracked, with no Retired tracking entry: normalize_market_state", report)
 
     def test_a_moved_ui_path_fails_until_the_feature_cites_its_new_place(self):
         self.git("mv", BANNER, "frontend/src/components/tmp.tsx")

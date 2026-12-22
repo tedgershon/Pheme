@@ -16,8 +16,8 @@ hand), and which feature or property each change affects. Coverage is read from
 the skills as they are now and as they were at that revision, so removing a
 citation or a tracked function does not hide the change. It always exits 0.
 
-The procedures that use them: .claude/skills/verify-pheme/UPKEEP.md and
-.claude/skills/verify-settlement/UPKEEP.md.
+The procedures that use them: .agents/skills/verify-pheme/UPKEEP.md and
+.agents/skills/verify-settlement/UPKEEP.md.
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-PHEME = ".claude/skills/verify-pheme"
-SETTLEMENT = ".claude/skills/verify-settlement"
+PHEME = ".agents/skills/verify-pheme"
+SETTLEMENT = ".agents/skills/verify-settlement"
 MODEL = "scripts/formal/settlement_model.py"
 MIGRATIONS = "supabase/migrations/"
 STATUSES = ("in-sync", "updated", "bug", "blocked")
@@ -862,6 +862,13 @@ def check_rows(repo: Repo, skill: str, expected: set[str], kind: str) -> list[st
     return errors
 
 
+def skill_at(repo: Repo, rev: str, skill: str) -> str:
+    """Sync records and merge bases can predate the move to .agents."""
+    if f"{skill}/SKILL.md" in repo.files_at(rev):
+        return skill
+    return skill.replace(".agents/", ".claude/", 1)
+
+
 def check_tracked(repo: Repo, merge_base: str) -> list[str]:
     source = f"{SETTLEMENT}/SKILL.md"
     text = repo.read(source)
@@ -910,7 +917,7 @@ def check_tracked(repo: Repo, merge_base: str) -> list[str]:
                           f"{found.where}. A later migration {verb} a modeled function: {upkeep}.")
 
     # A function tracked at the base may leave the table only with a recorded reason.
-    before = repo.show(merge_base, source)
+    before = repo.show(merge_base, f"{skill_at(repo, merge_base, SETTLEMENT)}/SKILL.md")
     if before is not None:
         gone = tracked_keys(tracked_code(before)) - tracked_keys(tracked) - retired_code(text)
         for key in sorted(gone):
@@ -992,8 +999,9 @@ def pheme_changes(repo: Repo, base: str | None, report: Report):
     for label, rev, rows in revision_groups(repo, PHEME, base):
         diff = changes_since(repo, rev)
         report.add(f"verify-pheme: changes since {label}")
-        then_files = {p[len(PHEME) + 1:] for p in repo.files_at(rev)
-                      if p.startswith(f"{PHEME}/features/") and p.endswith(".md")} - {"features/README.md"}
+        then_prefix = f"{skill_at(repo, rev, PHEME)}/"
+        then_files = {p[len(then_prefix):] for p in repo.files_at(rev)
+                      if p.startswith(f"{then_prefix}features/") and p.endswith(".md")} - {"features/README.md"}
         status = {row.key: f"{row.status} at {row.revision[:8]}" for row in rows}
         known = repo.files() | repo.files_at(rev)
         cited_now = {key: citations(repo, prefix + key, known)[0]
@@ -1004,9 +1012,9 @@ def pheme_changes(repo: Repo, base: str | None, report: Report):
         if base is not None:
             keys |= current_keys
         keys = sorted(keys, key=lambda k: (k != "SKILL.md", k))
-        texts_then = repo.read_at(rev, [f"{PHEME}/{k}" for k in keys])
-        cited_then = {key: citations(repo, prefix + key, repo.files_at(rev), texts_then[prefix + key])[0]
-                      for key in keys if prefix + key in texts_then}
+        texts_then = repo.read_at(rev, [then_prefix + k for k in keys])
+        cited_then = {path[len(then_prefix):]: citations(repo, path, repo.files_at(rev), text)[0]
+                      for path, text in texts_then.items()}
         # Read coverage from both versions: removing a citation must not hide the change it covered.
         union = {k: sorted(set(cited_now.get(k, [])) | set(cited_then.get(k, []))) for k in keys}
         touched = rows_touched(union, diff)
@@ -1065,7 +1073,7 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
         report.add(f"verify-settlement: changes since {label} "
                    f"({', '.join(f'{r.key} {r.status}' for r in rows)})")
         listed = False
-        before = repo.show(rev, skill)
+        before = repo.show(rev, f"{skill_at(repo, rev, SETTLEMENT)}/SKILL.md")
         tracked_then = tracked_code(before) if before is not None else []
         # A function removed from the table since the revision is still checked for this range.
         now_keys = tracked_keys(tracked_now)

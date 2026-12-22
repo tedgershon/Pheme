@@ -2,17 +2,17 @@
 
 - **Development documentation:** [docs/](docs/README.md) (AUTHZ_MATRIX, DATA_MODEL, MARKET_LIFECYCLE, MIGRATIONS, PROJECT_SPECS, OBSERVABILITY).
 - **Design plans and work queue:** [GitHub Issues](https://github.com/tedgershon/Pheme/issues), filtered by label.
-- **Verifying a change:** the [verify-pheme skill](.claude/skills/verify-pheme/SKILL.md)
+- **Verifying a change:** the [verify-pheme skill](.agents/skills/verify-pheme/SKILL.md)
   picks the smallest convincing check and drives the real app on a disposable
-  local stack. Its [feature map](.claude/skills/verify-pheme/features/README.md)
+  local stack. Its [feature map](.agents/skills/verify-pheme/features/README.md)
   names each area's source, fixtures and checks.
-- **Settlement changes:** the [verify-settlement skill](.claude/skills/verify-settlement/SKILL.md)
+- **Settlement changes:** the [verify-settlement skill](.agents/skills/verify-settlement/SKILL.md)
   model-checks that a binary market settles once under retries and competing
   requests, and replays one such settlement in PostgreSQL.
 - **Keeping both skills current:** `python scripts/skill_upkeep.py changes --base origin/main`
   lists the features and settlement properties a change affects. Follow each
-  skill's upkeep procedure ([live](.claude/skills/verify-pheme/UPKEEP.md),
-  [settlement](.claude/skills/verify-settlement/UPKEEP.md)) for what it lists.
+  skill's upkeep procedure ([live](.agents/skills/verify-pheme/UPKEEP.md),
+  [settlement](.agents/skills/verify-settlement/UPKEEP.md)) for what it lists.
   Without `--base`, the same command is the catch-up pass since each skill's
   last recorded sync.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for the issue lifecycle. Keep feature

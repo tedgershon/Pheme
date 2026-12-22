@@ -57,10 +57,10 @@ merge base, so uncommitted edits are not checked. CI also tests the check itself
 with `python scripts/db/test_check_migrations_immutable.py`.
 
 A new migration that redefines a function the settlement model describes
-(Tracked code in the [verify-settlement skill](../.claude/skills/verify-settlement/SKILL.md#tracked-code))
+(Tracked code in the [verify-settlement skill](../.agents/skills/verify-settlement/SKILL.md#tracked-code))
 fails `python scripts/skill_upkeep.py check` until that table names the new
 definition. In the same PR, follow the skill's
-[upkeep procedure](../.claude/skills/verify-settlement/UPKEEP.md): it rereads
+[upkeep procedure](../.agents/skills/verify-settlement/UPKEEP.md): it rereads
 the guards and locks, updates the model and reruns the checker and the replay.
 
 ## Fresh local bootstrap
@@ -261,7 +261,7 @@ CI runs `python scripts/db/test_migrations.py` too.
 - **Settlement replay:** one settlement from the bounded model
   (`scripts/formal/settlement_trace.json`) runs step by step in separate
   sessions with real lock waits, and must match the model after each step
-  ([verify-settlement skill](../.claude/skills/verify-settlement/SKILL.md)).
+  ([verify-settlement skill](../.agents/skills/verify-settlement/SKILL.md)).
 
 CI runs the harness on Linux with Python 3.12.
 
