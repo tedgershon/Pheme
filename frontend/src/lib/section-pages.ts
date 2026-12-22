@@ -1,5 +1,5 @@
 // Positions and Transaction History on Portfolio show a short preview, and
-// page through the whole list once expanded (#184).
+// page through the whole list once expanded.
 
 export const PREVIEW_SIZE = 5;
 export const POSITIONS_PAGE_SIZE = 10;

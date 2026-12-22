@@ -1,4 +1,4 @@
-// Public usernames, optional display names and private Andrew IDs (#160).
+// Public usernames, optional display names and private Andrew IDs.
 // Guests and other users see a username, under a display name when one is set,
 // on rankings, in the public API and in direct Supabase reads. The owner sees
 // their own Andrew ID, locked and marked Private. Admin lookups still work. A
@@ -31,7 +31,6 @@ const PUBLIC_JSON = [
 
 const RANKING_PAGES = ["/", "/leaderboard", "/leaderboard/all"];
 
-/** A Supabase client with the anon key, signed in when a token is given. */
 function apiRoleClient(accessToken?: string): SupabaseClient {
   const { supabaseUrl, anonKey } = localStack();
   return createClient(supabaseUrl, anonKey, {
@@ -514,7 +513,7 @@ test.describe("first sign-in", () => {
         "That username is taken. Choose another.",
       );
       await expect(username).toHaveValue(fixtureUsername("admin"));
-      // So is a name with profanity or a slur in it (#191); setup stays open.
+      // So is a name with profanity or a slur in it; setup stays open.
       await username.fill("caseyb0llocks");
       await cont.click();
       await expect(page.getByRole("main").getByRole("alert")).toHaveText(
@@ -578,7 +577,7 @@ test.describe("first sign-in", () => {
     });
   });
 
-  // A display name with profanity or a slur in it (#194) is refused on its
+  // A display name with profanity or a slur in it is refused on its
   // field; setup stays open with both typed values until a valid retry.
   test("a new user's display name is refused on its field until a valid retry", async ({
     page,

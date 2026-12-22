@@ -55,7 +55,7 @@ export function IdentityList({
 /**
  * The owner's Andrew ID in the profile editor: readable but locked. The field
  * is disabled so it cannot take focus or a text cursor, and the lock marks it
- * Private for sighted users while screen readers hear the description (#160).
+ * Private for sighted users while screen readers hear the description.
  */
 export function AndrewIdField({ andrewId }: { andrewId: string }) {
   const id = useId();

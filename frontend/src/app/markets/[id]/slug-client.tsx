@@ -9,7 +9,7 @@ import MarketDetailClient, {
 
 /**
  * The market page for /markets/<slug>. Finds the market's ID, then renders the
- * same page as before slugs, keyed by that ID (#138).
+ * same page as before slugs, keyed by that ID.
  */
 export default function MarketSlugClient({ slug }: { slug: string }) {
   const qc = useQueryClient();

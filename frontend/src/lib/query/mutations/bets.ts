@@ -11,10 +11,8 @@ import { beginCacheWrite, type CacheWrite, sendInOrder } from "../optimistic";
 
 type BetVars = { side: "YES" | "NO"; amount: number };
 
-/** A bet's writes to the cached market and account. */
 type BetWrites = { market: CacheWrite<Market>; me: CacheWrite<UserProfile> };
 
-/** The usePlaceBet options, separate so tests can run them without React. */
 export function placeBetOptions(qc: QueryClient, marketId: string) {
   return {
     // After any bet or daily claim started earlier, so the balances their
@@ -53,7 +51,6 @@ export function placeBetOptions(qc: QueryClient, marketId: string) {
   };
 }
 
-// binary YES/NO bet, optimistic pool + balance bump so the UI is instant
 export function usePlaceBet(marketId: string) {
   const qc = useQueryClient();
   return useMutation(placeBetOptions(qc, marketId));

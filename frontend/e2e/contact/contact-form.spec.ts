@@ -1,4 +1,4 @@
-// Public contact form (#167). A signed-out visitor's request is delivered to
+// Public contact form. A signed-out visitor's request is delivered to
 // the stack's test mailbox, which stands in for the private inbox. The browser
 // must never learn where a request goes: the recipient appears in no page,
 // request or response.

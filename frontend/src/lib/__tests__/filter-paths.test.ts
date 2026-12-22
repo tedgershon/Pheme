@@ -18,7 +18,7 @@ import {
 } from "../filter-paths";
 import { MARKET_SORTS, marketSortFromParam } from "../market-sort";
 
-// The slugs in #133. A new category needs a row here.
+// The expected slugs. A new category needs a row here.
 const SLUGS: Record<string, string> = {
   Buggy: "buggy",
   Academics: "academics",

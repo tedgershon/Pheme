@@ -7,16 +7,8 @@ import { endCacheWrites, type WriteLane, writesWaiting } from "./optimistic";
  * Named invalidation helpers. The **only** place post-mutation invalidation
  * lists are defined. Mutation hooks call these from `onSettled` — no inline
  * `invalidateQueries` in mutation files.
- *
- * Adding a new query domain to the set that refreshes after some action?
- * Change it here, and every mutation that calls the helper picks it up.
  */
 
-/**
- * The account refetch after a write in `lane`. While a later request in the
- * lane is still waiting, the refetch could land before the server runs it and
- * end that write's change; the last write's own refetch covers both.
- */
 const invalidateAccount = (qc: QueryClient, lane: WriteLane) =>
   writesWaiting(qc, lane)
     ? Promise.resolve()

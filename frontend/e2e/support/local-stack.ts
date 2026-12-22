@@ -102,7 +102,7 @@ export type Role = "user" | "admin" | "super_admin";
 
 export const ROLES: readonly Role[] = ["user", "admin", "super_admin"];
 
-// The same stable identities as the backend API fixtures (#11).
+// The same stable identities as the backend API fixtures.
 export const ROLE_IDS: Record<Role, string> = JSON.parse(
   readFileSync(
     path.join(REPO_ROOT, "backend/tests/fixture_identities.json"),

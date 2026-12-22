@@ -19,7 +19,7 @@ import { topicSlug } from "@/lib/filter-paths";
 import { queryKeys } from "@/lib/query/keys";
 import type { Market } from "@/lib/types";
 
-// Server routing for the filter paths in #133 and the market paths in #138:
+// Server routing for the filter paths and the market paths:
 // which page a path renders, what it prefetches, and which paths redirect.
 
 const navigation = vi.hoisted(() => ({

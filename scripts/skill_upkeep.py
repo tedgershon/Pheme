@@ -54,9 +54,6 @@ LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)\)")
 LINE_REF = re.compile(r"(.+?):(\d+)(?:-\d+)?")
 
 
-# ── Repository access ─────────────────────────────────────────────────────────
-
-
 class Repo:
     def __init__(self, root: Path):
         self.root = root
@@ -131,9 +128,6 @@ class Repo:
 
     def short(self, rev: str) -> str:
         return self.git("rev-parse", "--short", rev).strip()
-
-
-# ── Citations ─────────────────────────────────────────────────────────────────
 
 
 # A cited path is a pattern from the repository root: a file, a folder ending
@@ -308,9 +302,6 @@ def name_status(output: str):
             i += 2
 
 
-# ── Tables ────────────────────────────────────────────────────────────────────
-
-
 def table_after(text: str, heading: str):
     """(line number, cells) for each body row of the first table under ``heading``."""
     lines = text.splitlines()
@@ -371,8 +362,6 @@ def model_properties(repo: Repo) -> list[str]:
     raise SystemExit(f"{MODEL} defines no PROPERTIES dictionary.")
 
 
-# ── SQL migrations ────────────────────────────────────────────────────────────
-#
 # Migrations are split into top-level statements with comments blanked out and
 # quoted text kept, so a declaration counts wherever PostgreSQL would read one:
 # across lines, with quoted names, and never inside a comment or a string. A
@@ -667,9 +656,6 @@ def effective(events: list[Event], name: str, sig: tuple, reviewed: frozenset[st
     return current
 
 
-# ── Tracked settlement code ───────────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class Tracked:
     symbol: str      # schema.name(types) for SQL, a module-level or function name for Python
@@ -798,9 +784,6 @@ def python_functions(source: str | None) -> dict[str, ast.AST]:
     except SyntaxError:
         return {}
     return {node.name: node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
-
-
-# ── check ─────────────────────────────────────────────────────────────────────
 
 
 def check(repo: Repo, base: str) -> list[str]:
@@ -935,9 +918,6 @@ def check_tracked(repo: Repo, merge_base: str) -> list[str]:
                           "it under its new definition, or add it to the Retired tracking table with the reason "
                           "it no longer takes part in settlement and the deciding issue or PR.")
     return errors
-
-
-# ── changes ───────────────────────────────────────────────────────────────────
 
 
 @dataclass
@@ -1218,9 +1198,6 @@ def settlement_changes(repo: Repo, base: str | None, show_diff: bool, report: Re
         if not listed:
             report.add("No change to tracked settlement code, migrations or the model.", 1)
         report.add()
-
-
-# ── Entry point ───────────────────────────────────────────────────────────────
 
 
 def main(argv=None) -> int:

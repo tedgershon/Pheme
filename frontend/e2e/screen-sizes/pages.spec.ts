@@ -1,4 +1,4 @@
-// Every page fits the width of common phones and tablets (#204): nothing sits
+// Every page fits the width of common phones and tablets: nothing sits
 // past either edge of the screen unless it is inside its own scrolling or
 // clipping box. Each page loads once and is then resized through the widths.
 

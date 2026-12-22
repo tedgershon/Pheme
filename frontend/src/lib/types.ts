@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// Domain types (mirror DATA_MODEL.md and backend response schemas)
-// ---------------------------------------------------------------------------
-
 export type MarketStatus =
   | "pending_review"
   | "open"
@@ -21,7 +17,7 @@ export type EquippedBadgesMap = Record<string, string>;
 /** The stored profile fields that GET /auth/me and a profile save both return. */
 interface ProfileIdentity {
   id: string;
-  /** Private: only the owner receives it (#160). */
+  /** Private: only the owner receives it. */
   andrew_id: string;
   /** Public and unique: 3 to 20 lowercase letters and digits. */
   username: string;
@@ -53,7 +49,7 @@ export interface UserProfile extends ProfileIdentity {
 }
 
 /**
- * What POST and PATCH /auth/profile return (#222): the stored profile only.
+ * What POST and PATCH /auth/profile return: the stored profile only.
  * It has no wallet, claim or streak field, so it is not assignable to
  * `UserProfile` and cannot seed or replace the cached account snapshot.
  */
@@ -61,7 +57,7 @@ export type ProfileSaveResult = ProfileIdentity;
 
 /**
  * PATCH /auth/profile returns the stored profile and current avatar revision.
- * It also names the displaced photo, if the URL changed (#228).
+ * It also names the displaced photo, if the URL changed.
  */
 export type ProfileUpdateResult = ProfileSaveResult & {
   replaced_avatar_url: string | null;
@@ -241,7 +237,7 @@ export interface Transaction {
 }
 
 /**
- * A person on a public ranking. Rows carry no Andrew ID (#160): other users see
+ * A person on a public ranking. Rows carry no Andrew ID: other users see
  * the username and the optional display name. Use `id` as the row key.
  */
 export interface LeaderboardProfile {
@@ -297,10 +293,6 @@ export interface WeeklyLeaderboardResponse {
   period: "7d" | "30d" | "all_time";
   entries: WeeklyLeaderboardEntry[];
 }
-
-// ---------------------------------------------------------------------------
-// Request types (match backend Pydantic request schemas)
-// ---------------------------------------------------------------------------
 
 export interface CreateMarketRequest {
   title: string;
@@ -492,10 +484,6 @@ export interface CreateProfileRequest {
   display_name?: string | null;
 }
 
-// ---------------------------------------------------------------------------
-// Response types (when they differ from the domain types above)
-// ---------------------------------------------------------------------------
-
 export interface PlaceBetResponse {
   bet_id: string;
   new_balance: number;
@@ -637,10 +625,6 @@ export interface RewardsResponse {
   badges: UserBadge[];
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 // Parimutuel yes-probability derived from pool totals
 // TODO: later, consider taking into account the fee charged if we're reflecting payout
 export function getMarketProbability(
@@ -664,11 +648,8 @@ export function getMarketPool(
   return market.yes_pool_total + market.no_pool_total;
 }
 
-// A market is only bettable if its DB status is 'open' AND close_at is still
-// in the future. The backend state machine transitions open→closed lazily on
-// endpoint hits, so there's a window where `status === "open"` lingers after
-// `close_at` has elapsed. Checking both here closes that window client-side
-// and keeps the bet button in sync with what `place_bet` will actually accept.
+// The backend closes a market lazily, so `status` can stay "open" after
+// `close_at` has passed; `place_bet` refuses a bet in that window.
 export function isMarketOpen(
   market: Pick<Market, "status" | "close_at">,
 ): boolean {

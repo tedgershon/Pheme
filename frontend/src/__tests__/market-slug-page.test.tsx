@@ -13,7 +13,7 @@ import {
 } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
 
-// The client half of /markets/<slug> (#138): the slug is resolved to the
+// The client half of /markets/<slug>: the slug is resolved to the
 // market's ID once, and the page then reads the same ID-keyed queries as
 // before, so bets and resolutions refresh it through the existing invalidators.
 

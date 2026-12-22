@@ -1,8 +1,8 @@
 /**
- * Market approval guidelines (#190): the one maintained definition of the
+ * Market approval guidelines: the one maintained definition of the
  * category keys, labels and descriptions. The public guidelines page, the
  * create form's note and the admin review panel read them from here, and
- * market reports (#168) use the same keys and labels as report reasons.
+ * market reports use the same keys and labels as report reasons.
  */
 
 export const MARKET_GUIDELINES_PATH = "/market-guidelines";

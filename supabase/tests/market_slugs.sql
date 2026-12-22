@@ -1,4 +1,4 @@
--- Market slugs (#138, #162): generation, shortening, uniqueness, reserved
+-- Market slugs: generation, shortening, uniqueness, reserved
 -- segments, stability and privileges. Everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void

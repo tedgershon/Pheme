@@ -115,9 +115,6 @@ def test_endpoint_matches_matrix(cell, as_role, matrix_world, sentry_events):
     _assert_sentry_events(cell, response, sentry_events, where)
 
 
-# ── catalog and cell hygiene ─────────────────────────────────
-
-
 def test_message_catalog_covers_every_error_code():
     catalogued = set(USER_FACING_MESSAGES) | set(VARIANT_MESSAGES) | set(DYNAMIC_CODES) | UNUSED_CODES
     assert catalogued == {code.value for code in ErrorCode}

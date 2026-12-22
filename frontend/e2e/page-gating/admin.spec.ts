@@ -9,7 +9,7 @@ describePage("/admin/resolve");
 describePage("/admin/stats");
 describePage("/admin/users");
 
-// #96 removed the resolution queue's old URL with no redirect. The proxy still
+// The resolution queue's old URL was removed with no redirect. The proxy still
 // sends non-admins home from any /admin path, existing or not, so only an
 // admin can see that it is gone.
 test.describe("removed /admin/admin-review", () => {

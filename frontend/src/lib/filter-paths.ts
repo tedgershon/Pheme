@@ -1,5 +1,5 @@
-// Shareable paths for the Markets and Leaderboard filters (#133), and the
-// query parameters for Markets sorting and the Positions filters (#169).
+// Shareable paths for the Markets and Leaderboard filters, and the query
+// parameters for Markets sorting and the Positions filters.
 //
 //   /markets[/<topic>][?sort=<sort>]
 //   /leaderboard[/month|/all][/<topic>]
@@ -27,8 +27,6 @@ export function topicFromSlug(slug: string) {
   return CATEGORIES.find((topic) => topicSlug(topic) === slug) ?? null;
 }
 
-// ── Markets ─────────────────────────────────────────────────────────────
-
 export const MARKETS_PATH = "/markets";
 
 /** /markets/all names the All filter explicitly; it redirects to /markets. */
@@ -50,8 +48,6 @@ export function marketsTopic(pathname: string) {
     ? topicFromSlug(segments[1])
     : null;
 }
-
-// ── Leaderboard ─────────────────────────────────────────────────────────
 
 export const LEADERBOARD_PATH = "/leaderboard";
 
@@ -113,8 +109,6 @@ export function leaderboardFilters(pathname: string): LeaderboardFilters {
   );
 }
 
-// ── Positions ───────────────────────────────────────────────────────────
-
 export const POSITION_STATUSES = ["all", "open", "closed"] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
 
@@ -155,8 +149,6 @@ export function positionsPath(
   if (sort) params.set("sort", sort);
   return params.size ? `${page}?${params}` : page;
 }
-
-// ── Shared ──────────────────────────────────────────────────────────────
 
 /**
  * The unfiltered page for a filtered view (/markets for /markets/sports), so

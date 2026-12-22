@@ -55,7 +55,7 @@ SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-000
 SELECT pg_temp.reject_sql($q$SELECT finalize_resolution('91000000-0000-0000-0000-000000000001','YES')$q$,'cannot be finalized');
 SELECT pg_temp.check_true((SELECT count(*)=5 FROM transactions WHERE market_id='91000000-0000-0000-0000-000000000001'),'replays add no ledger rows');
 
--- Option markets: YES/NO is refused (#32); AMBIGUOUS refunds option stakes.
+-- Option markets: YES/NO is refused; AMBIGUOUS refunds option stakes.
 SELECT pg_temp.reject_sql($q$SELECT admin_resolve_market('91000000-0000-0000-0000-000000000002','YES','90000000-0000-0000-0000-000000000006')$q$,'requires a binary market');
 SELECT admin_resolve_market('91000000-0000-0000-0000-000000000002','AMBIGUOUS','90000000-0000-0000-0000-000000000006');
 SELECT pg_temp.check_true((SELECT sum(amount)=0 AND count(*) FILTER (WHERE transaction_type='refund')=1 FROM transactions WHERE market_id='91000000-0000-0000-0000-000000000002'),'option stake refunded once');

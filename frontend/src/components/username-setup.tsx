@@ -21,7 +21,7 @@ import {
 } from "@/lib/username";
 
 /**
- * First sign-in (#160): a new user confirms the suggested username, or picks
+ * First sign-in: a new user confirms the suggested username, or picks
  * another, before using the app. The display name can stay blank. SessionGate
  * shows this in place of the requested page, so the user lands on that page
  * once the profile is saved, and sees this again if they leave before saving.

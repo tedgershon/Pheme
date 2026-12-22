@@ -1,4 +1,4 @@
-// The Markets sort panel after the topic chips (#169). Tie-breaking and
+// The Markets sort panel after the topic chips. Tie-breaking and
 // percentages are covered in src/lib/__tests__/market-sort.test.ts; topics in
 // filter-paths/markets.spec.ts.
 
@@ -145,7 +145,6 @@ test("each order applies within every section of a topic, from a shareable link"
   ) => {
     await expectOrder(target, "Open Markets", open);
     await expectOrder(target, "Closed Markets", closed);
-    // Newest Markets keeps its own order.
     await expectNewest(target, [tied, large, noOnly]);
   };
   const expectNewest = (target: Page, markets: SeededMarket[]) =>

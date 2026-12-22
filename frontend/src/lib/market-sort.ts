@@ -1,4 +1,4 @@
-// The Sort by choices shared by Markets and Positions (#169).
+// The Sort by choices shared by Markets and Positions.
 
 import { getMarketPool, type Market } from "@/lib/types";
 

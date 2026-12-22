@@ -1,4 +1,4 @@
--- Admin dashboard aggregates (#164) against the real engine; everything rolls back.
+-- Admin dashboard aggregates against the real engine; everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void
 LANGUAGE plpgsql AS $$ BEGIN

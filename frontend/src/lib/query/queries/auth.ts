@@ -23,9 +23,8 @@ export const ProfileContext = createContext<UserProfile | null>(null);
 
 // This is also the one place admin role preview is applied: while a preview
 // is on, `user` carries role "user" and every existing role check follows it.
-// `actualRole` is the real role, for the preview toggle and indicator only
-// (a preview never changes the server role or any API call). The demo
-// session ignores the store.
+// `actualRole` is the real role, for the preview toggle and indicator only.
+// The demo session ignores the store.
 export function useMe() {
   const { isDemo } = useSession();
   const preview = useUiStore((s) => s.rolePreview);

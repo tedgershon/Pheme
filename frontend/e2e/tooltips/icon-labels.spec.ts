@@ -1,4 +1,4 @@
-// Hover and keyboard-focus labels on icon-only controls (#149). A label is
+// Hover and keyboard-focus labels on icon-only controls. A label is
 // visual only: each control keeps its own accessible name, Escape hides the
 // label without activating the control, and a touch tap performs the action
 // without showing it.
@@ -32,7 +32,6 @@ const notificationRow = (page: Page, title: string) =>
 const deleteButton = (row: Locator) =>
   row.getByRole("button", { name: "Delete notification", exact: true });
 
-/** Somewhere on the page body, away from every labelled control. */
 async function movePointerAway(page: Page) {
   await page.mouse.move(8, 400);
 }

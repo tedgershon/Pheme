@@ -1,5 +1,5 @@
 // The local stack's test mailbox (Mailpit), which receives contact-form
-// requests (#167) in place of the private inbox a deployment uses. Its SMTP and
+// requests in place of the private inbox a deployment uses. Its SMTP and
 // web ports sit beside the stack's API port in supabase/config.toml
 // (45321 → web 45324, SMTP 45325; the migration harness adds 10000).
 

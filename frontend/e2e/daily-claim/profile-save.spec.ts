@@ -115,7 +115,6 @@ test("an eligible first visit prompts once, and a later profile save does not re
       page.getByRole("heading", { name: "Edit profile" }),
     ).toBeVisible();
     await saveProfileWithoutPrompt(page);
-    // The coins are still there to claim by hand.
     await expect(page.getByRole("button", { name: "Claim now" })).toBeVisible();
   } finally {
     await apiAs("user", "PATCH", "/api/auth/profile", {

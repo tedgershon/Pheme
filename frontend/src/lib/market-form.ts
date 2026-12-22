@@ -36,7 +36,6 @@ export function addCalendarYears(moment: Date, years: number): Date {
   const result = new Date(moment.getTime());
   result.setUTCFullYear(moment.getUTCFullYear() + years);
   if (result.getUTCMonth() !== moment.getUTCMonth()) {
-    // Feb 29 rolled over into March; use Feb 28 instead.
     result.setTime(moment.getTime());
     result.setUTCFullYear(moment.getUTCFullYear() + years, 1, 28);
   }

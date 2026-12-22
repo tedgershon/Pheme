@@ -1,5 +1,5 @@
 /**
- * Queue timers on the admin dashboard (#164). Thresholds compare exact
+ * Queue timers on the admin dashboard. Thresholds compare exact
  * elapsed milliseconds; labels are rounded down only for display.
  */
 import type { DashboardPeriod, MarketQueues } from "./types";

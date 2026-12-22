@@ -21,7 +21,6 @@ async function openMarket(page: Page, market: SeededMarket) {
   await expect(page.getByText("Your balance:")).toBeVisible();
 }
 
-/** Enters an amount and bets YES; returns the backend's response. */
 function betYes(page: Page, amount: string) {
   return actAndAwaitResponse(page, BET, async () => {
     await page.getByPlaceholder("Amount").fill(amount);

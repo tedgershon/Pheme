@@ -22,7 +22,6 @@ export const transactionsPageQuery = (
         { signal },
       ),
     staleTime: STALE.TRANSACTIONS,
-    // Keep the last rows on screen while a changed filter or page loads.
     placeholderData: (previous) => previous,
   });
 

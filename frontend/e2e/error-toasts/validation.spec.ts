@@ -1,4 +1,4 @@
-// VALIDATION_FAILED on the create-market form (#21). The form checks every
+// VALIDATION_FAILED on the create-market form. The form checks every
 // field before it sends, so the requests here are changed in flight to carry
 // values the server rejects. The server's 422 lists errors by full path
 // ("body.title"); the page must put each message under its own field, and show
@@ -15,7 +15,6 @@ import {
 
 const CREATE = { method: "POST", path: "/api/markets" };
 
-/** Steps through the wizard with values that pass its own checks, then submits. */
 function submitValidForm(page: Page) {
   return actAndAwaitResponse(page, CREATE, async () => {
     await fillToSettings(page);

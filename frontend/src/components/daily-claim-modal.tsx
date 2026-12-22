@@ -26,15 +26,15 @@ import { useFirstVisitToday } from "@/lib/use-first-visit-today";
 import { cn } from "@/lib/utils";
 
 /**
- * Daily claim popup: today's coins next to the private visit streak (#117).
+ * Daily claim popup: today's coins next to the private visit streak.
  * Opens from the banner's "Claim now" and once on the first visit of each
  * Eastern day while a claim is available. The streak never awards coins.
- * The header's × (or Escape) is the only way to dismiss it (#146); a dismissal
+ * The header's × (or Escape) is the only way to dismiss it; a dismissal
  * holds for the rest of the Eastern day because the automatic prompt is
  * recorded when shown, and the coins stay claimable from the banner or
  * Portfolio. If the account stops being able to claim while it is open (the
  * day's claim was used elsewhere, or the balance reached the 5,000 cap), it
- * says why and its claim button is disabled (#183).
+ * says why and its claim button is disabled.
  */
 export function DailyClaimModal() {
   const { user } = useMe();

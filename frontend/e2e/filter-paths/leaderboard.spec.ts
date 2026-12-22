@@ -1,4 +1,4 @@
-// Shareable Leaderboard filter paths (#133):
+// Shareable Leaderboard filter paths:
 // /leaderboard[/month|/all][/<category>]. This week and All have no
 // segment. Each case picks one topic across all three periods, walks Back and
 // Forward, clears the topic, then opens every period's link directly.

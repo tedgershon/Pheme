@@ -19,7 +19,6 @@ const picker = (page: Page) => page.getByRole("group", { name: "Categories" });
 const chip = (page: Page, name: string) =>
   picker(page).getByRole("button", { name, exact: true });
 
-/** Submits the Create Market wizard and returns the market the API created. */
 async function submitMarket(page: Page, marketIds: string[]) {
   const created = page.waitForResponse(
     (r) =>
@@ -109,7 +108,6 @@ for (const path of ["untouched", "cleared"] as const) {
       filter.getByRole("button", { name: "All", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(card).toBeVisible();
-    // No topic badge on the card.
     for (const topic of TOPICS) await expect(card).not.toContainText(topic);
 
     await filter.getByRole("button", { name: "Buggy", exact: true }).click();

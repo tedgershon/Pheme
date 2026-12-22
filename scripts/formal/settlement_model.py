@@ -171,9 +171,6 @@ def with_caller(state: State, name: str, value: Caller) -> State:
     return state._replace(callers=tuple(callers))
 
 
-# ── SQL functions ─────────────────────────────────────────────────────────────
-
-
 def settle_binary_market(state: State, outcome: str, variant: str | None) -> Result:
     """private.settle_binary_market, 20261129000000_baseline.sql.
 
@@ -324,9 +321,6 @@ def plan_transition(state: State) -> tuple | None:
     return ("escalate_to_admin_review",)
 
 
-# ── Transitions ───────────────────────────────────────────────────────────────
-
-
 def commit(state: State, effects: Effects | None) -> State:
     if effects is None:
         return state
@@ -447,9 +441,6 @@ def successors(state: State, variant: str | None = None) -> Iterator[tuple[Step,
             yield Step(name, "commit", me.call, me.result, detail), with_caller(after, name, idle)
 
 
-# ── Properties ────────────────────────────────────────────────────────────────
-
-
 def credits_for(state: State, entitlement: str) -> list[str]:
     return [credit.kind for credit in state.ledger if entitlement in credit.covers]
 
@@ -515,9 +506,6 @@ HARM = {
     "settlement_matches_outcome": "the ledger does not pay exactly what the stored outcome promises: "
                                   "a stake is lost, credited early, or credited under another outcome",
 }
-
-
-# ── Plain-words narration ─────────────────────────────────────────────────────
 
 
 def describe_call(call: tuple) -> str:

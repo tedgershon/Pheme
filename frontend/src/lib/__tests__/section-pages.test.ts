@@ -1,4 +1,4 @@
-// Portfolio's Positions and Transaction History previews and pages (#184).
+// Portfolio's Positions and Transaction History previews and pages.
 
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";

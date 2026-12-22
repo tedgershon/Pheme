@@ -12,7 +12,6 @@ export function claimMarker(page: Page) {
   return page.evaluate(() => localStorage.getItem("pheme:claim-popup"));
 }
 
-/** Counts every claim the browser sends from now on. */
 export function countClaimRequests(page: Page) {
   const sent: Request[] = [];
   page.on("request", (request) => {

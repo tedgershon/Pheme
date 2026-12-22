@@ -18,11 +18,9 @@ import { queryKeys } from "./query/keys";
 import { supabase } from "./supabase";
 import type { UserProfile } from "./types";
 
-// DEMO MODE: GUEST_USER is the frontend-only sentinel that lets signed-out
-// visitors render the app shell as if logged in (see docs/
-// AUTHZ_MATRIX.md section 2 for the demo role definition). The backend never
-// sees this user -- any actual API call from a demo client is `anon` from
-// the backend's perspective. Do not extend this with backend writes.
+// Frontend-only sentinel that lets signed-out visitors render the app shell
+// (docs/AUTHZ_MATRIX.md section 2, `demo`). The backend never sees this user,
+// so do not extend it with backend writes.
 export const GUEST_USER: UserProfile = {
   id: "00000000-0000-0000-0000-000000000000",
   andrew_id: "",
@@ -61,8 +59,6 @@ export function useSession() {
   return useContext(SessionCtx);
 }
 
-// session-shell provider — holds only auth-session bits
-// profile data lives in the me query (useMe), never here
 export function SessionProvider({
   children,
   initialUser,

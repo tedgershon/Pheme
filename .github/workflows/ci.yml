@@ -281,9 +281,7 @@ jobs:
       - name: Install Supabase CLI
         run: npm ci
 
-      # config.toml's ports lie in Linux's ephemeral range (32768-60999), so an
-      # outbound connection, such as one of the parallel image pulls, can hold
-      # one just before its container binds it ("address already in use").
+      # The same reservation as in the database job, for config.toml's own ports.
       - name: Reserve the disposable Supabase ports
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=45320-45329
 

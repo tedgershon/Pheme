@@ -118,8 +118,6 @@ def check_variant(name):
                    {target: model.PROPERTIES[target]})
 
 
-# ── Replay witness ────────────────────────────────────────────────────────────
-#
 # The replayed settlement: an admin backroll refunds a late bet and leaves the
 # market open; two dispatcher requests read the same expired proposal; one
 # settles it while the other waits for the market lock and then succeeds, as a
@@ -236,9 +234,6 @@ def trace_json(start, steps):
             "market": market_json(after),
         })
     return out
-
-
-# ── Report ────────────────────────────────────────────────────────────────────
 
 
 def bounds():

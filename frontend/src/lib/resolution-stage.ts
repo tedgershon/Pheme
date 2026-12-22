@@ -1,5 +1,5 @@
 // One reading of the resolution fields a market response carries, shared by
-// Home, Resolutions and the market page (#233). The timestamp columns alone
+// Home, Resolutions and the market page. The timestamp columns alone
 // cannot say which track a market is on: closing a market fills
 // resolution_window_end as a legacy default, and a market with a proposal can
 // still carry it. The status and proposed_outcome pick the track, and the

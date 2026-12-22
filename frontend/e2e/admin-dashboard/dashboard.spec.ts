@@ -1,4 +1,4 @@
-// The /admin landing page (#164): statistics, the queue links and their timers. Counts come from a shared database, so
+// The /admin landing page: statistics, the queue links and their timers. Counts come from a shared database, so
 // these tests check labels and lower bounds; the SQL suite checks exact counts.
 
 import { expect, test } from "../fixtures";

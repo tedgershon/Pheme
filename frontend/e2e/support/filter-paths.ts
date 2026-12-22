@@ -1,4 +1,4 @@
-// Topic options and path helpers for the filter-path tests (#133).
+// Topic options and path helpers for the filter-path tests.
 
 import { expect, type Page } from "@playwright/test";
 

@@ -25,11 +25,9 @@ import {
   sessionChanged,
 } from "../optimistic";
 
-/** A mutation's write to the cached account. */
 type AccountWrite = { me: CacheWrite<UserProfile> };
 type ProfileWrite = AccountWrite & { ownsSession: () => boolean };
 
-/** The useClaimDaily options, separate so tests can run them without React. */
 export function claimDailyOptions(qc: QueryClient) {
   return mutationOptions({
     // After any bet or claim started earlier: its new balance then includes
@@ -90,24 +88,17 @@ const EDITABLE_PROFILE_FIELDS = [
 
 /**
  * The profile fields a save may copy into the cached account: the ones a save
- * can change, plus the setup confirmation the first sign-in save sets. The
- * wallet, claim and streak fields are not in this list, so no call can pass
- * them to `mergeSavedProfileFields`.
+ * can change, plus the setup confirmation the first sign-in save sets.
  */
 export type SavedProfileField =
   | (typeof EDITABLE_PROFILE_FIELDS)[number]
   | "username_confirmed";
 
 /**
- * Copies `fields` from a profile save's result into the cached account.
- *
- * A save returns only the stored profile (#222), and a typed `ProfileSaveResult`
- * is not assignable to `UserProfile`, so it cannot be cached as the account.
- * Everything the save did not send, and all of the wallet, claim and streak
- * fields that GET /auth/me computes, stays as cached until the refetch (#183).
- * With no cached account there is nothing to copy into, and the save seeds none.
- * A save for another account, such as one that finished after a session
- * change, is not copied either.
+ * Copies `fields` from a profile save's result into the cached account. The
+ * wallet, claim and streak fields that GET /auth/me computes stay as cached
+ * until the refetch. A save never seeds an empty cache, and one for another
+ * account, such as a save that finished after a session change, is not copied.
  */
 export function mergeSavedProfileFields(
   current: UserProfile | undefined,
@@ -123,7 +114,6 @@ export function mergeSavedProfileFields(
   return next;
 }
 
-/** The useUpdateProfile options, separate so tests can run them without React. */
 export function updateProfileOptions(qc: QueryClient) {
   return {
     // Each save replaces whole fields, such as the badge map, so saves from
@@ -164,7 +154,6 @@ export function updateProfileOptions(qc: QueryClient) {
       ) {
         void qc.cancelQueries({ queryKey: queryKeys.me });
       }
-      // Only the fields this save sent; everything else waits for the refetch.
       const saved: SavedProfileField[] = EDITABLE_PROFILE_FIELDS.filter(
         (field) => field in body,
       );
@@ -199,7 +188,6 @@ export function useBadgeProfileUpdate() {
   };
 }
 
-/** The useCompleteProfileSetup options, separate so tests can run them without React. */
 export function completeProfileSetupOptions(qc: QueryClient) {
   return {
     mutationFn: (body: CreateProfileRequest) =>

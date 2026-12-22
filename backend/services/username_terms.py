@@ -162,7 +162,7 @@ EXCEPTIONS = (
 )
 
 # Names in a display name whose join with the next or previous word spells a
-# term (#194). A space marks where the name must have a separator; everywhere
+# term. A space marks where the name must have a separator; everywhere
 # else the letters must touch, so ``Pooja Patel`` is allowed and ``PoojaP`` is
 # not. Each entry is one name word and the letters of the other word that the
 # match reaches.

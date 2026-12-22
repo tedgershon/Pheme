@@ -134,8 +134,6 @@ def test_the_schema_rejects_what_neither_action_returns(review):
     assert not conforms("not a market")
 
 
-# --- the TypeScript declarations ------------------------------------------------
-
 def _ts_source(name):
     return (FRONTEND_LIB / name).read_text(encoding="utf-8")
 

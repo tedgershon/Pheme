@@ -1,6 +1,6 @@
 // Information that must not reach the rendered page: session tokens, another
 // account's identifier, and raw server error text. The no-flash redirect check
-// for protected routes is in page-gating/ (#15); the last test here covers
+// for protected routes is in page-gating/; the last test here covers
 // what happens when the server fails.
 
 import type { Page } from "@playwright/test";

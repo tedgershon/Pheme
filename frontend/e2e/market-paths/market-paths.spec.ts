@@ -1,4 +1,4 @@
-// Readable market paths (#138, #162). A market opens at /markets/<slug>, where
+// Readable market paths. A market opens at /markets/<slug>, where
 // the database makes the slug from the title and shortens long ones; market
 // lists, portfolios and notifications link there. Identical titles, titles
 // that name another /markets path and titles with no letters still get their
@@ -15,7 +15,6 @@ import { serviceClient } from "../support/supabase";
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 
-/** The market's own page, at its slug path. */
 async function expectMarketPage(page: Page, market: SeededMarket) {
   await expectPath(page, `/markets/${market.slug}`);
   await expect(heading(page, market.title)).toBeVisible();

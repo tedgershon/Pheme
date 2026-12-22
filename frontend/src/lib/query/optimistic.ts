@@ -52,7 +52,7 @@ import {
  * - The fields a mutation's own response confirms are written with
  *   `commit(confirmed)`, typed as part of the cached value. A response of
  *   another type is never cached as that value: a profile save copies only the
- *   fields it saved into the account (`mergeSavedProfileFields`, #183, #222).
+ *   fields it saved into the account (`mergeSavedProfileFields`).
  * - A response of the cached value's own type may replace it with
  *   `setQueryData` (starting community resolution returns the market), and a
  *   confirmed field may be patched into loaded lists with `setQueriesData` (a
@@ -271,9 +271,10 @@ export function sendInOrder<T>(
 }
 
 /**
- * Whether a request in `lane` is still unanswered or not yet sent. A refetch
- * of a value the lane writes waits for the last one, since it could land
- * before that request runs and end its change.
+ * Whether a request in `lane` is still unanswered or not yet sent. Callers
+ * skip their account refetch while one is: it could land before the server
+ * runs that request and end its change. The last write's own refetch covers
+ * both.
  */
 export function writesWaiting(qc: QueryClient, lane: WriteLane) {
   return (lanes.get(qc)?.get(lane)?.waiting ?? 0) > 0;

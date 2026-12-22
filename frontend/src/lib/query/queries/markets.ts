@@ -4,9 +4,6 @@ import type { Market } from "@/lib/types";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
 
-// all market-scoped read queries live here, same file so a reader can see the
-// whole markets surface at a glance
-
 export const marketsQuery = (params?: api.ListMarketsParams) =>
   queryOptions({
     queryKey: queryKeys.markets.list(params),
@@ -50,7 +47,7 @@ export const marketQuery = (id: string) =>
   });
 
 /**
- * The ID of the market a slug names (#138). The market fetched to find it
+ * The ID of the market a slug names. The market fetched to find it
  * fills marketQuery(id), so the page that reads it next needs no second
  * request. Market pages use the ID for every other query and mutation, so the
  * existing keys and invalidators keep working. A slug always names the same

@@ -1,4 +1,4 @@
-// What a backroll refreshes in the submitting admin's client (#228). The SQL
+// What a backroll refreshes in the submitting admin's client. The SQL
 // deletes the bets after the cutoff, refunds them as payouts to their bettors
 // (the admin may be one) and can close the market. Pages that are open
 // refetch at once, others are marked stale, and a failed backroll refreshes
@@ -68,7 +68,6 @@ const BACKROLL = {
   body: { cutoff_date: "2026-12-01T00:00:00Z", close_market: true },
 };
 
-/** A request held open until the test answers it. */
 function deferred<T>() {
   let resolve: (value: T) => void = () => {};
   const promise = new Promise<T>((res) => {
@@ -189,7 +188,6 @@ describe("a backroll's refresh", () => {
     const settled = new MutationObserver(qc, backrollMarketOptions(qc)).mutate(
       BACKROLL,
     );
-    // The refresh has begun.
     for (const { query } of pages) {
       await vi.waitFor(() =>
         expect(qc.getQueryState(query.queryKey)?.isInvalidated).toBe(true),

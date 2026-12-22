@@ -63,10 +63,6 @@ import type {
 
 export const MAX_PROFILE_AVATAR_BYTES = 5 * 1024 * 1024;
 
-// ---------------------------------------------------------------------------
-// Fetch helper
-// ---------------------------------------------------------------------------
-
 export interface ApiErrorBody {
   code: string;
   message: string;
@@ -225,11 +221,8 @@ function authUnavailable() {
   );
 }
 
-// Session-expiry handling (#86, docs/AUTHZ_MATRIX.md section 2). A 401 to a
-// request that carried a token means the API rejected the session. The client
-// refreshes it once and retries; if the retry is rejected too, it clears the
-// local session and sends the user to sign in, then back to this page. Shared
-// across concurrent requests, so a burst of 401s refreshes and redirects once.
+// Session expiry: docs/AUTHZ_MATRIX.md section 2. Shared across concurrent
+// requests, so a burst of 401s refreshes and redirects once.
 let refreshing: Promise<Session | null> | null = null;
 let sessionEnded = false;
 
@@ -355,10 +348,6 @@ export interface FetchOpts {
   signal?: AbortSignal;
 }
 
-// ---------------------------------------------------------------------------
-// Contact form  –  POST /api/contact (public; no session needed)
-// ---------------------------------------------------------------------------
-
 export function submitContactRequest(
   body: ContactRequest,
 ): Promise<{ status: "received" }> {
@@ -369,16 +358,12 @@ export function submitContactRequest(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Auth  –  POST /api/auth/*
-// ---------------------------------------------------------------------------
-
 /** The account snapshot; also records today's login visit. */
 export function getMe(owner?: ProfileSession): Promise<UserProfile> {
   return apiFetch("/api/auth/me", undefined, { owner });
 }
 
-/** Saves the profile; the result is not the account snapshot (#222). */
+/** Saves the profile; the result is not the account snapshot. */
 export function createProfile(
   body: CreateProfileRequest,
 ): Promise<ProfileSaveResult> {
@@ -486,10 +471,6 @@ function randomHex(bytes: number) {
 export function claimDaily(): Promise<ClaimDailyResponse> {
   return apiFetch("/api/auth/claim-daily", { method: "POST" });
 }
-
-// ---------------------------------------------------------------------------
-// Markets  –  /api/markets
-// ---------------------------------------------------------------------------
 
 export interface ListMarketsParams {
   status?: string;
@@ -605,10 +586,6 @@ export function getDisputeVoteTally(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Community Resolution Votes  –  /api/markets/:id/community-vote(s)
-// ---------------------------------------------------------------------------
-
 export function castCommunityVote(
   marketId: string,
   body: CastVoteRequest,
@@ -644,10 +621,6 @@ export function getTopMarkets(limit = 3): Promise<Market[]> {
   return apiFetch(`/api/markets/top?limit=${limit}`);
 }
 
-// ---------------------------------------------------------------------------
-// Bets  –  /api/markets/:id/bets
-// ---------------------------------------------------------------------------
-
 export function placeBet(
   marketId: string,
   body: PlaceBetRequest,
@@ -676,10 +649,6 @@ export function listBetsForMarket(
     signal: opts?.signal,
   });
 }
-
-// ---------------------------------------------------------------------------
-// Portfolio  –  /api/portfolio, /api/transactions
-// ---------------------------------------------------------------------------
 
 export function getMyProposedMarkets(opts?: FetchOpts): Promise<Market[]> {
   return apiFetch("/api/portfolio/proposed-markets", { signal: opts?.signal });
@@ -719,10 +688,6 @@ export function getTransactionsPage(
     signal: opts?.signal,
   });
 }
-
-// ---------------------------------------------------------------------------
-// Leaderboard  –  /api/leaderboard
-// ---------------------------------------------------------------------------
 
 export function getLeaderboard(params?: {
   limit?: number;
@@ -784,10 +749,6 @@ export function getWeeklyLeaderboard(
 ): Promise<WeeklyLeaderboardResponse> {
   return apiFetch(`/api/leaderboard/weekly?limit=${limit}`);
 }
-
-// ---------------------------------------------------------------------------
-// Admin  –  /api/admin
-// ---------------------------------------------------------------------------
 
 export function getAdminStats(): Promise<AdminStats> {
   return apiFetch("/api/admin/stats");
@@ -920,10 +881,6 @@ export function backrollMarket(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Notifications  –  /api/notifications
-// ---------------------------------------------------------------------------
-
 export function listNotifications(params?: {
   limit?: number;
   offset?: number;
@@ -956,10 +913,6 @@ export function deleteNotification(
 ): Promise<{ status: string }> {
   return apiFetch(`/api/notifications/${notificationId}`, { method: "DELETE" });
 }
-
-// ---------------------------------------------------------------------------
-// Rewards  –  /api/rewards
-// ---------------------------------------------------------------------------
 
 export function getUserRewards(): Promise<RewardsResponse> {
   return apiFetch("/api/rewards");

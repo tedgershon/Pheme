@@ -1,5 +1,5 @@
 // The filter pop-ups on Positions and Transaction History, and the Markets sort
-// panel. Each applies a choice at once (#169).
+// panel. Each applies a choice at once.
 
 import { expect, type Locator, type Page } from "@playwright/test";
 

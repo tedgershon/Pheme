@@ -44,8 +44,6 @@ else
   BPORT="$(free_port)"
 fi
 
-# --- stubs -------------------------------------------------------------------
-
 mkdir -p "$TMP/bin"
 cat >"$TMP/stub_server.py" <<'PY'
 import sys
@@ -96,8 +94,6 @@ exec "$TMP/stub_launcher.sh" "\${STUB_FRONTEND_MODE:-frontend}" "\$@"
 SH
 chmod +x "$TMP/bin/npm"
 export PATH="$TMP/bin:$PATH"
-
-# --- helpers -----------------------------------------------------------------
 
 BG_PIDS=""
 cleanup() {
@@ -189,8 +185,6 @@ reset_world() {
   pkill -f "$TMP/stub_server.py" 2>/dev/null || true
   sleep 0.3
 }
-
-# --- cases -------------------------------------------------------------------
 
 case_normal() {
   CASE="normal start and stop"
