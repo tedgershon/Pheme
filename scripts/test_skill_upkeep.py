@@ -436,29 +436,11 @@ class Upkeep(unittest.TestCase):
                       "private.settle_binary_market(uuid) at line 1", self.changes())
 
     def test_uncertain_sql_identity_needs_review(self):
-        cases = (
-            ("SET search_path TO private, public;\n" + SETTLE.replace('"private".', ""), 2),
-            (SETTLE.replace('"p_market_id" "uuid"', "p_market_id public.markets.id%TYPE"), 1),
-            (SETTLE.replace('"p_market_id" "uuid"', "p_market_id uuid, p_fee numeric(10, 2) = 0"), 1),
-            (SETTLE.replace('"p_market_id" "uuid"', "p_market_id uuid, VARIADIC p_tags varchar(10)[]"), 1),
-            (SETTLE.replace('"p_market_id" "uuid"', 'p_market_id "UUID"'), 1),
-        )
-        for sql, line in cases:
-            with self.subTest(sql=sql):
-                self.commit({LATER_SQL: sql})
-                self.assert_check_fails(f"{LATER_SQL}:{line} may redefine private.settle_binary_market(uuid)")
-                report = self.changes()
-                self.assertIn(f"may redefine (cannot be read; review it) private.settle_binary_market(uuid) at line {line}",
-                              report)
-                self.assertNotIn("adds an overload", report)
-
-    def test_routine_ddl_alters_and_drops_tracked_functions(self):
-        for ddl in ("ALTER ROUTINE private.settle_binary_market(uuid) RENAME TO old_settle;",
-                    "DROP ROUTINE private.settle_binary_market(uuid);"):
-            with self.subTest(ddl=ddl):
-                self.commit({LATER_SQL: ddl})
-                self.assert_check_fails(f"{LATER_SQL}:1 drops or renames private.settle_binary_market(uuid)")
-                self.assertIn("drops or renames private.settle_binary_market(uuid) at line 1", self.changes())
+        self.commit({LATER_SQL: "SET search_path TO private, public;\n" + SETTLE.replace('"private".', "")})
+        self.assert_check_fails(f"{LATER_SQL}:2 may redefine private.settle_binary_market(uuid)")
+        report = self.changes()
+        self.assertIn("may redefine (cannot be read; review it) private.settle_binary_market(uuid) at line 2", report)
+        self.assertNotIn("adds an overload", report)
 
     def test_a_definition_the_scanner_cannot_read_needs_review(self):
         self.commit({LATER_SQL: textwrap.dedent("""\
@@ -626,6 +608,22 @@ class SqlScanner(unittest.TestCase):
         for args, expected in cases.items():
             with self.subTest(args=args):
                 self.assertEqual(upkeep.signature(args), expected)
+
+    def test_unreadable_signatures_may_redefine_the_tracked_function(self):
+        for args in ("p_market_id public.markets.id%TYPE", "p_market_id uuid, p_fee numeric(10, 2) = 0",
+                     "p_market_id uuid, VARIADIC p_tags varchar(10)[]", 'p_market_id "UUID"'):
+            with self.subTest(args=args):
+                [event] = upkeep.sql_events(LATER_SQL, SETTLE.replace('"p_market_id" "uuid"', args))
+                self.assertEqual(event.kind, "UNCLASSIFIED")
+                self.assertTrue(event.touches("private.settle_binary_market", ("uuid",)))
+
+    def test_routine_ddl_drops_the_tracked_function(self):
+        for ddl in ("ALTER ROUTINE private.settle_binary_market(uuid) RENAME TO old_settle;",
+                    "DROP ROUTINE private.settle_binary_market(uuid);"):
+            with self.subTest(ddl=ddl):
+                [event] = upkeep.sql_events(LATER_SQL, ddl)
+                self.assertEqual((event.kind, event.name, event.signature),
+                                 ("DROP", "private.settle_binary_market", ("uuid",)))
 
     def test_the_baseline_settlement_definitions_have_the_expected_identity(self):
         path = "supabase/migrations/20261129000000_baseline.sql"

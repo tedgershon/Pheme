@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { rejectSharedOutput } from "../../e2e/support/last-failed";
 import { REPO_ROOT, ROLE_IDS } from "../../e2e/support/local-stack";
 
 const frontend = path.join(REPO_ROOT, "frontend");
@@ -315,26 +316,8 @@ function earlierRun() {
 
 // Each path stays inside this test's directory, even if the check regresses.
 it.each([
-  ["the results directory", () => ["--output", "test-results"]],
-  ["an absolute path", (dir: string) => [`--output=${dir}`]],
-  ["a run directory", () => ["--output=test-results/55321-existing"]],
-  ["a parent directory", () => ["--output", "."]],
-  [
-    "the last of two options",
-    () => ["--output", "safe", "--output=test-results"],
-  ],
-  ["the HTML report directory", () => ["--output", "reports"]],
-  [
-    "a directory alias",
-    (dir: string) => {
-      symlinkSync(dir, path.join(tmp, "alias"), "junction");
-      return ["--output", "alias/55321-existing"];
-    },
-  ],
-  [
-    "a previous retry file",
-    () => ["--last-failed-file", "test-results/55321-existing/.last-run.json"],
-  ],
+  ["the results directory", ["--output", "test-results"]],
+  ["the HTML report directory", ["--output", "reports"]],
 ])(
   "rejects an output override that shares earlier evidence (%s)",
   async (_name, output) => {
@@ -343,7 +326,7 @@ it.each([
     mkdirSync(path.dirname(report), { recursive: true });
     writeFileSync(report, "first report");
     const result = await run({}, refuseReservation(), [
-      ...output(path.join(tmp, "test-results")),
+      ...output,
       "--last-failed",
     ]);
     for (const file of [sentinel, ...evidence])
@@ -359,6 +342,42 @@ it.each([
     expect(probes).toEqual([]);
   },
   30_000,
+);
+
+it.each([
+  ["by its absolute path", (dir: string) => ["--output", dir]],
+  [
+    "inside it",
+    (dir: string) => [`--output=${path.join(dir, "55321-existing")}`],
+  ],
+  ["above it", (dir: string) => ["--output", path.dirname(dir)]],
+  [
+    "as the last of two options",
+    (dir: string) => ["--output", path.join(tmp, "safe"), `--output=${dir}`],
+  ],
+  [
+    "through a directory alias",
+    (dir: string) => {
+      symlinkSync(dir, path.join(tmp, "alias"), "junction");
+      return ["--output", path.join(tmp, "alias", "55321-existing")];
+    },
+  ],
+  [
+    "as a previous retry file",
+    (dir: string) => [
+      "--last-failed-file",
+      path.join(dir, "55321-existing", ".last-run.json"),
+    ],
+  ],
+])(
+  "rejects an override that reaches the results directory %s",
+  (_name, args) => {
+    earlierRun();
+    const results = path.join(tmp, "test-results");
+    expect(() =>
+      rejectSharedOutput(args(results), [results, path.join(tmp, "reports")]),
+    ).toThrow("could overwrite another run's evidence");
+  },
 );
 
 it("keeps a separate output directory and earlier evidence", async () => {
