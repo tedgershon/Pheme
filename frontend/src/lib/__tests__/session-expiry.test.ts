@@ -1,4 +1,4 @@
-// apiFetch's handling of a 401 to a signed-in request (#86): refresh once and
+// apiFetch's handling of a 401 to a signed-in request: refresh once and
 // retry, then end the local session and send the user to sign in.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

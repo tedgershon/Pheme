@@ -83,7 +83,7 @@ test.describe("/sign-in/callback", () => {
   });
 });
 
-// #96 moved sign-in from /auth with no redirect or alias: nothing depended on
+// Sign-in moved from /auth with no redirect or alias: nothing depended on
 // the old URLs. A 404 here keeps a compatibility route from creeping back.
 test.describe("removed /auth routes", () => {
   for (const path of ["/auth", "/auth?next=%2Fportfolio", "/auth/callback"]) {

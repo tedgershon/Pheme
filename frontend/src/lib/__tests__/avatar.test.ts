@@ -35,7 +35,7 @@ describe("avatarStore", () => {
     expect(store.pathOf(`${folder}/avatar-0a1b.jpg`)).toBe(
       `${USER}/avatar-0a1b.jpg`,
     );
-    // The fixed name photos had before #228.
+    // The fixed name photos had before revisioned uploads.
     expect(store.pathOf(`${folder}/avatar.png`)).toBe(`${USER}/avatar.png`);
     expect(store.pathOf(`${folder}/avatar-0a1b.my%20photo`)).toBe(
       `${USER}/avatar-0a1b.my photo`,

@@ -1,4 +1,4 @@
-// Filters for positions and Transaction History on Portfolio (#169).
+// Filters for positions and Transaction History on Portfolio.
 
 import { expect, type SeededMarket, test } from "../fixtures";
 import { ROLE_IDS } from "../support/local-stack";
@@ -71,7 +71,6 @@ test("positions filter by topic, status and order, and the profile preview does 
 
   const positions = page.locator("#positions");
   const held = positions.getByRole("link");
-  // A preview of five, then all six on one page (#184).
   await expect(held).toHaveCount(5);
   await positions.getByRole("button", { name: "Show more" }).click();
   await expect(held).toHaveCount(6);
@@ -231,7 +230,7 @@ test("transactions filter by type and date across the whole ledger", async ({
   const none = history.getByText("No transactions match these filters.");
   const fourth = history.getByRole("button", { name: "Page 4" });
   await expect(bets).toHaveCount(5);
-  // Pages of 15 (#184) reach the claim, which the first 50 rows never held.
+  // Pages of 15 reach the claim, which the first 50 rows never held.
   await history.getByRole("button", { name: "Show more" }).click();
   await expect(bets).toHaveCount(15);
   await expect(history.getByText(market.title)).toHaveCount(15);

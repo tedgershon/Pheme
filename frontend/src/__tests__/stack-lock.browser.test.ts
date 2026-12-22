@@ -570,7 +570,7 @@ test("the context closes during a write", async ({ page }) => {
     expect(result.output).toContain("docs/MIGRATIONS.md");
     expect(result.output).toContain(reservation.container.slice(0, 12));
     expect(existsSync(markers)).toBe(false);
-    // Before the fix, each remaining file retried its claim for 15 seconds.
+    // Each remaining file stops after one claim attempt, not 15 seconds of retries.
     expect(elapsed).toBeLessThan(25_000);
     expect(holderExit(reservation.container)).not.toBe(DRAINED);
     expect((await successor(api)).code).toBe(2);

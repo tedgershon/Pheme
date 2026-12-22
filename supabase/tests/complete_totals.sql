@@ -1,4 +1,4 @@
--- Complete totals and rankings (#227) on more rows than PostgREST returns at
+-- Complete totals and rankings on more rows than PostgREST returns at
 -- once (1,000), against the real engine; everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void

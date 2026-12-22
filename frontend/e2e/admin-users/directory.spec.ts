@@ -1,4 +1,4 @@
-// Manage User Roles lists every account when it opens (#161): Andrew IDs A to Z
+// Manage User Roles lists every account when it opens: Andrew IDs A to Z
 // ignoring case, more than one API batch's worth of filtering and no "load
 // more". A partial Andrew ID filters the same list, Clear restores it, and a
 // role change keeps the filter and order. Only super admins can list accounts.
@@ -112,7 +112,6 @@ test("opens on every account by Andrew ID, A to Z, through the last one", async 
     await expect(page.getByRole("columnheader", { name })).toBeVisible();
   }
 
-  // Users, admins and super admins are all listed with their actions.
   await expect(
     userRow(page, "test-user").getByRole("button", {
       name: "Promote to Admin",

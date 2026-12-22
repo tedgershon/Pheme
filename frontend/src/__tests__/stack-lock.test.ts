@@ -967,8 +967,8 @@ it("stops the remaining files after a worker dies without confirming", async () 
     const result = await run({ PHEME_BROWSER_CLAIM: reservation(port) });
     expect(result.code).not.toBe(0);
     expect(existsSync(markers)).toBe(false);
-    // Each replacement worker asks once and stops. Previously each retried
-    // its claim for 15 seconds, about 150 times.
+    // Each replacement worker asks once and stops, rather than retrying its
+    // claim for 15 seconds.
     expect(state.lateGreetings).toBeLessThanOrEqual(2);
     expect(result.output).toContain("could not confirm");
     expect(result.output).toContain("docs/MIGRATIONS.md");

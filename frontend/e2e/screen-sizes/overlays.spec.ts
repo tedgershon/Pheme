@@ -1,4 +1,4 @@
-// Menus and dialogs on short screens (#204): on a phone held sideways, every
+// Menus and dialogs on short screens: on a phone held sideways, every
 // control in an open menu or dialog can be scrolled fully into view. Each one
 // is capped to the screen's height and scrolls inside instead of running past
 // the top or bottom.

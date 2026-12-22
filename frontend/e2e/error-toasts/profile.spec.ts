@@ -1,4 +1,4 @@
-// USERNAME_TAKEN in the profile editor (#160): the message appears on the
+// USERNAME_TAKEN in the profile editor: the message appears on the
 // Username field and the typed name stays for the user to adjust.
 
 import { expect, test } from "../fixtures";
@@ -24,7 +24,7 @@ test("USERNAME_TAKEN → 'That username is taken. Choose another.'", async ({
   );
 });
 
-// A username with profanity or a slur in it (#191) is refused on save, on the
+// A username with profanity or a slur in it is refused on save, on the
 // field, without naming the term; a valid retry then saves.
 test("a prohibited username → 'Choose a different username…'", async ({
   page,
@@ -62,7 +62,7 @@ test("a prohibited username → 'Choose a different username…'", async ({
   }
 });
 
-// A display name with profanity or a slur in it (#194) is refused on save, on
+// A display name with profanity or a slur in it is refused on save, on
 // the Display Name field; nothing is saved, both typed values stay, and a
 // valid retry saves them.
 test("a prohibited display name → 'Choose a different display name…'", async ({

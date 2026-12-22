@@ -1,4 +1,4 @@
-// Overlapping mutations on one cached value (#228). Each test holds requests
+// Overlapping mutations on one cached value. Each test holds requests
 // open with deferred promises against a real QueryClient and settles them in
 // a chosen order, to show what a late failure may and may not undo. A
 // mutation's promise settles only after its refetch, so the tests wait for
@@ -48,7 +48,6 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 // Also drops answers a failed test left queued for the next one.
 afterEach(() => vi.resetAllMocks());
 
-/** A request held open until the test settles it. */
 function deferred<T>() {
   let resolve: (value: T) => void = () => {};
   let reject: (error: unknown) => void = () => {};
@@ -73,7 +72,6 @@ const ACCOUNT: UserProfile = {
   longest_streak: 5,
 };
 
-/** A profile save's response: the stored profile, none of the computed fields. */
 function saveResult(changes: Partial<ProfileSaveResult> = {}) {
   const {
     tartan_coin_balance: _balance,
@@ -106,7 +104,6 @@ const CLAIMED = {
   claimed_today: true,
   claim_eligible: false,
 };
-/** A 100-coin bet's response: the balance after it. */
 const BET: PlaceBetResponse = { bet_id: "b1", new_balance: 900 };
 
 /**
@@ -179,7 +176,6 @@ describe("a profile save and a balance change on the same account", () => {
     await expect(saving).rejects.toThrow("That username is taken.");
     await betting;
     expect(me()).toEqual({ ...ACCOUNT, tartan_coin_balance: 900 });
-    // Once the bet completed, no value showed the balance without it.
     for (const user of seen.slice(afterBet)) {
       expect(user.tartan_coin_balance).toBe(900);
     }
@@ -270,7 +266,6 @@ describe("a profile save and a balance change on the same account", () => {
     refetch.resolve({ ...ACCOUNT, ...CLAIMED });
     await expect(saving).rejects.toThrow("That username is taken.");
     await claiming;
-    // Once claimed, the account never looked eligible again (#183).
     for (const user of seen.slice(afterClaim)) {
       expect(user).toMatchObject(CLAIMED);
     }
@@ -360,7 +355,6 @@ describe("two saves of the same field", () => {
     first.resolve(saveResult({ equipped_badges: one }));
     await vi.waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(2));
     await equipping;
-    // The later save is still pending, so it still shows.
     expect(me()?.equipped_badges).toEqual(both);
     expect(api.getMe).not.toHaveBeenCalled();
 
@@ -418,8 +412,6 @@ describe("a bet and a daily claim on the same wallet", () => {
         ...CLAIMED,
         tartan_coin_balance: 1900,
       });
-      // No value counted the stake twice, or showed the claim without it once
-      // the stake had shown.
       const balances = seen.map((user) => user.tartan_coin_balance);
       expect(balances).not.toContain(1800);
       expect(balances.slice(balances.indexOf(900))).not.toContain(2000);
@@ -485,7 +477,6 @@ describe("server values end pending changes", () => {
     claimed.resolve(CLAIM);
     await expect(failed).rejects.toThrow("That username is taken.");
     await claiming;
-    // Never sent with the next account's session.
     const notSent = "The account changed before this change was sent.";
     await expect(renaming).rejects.toThrow(notSent);
     await expect(betting).rejects.toThrow(notSent);

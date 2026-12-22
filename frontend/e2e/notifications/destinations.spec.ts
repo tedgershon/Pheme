@@ -1,4 +1,4 @@
-// Where a notification row leads (#182). A badge award opens Rewards by its
+// Where a notification row leads. A badge award opens Rewards by its
 // type, whatever its stored metadata holds; lifecycle and payout notices open
 // their market; a system notice with no market stays plain text. Following a
 // row closes the menu, and Delete beside it removes only that row.

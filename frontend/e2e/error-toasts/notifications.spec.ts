@@ -49,7 +49,6 @@ test("NOTIFICATION_NOT_FOUND: another account's notification gets a safe 404", a
         message: "Notification not found.",
       });
     }
-    // Nothing was deleted by the rejected requests.
     const { data } = await serviceClient()
       .from("notifications")
       .select("id")
@@ -87,7 +86,6 @@ test("NOTIFICATION_NOT_FOUND from the menu → 'Notification not found.'", async
 
     expect(response.status()).toBe(404);
     await expectSafeMessage(page, "Notification not found.");
-    // The rejected delete removed nothing, and the row is still listed.
     await expect(item).toBeVisible();
     const { data } = await serviceClient()
       .from("notifications")

@@ -96,7 +96,7 @@ export const MARKERS: Record<string, string> = {
   "/admin/users": "Manage User Roles",
 };
 
-/** A concrete path for each filter-path pattern route (#133). */
+/** A concrete path for each filter-path pattern route. */
 const SAMPLE_PATHS: Record<string, string> = {
   "/markets/[category]": "/markets/greek-life",
   "/leaderboard/[[...filters]]": "/leaderboard/month/greek-life",

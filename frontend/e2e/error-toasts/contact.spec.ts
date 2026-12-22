@@ -1,4 +1,4 @@
-// Contact form errors (#167): CONTACT_DELIVERY_FAILED, RATE_LIMITED and a
+// Contact form errors: CONTACT_DELIVERY_FAILED, RATE_LIMITED and a
 // request-schema VALIDATION_FAILED, each shown inline with role="alert".
 
 import type { Page } from "@playwright/test";

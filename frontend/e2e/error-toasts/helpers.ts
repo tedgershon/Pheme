@@ -1,4 +1,4 @@
-// Shared pieces for the error-message tests (#17).
+// Shared pieces for the error-message tests.
 //
 // The app has no toast component: a failed action renders its message inline in
 // an element with role="alert" (role="status" for the neutral admin users

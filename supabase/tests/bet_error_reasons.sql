@@ -1,4 +1,4 @@
--- place_bet refusals carry stable machine-readable reasons (#223); everything rolls back.
+-- place_bet refusals carry stable machine-readable reasons; everything rolls back.
 -- The API maps these reasons, so each must keep its SQLSTATE, its exact detail and its
 -- message (an API build older than the reasons still reads the message), and a refusal
 -- must change no balance, pool or ledger row.

@@ -81,7 +81,7 @@ test("CLAIM_AT_BALANCE_CAP → 'Balance is at or above the 5,000 coin daily clai
   );
 });
 
-// UNAUTHORIZED is not shown as a message (#86): the client refreshes the
+// UNAUTHORIZED is not shown as a message: the client refreshes the
 // session and retries once, then sends the user to sign in and back.
 
 test("UNAUTHORIZED once → the session refreshes and the claim succeeds", async ({

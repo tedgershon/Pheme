@@ -1,4 +1,4 @@
-// The daily claim popup (#146): the header × is its only close control, a
+// The daily claim popup: the header × is its only close control, a
 // dismissal holds for the rest of the Eastern day, and the popup returns on
 // the next Eastern day. The browser runs in UTC+14, so its local date is
 // ahead of Eastern for most of the day.

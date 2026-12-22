@@ -1,7 +1,7 @@
-// What the daily claim offers at each balance (#183): a full or partial claim
+// What the daily claim offers at each balance: a full or partial claim
 // under the 5,000 cap, and a disabled action with the reason once the cap is
 // reached or today's claim is used, including while the popup is open. The
-// first claim also checks the popup's view afterwards (#146): its confirmation,
+// first claim also checks the popup's view afterwards: its confirmation,
 // the link onward and the × as the only control left.
 
 import type { Page } from "@playwright/test";

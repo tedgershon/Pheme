@@ -1,5 +1,5 @@
 // Positions and Transaction History on Portfolio: a five-entry preview, then
-// independent pages of 10 and 15 (#184). The ledger is served from a mock so a
+// independent pages of 10 and 15. The ledger is served from a mock so a
 // test can choose its length and fail one page; the server's own paging, ties
 // included, is covered in backend/tests/test_transaction_filters.py, and the
 // real ledger past its first 50 rows in section-filters/portfolio.spec.ts.
@@ -120,7 +120,6 @@ test("each section previews five, then pages on its own", async ({
   await expect(held).toHaveText([new RegExp(markets[0].title)]);
   await expect(pos.number(2)).toHaveAttribute("aria-current", "page");
   await expect(pos.number(2)).toBeFocused();
-  // Totals still count the whole account.
   await expect(page.getByTestId("positions-count")).toHaveText("11 positions");
   await expect(page.getByText("Across 11 positions")).toBeVisible();
   await expect(rows).toHaveCount(5);
@@ -139,7 +138,6 @@ test("each section previews five, then pages on its own", async ({
   expect(seen.map((row) => row.split(" · ")[0])).toEqual(entryTitles(1, 61));
   await expect(rows).toHaveCount(1);
   await expect(tx.number(5)).toBeFocused();
-  // Paging one section left the other where it was.
   await expect(held).toHaveText([new RegExp(markets[0].title)]);
   await pos.number(1).click();
   await expect(held).toHaveCount(10);

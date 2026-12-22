@@ -1,4 +1,4 @@
--- Andrew IDs stay private to API roles, and usernames identify users (#160);
+-- Andrew IDs stay private to API roles, and usernames identify users;
 -- everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void

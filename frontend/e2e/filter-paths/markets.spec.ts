@@ -1,4 +1,4 @@
-// Shareable Markets filter paths (#133): /markets for All and
+// Shareable Markets filter paths: /markets for All and
 // /markets/<category> for each topic. Each case changes and clears the filter,
 // walks Back and Forward, reloads and opens the link in a new tab.
 

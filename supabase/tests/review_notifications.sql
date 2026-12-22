@@ -1,4 +1,4 @@
--- Review request notifications (#145): an admin sees a market_submitted
+-- Review request notifications: an admin sees a market_submitted
 -- notification, in the list and the unread count, only while its market is
 -- pending review. Also covers a creator who loses their admin role.
 -- Everything rolls back.

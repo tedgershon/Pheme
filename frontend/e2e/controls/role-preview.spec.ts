@@ -58,7 +58,6 @@ async function openMenu(page: Page) {
   }).toPass();
 }
 
-/** Turns the preview on or off with the header icon. */
 async function setPreview(page: Page, on: boolean) {
   await expect(async () => {
     if ((await previewBar(page).isVisible()) !== on) {
@@ -118,7 +117,6 @@ test.describe("role preview", () => {
     await expect(
       page.getByRole("button", { name: /View as user/i }),
     ).toHaveCount(1);
-    // The role badge follows the preview too.
     await expectCell(
       "hidden",
       page.getByText("Admin", { exact: true }),

@@ -27,7 +27,6 @@ const SET_ROLE = {
   path: /^\/api\/admin\/users\/[^/]+\/role$/,
 };
 
-/** Opens /admin/review with the pending market's row expanded. */
 async function openReview(page: Page, marketId: string, title: string) {
   await page.goto(`/admin/review?marketId=${marketId}`);
   const row = page.locator(`#review-market-${marketId}`);
@@ -246,7 +245,6 @@ const BACKROLL = {
 const BACKROLL_DONE =
   "Backroll complete: 1 bet(s) cancelled, 10 Tartan Coin(s) refunded.";
 
-/** Opens the market's backroll panel with a cutoff entered. */
 async function openBackroll(
   page: Page,
   market: { slug: string; title: string },
@@ -267,7 +265,6 @@ async function openBackroll(
   return execute;
 }
 
-/** Opens the confirmation and confirms it, returning the backroll response. */
 async function confirmBackroll(page: Page) {
   await page
     .getByRole("button", { name: "Execute Backroll", exact: true })
@@ -371,7 +368,7 @@ test("MARKET_ALREADY_BACKROLLED → 'This market has already been backrolled.'",
   const response = await confirmBackroll(page);
 
   // The refetch after the refusal shows the other admin's result, including
-  // this admin's refunded bet (#228).
+  // this admin's refunded bet.
   expect(response.status()).toBe(409);
   await expectSafeMessage(page, "This market has already been backrolled.");
   await expectBackrollDone(page);

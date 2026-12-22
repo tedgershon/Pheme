@@ -1,4 +1,4 @@
-// Market approval guidelines (#190): the public page, the note on step one of
+// Market approval guidelines: the public page, the note on step one of
 // Create Market and the reviewer reference on /admin/review.
 
 import type { Page } from "@playwright/test";

@@ -3,7 +3,7 @@ import { expect, type SeededMarket, test } from "../fixtures";
 
 // The Trending Markets carousel on /markets falls back to older open markets,
 // then to public markets in any state, so it is empty only when nothing is
-// publicly listed (#180). Every test starts from an empty markets table:
+// publicly listed. Every test starts from an empty markets table:
 // fixtures delete their markets after each test.
 
 const HOUR = 60 * 60 * 1000;
@@ -14,7 +14,6 @@ function trending(page: Page) {
   return page.getByRole("region", { name: "Trending Markets" });
 }
 
-/** The card shows this market and links to its page. */
 async function expectCard(page: Page, market: SeededMarket) {
   const card = trending(page).getByRole("link", { name: market.title });
   await expect(card).toBeVisible();

@@ -29,7 +29,6 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-/** An account that used today's claim, as GET /auth/me reports it. */
 const CLAIMED: UserProfile = {
   ...GUEST_USER,
   id: "member",
@@ -45,7 +44,7 @@ const CLAIMED: UserProfile = {
 };
 
 /**
- * A save's response as the API sent it before #222: the row plus the schema's
+ * A save's response as an older API sent it: the row plus the schema's
  * defaults. The client must stay safe if such a server answers.
  */
 const PATCH_RESPONSE: UserProfile = {
@@ -72,7 +71,6 @@ function accountFields(user: UserProfile | undefined) {
   return Object.fromEntries(ACCOUNT_FIELDS.map((f) => [f, user?.[f]]));
 }
 
-/** A save's response today: the stored profile and nothing the account computes. */
 function saveResult(
   changes: Partial<ProfileSaveResult> = {},
 ): ProfileSaveResult {
@@ -90,7 +88,6 @@ function saveResult(
   return { ...stored, ...changes };
 }
 
-/** A claimed account and one at the 5,000 cap, as GET /auth/me reports each. */
 const ACCOUNTS: Record<string, UserProfile> = {
   claimed: CLAIMED,
   capped: {
@@ -115,7 +112,10 @@ function observeAccount(qc: QueryClient) {
   return { seen, unsubscribe };
 }
 
-/** Holds the account refetch open until the test answers it. */
+/**
+ * Holds the account refetch open until the test answers it, so the cache can be
+ * read before the server's snapshot arrives.
+ */
 function holdRefetch() {
   let release: (user: UserProfile) => void = () => {};
   api.getMe.mockReturnValue(
@@ -143,7 +143,6 @@ describe("saving the profile", () => {
       const saved = save.mutate({ display_name: "After" });
       await vi.waitFor(() => expect(api.getMe).toHaveBeenCalledTimes(1));
 
-      // The refetch is still open: the saved name shows, the account does not move.
       const during = qc.getQueryData<UserProfile>(queryKeys.me);
       expect(during?.display_name).toBe("After");
       expect(accountFields(during)).toEqual(accountFields(account));
@@ -156,7 +155,6 @@ describe("saving the profile", () => {
         ...account,
         display_name: "After",
       });
-      // No intermediate render ever looked eligible.
       for (const user of seen) {
         expect(accountFields(user)).toEqual(accountFields(account));
       }
@@ -271,7 +269,6 @@ describe("the first sign-in save", () => {
     ).mutate({ username: "chosen" });
     await vi.waitFor(() => expect(api.getMe).toHaveBeenCalledTimes(1));
 
-    // The refetch is open: setup is confirmed, the account has not moved.
     const during = qc.getQueryData<UserProfile>(queryKeys.me);
     expect(during).toMatchObject({
       username: "chosen",

@@ -3,7 +3,7 @@ import { CATEGORIES } from "@/lib/constants";
 import { marketsTopic, topicSlug } from "@/lib/filter-paths";
 import { isMarketId, marketPath } from "@/lib/market-paths";
 
-// Readable market paths (#138).
+// Readable market paths.
 
 describe("isMarketId", () => {
   it.each([

@@ -74,7 +74,6 @@ test("profile changes are validated and the name, upload and removal require Sav
     );
     const username = page.getByRole("textbox", { name: "Username" });
     await expect(username).toHaveValue(original.username);
-    // Each name field counts down the characters left, inside the field.
     await expect(username).toHaveAccessibleDescription(
       `Your username is visible to other users ${20 - original.username.length}/20 characters left`,
     );
@@ -147,7 +146,7 @@ test("profile changes are validated and the name, upload and removal require Sav
 });
 
 // A photo save that the API rejects changes neither the saved photo nor the
-// stored files (#228): an upload goes to a new file, deleted when the save is
+// stored files: an upload goes to a new file, deleted when the save is
 // rejected, and a removal deletes files only after its save succeeds.
 test("a rejected photo save keeps the saved photo and its file; the retry replaces or removes it", async ({
   page,
@@ -234,7 +233,7 @@ test("a rejected photo save keeps the saved photo and its file; the retry replac
 
 // A removed photo whose file cannot be deleted stays public, so the editor
 // keeps that file and lets Save Changes retry it with nothing else to save,
-// also after leaving the page (#228, #65).
+// also after leaving the page.
 test("a photo file that could not be deleted is deleted by a later Save Changes", async ({
   page,
   signInAs,

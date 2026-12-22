@@ -34,7 +34,7 @@ async function provision(role: Role) {
   if (error) throw new Error(`Could not provision ${role}: ${error.message}`);
 
   // Roles, balances and names are setup state, written directly. New accounts
-  // start with a suggested username to confirm and no display name (#160); the
+  // start with a suggested username to confirm and no display name; the
   // fixtures have finished that step and use fixed names.
   const { error: profileError } = await serviceClient()
     .from("profiles")

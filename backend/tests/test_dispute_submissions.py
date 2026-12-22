@@ -110,8 +110,6 @@ def test_public_listing_failure_uses_the_safe_envelope(api):
     }}
 
 
-# ── Caller eligibility (display only) ─────────────────────────
-
 ELIGIBILITY_ROWS = {
     "markets": [{"id": "m1", "creator_id": "creator"}],
     "bets": [{"market_id": "m1", "user_id": "active"}, {"market_id": "m2", "user_id": "voter"}],
@@ -158,8 +156,6 @@ def test_eligibility_for_an_unknown_market_is_404(monkeypatch):
     assert response.status_code == 404
     assert response.json()["detail"]["code"] == "MARKET_NOT_FOUND"
 
-
-# ── Admin grouped queue ───────────────────────────────────────
 
 def _market(market_id, status, **extra):
     return {

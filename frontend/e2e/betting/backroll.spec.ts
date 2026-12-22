@@ -1,5 +1,5 @@
 // A backroll refunds every bet placed after its cutoff, the submitting
-// admin's own included (#228). The admin's open pages show the refund without
+// admin's own included. The admin's open pages show the refund without
 // a reload: the navbar balance and the market's Recent activity, and back on
 // Portfolio, Positions and Transaction History. After a refused backroll the
 // same refresh runs (error-toasts/admin.spec.ts, MARKET_ALREADY_BACKROLLED).

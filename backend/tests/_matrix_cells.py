@@ -86,9 +86,6 @@ class World:
         return next(r for r in self.db.rows["profiles"] if r["id"] == ROLE_IDS[role])
 
 
-# ── setup builders ───────────────────────────────────────────
-
-
 def market(status="open", creator="other", **fields) -> Setup:
     return lambda w: {"market_id": w.market(status, creator, **fields)["id"]}
 
@@ -170,10 +167,6 @@ def multichoice_option(status="open", creator="other") -> Setup:
         return {"market_id": m["id"], "option_id": option["id"]}
 
     return setup
-
-
-
-# ── cell builders ────────────────────────────────────────────
 
 
 def each(roles, method, path, status, code=None, **kw) -> list[MatrixCell]:
@@ -299,7 +292,6 @@ MATRIX_CELLS += [
     *each(ALL_ROLES, "GET", f"{_M}/hot", 200, setup=_one_market, check=_is_that_market),
     *each(ALL_ROLES, "GET", f"{_M}/trending", 200),
     *each(ALL_ROLES, "GET", f"{_M}/top", 200, setup=_one_market, check=_is_that_market),
-    # GET /{id}: 200 / 404
     *each(ALL_ROLES, "GET", f"{_M}/{{market_id}}", 200, setup=market("open")),
     *each(["anon", "user"], "GET", f"{_M}/{{market_id}}", 404, "MARKET_NOT_FOUND",
           setup=market("pending_review", "other"), note="private state, caller is not creator/admin"),
@@ -319,7 +311,6 @@ MATRIX_CELLS += [
           check=_is_slug_market, note="creator(M) reads own pending market by slug"),
     *each(["anon", "user"], "GET", f"{_M}/{{market_id}}", 404, "MARKET_NOT_FOUND",
           setup=lambda w: {"market_id": "no-such-market"}, note="missing slug"),
-    # POST (create)
     *each(["anon"], "POST", _M, 401, "UNAUTHORIZED", body=valid_market_body),
     *each(MEMBERS, "POST", _M, 201, body=valid_market_body,
           check=expect(lambda r, c: r.json()["status"] == "pending_review")),
@@ -342,7 +333,6 @@ MATRIX_CELLS += [
     *each(["user"], "POST", f"{_M}/{{market_id}}/resolve", 404, "MARKET_NOT_FOUND", body={"outcome": "YES"}),
     *each(["user"], "POST", f"{_M}/{{market_id}}/resolve", 422, "VALIDATION_FAILED", body={"outcome": "MAYBE"},
           setup=closed("self")),
-    # POST /{id}/community-resolution
     *each(["anon"], "POST", f"{_M}/{{market_id}}/community-resolution", 401, "UNAUTHORIZED"),
     *each(MEMBERS, "POST", f"{_M}/{{market_id}}/community-resolution", 403, "RESOLUTION_NOT_CREATOR",
           setup=closed("other")),
@@ -366,7 +356,7 @@ MATRIX_CELLS += [
     *each(MEMBERS, "POST", _D, 200, body=_EXPLAIN, setup=disputed("other"),
           check=json_is({"opened_case": False}), note="later concern joins the case"),
     *each(MEMBERS, "POST", _D, 409, "DISPUTE_ALREADY_FILED", body=_EXPLAIN, setup=disputed("other", submitted=True)),
-    # Creator eligibility (#210): only an admin proposal made through creator follow-up is challengeable by the
+    # Creator eligibility: only an admin proposal made through creator follow-up is challengeable by the
     # creator. The SQL function checks the proposer, then the creator, then the market's state.
     *each(MEMBERS, "POST", _D, 403, "DISPUTE_CREATOR_RESTRICTED", body=_EXPLAIN, setup=proposed("self"),
           note="creator on their own proposal"),
@@ -397,14 +387,11 @@ MATRIX_CELLS += [
           setup=market("pending_resolution", "other"), note="no creator proposal"),
     *each(["user"], "POST", _D, 404, "MARKET_NOT_FOUND", body=_EXPLAIN),
     *each(["user"], "POST", _D, 422, "VALIDATION_FAILED", body={"explanation": "  "}, setup=proposed("other")),
-    # GET /{id}/dispute
     *each(ALL_ROLES, "GET", _D, 200, setup=disputed("other"),
           check=expect(lambda r, c: r.json()["market_id"] == c["market_id"])),
     *each(ALL_ROLES, "GET", _D, 404, "DISPUTE_NOT_FOUND", setup=market("open")),
-    # GET /{id}/dispute/submissions
     *each(ALL_ROLES, "GET", f"{_D}/submissions", 200, setup=disputed("other"), check=json_is({"total": 0})),
     *each(["user"], "GET", f"{_D}/submissions", 422, "VALIDATION_FAILED", params={"limit": 0}),
-    # GET /{id}/dispute/eligibility
     *each(["anon"], "GET", f"{_D}/eligibility", 401, "UNAUTHORIZED"),
     *each(MEMBERS, "GET", f"{_D}/eligibility", 200, setup=disputed("other"),
           check=json_is({"is_creator": False, "is_bettor": False, "vote": None, "can_vote": True}),
@@ -418,7 +405,6 @@ MATRIX_CELLS += [
     *each(MEMBERS, "GET", f"{_D}/eligibility", 200, setup=disputed("other", voted=True),
           check=json_is({"vote": "YES", "can_vote": False}), note="dispute-voter(D)"),
     *each(["user"], "GET", f"{_D}/eligibility", 404, "MARKET_NOT_FOUND"),
-    # POST /{id}/dispute/vote
     *each(["anon"], "POST", f"{_D}/vote", 401, "UNAUTHORIZED", body={"vote": "YES"}),
     *each(MEMBERS, "POST", f"{_D}/vote", 200, body={"vote": "YES"}, setup=disputed("other"),
           check=json_is({"selected_outcome": "YES"})),
@@ -432,7 +418,6 @@ MATRIX_CELLS += [
           setup=disputed("other", voted=True), note="duplicate is 409 Conflict (matrix corrected from 403)"),
     *each(["user"], "POST", f"{_D}/vote", 404, "DISPUTE_NOT_FOUND", body={"vote": "YES"}, setup=market("open")),
     *each(["user"], "POST", f"{_D}/vote", 422, "VALIDATION_FAILED", body={"vote": "MAYBE"}, setup=disputed("other")),
-    # GET /{id}/dispute/votes
     *each(ALL_ROLES, "GET", f"{_D}/votes", 200, setup=disputed("other", voted=True), check=expect(lambda r, c: len(r.json()) == 1)),
     *each(["anon", "user"], "GET", f"{_D}/votes", 404, "DISPUTE_NOT_FOUND", setup=market("open"),
           note="no dispute yet"),
@@ -603,7 +588,6 @@ MATRIX_CELLS += [
     *each(["super_admin"], "PUT", f"{_ADM}/users/{{user_id}}/role", 400, "VALIDATION_FAILED",
           body={"role": "super_admin"}, setup=_extra_target),
     *each(["super_admin"], "PUT", f"{_ADM}/users/{{user_id}}/role", 404, "NOT_FOUND", body={"role": "admin"}),
-    # backroll
     *each(["anon"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 401, "UNAUTHORIZED",
           body={"cutoff_date": "2026-01-01T00:00:00Z"}),
     *each(["user"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 403, "ADMIN_REQUIRED",
@@ -618,7 +602,6 @@ MATRIX_CELLS += [
           body={"cutoff_date": "2026-01-01T00:00:00Z"}),
     *each(["admin"], "POST", f"{_ADM}/markets/{{market_id}}/backroll", 422, "VALIDATION_FAILED", body={},
           setup=market("open")),
-    # review queue and review action
     *each(["anon"], "GET", f"{_ADM}/markets/review", 401, "UNAUTHORIZED"),
     *each(["user"], "GET", f"{_ADM}/markets/review", 403, "ADMIN_REQUIRED"),
     *each(["admin", "super_admin"], "GET", f"{_ADM}/markets/review", 200, setup=_review_listing,

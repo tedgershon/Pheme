@@ -1,5 +1,5 @@
 // The Resolutions page and Home read each market's stage from its status and
-// proposed outcome, not from whichever timestamp is filled (#233). SQL fills
+// proposed outcome, not from whichever timestamp is filled. SQL fills
 // resolution_window_end when a market closes, so a proposal carries an old
 // community window beside its later dispute deadline. Each test builds a market
 // through the API and checks the card, its deadline, its action and the

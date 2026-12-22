@@ -1,5 +1,5 @@
 -- The Manage User Roles directory lists every account by Andrew ID, A to Z
--- without regard to case, in batches only the service role can read (#161);
+-- without regard to case, in batches only the service role can read;
 -- everything rolls back.
 BEGIN;
 CREATE FUNCTION pg_temp.check_true(ok boolean, message text) RETURNS void

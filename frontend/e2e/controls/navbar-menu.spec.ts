@@ -1,6 +1,6 @@
 // AUTHZ_MATRIX.md §6b: below the `lg` breakpoint the page links and the
 // account status (visit streak, coin balance, role-preview toggle) move into a
-// menu, so the navbar fits a phone (#204).
+// menu, so the navbar fits a phone.
 
 import type { Page } from "@playwright/test";
 import { type Caller, expect, test } from "../fixtures";
