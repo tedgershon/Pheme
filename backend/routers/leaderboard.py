@@ -18,7 +18,6 @@ from services.leaderboard_badges import with_display_badges
 
 router = APIRouter(prefix="/api", tags=["leaderboard"])
 
-# A ranking can be limited to one topic category.
 TopicCategory = Annotated[str, AfterValidator(validate_topic_category)] | None
 
 

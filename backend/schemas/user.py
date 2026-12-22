@@ -97,7 +97,7 @@ class UpdateProfileRequest(BaseModel):
 
 
 # Public rankings identify people by username and an optional display name: an
-# Andrew ID is private to its owner (#160). Response models drop any field not
+# Andrew ID is private to its owner. Response models drop any field not
 # listed here.
 
 DISPLAY_BADGES = (

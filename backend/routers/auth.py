@@ -33,7 +33,6 @@ USERNAME_RE = re.compile(USERNAME_PATTERN)
 
 def _sanitize_display_name(raw_name: str | None) -> str | None:
     """The optional display name, normalized; blank or None means unset."""
-    # Collapse repeated whitespace so names render consistently across UI surfaces.
     normalized = " ".join((raw_name or "").split())
     if not normalized:
         return None

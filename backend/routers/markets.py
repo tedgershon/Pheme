@@ -70,9 +70,6 @@ def _current_rows(markets: list[dict], service: Database) -> list[dict]:
     return advance_selected_markets(service, [market["id"] for market in markets])
 
 
-# ── Market CRUD ──────────────────────────────────────────────
-
-
 def _attach_options(markets: list[dict], db: Database) -> list[dict]:
     """For multichoice markets, fetch and attach their options."""
     mc_ids = [m["id"] for m in markets if m.get("market_type") == "multichoice"]
@@ -385,9 +382,6 @@ def create_market(
     return market
 
 
-# ── Resolution Flow ──────────────────────────────────────────
-
-
 @router.post(
     "/{market_id}/resolve", response_model=ProposeResolutionResponse, responses=error_responses(400, 401, 403, 404)
 )
@@ -484,9 +478,6 @@ def start_community_resolution(
             raise AppError(400, ErrorCode.MARKET_NOT_CLOSED, "Market must be closed before it can be resolved.")
         raise AppError(500, ErrorCode.INTERNAL_ERROR, "Failed to start community resolution.")
     return updated.data[0]
-
-
-# ── Disputes ─────────────────────────────────────────────────
 
 
 @router.post(
@@ -659,7 +650,6 @@ def cast_vote(
 ):
     """Cast a vote on a dispute. Only neutral users (not creator, not bettors) can vote."""
     normalize_market_state(service, market_id)
-    # Look up the dispute for this market
     dispute = _market_dispute(anon, market_id, "id")
 
     try:

@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     sentry_release: str | None = None
     sentry_traces_sample_rate: float = 0.1
 
-    # Contact form delivery (#167). Private server configuration only: never
+    # Contact form delivery. Private server configuration only: never
     # put these in a NEXT_PUBLIC_ variable, the repository or a response.
     # The recipient is the monitored inbox; the sender is an address the SMTP
     # provider lets these credentials send from.
