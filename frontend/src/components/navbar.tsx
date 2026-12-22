@@ -53,7 +53,7 @@ function NavbarStatus({
 /**
  * CMU black bar with a Carnegie red brand block flush left. The right cluster
  * lines up with the page content's right edge (max-w-7xl, px-4). Below `lg`
- * the page links and account status move into a menu (#204): with all of
+ * the page links and account status move into a menu: with all of
  * them in the bar it needs about 800px for an admin, so phones and portrait
  * tablets keep only the bell, the account menu and the menu button.
  */

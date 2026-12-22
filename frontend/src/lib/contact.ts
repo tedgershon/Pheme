@@ -1,4 +1,4 @@
-// Public contact form (#167). The server validates the same rules
+// Public contact form. The server validates the same rules
 // (backend/schemas/contact.py) and resolves the recipient; the browser never
 // knows where a request is delivered.
 

@@ -1,4 +1,4 @@
-/** Public usernames: ASCII letters and digits, stored in lowercase (#160). */
+/** Public usernames: ASCII letters and digits, stored in lowercase. */
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 20;
 const USERNAME_RE = /^[a-z0-9]{3,20}$/;
@@ -14,14 +14,14 @@ export const USERNAME_RULE =
   "Username must be 3 to 20 characters, using only letters and numbers.";
 
 /**
- * The API's wording for a username with profanity or a slur in it (#191). The
+ * The API's wording for a username with profanity or a slur in it. The
  * API checks names at save time; the term list never reaches the browser.
  */
 export const USERNAME_NOT_ALLOWED =
   "Choose a different username. Usernames can't contain profanity or slurs.";
 
 /**
- * The API's wording for a display name with profanity or a slur in it (#194).
+ * The API's wording for a display name with profanity or a slur in it.
  * As with usernames, the API checks a new or changed name at save time.
  */
 export const DISPLAY_NAME_NOT_ALLOWED =

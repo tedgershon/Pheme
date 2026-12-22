@@ -1,6 +1,5 @@
 import { type RefObject, useEffect } from "react";
 
-// fires `onOutside` when a mousedown lands outside the referenced element
 export function useClickOutside<T extends HTMLElement>(
   ref: RefObject<T | null>,
   onOutside: () => void,

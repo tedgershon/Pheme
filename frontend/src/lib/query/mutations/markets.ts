@@ -16,7 +16,6 @@ import {
 import { queryKeys } from "../keys";
 import { beginCacheWrite, type CacheWrite } from "../optimistic";
 
-/** A mutation's write to one cached market. */
 type MarketWrite = { market: CacheWrite<Market> };
 
 export function useCreateMarket() {
@@ -27,8 +26,6 @@ export function useCreateMarket() {
   });
 }
 
-// creator proposes an outcome, we optimistically flip the market status
-// so the UI shows "Pending Resolution" straight away
 export function useResolveMarket() {
   const qc = useQueryClient();
   return useMutation({
@@ -49,7 +46,6 @@ export function useResolveMarket() {
       };
     },
     onSuccess: (res: ResolveMarketResponse, _vars, ctx) => {
-      // server may return an authoritative dispute_deadline, reflect it
       ctx?.market.commit((m) => ({
         status: res.status ?? m.status,
         proposed_outcome: res.proposed_outcome ?? m.proposed_outcome,
@@ -66,7 +62,6 @@ export function useStartCommunityResolution() {
   return useMutation({
     mutationFn: (marketId: string) => api.startCommunityResolution(marketId),
     onSuccess: (market) => {
-      // server returns the updated market, drop it straight into the cache
       qc.setQueryData(queryKeys.markets.detail(market.id), market);
     },
     onSettled: (_d, _e, marketId) => invalidateAfterResolution(qc, marketId),

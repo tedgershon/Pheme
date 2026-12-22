@@ -32,7 +32,6 @@ export function dailyClaimState(user: ClaimFields): DailyClaimState {
   if (user.above_cap || user.tartan_coin_balance >= DAILY_CLAIM_CAP) {
     return {
       kind: "cap",
-      // Room for a full claim means a balance of at most cap - full.
       spendForFullClaim: Math.ceil(
         user.tartan_coin_balance - (DAILY_CLAIM_CAP - DAILY_CLAIM_FULL),
       ),

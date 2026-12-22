@@ -57,7 +57,7 @@ function BigValue({
 }
 
 /**
- * Profile: the private visit streak (#117) and the public win streak (#118).
+ * Profile: the private visit streak and the public win streak.
  * Never shows an expired visit streak and never uses "you lost" copy.
  */
 export function ProfileStreaks() {

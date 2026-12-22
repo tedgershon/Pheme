@@ -1,4 +1,4 @@
-// Market page paths (#138). A market's page is /markets/<slug>, where the slug
+// Market page paths. A market's page is /markets/<slug>, where the slug
 // comes from its title and never changes. Links made before slugs name the
 // market by UUID; /markets/<uuid> redirects to the slug path.
 //

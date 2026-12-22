@@ -13,7 +13,7 @@ export function TooltipProvider({ children }: { children: React.ReactNode }) {
 
 /**
  * A short visible label for an icon-only control, shown on pointer hover and
- * on keyboard focus (#149).
+ * on keyboard focus.
  *
  * - It is visual only. The control keeps its own accessible name, which
  *   should contain `label`, so a screen reader hears the name once. A toggle

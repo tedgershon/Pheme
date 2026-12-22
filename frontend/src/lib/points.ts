@@ -11,7 +11,6 @@ export function formatPoints(points: number): string {
   return "0";
 }
 
-/** Text color for a signed points value. */
 export function pointsTone(points: number): string {
   if (points > 0) return "text-success";
   if (points < 0) return "text-danger";

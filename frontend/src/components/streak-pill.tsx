@@ -13,7 +13,7 @@ export function StreakFlame({ className }: { className?: string }) {
 }
 
 /**
- * The private visit streak (#117). Light: inline on pages ("6-day streak").
+ * The private visit streak. Light: inline on pages ("6-day streak").
  * Dark: the navbar, number only. Only the signed-in user sees it, and the
  * caller never passes an expired streak.
  */

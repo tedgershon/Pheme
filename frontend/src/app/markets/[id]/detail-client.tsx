@@ -137,7 +137,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const { user } = useMe();
   const { isDemo } = useSession();
 
-  // one useQuery per thing, RQ handles cancellation + dedup + refetch
   const {
     data: market,
     dataUpdatedAt: marketUpdatedAt,
@@ -147,7 +146,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const { data: marketBets, isPending: betsLoading } = useQuery(
     betsForMarketQuery(id),
   );
-  // dispute-related queries only run when relevant
   const { data: disputeDetails, isPending: disputePending } = useQuery({
     ...disputeQuery(id),
     enabled: market?.status === "disputed",
@@ -171,7 +169,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
     enabled: isCommunityResolutionMode && !!stage?.deadline,
   });
 
-  // mutation hooks, optimistic helpers under the hood
   const placeBetMut = usePlaceBet(id);
   const resolveMut = useResolveMarket();
   const disputeMut = useDisputeMarket();
@@ -231,7 +228,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
     [isMultichoice, marketOptions, marketBets],
   );
 
-  // default visible options to the top 3 once we have them
   useEffect(() => {
     if (
       isMultichoice &&

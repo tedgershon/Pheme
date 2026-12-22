@@ -1,8 +1,7 @@
 /**
  * Single source of truth for per-domain `staleTime` values.
  *
- * All query modules reference these constants — no inline literals. Tune
- * cache freshness for a domain here and every consumer picks it up.
+ * All query modules reference these constants — no inline literals.
  */
 export const STALE = {
   DEFAULT: 30_000,

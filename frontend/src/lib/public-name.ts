@@ -1,5 +1,5 @@
 /**
- * How other users see someone (#160): the display name when one is set, with
+ * How other users see someone: the display name when one is set, with
  * the username beneath it, or the username alone. The Andrew ID is private to
  * its owner and never part of a public identity.
  */

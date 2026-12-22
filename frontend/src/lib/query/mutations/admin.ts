@@ -42,7 +42,6 @@ export function useAdminResolveMarket() {
 
 type BackrollVars = { marketId: string; body: BackrollRequest };
 
-/** The useBackrollMarket options, separate so tests can run them without React. */
 export function backrollMarketOptions(qc: QueryClient) {
   return {
     mutationFn: (vars: BackrollVars) =>

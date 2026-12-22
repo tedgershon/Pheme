@@ -23,7 +23,7 @@ export function SessionGate({
   const pending = isLoading || (!!userId && me.isFetching && !profile);
   const signIn = isSignInPath(pathname);
 
-  // A new user confirms a username before anything else (#160). The requested
+  // A new user confirms a username before anything else. The requested
   // page renders once that is saved, so deep links survive the detour.
   const needsSetup =
     !isDemo && profile?.username_confirmed === false && !signIn;

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { IconTooltip } from "@/components/ui/tooltip";
 
 /**
- * An icon that opens a panel of choices for one section (#169). Each choice
+ * An icon that opens a panel of choices for one section. Each choice
  * applies as it is made, so the panel stays open until Escape or a press
  * outside. Clear restores the defaults.
  */

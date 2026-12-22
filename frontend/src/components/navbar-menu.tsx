@@ -17,7 +17,7 @@ import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
 
 /**
- * The navbar's menu below `lg` (#204): a button that opens a panel under the
+ * The navbar's menu below `lg`: a button that opens a panel under the
  * bar with the page links and, for a signed-in account, `children` (the
  * streak, coin balance and View as User controls). Hidden from `lg` up,
  * where those sit in the bar itself.
