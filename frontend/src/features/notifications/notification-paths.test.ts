@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notificationHref } from "@/lib/notification-paths";
+import { notificationHref } from "./notification-paths";
 
 const MARKET_ID = "0b6f9b9e-2f4c-4a63-9d0e-0f4c1d1c9a11";
 

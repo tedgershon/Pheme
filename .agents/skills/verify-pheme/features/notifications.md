@@ -26,10 +26,8 @@ read, links each row to its market or to Rewards, and deletes single rows.
 Preconditions: baseline from the [index](README.md).
 
 - **Source.** `backend/routers/notifications.py`,
-  `backend/notification_service.py`; `frontend/src/components/notifications-menu.tsx`,
-  `frontend/src/lib/notification-paths.ts`,
-  `frontend/src/lib/query/queries/notifications.ts`,
-  `frontend/src/lib/query/mutations/notifications.ts`; the notification
+  `backend/notification_service.py`; `frontend/src/features/notifications/`
+  (the bell menu, destination paths, queries and mutations); the notification
   triggers and inserts in `supabase/migrations/`.
 - **Fixtures.** `e2e/notifications/destinations.spec.ts` inserts rows for `ROLE_IDS.user` with
   the service client and deletes them afterwards. To prove that an action
@@ -38,7 +36,7 @@ Preconditions: baseline from the [index](README.md).
   "/api/notifications")`. The ordinary-close case reads an expired open
   market, then checks that the bell displays all resolution choices in full.
 - **Fast checks.** From `frontend/`: `pnpm exec vitest run
-  src/lib/__tests__/notification-paths.test.ts`. From `backend/`: the
+  src/features/notifications/notification-paths.test.ts`. From `backend/`: the
   notification cells in `python -m pytest tests/test_endpoint_matrix.py`.
 - **SQL.** `supabase/tests/review_notifications.sql` and
   `supabase/tests/governance_reward_notifications.sql` through the migration harness.

@@ -653,7 +653,7 @@ class SqlScanner(unittest.TestCase):
 MAP_CASES = {
     "frontend/src/features/daily-claim/daily-claim.ts": {"features/wallet-rewards.md"},
     "frontend/src/lib/query/mutations/auth.ts": {"features/wallet-rewards.md", "features/session-roles.md"},
-    "frontend/src/lib/notification-paths.ts": {"features/notifications.md"},
+    "frontend/src/features/notifications/notification-paths.ts": {"features/notifications.md"},
     "frontend/src/lib/contact.ts": {"features/contact.md"},
     "frontend/src/lib/streak.ts": {"features/wallet-rewards.md"},
     "frontend/src/lib/role-preview.ts": {"features/session-roles.md"},
