@@ -92,7 +92,7 @@ test("positions filter by topic, status and order, and the profile preview does 
   await expect(page.getByTestId("positions-count")).toHaveText(
     "2 of 6 positions",
   );
-  await expect(page.getByText("Across 6 positions")).toBeVisible();
+  await expect(page.getByText("Across 5 positions")).toBeVisible();
 
   await applyFilters(page, "positions", {
     chips: [["Market status", "Closed"]],

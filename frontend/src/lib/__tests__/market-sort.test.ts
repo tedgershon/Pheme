@@ -5,7 +5,11 @@ import {
   type SortableMarket,
   sortMarkets,
 } from "../market-sort";
-import { filterPositions, summarizePositions } from "../portfolio-positions";
+import {
+  filterPositions,
+  summarizePositions,
+  unsettledPositions,
+} from "../portfolio-positions";
 import type { Bet, MarketStatus, PositionMarket } from "../types";
 
 function market(
@@ -158,5 +162,48 @@ describe("filterPositions", () => {
     expect(
       filterPositions(positions, { ...all, sort: "pool-low" }).at(-1)?.marketId,
     ).toBe("unknown");
+  });
+});
+
+describe("unsettledPositions", () => {
+  it("counts only known unsettled positions and preserves settled history", () => {
+    const bets: Bet[] = [
+      ...(["resolved", "open"] as const).map((status) => ({
+        id: status,
+        user_id: "me",
+        market_id: status,
+        side: "YES" as const,
+        amount: status === "resolved" ? 80 : 20,
+        created_at: "2026-01-01T00:00:00Z",
+        market_status: status,
+      })),
+      {
+        id: "unknown",
+        user_id: "me",
+        market_id: "unknown",
+        side: "YES",
+        amount: 100,
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+    const positions = summarizePositions(bets, "me");
+
+    expect(positions).toHaveLength(3);
+    expect(unsettledPositions(positions).map((p) => p.marketId)).toEqual([
+      "open",
+    ]);
+    expect(
+      unsettledPositions(positions)
+        .flatMap((p) => [...p.stakes.values()])
+        .reduce((sum, stake) => sum + stake.amount, 0),
+    ).toBe(20);
+    expect(
+      [
+        ...(positions.find((p) => p.marketId === "resolved")?.stakes.values() ??
+          []),
+      ]
+        .map((stake) => stake.amount)
+        .reduce((sum, amount) => sum + amount, 0),
+    ).toBe(80);
   });
 });

@@ -25,7 +25,7 @@ import {
 } from "@/lib/daily-claim";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
-import { filterPositions } from "@/lib/portfolio-positions";
+import { filterPositions, unsettledPositions } from "@/lib/portfolio-positions";
 import { primaryName } from "@/lib/public-name";
 import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
@@ -90,7 +90,8 @@ export default function PortfolioPage() {
   const positionsPage =
     shownPositions &&
     slicePage(shownPositions, positionsView.view, POSITIONS_PAGE_SIZE);
-  const activeBets = positions
+  const openPositions = positions && unsettledPositions(positions);
+  const activeBets = openPositions
     ?.flatMap((position) => [...position.stakes.values()])
     .reduce((sum, stake) => sum + stake.amount, 0);
   const visibleProposedMarkets = showAllProposed
@@ -153,8 +154,8 @@ export default function PortfolioPage() {
               (positionsPending ? "…" : "Unavailable")}
           </p>
           <p className="text-xs text-muted-foreground">
-            {positions
-              ? `Across ${positions.length} ${positions.length === 1 ? "position" : "positions"}`
+            {openPositions
+              ? `Across ${openPositions.length} ${openPositions.length === 1 ? "position" : "positions"}`
               : positionsPending
                 ? "Loading positions..."
                 : "Positions are unavailable."}
