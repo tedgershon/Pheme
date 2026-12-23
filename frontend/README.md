@@ -26,6 +26,9 @@ Configure the Supabase auth provider and allowed callback URL for
 
 - `src/app/`: routes and server/client page components.
 - `src/components/`: reusable UI.
+- `src/features/<name>/`: a behavior's UI, data operations, rules and their unit
+  tests, when they change together or several screens use them: `daily-claim/`.
+  Route files and server prefetching stay in `src/app/`.
 - `src/lib/api.ts`: API client and safe error parsing.
 - `src/lib/SessionProvider.tsx`: session shell and guest sentinel.
 - `src/lib/query/`: query keys, options, mutations and invalidators.

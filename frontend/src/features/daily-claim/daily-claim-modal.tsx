@@ -6,24 +6,24 @@ import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useDailyClaimState } from "@/components/daily-claim-banner";
 import { StreakFlame } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
-import {
-  CAP_REACHED_MESSAGE,
-  type DailyClaimState,
-  spendForFullClaimMessage,
-} from "@/lib/daily-claim";
 import { queryKeys } from "@/lib/query/keys";
-import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { useUiStore } from "@/lib/stores/uiStore";
 import { streakWeek } from "@/lib/streak";
 import { useFirstVisitToday } from "@/lib/use-first-visit-today";
 import { cn } from "@/lib/utils";
+import {
+  CAP_REACHED_MESSAGE,
+  type DailyClaimState,
+  spendForFullClaimMessage,
+} from "./daily-claim";
+import { useClaimDaily } from "./use-claim-daily";
+import { useDailyClaimState } from "./use-daily-claim-state";
 
 /**
  * Daily claim popup: today's coins next to the private visit streak.

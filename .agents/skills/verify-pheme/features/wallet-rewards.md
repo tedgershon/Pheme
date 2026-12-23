@@ -28,12 +28,11 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
 - **Source.** `backend/routers/auth.py` (`/claim-daily`),
   `backend/routers/rewards.py`, `backend/routers/leaderboard.py`,
   `backend/services/leaderboard_badges.py`;
-  daily claim: `frontend/src/components/daily-claim-modal.tsx`,
-  `frontend/src/components/daily-claim-banner.tsx`,
-  `frontend/src/lib/daily-claim.ts`, `frontend/src/lib/use-first-visit-today.ts`,
-  `frontend/src/lib/query/mutations/auth.ts` (`useClaimDaily`, and the profile
-  save, which never writes a claim, wallet or streak field into the cached
-  account), `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`
+  daily claim: `frontend/src/features/daily-claim/` (banner, popup, claim state
+  and the claim write), `frontend/src/lib/use-first-visit-today.ts`,
+  `frontend/src/lib/query/mutations/auth.ts` (the profile save, which never
+  writes a claim, wallet or streak field into the cached account),
+  `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`
   (`UserProfile`, the `GET /auth/me` snapshot); streaks:
   `frontend/src/components/streak-pill.tsx`, `frontend/src/lib/streak.ts`;
   rewards: `frontend/src/app/rewards/`, `frontend/src/components/badge.tsx`,
@@ -54,7 +53,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   tests/test_leaderboard_badges.py tests/test_login_streaks.py
   tests/test_win_streaks.py tests/test_points_leaderboard.py
   tests/test_top_climbers.py tests/test_profile_save_contract.py`. From
-  `frontend/`: `pnpm exec vitest run src/lib/__tests__/daily-claim.test.ts
+  `frontend/`: `pnpm exec vitest run src/features/daily-claim/daily-claim.test.ts
   src/lib/__tests__/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
   src/lib/__tests__/first-visit-today.test.ts
   src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.

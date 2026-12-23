@@ -651,7 +651,7 @@ class SqlScanner(unittest.TestCase):
 
 # Implementation modules #207 assigns to a feature, and the feature file that must cite each.
 MAP_CASES = {
-    "frontend/src/lib/daily-claim.ts": {"features/wallet-rewards.md"},
+    "frontend/src/features/daily-claim/daily-claim.ts": {"features/wallet-rewards.md"},
     "frontend/src/lib/query/mutations/auth.ts": {"features/wallet-rewards.md", "features/session-roles.md"},
     "frontend/src/lib/notification-paths.ts": {"features/notifications.md"},
     "frontend/src/lib/contact.ts": {"features/contact.md"},

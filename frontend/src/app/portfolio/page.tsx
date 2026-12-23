@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
-import { useDailyClaimState } from "@/components/daily-claim-banner";
 import {
   PositionFilter,
   usePositionFilters,
@@ -16,18 +15,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { parseApiError } from "@/lib/api";
-import { marketTopics } from "@/lib/constants";
 import {
   CAP_REACHED_MESSAGE,
   DAILY_CLAIM_CAP,
   spendForFullClaimMessage,
-} from "@/lib/daily-claim";
+} from "@/features/daily-claim/daily-claim";
+import { useClaimDaily } from "@/features/daily-claim/use-claim-daily";
+import { useDailyClaimState } from "@/features/daily-claim/use-daily-claim-state";
+import { parseApiError } from "@/lib/api";
+import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
 import { filterPositions, unsettledPositions } from "@/lib/portfolio-positions";
 import { primaryName } from "@/lib/public-name";
-import { useClaimDaily } from "@/lib/query/mutations/auth";
 import { useMe } from "@/lib/query/queries/auth";
 import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 import { proposedMarketsQuery } from "@/lib/query/queries/portfolio";

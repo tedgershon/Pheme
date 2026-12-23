@@ -3,7 +3,7 @@ import {
   CAP_REACHED_MESSAGE,
   dailyClaimState,
   spendForFullClaimMessage,
-} from "../daily-claim";
+} from "./daily-claim";
 
 /** GET /auth/me's claim fields as `check_claim_eligibility` computes them. */
 function account(balance: number, claimedToday = false) {

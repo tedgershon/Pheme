@@ -5,30 +5,10 @@ import { useState } from "react";
 import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button } from "@/components/ui/button";
-import {
-  DAILY_CLAIM_FULL,
-  type DailyClaimState,
-  dailyClaimState,
-} from "@/lib/daily-claim";
 import { useMe } from "@/lib/query/queries/auth";
-import { useSession } from "@/lib/SessionProvider";
 import { useUiStore } from "@/lib/stores/uiStore";
-
-/**
- * Today's daily claim state for the signed-in account. The demo shell and a
- * session still loading have nothing to claim.
- */
-export function useDailyClaimState(): DailyClaimState {
-  const { isDemo, isLoading } = useSession();
-  const { user } = useMe();
-  if (isLoading || isDemo) return { kind: "unavailable" };
-  return dailyClaimState(user);
-}
-
-/** True when today's daily coins can still be claimed. */
-export function useCanClaim() {
-  return useDailyClaimState().kind === "available";
-}
+import { DAILY_CLAIM_FULL } from "./daily-claim";
+import { useDailyClaimState } from "./use-daily-claim-state";
 
 /**
  * The bar under the navbar. One of two places to claim; "Claim now" opens the
