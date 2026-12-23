@@ -9,7 +9,7 @@ import { isRejectedSession } from "@/lib/auth-errors";
 import { QueryProvider } from "@/lib/query/QueryProvider";
 import { SessionGate } from "@/lib/SessionGate";
 import { SessionProvider } from "@/lib/SessionProvider";
-import { createServerSupabase } from "@/lib/supabase-server";
+import { createServerSupabase } from "@/lib/server/supabase-server";
 import type { UserProfile } from "@/lib/types";
 
 export const metadata: Metadata = {

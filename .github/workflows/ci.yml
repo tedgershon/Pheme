@@ -236,6 +236,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Check server-only markers
+        run: pnpm check:server-only
+
       - name: Type check
         run: pnpm exec tsc --noEmit
 
@@ -248,6 +251,9 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:8000
           NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-build-placeholder
+
+      - name: Check the server-only build boundary
+        run: pnpm check:server-boundary
 
   e2e:
     name: Browser (Playwright)

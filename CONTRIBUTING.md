@@ -140,15 +140,22 @@ From `frontend/`:
 
 ```sh
 pnpm lint
+pnpm check:server-only
 pnpm exec tsc --noEmit
 pnpm test
 pnpm build
+pnpm check:server-boundary
 pnpm e2e   # needs Docker and the local Supabase stack; see frontend/README.md
 ```
 
 Use `pnpm format` for frontend formatting (Biome). For documentation-only
 changes, verify links, source claims and `git diff --check`; no runtime test
 additions are needed.
+
+Shared code that must run only on the server belongs under
+`frontend/src/lib/server/` and starts with `import "server-only"`. The
+[server-only boundary](frontend/README.md#server-only-boundary) describes
+`pnpm check:server-only` and `pnpm check:server-boundary`.
 
 Before adding a test, ask: **What regression would this new test catch that
 the existing suite would miss?** If the answer is a rule that a function
@@ -220,7 +227,8 @@ for each one. For changes to `scripts/skill_upkeep.py`, run
 ## 6. CI
 
 [ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
-Biome, TypeScript, Vitest and the Next.js build on PRs and pushes to `main`.
+Biome, the server-only marker check, TypeScript, Vitest, the Next.js build and
+the server-only build-boundary check on PRs and pushes to `main`.
 A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts,
 and another runs `scripts/test_configure_env.py` for the environment switch scripts.
 It also runs the migration harness's safeguard tests, the stack-claim tests and

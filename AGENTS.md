@@ -2,6 +2,10 @@
 
 - **Development documentation:** [docs/](docs/README.md) (AUTHZ_MATRIX, DATA_MODEL, MARKET_LIFECYCLE, MIGRATIONS, PROJECT_SPECS, OBSERVABILITY).
 - **Design plans and work queue:** [GitHub Issues](https://github.com/tedgershon/Pheme/issues), filtered by label.
+- **Frontend module placement:** code that must never run in the browser goes
+  under `frontend/src/lib/server/` with `import "server-only"`; see the
+  [server-only boundary](frontend/README.md#server-only-boundary). Keep this
+  rule in force when moving modules into feature folders.
 - **Verifying a change:** the [verify-pheme skill](.agents/skills/verify-pheme/SKILL.md)
   picks the smallest convincing check and drives the real app on a disposable
   local stack. Its [feature map](.agents/skills/verify-pheme/features/README.md)
