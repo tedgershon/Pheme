@@ -27,12 +27,14 @@ SMTP on the API port plus 4 (45324 and 45325 for the repository's stack).
 
 - **Source.** `backend/routers/contact.py`,
   `backend/services/contact_delivery.py`, `backend/config.py` (`contact_*`
-  settings); `frontend/src/app/contact/`, `frontend/src/lib/contact.ts`.
+  settings); `frontend/src/app/contact/`, `frontend/src/features/contact/`, and the links
+  to the form in `frontend/src/app/privacy-policy/` and
+  `frontend/src/app/terms-of-service/`.
 - **Fixtures.** `support/mailbox.ts`: `receivedMessage(token)`,
   `countMessages(token)` and `deleteMessages(ids)` read and clean the test
   inbox.
 - **Fast checks.** From `backend/`: `python -m pytest tests/test_contact.py`. From
-  `frontend/`: `pnpm exec vitest run src/lib/__tests__/contact.test.ts`.
+  `frontend/`: `pnpm exec vitest run src/features/contact/contact.test.ts`.
 - **Browser.** `pnpm e2e e2e/contact/ e2e/error-toasts/contact.spec.ts
   e2e/page-gating/policies.spec.ts`.
 - **Observable result.** A signed-out Support request answers 200 with

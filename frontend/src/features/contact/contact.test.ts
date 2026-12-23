@@ -4,7 +4,7 @@ import {
   isValidReplyAddress,
   mapContactFieldErrors,
   validateContact,
-} from "../contact";
+} from "./contact";
 
 const valid = {
   reply_to: "requester@example.test",
