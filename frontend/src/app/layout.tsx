@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { DailyClaimBanner } from "@/components/daily-claim-banner";
-import { DailyClaimModal } from "@/components/daily-claim-modal";
 import { Navbar } from "@/components/navbar";
 import { RolePreviewBar } from "@/components/role-preview-bar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DailyClaimBanner } from "@/features/daily-claim/daily-claim-banner";
+import { DailyClaimModal } from "@/features/daily-claim/daily-claim-modal";
 import { isRejectedSession } from "@/lib/auth-errors";
 import { QueryProvider } from "@/lib/query/QueryProvider";
 import { SessionGate } from "@/lib/SessionGate";

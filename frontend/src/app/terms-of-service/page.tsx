@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_PATH } from "@/lib/contact";
+import { CONTACT_PATH } from "@/features/contact/contact";
 
 export const metadata: Metadata = { title: "Terms of service | Pheme" };
 

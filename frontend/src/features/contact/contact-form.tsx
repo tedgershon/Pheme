@@ -13,7 +13,7 @@ import {
   type ContactRequestType,
   mapContactFieldErrors,
   validateContact,
-} from "@/lib/contact";
+} from "./contact";
 
 const inputClass =
   "w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20";

@@ -948,36 +948,76 @@ it("stops a live session on a fragmented terminal notice", async () => {
   }
 }, 45_000);
 
-it("stops the remaining files after a worker dies without confirming", async () => {
-  const { broker, port, sockets, state } = await startBroker();
-  const markers = path.join(tmp, "markers");
-  rmSync(path.join(tmp, "worker.spec.cjs"));
+// Playwright makes a worker's artifacts folder and then forks it. This holds the
+// stop until that starts for the replacement, so it lands between the two.
+function stopWhileReplacementStarts() {
+  const preload = path.join(tmp, "slow-replacement.cjs");
   writeFileSync(
-    path.join(tmp, "a.spec.cjs"),
-    `const { test } = require(${JSON.stringify(worker)});
-     test("dies", () => { process.kill(process.pid, "SIGKILL"); });`,
-  );
-  for (const name of ["b", "c"])
-    writeFileSync(
-      path.join(tmp, `${name}.spec.cjs`),
-      `const { test } = require(${JSON.stringify(worker)});
-       test("${name}", () => { require("node:fs").appendFileSync(${JSON.stringify(markers)}, "${name}"); });`,
-    );
-  try {
-    const result = await run({ PHEME_BROWSER_CLAIM: reservation(port) });
-    expect(result.code).not.toBe(0);
-    expect(existsSync(markers)).toBe(false);
-    // Each replacement worker asks once and stops, rather than retrying its
-    // claim for 15 seconds.
-    expect(state.lateGreetings).toBeLessThanOrEqual(2);
-    expect(result.output).toContain("could not confirm");
-    expect(result.output).toContain("docs/MIGRATIONS.md");
-    expect(await checkContention(port)).toBe("uncertain");
-  } finally {
-    for (const socket of sockets) socket.destroy();
-    await new Promise<void>((resolve) => broker.close(() => resolve()));
+    preload,
+    `
+const fs = require("node:fs");
+const mkdir = fs.promises.mkdir, emit = process.emit;
+let starting;
+const replacement = new Promise((resolve) => { starting = resolve; });
+process.emit = function (event, ...args) {
+  if (event !== "SIGINT") return emit.call(this, event, ...args);
+  replacement.then(() => emit.call(this, event, ...args));
+  return true;
+};
+fs.promises.mkdir = async (dir, options) => {
+  if (String(dir).endsWith(".playwright-artifacts-1")) {
+    fs.writeFileSync(${JSON.stringify(path.join(tmp, "delayed"))}, "");
+    starting();
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-}, 90_000);
+  return mkdir(dir, options);
+};
+`,
+  );
+  return preload;
+}
+
+it.each([
+  ["", false],
+  [", even while its replacement is starting", true],
+])(
+  "stops the remaining files after a worker dies without confirming%s",
+  async (_name, delayed) => {
+    const { broker, port, sockets, state } = await startBroker();
+    const markers = path.join(tmp, "markers");
+    rmSync(path.join(tmp, "worker.spec.cjs"));
+    writeFileSync(
+      path.join(tmp, "a.spec.cjs"),
+      `const { test } = require(${JSON.stringify(worker)});
+     test("dies", () => { process.kill(process.pid, "SIGKILL"); });`,
+    );
+    for (const name of ["b", "c"])
+      writeFileSync(
+        path.join(tmp, `${name}.spec.cjs`),
+        `const { test } = require(${JSON.stringify(worker)});
+       test("${name}", () => { require("node:fs").appendFileSync(${JSON.stringify(markers)}, "${name}"); });`,
+      );
+    try {
+      const result = await run(
+        { PHEME_BROWSER_CLAIM: reservation(port) },
+        delayed ? stopWhileReplacementStarts() : undefined,
+      );
+      expect(existsSync(path.join(tmp, "delayed"))).toBe(delayed);
+      expect(result.code).not.toBe(0);
+      expect(existsSync(markers)).toBe(false);
+      // Each replacement worker asks once and stops, rather than retrying its
+      // claim for 15 seconds.
+      expect(state.lateGreetings).toBeLessThanOrEqual(2);
+      expect(result.output).toContain("could not confirm");
+      expect(result.output).toContain("docs/MIGRATIONS.md");
+      expect(await checkContention(port)).toBe("uncertain");
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => broker.close(() => resolve()));
+    }
+  },
+  90_000,
+);
 
 it("retries claim connections closed while the holder starts", async () => {
   const { broker, port, sockets, state } = await startBroker({ dropFirst: 3 });

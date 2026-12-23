@@ -8,17 +8,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
 import { parseApiError } from "@/lib/api";
-import { notificationHref } from "@/lib/notification-paths";
-import {
-  useDeleteNotification,
-  useMarkNotificationsRead,
-} from "@/lib/query/mutations/notifications";
-import {
-  notificationsQuery,
-  unreadCountQuery,
-} from "@/lib/query/queries/notifications";
 import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
+import { useDeleteNotification, useMarkNotificationsRead } from "./mutations";
+import { notificationHref } from "./notification-paths";
+import { notificationsQuery, unreadCountQuery } from "./queries";
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
