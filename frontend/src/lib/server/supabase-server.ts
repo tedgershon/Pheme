@@ -1,6 +1,7 @@
+import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { supabaseFetch } from "./supabase-fetch";
+import { supabaseFetch } from "@/lib/supabase-fetch";
 
 export async function createServerSupabase() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
