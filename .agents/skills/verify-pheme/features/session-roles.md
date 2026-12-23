@@ -26,7 +26,10 @@ change roles. Signed-in users edit their username, display name and photo.
 Preconditions: baseline from the [index](README.md).
 
 - **Source.** `frontend/src/proxy.ts` (page gates),
-  `frontend/src/lib/SessionProvider.tsx`, `frontend/src/lib/stores/uiStore.ts`
+  `frontend/src/lib/SessionProvider.tsx`, `frontend/src/app/layout.tsx` and
+  `frontend/src/lib/server/supabase-server.ts` (the root layout reads the
+  signed-in user from the session cookie on the server and passes it to
+  `SessionProvider` as `initialUser`), `frontend/src/lib/stores/uiStore.ts`
   (preview), `frontend/src/app/sign-in/`, `frontend/src/app/profile/`,
   `frontend/src/app/admin/users/`, `frontend/src/lib/SessionGate.tsx`
   (first-login setup); profile: `frontend/src/components/profile-identity.tsx`,

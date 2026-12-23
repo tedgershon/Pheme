@@ -29,6 +29,8 @@ Configure the Supabase auth provider and allowed callback URL for
 - `src/lib/api.ts`: API client and safe error parsing.
 - `src/lib/SessionProvider.tsx`: session shell and guest sentinel.
 - `src/lib/query/`: query keys, options, mutations and invalidators.
+- `src/lib/server/`: modules that run only on the server; see
+  [Server-only boundary](#server-only-boundary).
 - `src/proxy.ts`: Supabase session-cookie refresh and server-side page gates.
 
 The proxy verifies identity with Supabase Auth `getUser()` before rendering
@@ -59,13 +61,53 @@ Use existing query keys/invalidators after mutations. The resolutions list
 and notification unread count poll; Redis/WebSocket synchronization remains
 a proposed extension.
 
+## Server-only boundary
+
+Put a module under `src/lib/server/` when it must never run in the browser: it
+reads cookies, calls `next/headers` or holds a secret. Start every runtime
+module there with `import "server-only";`. Next.js then fails `next build` when
+any Client Component imports it, directly or through a helper or re-export.
+Type-only imports (`import type`, `import { type X }`) are erased before
+bundling and stay legal, so wire types and browser-safe query definitions can be
+shared. Route handlers, layouts and pages keep the paths Next.js requires and
+may import from `src/lib/server/`. Put a helper that both environments use, such
+as `src/lib/supabase-fetch.ts`, outside the directory.
+
+```text
+allowed    src/app/layout.tsx (Server Component)
+             -> @/lib/server/supabase-server -> next/headers
+forbidden  src/app/markets/markets-client.tsx ("use client")
+             -> @/lib/server/supabase-server, directly or through a re-export
+             => next build fails: You're importing a component that needs "server-only"
+```
+
+The Markets route shows the supported split: its Server Component
+(`src/app/markets/markets-view.tsx`) prefetches `fullMarketsQuery` and renders
+`MarketsClient`, which calls `useQuery` with the same options and key to refresh
+the data in the browser.
+
+- `pnpm check:server-only` names each file under `src/lib/server/` that lacks a
+  side-effect `import "server-only"`. A comment or string does not count.
+  Declaration files, type-only files and tests are exempt. CI runs it.
+- `pnpm build` enforces the client boundary for the whole app.
+- `pnpm check:server-boundary` builds three small apps in `.next-e2e/server-only/`
+  and checks that the diagnostic above appears for a Client Component that
+  imports a marked helper directly or through a re-export, and that a Server
+  Component passing the helper's value as a prop builds. It takes under a minute
+  and runs in CI. Run it after changing Next.js, `server-only` or the script.
+- A unit test that imports a marked module must first call
+  `vi.mock("server-only", () => ({}))`; the package throws outside a Server
+  Component.
+
 ## Checks
 
 ```sh
 pnpm lint
+pnpm check:server-only
 pnpm exec tsc --noEmit
 pnpm test
 pnpm build
+pnpm check:server-boundary
 ```
 
 `pnpm format` runs Biome formatting. `pnpm test` runs Vitest unit tests.
