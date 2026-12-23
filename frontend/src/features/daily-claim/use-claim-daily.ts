@@ -27,8 +27,6 @@ export function claimDailyOptions(qc: QueryClient) {
     onMutate: async (): Promise<AccountWrite> => ({
       me: await beginCacheWrite<UserProfile>(qc, queryKeys.me),
     }),
-    // The new balance and claimed state show at once, so the banner and popup
-    // close; the refetch brings the rest of the account.
     onSuccess: (res, _v, ctx) => {
       ctx?.me.commit(() => ({
         tartan_coin_balance: res.new_balance,
