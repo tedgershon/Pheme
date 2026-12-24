@@ -1,26 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type {
-  DirectoryUser,
-  ResolvedOutcome,
-  ReviewMarketRequest,
-} from "@/lib/types";
+import type { DirectoryUser, ResolvedOutcome } from "@/lib/types";
 import {
   invalidateAfterAdminResolution,
-  invalidateAfterAdminReview,
   invalidateAfterResolution,
   invalidateAfterUserRoleUpdate,
 } from "../invalidators";
 import { queryKeys } from "../keys";
-
-export function useReviewMarket() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: { marketId: string; body: ReviewMarketRequest }) =>
-      api.reviewMarket(vars.marketId, vars.body),
-    onSettled: () => invalidateAfterAdminReview(qc),
-  });
-}
 
 export function useAdminResolveMarket() {
   const qc = useQueryClient();

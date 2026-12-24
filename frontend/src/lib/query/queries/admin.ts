@@ -12,13 +12,6 @@ export const creatorFollowUpQuery = (offset: number, limit: number) =>
     refetchInterval: 60_000,
   });
 
-export const marketsForReviewQuery = () =>
-  queryOptions({
-    queryKey: queryKeys.markets.review,
-    queryFn: () => api.getMarketsForReview(),
-    staleTime: STALE.ADMIN,
-  });
-
 export const adminReviewQueueQuery = () =>
   queryOptions({
     queryKey: queryKeys.admin.reviewQueue,
