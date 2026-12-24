@@ -5,25 +5,25 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CharacterCounter } from "@/components/character-counter";
-import { GuidelinesReference } from "@/components/guidelines-reference";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  MAX_MARKET_DESCRIPTION_LENGTH,
+  MAX_MARKET_LINK_LENGTH,
+  MAX_MARKET_RESOLUTION_LENGTH,
+  MAX_MARKET_REVIEW_NOTES_LENGTH,
+  MAX_MARKET_TITLE_LENGTH,
+} from "@/features/market-proposals/constants";
+import { GuidelinesReference } from "@/features/market-proposals/guidelines-reference";
 import { CategoryPicker } from "@/features/market-topics/category-picker";
 import {
   marketTopics,
   storedCategories,
 } from "@/features/market-topics/taxonomy";
 import { parseApiError } from "@/lib/api";
-import {
-  MARKET_STATUS_BADGES,
-  MAX_MARKET_DESCRIPTION_LENGTH,
-  MAX_MARKET_LINK_LENGTH,
-  MAX_MARKET_RESOLUTION_LENGTH,
-  MAX_MARKET_REVIEW_NOTES_LENGTH,
-  MAX_MARKET_TITLE_LENGTH,
-} from "@/lib/constants";
+import { MARKET_STATUS_BADGES } from "@/lib/constants";
 import { datetimeLocalToIso, formatForDatetimeLocal } from "@/lib/datetime";
 import { queryKeys } from "@/lib/query/keys";
 import { useReviewMarket } from "@/lib/query/mutations/admin";

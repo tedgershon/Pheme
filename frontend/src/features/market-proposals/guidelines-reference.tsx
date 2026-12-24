@@ -7,7 +7,7 @@ import {
   MARKET_GUIDELINE_CATEGORIES,
   MARKET_GUIDELINES_PATH,
   PROFANITY_RULE,
-} from "@/lib/market-guidelines";
+} from "./market-guidelines";
 
 interface GuidelinesReferenceProps {
   /** Characters still free in the note; a rule that would not fit is disabled. */

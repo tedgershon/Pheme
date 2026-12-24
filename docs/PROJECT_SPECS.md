@@ -66,17 +66,18 @@ ten categories that are not approved. Step one of `/markets/create` links to
 the page above the first input, and the create form's local draft survives
 reading it. On `/admin/review`, a reviewer can add a rule's published wording
 to the creator note; human review and the deny flow are unchanged.
-`frontend/src/lib/market-guidelines.ts` is the one definition of the category
-keys, labels and descriptions; market reports (#168) reuse those keys and labels
-as report reasons.
+`frontend/src/features/market-proposals/market-guidelines.ts` is the one
+definition of the category keys, labels and descriptions; market reports (#168)
+reuse those keys and labels as report reasons.
 
 The first release accepts only binary market proposals and YES/NO bets. Existing
 multichoice records remain readable under the usual visibility rules.
 
 The market-text limits live in `backend/schemas/market.py` and are mirrored
-in `frontend/src/lib/constants.ts`: title 120, description and resolution
-criteria 800, official source 200, individual criteria 400 and link 500
-characters. `backend/tests/test_market_limit_parity.py` fails when the frontend
+in `frontend/src/features/market-proposals/constants.ts`: title 120,
+description and resolution criteria 800, official source 200, individual
+criteria 400 and link 500 characters.
+`backend/tests/test_market_limit_parity.py` fails when the frontend
 copies differ from the API. `close_at` must fall between one hour and two calendar years after the request (the same UTC month, day and time two years later, or February 28 when that day is February 29), on creation and when an admin edits it during review. A review
 that does not change the date keeps the proposal's date. The create-market form clamps its date picker to that
 window in the selected timezone, shows backend `VALIDATION_FAILED` messages

@@ -246,8 +246,8 @@ Use `parseApiError(error, fallback)` to normalize API errors, cancellations,
 network failures and unknown exceptions. Consumers must map full
 backend field paths to their form inputs: paths arrive as `body.<field>` (for
 example `body.title`), and Pydantic messages carry a `Value error, ` prefix.
-`frontend/src/lib/market-form.ts` (`mapFieldErrors`) normalizes both for the
-create-market form.
+`frontend/src/features/market-proposals/market-form.ts` (`mapFieldErrors`)
+normalizes both for the create-market form.
 
 Browser Sentry is initialized in `frontend/instrumentation-client.ts`, the
 file Next.js loads in the browser; Turbopack, the default bundler, ignores the

@@ -1,30 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type {
-  BetSide,
-  CreateMarketRequest,
-  Market,
-  ResolveMarketResponse,
-} from "@/lib/types";
+import type { BetSide, Market, ResolveMarketResponse } from "@/lib/types";
 import {
   invalidateAfterCommunityVote,
   invalidateAfterDispute,
   invalidateAfterDisputeVote,
-  invalidateAfterMarketCreate,
   invalidateAfterResolution,
 } from "../invalidators";
 import { queryKeys } from "../keys";
 import { beginCacheWrite, type CacheWrite } from "../optimistic";
 
 type MarketWrite = { market: CacheWrite<Market> };
-
-export function useCreateMarket() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (req: CreateMarketRequest) => api.createMarket(req),
-    onSettled: () => invalidateAfterMarketCreate(qc),
-  });
-}
 
 export function useResolveMarket() {
   const qc = useQueryClient();

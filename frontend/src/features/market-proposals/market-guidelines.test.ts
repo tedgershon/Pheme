@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MARKET_REVIEW_NOTES_LENGTH } from "@/lib/constants";
+import { MAX_MARKET_REVIEW_NOTES_LENGTH } from "./constants";
 import {
   guidelineNoteLine,
   MARKET_GUIDELINE_CATEGORIES,
   PROFANITY_RULE,
-} from "@/lib/market-guidelines";
+} from "./market-guidelines";
 
 describe("market approval guidelines", () => {
   it("publishes the ten stable report keys in order", () => {

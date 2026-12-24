@@ -1,8 +1,9 @@
 """Equality of the market limits shared by the frontend forms and the API.
 
-The create and review forms read these limits from frontend/src/lib/constants.ts,
-and the API enforces them in schemas/market.py. The frontend file is read as
-text, so this runs in the backend CI job without a frontend build or network.
+The create and review forms read these limits from
+frontend/src/features/market-proposals/constants.ts, and the API enforces them in
+schemas/market.py. The frontend file is read as text, so this runs in the backend
+CI job without a frontend build or network.
 """
 
 from __future__ import annotations
@@ -18,9 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from schemas import market
 
-FRONTEND_CONSTANTS = (
-    Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "constants.ts"
-)
+FRONTEND_PATH = "frontend/src/features/market-proposals/constants.ts"
+FRONTEND_CONSTANTS = Path(__file__).resolve().parents[2] / FRONTEND_PATH
 
 # Matches a top-level numeric export such as `export const MAX_X = 120;`.
 _NUMERIC_EXPORT = re.compile(r"^export const ([A-Z_]+) = (\d+(?:\.\d+)?);", re.MULTILINE)
@@ -48,7 +48,7 @@ def _frontend_exports() -> dict[str, str]:
 def test_integer_limit_matches_frontend(name: str) -> None:
     frontend = _frontend_exports()
     assert name in frontend, (
-        f"{name} is not a numeric export of frontend/src/lib/constants.ts"
+        f"{name} is not a numeric export of {FRONTEND_PATH}"
     )
     assert hasattr(market, name), (
         f"{name} is not defined in backend/schemas/market.py"
@@ -65,7 +65,7 @@ def test_min_close_at_matches_frontend_hours() -> None:
     frontend = _frontend_exports()
     name = "MIN_CLOSE_AT_HOURS"
     assert name in frontend, (
-        f"{name} is not a numeric export of frontend/src/lib/constants.ts"
+        f"{name} is not a numeric export of {FRONTEND_PATH}"
     )
     assert hasattr(market, "MIN_CLOSE_AT_DELTA"), (
         "MIN_CLOSE_AT_DELTA is not defined in backend/schemas/market.py"

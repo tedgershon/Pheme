@@ -30,17 +30,16 @@ by `admin`, so the `user` fixture is not its creator.
   `backend/services/market_slugs.py`, `backend/market_linter.py`;
   `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
   `frontend/src/lib/query/mutations/bets.ts`, `frontend/src/lib/query/optimistic.ts` (who owns each optimistic change when mutations overlap),
-  `frontend/src/lib/query/mutations/markets.ts`,
   `frontend/src/lib/query/queries/markets.ts` (bet history); browsing:
   `frontend/src/features/markets/` (cards, charts, the Trending and Newest
   panels, sections, sort, market reads and the pool model),
   `frontend/src/components/sort-icon.tsx`,
   `frontend/src/lib/market-paths.ts`, `frontend/src/lib/filter-paths.ts`;
-  topics: `frontend/src/features/market-topics/`, `frontend/src/lib/constants.ts`;
-  proposals: `frontend/src/lib/market-form.ts`,
-  `frontend/src/lib/datetime.ts` (close time in the selected zone),
-  `frontend/src/lib/market-guidelines.ts`,
-  `frontend/src/components/guidelines-reference.tsx`; the `place_bet`
+  topics: `frontend/src/features/market-topics/`;
+  proposals: `frontend/src/features/market-proposals/` (the wizard, its form
+  rules and limits, and the approval guidelines),
+  `frontend/src/app/market-guidelines/page.tsx`,
+  `frontend/src/lib/datetime.ts` (close time in the selected zone); the `place_bet`
   function in `supabase/migrations/`.
 - **Fixtures.** `seedMarket({ status, creatorRole })`, `seedBet(market, { role,
   side, amount })`, `getBalance(role)`, `apiAs`; `support/market-wizard.ts`
@@ -51,8 +50,8 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_market_privacy.py tests/test_market_limit_parity.py
   tests/test_trending_markets.py tests/test_bet_error_reasons.py
   tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
-  src/features/markets/ src/features/market-topics/
-  src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
+  src/features/markets/ src/features/market-topics/ src/features/market-proposals/
+  src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts src/lib/__tests__/overlapping-writes.test.ts`.
 - **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,
   `supabase/tests/market_privacy.sql`, `supabase/tests/market_slugs.sql` and
