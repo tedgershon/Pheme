@@ -4,9 +4,9 @@ import { Eye, EyeOff } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { IconTooltip } from "@/components/ui/tooltip";
 import { useMe } from "@/lib/query/queries/auth";
-import { isAdminRole } from "@/lib/role-preview";
 import { useUiStore } from "@/lib/stores/uiStore";
 import { cn } from "@/lib/utils";
+import { isAdminRole } from "./role-preview";
 
 /**
  * Header icon that turns the admin role preview on and off. It renders from

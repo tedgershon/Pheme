@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
+import { applyRolePreview } from "@/features/role-preview/role-preview";
 import * as api from "@/lib/api";
-import { applyRolePreview } from "@/lib/role-preview";
 import { useSession } from "@/lib/SessionProvider";
 import { useUiStore } from "@/lib/stores/uiStore";
 import type { UserProfile } from "@/lib/types";

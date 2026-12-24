@@ -656,7 +656,7 @@ MAP_CASES = {
     "frontend/src/features/notifications/notification-paths.ts": {"features/notifications.md"},
     "frontend/src/features/contact/contact.ts": {"features/contact.md"},
     "frontend/src/features/streaks/streak-week.ts": {"features/wallet-rewards.md"},
-    "frontend/src/lib/role-preview.ts": {"features/session-roles.md"},
+    "frontend/src/features/role-preview/role-preview.ts": {"features/session-roles.md"},
     "frontend/src/components/navbar.tsx": {"features/session-roles.md"},
     "frontend/src/lib/query/queries/portfolio.ts": {"features/portfolio.md"},
     "frontend/src/lib/market-form.ts": {"features/markets-bets.md"},

@@ -40,9 +40,8 @@ Preconditions: baseline from the [index](README.md).
   (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
   profile save returns, `ProfileUpdateResult` the `PATCH` result with the
   photo it replaced and the current avatar revision); role preview:
-  `frontend/src/components/role-preview-bar.tsx`,
-  `frontend/src/components/role-preview-toggle.tsx`,
-  `frontend/src/lib/role-preview.ts`; navigation:
+  `frontend/src/features/role-preview/` (bar, toggle and the role projection
+  `useMe` applies); navigation:
   `frontend/src/components/navbar.tsx`, `frontend/src/components/navbar-menu.tsx`,
   `frontend/src/components/user-menu.tsx`, `frontend/src/lib/nav-links.ts`;
   user directory: `frontend/src/lib/query/queries/admin.ts`,
@@ -60,8 +59,8 @@ Preconditions: baseline from the [index](README.md).
   tests/test_profile_save_contract.py tests/test_profile_photo_save.py`. From
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
-  src/lib/__tests__/role-preview.test.ts
-  src/lib/__tests__/overlapping-writes.test.ts src/features/profile/`.
+  src/lib/__tests__/overlapping-writes.test.ts src/features/profile/
+  src/features/role-preview/`.
 - **SQL.** `supabase/tests/signup_exceptions.sql`,
   `supabase/tests/admin_user_directory.sql`,
   `supabase/tests/private_andrew_ids.sql` through the migration harness.
