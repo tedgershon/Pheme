@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { StreakFlame } from "@/components/streak-pill";
-import { VisibilityPill } from "@/components/visibility-pill";
+import { VisibilityPill } from "@/features/profile/visibility-pill";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   myWinStreakQuery,

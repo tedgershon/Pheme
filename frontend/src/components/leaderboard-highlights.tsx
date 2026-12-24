@@ -11,9 +11,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PersonAvatar } from "@/components/person-avatar";
+import { PersonAvatar } from "@/features/profile/person-avatar";
+import {
+  type PublicIdentity,
+  primaryName,
+} from "@/features/profile/public-name";
 import { findMyStanding, formatPoints, rankedCount } from "@/lib/points";
-import { type PublicIdentity, primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   climbersLeaderboardQuery,

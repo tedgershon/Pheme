@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { primaryName, secondaryName } from "../public-name";
+import { primaryName, secondaryName } from "./public-name";
 import {
   DISPLAY_NAME_CHARACTERS,
   DISPLAY_NAME_NOT_ALLOWED,
@@ -14,7 +14,7 @@ import {
   USERNAME_RULE,
   USERNAME_TOO_SHORT,
   usernameError,
-} from "../username";
+} from "./username";
 
 describe("public identity", () => {
   it("shows the display name over the username", () => {

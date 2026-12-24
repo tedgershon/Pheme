@@ -104,7 +104,7 @@ reasonable-looking change would be wrong.
   note beside the request queue in `frontend/src/lib/query/optimistic.ts` about
   when its count changes relative to `onSettled`.
 - **Preserve** required notices, shebangs, type-test directives such as the
-  `@ts-expect-error` lines in `frontend/src/lib/__tests__/profile-save-cache.test.ts`,
+  `@ts-expect-error` lines in `frontend/src/features/profile/profile-save-cache.test.ts`,
   meaningful public API documentation and scoped lint suppressions. Say
   narrowly why a suppression is needed, as the `biome-ignore
   lint/correctness/noEmptyPattern` directives in `frontend/e2e/fixtures.ts` do

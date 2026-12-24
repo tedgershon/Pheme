@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import { useId } from "react";
-import { VisibilityPill } from "@/components/visibility-pill";
 import { cn } from "@/lib/utils";
+import { VisibilityPill } from "./visibility-pill";
 
 /**
  * The owner's username (public) and Andrew ID (private) on the profile

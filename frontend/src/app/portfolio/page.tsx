@@ -22,12 +22,12 @@ import {
 } from "@/features/daily-claim/daily-claim";
 import { useClaimDaily } from "@/features/daily-claim/use-claim-daily";
 import { useDailyClaimState } from "@/features/daily-claim/use-daily-claim-state";
+import { primaryName } from "@/features/profile/public-name";
 import { parseApiError } from "@/lib/api";
 import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
 import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
 import { filterPositions, unsettledPositions } from "@/lib/portfolio-positions";
-import { primaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 import { proposedMarketsQuery } from "@/lib/query/queries/portfolio";

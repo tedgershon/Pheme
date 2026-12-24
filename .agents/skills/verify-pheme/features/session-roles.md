@@ -32,13 +32,10 @@ Preconditions: baseline from the [index](README.md).
   `SessionProvider` as `initialUser`), `frontend/src/lib/stores/uiStore.ts`
   (preview), `frontend/src/app/sign-in/`, `frontend/src/app/profile/`,
   `frontend/src/app/admin/users/`, `frontend/src/lib/SessionGate.tsx`
-  (first-login setup); profile: `frontend/src/components/profile-identity.tsx`,
-  `frontend/src/components/profile-name-fields.tsx`,
-  `frontend/src/components/username-setup.tsx`,
-  `frontend/src/components/visibility-pill.tsx`,
-  `frontend/src/components/person-avatar.tsx`, `frontend/src/lib/profile-photo.ts` (the order of photo uploads, the save and deletions), `frontend/src/lib/public-name.ts`,
-  `frontend/src/lib/username.ts`, `frontend/src/lib/query/mutations/auth.ts`
-  (profile save and setup, which copies only the saved profile fields into
+  (first-login setup); profile: `frontend/src/features/profile/` (identity and
+  name fields, first-login setup, avatar, visibility label, public name and
+  username rules, the order of photo uploads, the save and deletions, and the
+  profile save and setup writes, which copy only the saved profile fields into
   the cached account), `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`
   (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
   profile save returns, `ProfileUpdateResult` the `PATCH` result with the
@@ -64,7 +61,7 @@ Preconditions: baseline from the [index](README.md).
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/role-preview.test.ts
-  src/lib/__tests__/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts src/lib/__tests__/profile-photo.test.ts src/lib/__tests__/avatar.test.ts`.
+  src/lib/__tests__/overlapping-writes.test.ts src/features/profile/`.
 - **SQL.** `supabase/tests/signup_exceptions.sql`,
   `supabase/tests/admin_user_directory.sql`,
   `supabase/tests/private_andrew_ids.sql` through the migration harness.

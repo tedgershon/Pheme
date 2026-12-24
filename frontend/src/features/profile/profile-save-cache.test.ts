@@ -4,24 +4,24 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { queryKeys } from "../query/keys";
+import { queryKeys } from "@/lib/query/keys";
+import { meQuery } from "@/lib/query/queries/auth";
+import { GUEST_USER } from "@/lib/SessionProvider";
+import type { ProfileSaveResult, UserProfile } from "@/lib/types";
 import {
   completeProfileSetupOptions,
   mergeSavedProfileFields,
   updateProfileOptions,
-} from "../query/mutations/auth";
-import { meQuery } from "../query/queries/auth";
-import { GUEST_USER } from "../SessionProvider";
-import type { ProfileSaveResult, UserProfile } from "../types";
+} from "./mutations";
 
 const api = vi.hoisted(() => ({
   createProfile: vi.fn(),
   updateProfile: vi.fn(),
   getMe: vi.fn(),
 }));
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api")>()),
+  ...(await importOriginal<typeof import("@/lib/api")>()),
   createProfile: api.createProfile,
   updateProfile: api.updateProfile,
   getMe: api.getMe,

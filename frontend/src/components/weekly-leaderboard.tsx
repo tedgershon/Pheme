@@ -5,7 +5,7 @@ import { Trophy } from "lucide-react";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { primaryName, secondaryName } from "@/lib/public-name";
+import { primaryName, secondaryName } from "@/features/profile/public-name";
 import { weeklyLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 
 const PERIOD_LABELS: Record<string, string> = {

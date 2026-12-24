@@ -1,6 +1,6 @@
-import { ApiError, type updateProfile } from "./api";
-import { sessionChanged } from "./query/optimistic";
-import type { ProfileUpdateResult, UserProfile } from "./types";
+import { ApiError, type updateProfile } from "@/lib/api";
+import { sessionChanged } from "@/lib/query/optimistic";
+import type { ProfileUpdateResult, UserProfile } from "@/lib/types";
 
 /** What a profile save does with the photo. */
 export type PhotoChange =

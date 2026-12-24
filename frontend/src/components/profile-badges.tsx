@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { BadgeIcon } from "@/components/badge-icon";
 import { buttonVariants } from "@/components/ui/button";
-import { useBadgeProfileUpdate } from "@/lib/query/mutations/auth";
+import { useBadgeProfileUpdate } from "@/features/profile/mutations";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
 import type { TrackProgress } from "@/lib/types";

@@ -30,7 +30,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `backend/services/leaderboard_badges.py`;
   daily claim: `frontend/src/features/daily-claim/` (banner, popup, claim state
   and the claim write), `frontend/src/lib/use-first-visit-today.ts`,
-  `frontend/src/lib/query/mutations/auth.ts` (the profile save, which never
+  `frontend/src/features/profile/mutations.ts` (the profile save, which never
   writes a claim, wallet or streak field into the cached account),
   `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`
   (`UserProfile`, the `GET /auth/me` snapshot); streaks:
@@ -54,7 +54,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   tests/test_win_streaks.py tests/test_points_leaderboard.py
   tests/test_top_climbers.py tests/test_profile_save_contract.py`. From
   `frontend/`: `pnpm exec vitest run src/features/daily-claim/daily-claim.test.ts
-  src/lib/__tests__/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
+  src/features/profile/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
   src/lib/__tests__/first-visit-today.test.ts
   src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,
