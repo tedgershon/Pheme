@@ -30,11 +30,14 @@ Configure the Supabase auth provider and allowed callback URL for
   tests, when they change together or several screens use them: `daily-claim/`,
   `notifications/`, `contact/`, `profile/`, `streaks/`, `role-preview/`,
   `navigation/`, `rewards/`, `leaderboard/`, `portfolio/`, `market-topics/`,
-  `markets/`, `market-proposals/`, `betting/`, `resolution/` and
-  `market-backroll/`. Route files and server prefetching stay in `src/app/`.
+  `markets/`, `market-proposals/`, `betting/`, `resolution/`,
+  `market-backroll/` and `admin/` (`dashboard/`, `proposal-review/`,
+  `resolution/`, `user-directory/` and the shared market status badges). Route
+  files and server prefetching stay in `src/app/`.
 - `src/lib/api.ts`: API client and safe error parsing.
 - `src/lib/SessionProvider.tsx`: session shell and guest sentinel.
-- `src/lib/query/`: query keys, options, mutations and invalidators.
+- `src/lib/query/`: query keys, invalidators, the query client and `meQuery`.
+  A feature's other query options and mutations live in its folder.
 - `src/lib/server/`: modules that run only on the server; see
   [Server-only boundary](#server-only-boundary).
 - `src/proxy.ts`: Supabase session-cookie refresh and server-side page gates.
