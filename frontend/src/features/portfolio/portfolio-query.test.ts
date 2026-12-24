@@ -4,11 +4,11 @@ import {
   invalidateAfterAdminReview,
   invalidateAfterMarketCreate,
   resetAfterSessionChange,
-} from "../query/invalidators";
-import { queryKeys } from "../query/keys";
-import { proposedMarketsQuery } from "../query/queries/portfolio";
+} from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
+import { proposedMarketsQuery } from "./queries";
 
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
 describe("proposed-market privacy and refresh", () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -3,8 +3,8 @@
 import { type RefObject, useState } from "react";
 import { PageNumbers } from "@/components/page-numbers";
 import { Button } from "@/components/ui/button";
-import type { SectionView } from "@/lib/section-pages";
 import { cn } from "@/lib/utils";
+import type { SectionView } from "./section-pages";
 
 /**
  * Whether a Portfolio section is expanded, and its page. A new `resetKey`,

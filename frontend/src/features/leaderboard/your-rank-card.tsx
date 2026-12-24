@@ -3,9 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { portfolioQuery } from "@/features/portfolio/queries";
 import type { BoardPeriod } from "@/lib/filter-paths";
 import { useMe } from "@/lib/query/queries/auth";
-import { portfolioQuery } from "@/lib/query/queries/portfolio";
 import { useSession } from "@/lib/SessionProvider";
 import { SIGN_IN_PATH } from "@/lib/sign-in-redirect";
 import type { PointsEntry } from "@/lib/types";

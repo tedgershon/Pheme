@@ -11,6 +11,10 @@ import {
 } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pointsLeaderboardQuery } from "@/features/leaderboard/queries";
+import {
+  portfolioQuery,
+  transactionsPageQuery,
+} from "@/features/portfolio/queries";
 import { rewardsQuery } from "@/features/rewards/queries";
 import { ApiError } from "../api";
 import { invalidateAfterBackroll } from "../query/invalidators";
@@ -18,10 +22,6 @@ import { queryKeys } from "../query/keys";
 import { backrollMarketOptions } from "../query/mutations/admin";
 import { meQuery } from "../query/queries/auth";
 import { betsForMarketQuery } from "../query/queries/markets";
-import {
-  portfolioQuery,
-  transactionsPageQuery,
-} from "../query/queries/portfolio";
 import { GUEST_USER } from "../SessionProvider";
 import type { UserProfile } from "../types";
 

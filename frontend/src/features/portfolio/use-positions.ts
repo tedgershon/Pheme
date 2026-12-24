@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { summarizePositions } from "@/lib/portfolio-positions";
 import { marketQuery } from "@/lib/query/queries/markets";
-import { portfolioQuery } from "@/lib/query/queries/portfolio";
+import { summarizePositions } from "./portfolio-positions";
+import { portfolioQuery } from "./queries";
 
 /** All of the user's positions, most recent bet first, with their markets. */
 export function usePositions(userId: string) {

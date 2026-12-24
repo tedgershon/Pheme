@@ -1,7 +1,7 @@
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
-import type { PortfolioPosition } from "@/lib/portfolio-positions";
 import { getMarketProbability } from "@/lib/types";
+import type { PortfolioPosition } from "./portfolio-positions";
 
 export function PositionStakes({
   position,

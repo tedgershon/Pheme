@@ -3,18 +3,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { FilterChips, FilterPopover } from "@/components/filter-popover";
-import { SectionPager, useSectionView } from "@/components/section-pager";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { transactionsPageQuery } from "@/lib/query/queries/portfolio";
+import type { TransactionCategory, TransactionType } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { transactionsPageQuery } from "./queries";
+import { SectionPager, useSectionView } from "./section-pager";
 import {
   PREVIEW_SIZE,
   pageWindow,
   TRANSACTIONS_PAGE_SIZE,
-} from "@/lib/section-pages";
-import type { TransactionCategory, TransactionType } from "@/lib/types";
-import { cn } from "@/lib/utils";
+} from "./section-pages";
 
 const TX_LABELS: Partial<Record<string, string>> = {
   initial_grant: "Initial Grant",
