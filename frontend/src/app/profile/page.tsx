@@ -2,16 +2,16 @@
 
 import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
-import { PositionStakes } from "@/components/position-stakes";
-import { ProfileBadges } from "@/components/profile-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
+import { isOpenPosition } from "@/features/portfolio/portfolio-positions";
+import { PositionStakes } from "@/features/portfolio/position-stakes";
+import { usePositions } from "@/features/portfolio/use-positions";
 import { PersonAvatar } from "@/features/profile/person-avatar";
 import { IdentityList } from "@/features/profile/profile-identity";
 import { primaryName } from "@/features/profile/public-name";
-import { isOpenPosition } from "@/lib/portfolio-positions";
+import { ProfileBadges } from "@/features/rewards/profile-badges";
 import { useMe } from "@/lib/query/queries/auth";
-import { usePositions } from "@/lib/use-positions";
 import { ProfileStreaks } from "./profile-streaks";
 
 function ProfilePortfolio() {

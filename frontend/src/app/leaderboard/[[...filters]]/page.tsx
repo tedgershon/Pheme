@@ -1,12 +1,12 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
+import { pointsLeaderboardQuery } from "@/features/leaderboard/queries";
 import {
   LEADERBOARD_PATH,
   leaderboardPath,
   parseLeaderboardSegments,
 } from "@/lib/filter-paths";
 import { getQueryClient } from "@/lib/query/client";
-import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
 import LeaderboardClient from "../leaderboard-client";
 
 // /leaderboard[/month|/all][/<topic>]. An explicit /week is sent to its

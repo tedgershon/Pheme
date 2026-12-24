@@ -168,9 +168,9 @@ description. Earned tiers can be selected or cleared from their rows.
 
 Tier names are stored on the badge definitions, so earned and equipped badges
 show the current name. Each tier also has its own artwork, chosen by track and
-tier in `frontend/src/components/badge-art.tsx` and drawn inside a frame that
-grows more ornate with the tier. Market Maker and Kenneth C. Griffin use the
-supplied images in `frontend/public/assets/`.
+tier in `frontend/src/features/rewards/badge-art.tsx` and drawn inside a frame
+that grows more ornate with the tier. Market Maker and Kenneth C. Griffin use
+the supplied images in `frontend/public/assets/`.
 
 ## Supporting surfaces
 

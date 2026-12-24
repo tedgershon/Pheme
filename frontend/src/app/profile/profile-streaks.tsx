@@ -3,14 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Trophy } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  myWinStreakQuery,
+  winStreakLeaderboardQuery,
+} from "@/features/leaderboard/queries";
 import { VisibilityPill } from "@/features/profile/visibility-pill";
 import { StreakFlame } from "@/features/streaks/streak-pill";
 import { streakWeek } from "@/features/streaks/streak-week";
 import { useMe } from "@/lib/query/queries/auth";
-import {
-  myWinStreakQuery,
-  winStreakLeaderboardQuery,
-} from "@/lib/query/queries/leaderboard";
 import { cn } from "@/lib/utils";
 
 function Tile({

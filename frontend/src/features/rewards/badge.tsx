@@ -1,7 +1,7 @@
 "use client";
 
-import { BadgeIcon } from "@/components/badge-icon";
 import type { BadgeDefinition } from "@/lib/types";
+import { BadgeIcon } from "./badge-icon";
 
 /** A badge beside a leaderboard name, labeled with its tier name. */
 export function BadgeCircle({

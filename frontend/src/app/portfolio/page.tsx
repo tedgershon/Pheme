@@ -3,14 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
-import {
-  PositionFilter,
-  usePositionFilters,
-} from "@/components/position-filter";
-import { PositionStakes } from "@/components/position-stakes";
-import { SectionPager, useSectionView } from "@/components/section-pager";
 import { TartanCoin } from "@/components/tartan-coin";
-import { TransactionHistory } from "@/components/transaction-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,18 +15,38 @@ import {
 } from "@/features/daily-claim/daily-claim";
 import { useClaimDaily } from "@/features/daily-claim/use-claim-daily";
 import { useDailyClaimState } from "@/features/daily-claim/use-daily-claim-state";
+import {
+  findMyStanding,
+  formatPoints,
+  pointsTone,
+} from "@/features/leaderboard/points";
+import { pointsLeaderboardQuery } from "@/features/leaderboard/queries";
+import {
+  filterPositions,
+  unsettledPositions,
+} from "@/features/portfolio/portfolio-positions";
+import {
+  PositionFilter,
+  usePositionFilters,
+} from "@/features/portfolio/position-filter";
+import { PositionStakes } from "@/features/portfolio/position-stakes";
+import { proposedMarketsQuery } from "@/features/portfolio/queries";
+import {
+  SectionPager,
+  useSectionView,
+} from "@/features/portfolio/section-pager";
+import {
+  POSITIONS_PAGE_SIZE,
+  slicePage,
+} from "@/features/portfolio/section-pages";
+import { TransactionHistory } from "@/features/portfolio/transaction-history";
+import { usePositions } from "@/features/portfolio/use-positions";
 import { primaryName } from "@/features/profile/public-name";
 import { parseApiError } from "@/lib/api";
 import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
-import { findMyStanding, formatPoints, pointsTone } from "@/lib/points";
-import { filterPositions, unsettledPositions } from "@/lib/portfolio-positions";
 import { useMe } from "@/lib/query/queries/auth";
-import { pointsLeaderboardQuery } from "@/lib/query/queries/leaderboard";
-import { proposedMarketsQuery } from "@/lib/query/queries/portfolio";
-import { POSITIONS_PAGE_SIZE, slicePage } from "@/lib/section-pages";
 import type { Market } from "@/lib/types";
-import { usePositions } from "@/lib/use-positions";
 import { cn } from "@/lib/utils";
 
 function formatDate(dateStr: string | null | undefined): string {

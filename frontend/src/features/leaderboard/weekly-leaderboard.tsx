@@ -6,7 +6,7 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { primaryName, secondaryName } from "@/features/profile/public-name";
-import { weeklyLeaderboardQuery } from "@/lib/query/queries/leaderboard";
+import { weeklyLeaderboardQuery } from "./queries";
 
 const PERIOD_LABELS: Record<string, string> = {
   "7d": "Past 7 days",

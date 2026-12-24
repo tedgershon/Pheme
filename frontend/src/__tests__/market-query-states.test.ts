@@ -7,6 +7,14 @@ import MarketDetail from "@/app/markets/[id]/detail-client";
 import HomePage from "@/app/page";
 import PortfolioPage from "@/app/portfolio/page";
 import { ResolutionCard } from "@/components/resolution-card";
+import {
+  portfolioQuery,
+  transactionsPageQuery,
+} from "@/features/portfolio/queries";
+import {
+  pageWindow,
+  TRANSACTIONS_PAGE_SIZE,
+} from "@/features/portfolio/section-pages";
 import { ApiError, getHotMarkets, listMarkets } from "@/lib/api";
 import {
   betsForMarketQuery,
@@ -18,11 +26,6 @@ import {
   marketQuery,
   marketsQuery,
 } from "@/lib/query/queries/markets";
-import {
-  portfolioQuery,
-  transactionsPageQuery,
-} from "@/lib/query/queries/portfolio";
-import { pageWindow, TRANSACTIONS_PAGE_SIZE } from "@/lib/section-pages";
 import type { Bet, Market } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => ({

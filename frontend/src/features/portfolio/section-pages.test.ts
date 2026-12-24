@@ -2,9 +2,10 @@
 
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { summarizePositions } from "../portfolio-positions";
-import { invalidateAfterClaim } from "../query/invalidators";
-import { transactionsPageQuery } from "../query/queries/portfolio";
+import { invalidateAfterClaim } from "@/lib/query/invalidators";
+import type { Bet } from "@/lib/types";
+import { summarizePositions } from "./portfolio-positions";
+import { transactionsPageQuery } from "./queries";
 import {
   POSITIONS_PAGE_SIZE,
   PREVIEW_SIZE,
@@ -12,10 +13,9 @@ import {
   type SectionView,
   slicePage,
   TRANSACTIONS_PAGE_SIZE,
-} from "../section-pages";
-import type { Bet } from "../types";
+} from "./section-pages";
 
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
 const preview: SectionView = { expanded: false, page: 0 };
 const expandedAt = (page: number): SectionView => ({ expanded: true, page });

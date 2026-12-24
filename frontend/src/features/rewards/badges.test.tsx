@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BadgeCircle } from "@/components/badge";
-import { BADGE_ART, badgeArt, inkFor } from "@/components/badge-art";
-import { BadgeIcon } from "@/components/badge-icon";
 import type { BadgeDefinition } from "@/lib/types";
+import { BadgeCircle } from "./badge";
+import { BADGE_ART, badgeArt, inkFor } from "./badge-art";
+import { BadgeIcon } from "./badge-icon";
 
 const TRACKS = ["steel_baron", "oracle", "architect", "degen", "whale"];
 const TIERS = [1, 2, 3, 4, 5];
@@ -37,7 +37,7 @@ describe("badge artwork", () => {
     ["oracle", 5, "/assets/miami-badge.png"],
   ])("uses the supplied image for %s tier %i", (track, tier, src) => {
     expect(badgeArt(track, tier)).toMatchObject({ kind: "image", src });
-    expect(existsSync(new URL(`../../public${src}`, import.meta.url))).toBe(
+    expect(existsSync(new URL(`../../../public${src}`, import.meta.url))).toBe(
       true,
     );
     const html = renderToStaticMarkup(
