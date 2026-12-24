@@ -31,6 +31,8 @@ by `admin`, so the `user` fixture is not its creator.
   `frontend/src/app/markets/`; betting: `frontend/src/features/betting/`
   (the betting panel and form, Recent activity, the price history, the bet
   history read and the bet mutation),
+  `frontend/src/features/resolution/use-market-resolution.ts` (refreshes the
+  market page controls at the betting deadline),
   `frontend/src/lib/query/optimistic.ts` (who owns each optimistic change when
   mutations overlap); browsing:
   `frontend/src/features/markets/` (cards, charts, the Trending and Newest
@@ -69,6 +71,9 @@ by `admin`, so the `user` fixture is not its creator.
   `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
   balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
   user, and a reload shows the same balance and pool. `e2e/close-time/close-time.spec.ts`: the wizard rejects a skipped New York time. Switching a repeated 01:30 from New York to Los Angeles updates the preview from 05:30 to 08:30 UTC, and the request sends 08:30 UTC. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
+- **Betting deadline.** In `e2e/controls/market-detail.spec.ts`, advancing the
+  browser clock past `close_at` removes the amount field and shows the closed
+  market notice without a reload.
 
 ## Gotchas
 

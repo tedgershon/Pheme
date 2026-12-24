@@ -23,6 +23,10 @@ Each read applies the due transitions of the markets it reaches:
   Resolve Markets list first apply every due transition in the database.
   Approve New Markets first denies every pending proposal past its close date.
 
+An already open market page hides the bet form at `close_at` and checks the
+deadline again on submission. The cached status can still read `open` until
+the next API read. The database enforces the cutoff using its own clock.
+
 ## Decision tree
 
 ```mermaid
