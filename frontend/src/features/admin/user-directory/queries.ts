@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as api from "@/lib/api";
+import { queryKeys } from "@/lib/query/keys";
+import { STALE } from "@/lib/query/staleTimes";
 import type { DirectoryUser } from "@/lib/types";
-import { queryKeys } from "../keys";
-import { STALE } from "../staleTimes";
 
 /** Accounts per request; the API accepts up to 500. */
 export const USER_DIRECTORY_BATCH = 500;

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
+import { invalidateAfterUserRoleUpdate } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
 import type { DirectoryUser } from "@/lib/types";
-import { invalidateAfterUserRoleUpdate } from "../invalidators";
-import { queryKeys } from "../keys";
 
 export function useUpdateUserRole() {
   const qc = useQueryClient();
