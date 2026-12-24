@@ -3,11 +3,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MarketSlugClient from "@/app/markets/[id]/slug-client";
+import { betsForMarketQuery } from "@/features/betting/queries";
 import { marketIdForSlugQuery, marketQuery } from "@/features/markets/queries";
 import { ApiError, getMarket } from "@/lib/api";
 import { invalidateAfterBet } from "@/lib/query/invalidators";
 import { queryKeys } from "@/lib/query/keys";
-import { betsForMarketQuery } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
 
 // The client half of /markets/<slug>: the slug is resolved to the

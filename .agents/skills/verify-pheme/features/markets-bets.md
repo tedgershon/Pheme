@@ -28,9 +28,11 @@ by `admin`, so the `user` fixture is not its creator.
 - **Source.** `backend/routers/markets.py`, `backend/routers/bets.py`,
   `backend/schemas/bet.py`, `backend/rpc_errors.py`,
   `backend/services/market_slugs.py`, `backend/market_linter.py`;
-  `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
-  `frontend/src/lib/query/mutations/bets.ts`, `frontend/src/lib/query/optimistic.ts` (who owns each optimistic change when mutations overlap),
-  `frontend/src/lib/query/queries/markets.ts` (bet history); browsing:
+  `frontend/src/app/markets/`; betting: `frontend/src/features/betting/`
+  (the betting panel and form, Recent activity, the price history, the bet
+  history read and the bet mutation),
+  `frontend/src/lib/query/optimistic.ts` (who owns each optimistic change when
+  mutations overlap); browsing:
   `frontend/src/features/markets/` (cards, charts, the Trending and Newest
   panels, sections, sort, market reads and the pool model),
   `frontend/src/components/sort-icon.tsx`,

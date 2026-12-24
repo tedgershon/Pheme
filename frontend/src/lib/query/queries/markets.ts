@@ -10,17 +10,6 @@ export const resolutionMarketsQuery = () =>
     staleTime: STALE.MARKETS_LIST,
   });
 
-export const betsForMarketQuery = (
-  marketId: string,
-  params?: api.ListBetsParams,
-) =>
-  queryOptions({
-    queryKey: queryKeys.bets.forMarket(marketId, params),
-    queryFn: ({ signal }) =>
-      api.listBetsForMarket(marketId, params, { signal }),
-    staleTime: STALE.BETS,
-  });
-
 export const disputeQuery = (marketId: string) =>
   queryOptions({
     queryKey: queryKeys.disputes.detail(marketId),

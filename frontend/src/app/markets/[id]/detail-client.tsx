@@ -13,16 +13,17 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { BetForm } from "@/components/bet-form";
 import {
   DisputeConcernForm,
   PublicDisputeSubmissions,
 } from "@/components/dispute-concern-form";
 import { TartanCoin } from "@/components/tartan-coin";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
+import { BettingPanel } from "@/features/betting/betting-panel";
+import { buildPriceHistory } from "@/features/betting/price-history";
+import { betsForMarketQuery } from "@/features/betting/queries";
+import { RecentActivity } from "@/features/betting/recent-activity";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import {
   getMarketProbability,
@@ -44,7 +45,6 @@ import {
 } from "@/lib/backroll";
 import { marketPath } from "@/lib/market-paths";
 import { useBackrollMarket } from "@/lib/query/mutations/admin";
-import { usePlaceBet } from "@/lib/query/mutations/bets";
 import {
   useCastCommunityVote,
   useCastDisputeVote,
@@ -54,7 +54,6 @@ import {
 } from "@/lib/query/mutations/markets";
 import { useMe } from "@/lib/query/queries/auth";
 import {
-  betsForMarketQuery,
   communityVoteTallyQuery,
   disputeQuery,
   disputeSubmissionsQuery,
@@ -65,35 +64,10 @@ import {
   resolutionStage,
 } from "@/lib/resolution-stage";
 import { useSession } from "@/lib/SessionProvider";
-import type { Bet, BetSide, MarketOption, PricePoint } from "@/lib/types";
+import type { BetSide, MarketOption } from "@/lib/types";
 import { useDisputeVoting } from "@/lib/use-dispute-voting";
 import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";
-
-function buildPriceHistory(bets: Bet[]): PricePoint[] {
-  if (bets.length === 0) return [];
-
-  const sorted = [...bets].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-
-  let yes = 0;
-  let no = 0;
-  const points: PricePoint[] = [];
-
-  for (const bet of sorted) {
-    if (bet.side === "YES") yes += bet.amount;
-    else no += bet.amount;
-    const total = yes + no;
-    points.push({
-      timestamp: bet.created_at,
-      probability: total > 0 ? Math.round((yes / total) * 100) : 50,
-    });
-  }
-
-  return points;
-}
 
 function getStatusLabel(status: string): string {
   switch (status) {
@@ -172,7 +146,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
     enabled: isCommunityResolutionMode && !!stage?.deadline,
   });
 
-  const placeBetMut = usePlaceBet(id);
   const resolveMut = useResolveMarket();
   const disputeMut = useDisputeMarket();
   const castDisputeMut = useCastDisputeVote();
@@ -180,9 +153,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const startCommunityMut = useStartCommunityResolution();
   const backrollMut = useBackrollMarket();
 
-  const [betAmount, setBetAmount] = useState("");
-  const [betError, setBetError] = useState<string | null>(null);
-  const [betSuccess, setBetSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [disputeExplanation, setDisputeExplanation] = useState("");
   const [backrollDate, setBackrollDate] = useState("");
   const [backrollClose, setBackrollClose] = useState(true);
@@ -326,33 +298,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
       : 0;
   }
 
-  function validateAmount(): number | null {
-    const amount = Number(betAmount);
-    if (!betAmount || Number.isNaN(amount) || amount <= 0) {
-      setBetError("Enter a valid positive amount.");
-      return null;
-    }
-    if (amount > user.tartan_coin_balance) {
-      setBetError("Insufficient Tartan Coin balance.");
-      return null;
-    }
-    return amount;
-  }
-
-  async function handleBet(side: BetSide) {
-    setBetError(null);
-    setBetSuccess(null);
-    const amount = validateAmount();
-    if (amount === null) return;
-    try {
-      await placeBetMut.mutateAsync({ side, amount });
-      setBetSuccess(`Placed ${amount} on ${side}!`);
-      setBetAmount("");
-    } catch (err) {
-      setBetError(parseApiError(err, "Failed to place bet.").message);
-    }
-  }
-
   async function executeBackroll() {
     if (!market || !backrollDate || completedBackroll) return;
     setBackrollError(null);
@@ -390,29 +335,29 @@ export default function MarketDetailClient({ id }: { id: string }) {
 
   async function executeResolve(outcome: BetSide) {
     if (!market) return;
-    setBetError(null);
-    setBetSuccess(null);
+    setActionError(null);
+    setActionSuccess(null);
     try {
       await resolveMut.mutateAsync({ marketId: market.id, outcome });
-      setBetSuccess(
+      setActionSuccess(
         `Resolution proposed as ${outcome}. Users will be able to dispute this resolution.`,
       );
     } catch (err) {
-      setBetError(parseApiError(err, "Failed to resolve market.").message);
+      setActionError(parseApiError(err, "Failed to resolve market.").message);
     }
   }
 
   async function executeStartCommunityResolution() {
     if (!market) return;
-    setBetError(null);
-    setBetSuccess(null);
+    setActionError(null);
+    setActionSuccess(null);
     try {
       await startCommunityMut.mutateAsync(market.id);
-      setBetSuccess(
+      setActionSuccess(
         "Community resolution started. Voting is now open for 24 hours.",
       );
     } catch (err) {
-      setBetError(
+      setActionError(
         parseApiError(err, "Failed to start community resolution.").message,
       );
     }
@@ -488,37 +433,37 @@ export default function MarketDetailClient({ id }: { id: string }) {
       return;
     const explanation = disputeExplanation.trim();
     if (!explanation) {
-      setBetError("Please add a short explanation of your concern.");
+      setActionError("Please add a short explanation of your concern.");
       return;
     }
-    setBetError(null);
-    setBetSuccess(null);
+    setActionError(null);
+    setActionSuccess(null);
     try {
       const res = await disputeMut.mutateAsync({
         marketId: market.id,
         explanation,
       });
       setDisputeExplanation("");
-      setBetSuccess(
+      setActionSuccess(
         res.opened_case
           ? "Dispute submitted. Voting is now open."
           : "Concern submitted. It was added to this market's dispute.",
       );
     } catch (err) {
-      setBetError(parseApiError(err, "Failed to dispute market.").message);
+      setActionError(parseApiError(err, "Failed to dispute market.").message);
     }
   }
 
   async function handleVote(outcome: BetSide) {
     if (!market) return;
-    setBetError(null);
-    setBetSuccess(null);
+    setActionError(null);
+    setActionSuccess(null);
     if (!canVoteInDispute) return;
     try {
       await castDisputeMut.mutateAsync({ marketId: market.id, vote: outcome });
-      setBetSuccess(`Voted ${outcome}.`);
+      setActionSuccess(`Voted ${outcome}.`);
     } catch (err) {
-      setBetError(parseApiError(err, "Failed to submit vote.").message);
+      setActionError(parseApiError(err, "Failed to submit vote.").message);
     }
   }
 
@@ -531,7 +476,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   });
 
   const voting = castDisputeMut.isPending;
-  const betting = placeBetMut.isPending;
   const resolving = resolveMut.isPending;
   const disputing = disputeMut.isPending;
   const communityVoting = castCommunityMut.isPending;
@@ -816,46 +760,24 @@ export default function MarketDetailClient({ id }: { id: string }) {
               <h2 className="text-base font-bold">Place a bet</h2>
             </CardHeader>
             <CardContent className="space-y-3">
-              {betError && (
+              {actionError && (
                 <p role="alert" className="text-xs font-medium text-danger">
-                  {betError}
+                  {actionError}
                 </p>
               )}
-              {betSuccess && (
-                <p className="text-xs font-medium text-success">{betSuccess}</p>
+              {actionSuccess && (
+                <p className="text-xs font-medium text-success">
+                  {actionSuccess}
+                </p>
               )}
 
-              {isMultichoice ? (
-                <p className="text-sm text-muted-foreground">
-                  Only binary YES/NO markets are supported for betting.
-                </p>
-              ) : isOpen ? (
-                isDemo ? (
-                  <p className="text-sm text-muted-foreground">
-                    Sign in with your CMU email address to place a bet.
-                  </p>
-                ) : isCreator ? (
-                  <p className="text-sm text-muted-foreground">
-                    As the market creator, you cannot place bets on this market.
-                    You will be able to propose a resolution once the market
-                    closes.
-                  </p>
-                ) : (
-                  <BetForm
-                    balance={user.tartan_coin_balance}
-                    amount={betAmount}
-                    onAmountChange={(value) => {
-                      setBetAmount(value);
-                      setBetError(null);
-                      setBetSuccess(null);
-                    }}
-                    yesPool={market.yes_pool_total}
-                    noPool={market.no_pool_total}
-                    probability={probability}
-                    betting={betting}
-                    onBet={handleBet}
-                  />
-                )
+              {isMultichoice || isOpen ? (
+                <BettingPanel
+                  marketId={id}
+                  market={market}
+                  onError={setActionError}
+                  onSuccess={setActionSuccess}
+                />
               ) : (
                 <div className="space-y-4">
                   <p className="text-sm text-muted-foreground">
@@ -1091,8 +1013,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
                           value={disputeExplanation}
                           onChange={(value) => {
                             setDisputeExplanation(value);
-                            setBetError(null);
-                            setBetSuccess(null);
+                            setActionError(null);
+                            setActionSuccess(null);
                           }}
                           onSubmit={handleDispute}
                           submitting={disputing}
@@ -1167,8 +1089,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
                             value={disputeExplanation}
                             onChange={(value) => {
                               setDisputeExplanation(value);
-                              setBetError(null);
-                              setBetSuccess(null);
+                              setActionError(null);
+                              setActionSuccess(null);
                             }}
                             onSubmit={handleDispute}
                             submitting={disputing}
@@ -1227,84 +1149,11 @@ export default function MarketDetailClient({ id }: { id: string }) {
             </CardContent>
           </Card>
 
-          <section className="overflow-hidden rounded-xl border border-border bg-card">
-            <h2 className="border-b border-border px-4 py-3 text-base font-bold">
-              Recent activity
-            </h2>
-            {betsLoading ? (
-              <div className="flex justify-center py-4">
-                <Spinner className="size-5" />
-              </div>
-            ) : !marketBets ? (
-              <p
-                role="alert"
-                className="px-4 py-3 text-sm text-muted-foreground"
-              >
-                Recent activity is unavailable.
-              </p>
-            ) : marketBets.length > 0 ? (
-              <div className="max-h-80 divide-y divide-border overflow-y-auto">
-                {marketBets.map((bet) => {
-                  const optionLabel = bet.option_id
-                    ? marketOptions.find((o) => o.id === bet.option_id)?.label
-                    : null;
-                  // only the viewer learns which rows are theirs
-                  const isMine = !isDemo && bet.user_id === user.id;
-                  return (
-                    <div
-                      key={bet.id}
-                      className={cn(
-                        "flex items-center justify-between px-4 py-2.5 text-sm",
-                        isMine && "bg-primary/5",
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        {optionLabel ? (
-                          <Badge variant="outline">{optionLabel}</Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className={
-                              bet.side === "YES"
-                                ? "bg-success-foreground text-success"
-                                : "bg-danger-foreground text-danger"
-                            }
-                          >
-                            {bet.side}
-                          </Badge>
-                        )}
-                        <span className="text-muted-foreground">
-                          {new Date(bet.created_at).toLocaleDateString(
-                            "en-US",
-                            {
-                              month: "short",
-                              day: "numeric",
-                            },
-                          )}
-                        </span>
-                        {isMine && (
-                          <Badge
-                            variant="outline"
-                            className="border-primary/40 text-primary"
-                          >
-                            You
-                          </Badge>
-                        )}
-                      </div>
-                      <span className="inline-flex items-center gap-0.5 font-medium">
-                        <TartanCoin size={14} />
-                        {bet.amount.toLocaleString()}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="px-4 py-3 text-sm text-muted-foreground">
-                No activity yet.
-              </p>
-            )}
-          </section>
+          <RecentActivity
+            bets={marketBets}
+            loading={betsLoading}
+            options={marketOptions}
+          />
 
           {canBackroll && (
             <Card size="sm">

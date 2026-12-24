@@ -7,6 +7,7 @@ import MarketDetail from "@/app/markets/[id]/detail-client";
 import HomePage from "@/app/page";
 import PortfolioPage from "@/app/portfolio/page";
 import { ResolutionCard } from "@/components/resolution-card";
+import { betsForMarketQuery } from "@/features/betting/queries";
 import {
   hotMarketsQuery,
   marketQuery,
@@ -22,7 +23,6 @@ import {
 } from "@/features/portfolio/section-pages";
 import { ApiError, getHotMarkets, listMarkets } from "@/lib/api";
 import {
-  betsForMarketQuery,
   disputeEligibilityQuery,
   disputeQuery,
   disputeSubmissionsQuery,

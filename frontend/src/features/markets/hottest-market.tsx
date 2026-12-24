@@ -4,36 +4,16 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChartLine } from "lucide-react";
 import Link from "next/link";
 import { TartanCoin } from "@/components/tartan-coin";
+import { buildPriceHistory } from "@/features/betting/price-history";
+import { betsForMarketQuery } from "@/features/betting/queries";
 import { marketTopics } from "@/features/market-topics/taxonomy";
 import { marketPath } from "@/lib/market-paths";
-import { betsForMarketQuery } from "@/lib/query/queries/markets";
-import type { Bet, Market, PricePoint } from "@/lib/types";
+import type { Market } from "@/lib/types";
 import { CloseCountdown } from "./close-countdown";
 import { FireIcon } from "./fire-icon";
 import { getMarketPool } from "./market-model";
 import { getOutcomes, OutcomeRows } from "./market-outcomes";
 import { ProbabilityChart } from "./probability-chart";
-
-export function buildPriceHistory(bets: Bet[]): PricePoint[] {
-  if (bets.length === 0) return [];
-  const sorted = [...bets].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-  let yes = 0;
-  let no = 0;
-  const points: PricePoint[] = [];
-  for (const bet of sorted) {
-    if (bet.side === "YES") yes += bet.amount;
-    else no += bet.amount;
-    const total = yes + no;
-    points.push({
-      timestamp: bet.created_at,
-      probability: total > 0 ? Math.round((yes / total) * 100) : 50,
-    });
-  }
-  return points;
-}
 
 // A line through one or two predictions says nothing about a trend.
 const MIN_CHART_POINTS = 3;
