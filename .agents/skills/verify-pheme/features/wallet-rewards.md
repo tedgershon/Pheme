@@ -38,8 +38,8 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/src/lib/eastern-time.ts` (the Eastern clock),
   `frontend/src/app/profile/profile-streaks.tsx`;
   rewards: `frontend/src/app/rewards/`, `frontend/src/features/rewards/`
-  (badge artwork, profile badge slots, the rewards and badge catalog reads and
-  the badge check); leaderboard:
+  (badge artwork, profile badge slots, progress calculations and track cards,
+  the rewards and badge catalog reads and the badge check); leaderboard:
   `frontend/src/app/leaderboard/`, `frontend/src/features/leaderboard/`
   (the points board and its pages, the rank, climber and streak cards, Home
   highlights, period labels and countdown, points rules and ranking reads),
@@ -57,7 +57,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/`: `pnpm exec vitest run src/features/daily-claim/daily-claim.test.ts
   src/features/profile/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
   src/features/streaks/streak-week.test.ts src/lib/__tests__/first-visit-today.test.ts
-  src/features/leaderboard/points-page.test.ts src/features/rewards/badges.test.tsx`.
+  src/features/leaderboard/ src/features/rewards/`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,
   `supabase/tests/points_leaderboard.sql` and `supabase/tests/top_climbers.sql`
   through the migration harness.
