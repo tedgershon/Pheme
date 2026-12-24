@@ -5,7 +5,6 @@ import { ArrowUp, Clock, Crown, Info, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BadgeCircle } from "@/components/badge";
 import { PageNumbers } from "@/components/page-numbers";
 import { SegmentedControl } from "@/components/segmented-control";
 import { TopicMenu } from "@/components/topic-menu";
@@ -13,6 +12,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { PersonAvatar } from "@/features/profile/person-avatar";
 import { primaryName, secondaryName } from "@/features/profile/public-name";
+import { BadgeCircle } from "@/features/rewards/badge";
+import { badgeDefinitionsQuery } from "@/features/rewards/queries";
 import { StreakFlame } from "@/features/streaks/streak-pill";
 import {
   easternDateKey,
@@ -37,7 +38,6 @@ import {
 } from "@/lib/points";
 import { useMe } from "@/lib/query/queries/auth";
 import {
-  badgeDefinitionsQuery,
   climbersLeaderboardQuery,
   myWinStreakQuery,
   pointsLeaderboardQuery,

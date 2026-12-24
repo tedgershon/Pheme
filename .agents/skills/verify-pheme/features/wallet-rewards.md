@@ -37,11 +37,9 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/src/features/streaks/` (flame, pill and the last-seven-days row),
   `frontend/src/lib/eastern-time.ts` (the Eastern clock),
   `frontend/src/app/profile/profile-streaks.tsx`;
-  rewards: `frontend/src/app/rewards/`, `frontend/src/components/badge.tsx`,
-  `frontend/src/components/badge-art.tsx`, `frontend/src/components/badge-icon.tsx`,
-  `frontend/src/components/profile-badges.tsx`,
-  `frontend/src/lib/query/queries/rewards.ts`,
-  `frontend/src/lib/query/mutations/rewards.ts`; leaderboard:
+  rewards: `frontend/src/app/rewards/`, `frontend/src/features/rewards/`
+  (badge artwork, profile badge slots, the rewards and badge catalog reads and
+  the badge check); leaderboard:
   `frontend/src/app/leaderboard/`,
   `frontend/src/components/leaderboard-highlights.tsx`,
   `frontend/src/components/weekly-leaderboard.tsx`, `frontend/src/lib/points.ts`,
@@ -58,7 +56,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/`: `pnpm exec vitest run src/features/daily-claim/daily-claim.test.ts
   src/features/profile/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
   src/features/streaks/streak-week.test.ts src/lib/__tests__/first-visit-today.test.ts
-  src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.
+  src/lib/__tests__/points-page.test.ts src/features/rewards/badges.test.tsx`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,
   `supabase/tests/points_leaderboard.sql` and `supabase/tests/top_climbers.sql`
   through the migration harness.

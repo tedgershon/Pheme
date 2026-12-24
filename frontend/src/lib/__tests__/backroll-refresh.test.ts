@@ -10,6 +10,7 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { rewardsQuery } from "@/features/rewards/queries";
 import { ApiError } from "../api";
 import { invalidateAfterBackroll } from "../query/invalidators";
 import { queryKeys } from "../query/keys";
@@ -21,7 +22,6 @@ import {
   portfolioQuery,
   transactionsPageQuery,
 } from "../query/queries/portfolio";
-import { rewardsQuery } from "../query/queries/rewards";
 import { GUEST_USER } from "../SessionProvider";
 import type { UserProfile } from "../types";
 

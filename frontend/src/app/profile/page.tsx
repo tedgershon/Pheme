@@ -3,12 +3,12 @@
 import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PositionStakes } from "@/components/position-stakes";
-import { ProfileBadges } from "@/components/profile-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
 import { PersonAvatar } from "@/features/profile/person-avatar";
 import { IdentityList } from "@/features/profile/profile-identity";
 import { primaryName } from "@/features/profile/public-name";
+import { ProfileBadges } from "@/features/rewards/profile-badges";
 import { isOpenPosition } from "@/lib/portfolio-positions";
 import { useMe } from "@/lib/query/queries/auth";
 import { usePositions } from "@/lib/use-positions";

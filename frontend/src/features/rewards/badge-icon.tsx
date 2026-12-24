@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useId } from "react";
-import { badgeArt, inkFor } from "@/components/badge-art";
+import { badgeArt, inkFor } from "./badge-art";
 
 const TRACK_EMOJIS: Record<string, string> = {
   steel_baron: "🪙",

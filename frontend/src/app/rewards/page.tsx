@@ -11,7 +11,6 @@ import {
   Trophy,
 } from "lucide-react";
 import { useState } from "react";
-import { BadgeIcon, badgeEmoji } from "@/components/badge-icon";
 import {
   Card,
   CardContent,
@@ -22,8 +21,9 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
 import { useBadgeProfileUpdate } from "@/features/profile/mutations";
+import { BadgeIcon, badgeEmoji } from "@/features/rewards/badge-icon";
+import { rewardsQuery } from "@/features/rewards/queries";
 import { useMe } from "@/lib/query/queries/auth";
-import { rewardsQuery } from "@/lib/query/queries/rewards";
 import type { EquippedBadgesMap, TrackProgress } from "@/lib/types";
 
 function normalizeEquippedBadges(
