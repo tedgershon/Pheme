@@ -14,7 +14,10 @@
 // (private.market_slug_reserved).
 
 import { CATEGORIES } from "@/features/market-topics/taxonomy";
-import { type MarketSort, marketSortFromParam } from "@/lib/market-sort";
+import {
+  type MarketSort,
+  marketSortFromParam,
+} from "@/features/markets/market-sort";
 import type { RankingPeriod } from "@/lib/types";
 
 /** Lowercase, hyphenated path segment for a topic: "Greek Life" -> "greek-life". */

@@ -10,8 +10,8 @@ import {
 import { FilterPopover } from "@/components/filter-popover";
 import { MARKET_SORT_ICONS, SortIcon } from "@/components/sort-icon";
 import { IconTooltip } from "@/components/ui/tooltip";
-import type { MarketSort } from "@/lib/market-sort";
 import { cn } from "@/lib/utils";
+import type { MarketSort } from "./market-sort";
 
 const SORTS: Record<MarketSort, { label: string; order: string }> = {
   "pool-high": { label: "Size", order: "largest pool first" },

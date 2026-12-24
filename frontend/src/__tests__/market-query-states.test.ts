@@ -8,6 +8,11 @@ import HomePage from "@/app/page";
 import PortfolioPage from "@/app/portfolio/page";
 import { ResolutionCard } from "@/components/resolution-card";
 import {
+  hotMarketsQuery,
+  marketQuery,
+  marketsQuery,
+} from "@/features/markets/queries";
+import {
   portfolioQuery,
   transactionsPageQuery,
 } from "@/features/portfolio/queries";
@@ -22,9 +27,6 @@ import {
   disputeQuery,
   disputeSubmissionsQuery,
   disputeVoteTallyQuery,
-  hotMarketsQuery,
-  marketQuery,
-  marketsQuery,
 } from "@/lib/query/queries/markets";
 import type { Bet, Market } from "@/lib/types";
 
@@ -55,14 +57,14 @@ vi.mock("@/lib/SessionProvider", () => ({
   useSession: () => ({ isDemo: false }),
 }));
 
-vi.mock("@/components/hottest-market", () => ({
+vi.mock("@/features/markets/hottest-market", () => ({
   FeaturedMarket: ({ market }: { market: Market }) =>
     createElement("h2", null, `Featured: ${market.title}`),
   FeaturedMarketSkeleton: () =>
     createElement("p", null, "Loading featured market"),
 }));
 
-vi.mock("@/components/market-card", () => ({
+vi.mock("@/features/markets/market-card", () => ({
   MarketCard: ({ market }: { market: Market }) =>
     createElement("p", null, market.title),
 }));

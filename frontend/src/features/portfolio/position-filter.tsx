@@ -11,6 +11,12 @@ import {
 import { MARKET_SORT_ICONS } from "@/components/sort-icon";
 import { CATEGORIES } from "@/features/market-topics/taxonomy";
 import {
+  MARKET_SORT_LABELS,
+  MARKET_SORTS,
+  type MarketSort,
+  marketSortFromParam,
+} from "@/features/markets/market-sort";
+import {
   DEFAULT_POSITION_FILTERS,
   type PositionFilters,
   type PositionStatus,
@@ -18,12 +24,6 @@ import {
   positionsPath,
   pushFilterPath,
 } from "@/lib/filter-paths";
-import {
-  MARKET_SORT_LABELS,
-  MARKET_SORTS,
-  type MarketSort,
-  marketSortFromParam,
-} from "@/lib/market-sort";
 
 const CATEGORY_OPTIONS = ["All", ...CATEGORIES].map((category) => ({
   value: category,

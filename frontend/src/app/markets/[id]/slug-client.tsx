@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { marketIdForSlugQuery } from "@/lib/query/queries/markets";
+import { marketIdForSlugQuery } from "@/features/markets/queries";
 import MarketDetailClient, {
   MarketLoading,
   MarketUnavailable,

@@ -1,7 +1,7 @@
-import { getOptionColor } from "@/components/probability-chart";
 import type { Market } from "@/lib/types";
-import { getMarketPool, getMarketProbability } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { getMarketPool, getMarketProbability } from "./market-model";
+import { getOptionColor } from "./probability-chart";
 
 export interface Outcome {
   key: string;

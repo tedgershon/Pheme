@@ -1,5 +1,5 @@
+import { sortByMarket } from "@/features/markets/market-sort";
 import type { PositionFilters } from "@/lib/filter-paths";
-import { sortByMarket } from "@/lib/market-sort";
 import type { Bet, BetSide, MarketStatus, PositionMarket } from "@/lib/types";
 
 interface PositionStake {

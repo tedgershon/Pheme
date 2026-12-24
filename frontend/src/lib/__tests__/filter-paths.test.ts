@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORIES } from "@/features/market-topics/taxonomy";
 import {
+  MARKET_SORTS,
+  marketSortFromParam,
+} from "@/features/markets/market-sort";
+import {
   BOARD_PERIODS,
   type BoardPeriod,
   DEFAULT_POSITION_FILTERS,
@@ -16,7 +20,6 @@ import {
   topicSlug,
   unfilteredPath,
 } from "../filter-paths";
-import { MARKET_SORTS, marketSortFromParam } from "../market-sort";
 
 // The expected slugs. A new category needs a row here.
 const SLUGS: Record<string, string> = {

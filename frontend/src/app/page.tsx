@@ -1,6 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { hotMarketsQuery, marketsQuery } from "@/features/markets/queries";
 import { getQueryClient } from "@/lib/query/client";
-import { hotMarketsQuery, marketsQuery } from "@/lib/query/queries/markets";
 import HomeClient from "./home-client";
 
 // Prefetch the shared market list so / and /markets can reuse the same

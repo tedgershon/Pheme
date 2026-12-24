@@ -31,14 +31,10 @@ by `admin`, so the `user` fixture is not its creator.
   `frontend/src/app/markets/`, `frontend/src/components/bet-form.tsx`,
   `frontend/src/lib/query/mutations/bets.ts`, `frontend/src/lib/query/optimistic.ts` (who owns each optimistic change when mutations overlap),
   `frontend/src/lib/query/mutations/markets.ts`,
-  `frontend/src/lib/query/queries/markets.ts`; browsing:
-  `frontend/src/components/hottest-market.tsx`,
-  `frontend/src/components/market-card.tsx`,
-  `frontend/src/components/market-outcomes.tsx`,
-  `frontend/src/components/probability-chart.tsx`,
-  `frontend/src/components/close-countdown.tsx`,
-  `frontend/src/components/fire-icon.tsx`,
-  `frontend/src/components/trending-markets.tsx`,
+  `frontend/src/lib/query/queries/markets.ts` (bet history); browsing:
+  `frontend/src/features/markets/` (cards, charts, the Trending and Newest
+  panels, sections, sort, market reads and the pool model),
+  `frontend/src/components/sort-icon.tsx`,
   `frontend/src/lib/market-paths.ts`, `frontend/src/lib/filter-paths.ts`;
   topics: `frontend/src/features/market-topics/`, `frontend/src/lib/constants.ts`;
   proposals: `frontend/src/lib/market-form.ts`,
@@ -55,7 +51,7 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_market_privacy.py tests/test_market_limit_parity.py
   tests/test_trending_markets.py tests/test_bet_error_reasons.py
   tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
-  src/features/market-topics/
+  src/features/markets/ src/features/market-topics/
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts src/lib/__tests__/overlapping-writes.test.ts`.
 - **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,

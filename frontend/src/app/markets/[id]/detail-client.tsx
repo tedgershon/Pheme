@@ -18,18 +18,23 @@ import {
   DisputeConcernForm,
   PublicDisputeSubmissions,
 } from "@/components/dispute-concern-form";
-import {
-  buildMultiOptionPriceHistory,
-  getOptionColor,
-  MultiProbabilityChart,
-  ProbabilityChart,
-} from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
+import {
+  getMarketProbability,
+  isMarketOpen,
+} from "@/features/markets/market-model";
+import {
+  buildMultiOptionPriceHistory,
+  getOptionColor,
+  MultiProbabilityChart,
+  ProbabilityChart,
+} from "@/features/markets/probability-chart";
+import { marketQuery } from "@/features/markets/queries";
 import { ApiError, parseApiError } from "@/lib/api";
 import {
   type BackrollRecord,
@@ -53,7 +58,6 @@ import {
   communityVoteTallyQuery,
   disputeQuery,
   disputeSubmissionsQuery,
-  marketQuery,
 } from "@/lib/query/queries/markets";
 import {
   DEADLINE_LABEL,
@@ -62,7 +66,6 @@ import {
 } from "@/lib/resolution-stage";
 import { useSession } from "@/lib/SessionProvider";
 import type { Bet, BetSide, MarketOption, PricePoint } from "@/lib/types";
-import { getMarketProbability, isMarketOpen } from "@/lib/types";
 import { useDisputeVoting } from "@/lib/use-dispute-voting";
 import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
 import { cn } from "@/lib/utils";

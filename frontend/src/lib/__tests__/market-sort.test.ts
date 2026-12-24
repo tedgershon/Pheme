@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  filterPositions,
-  summarizePositions,
-  unsettledPositions,
-} from "@/features/portfolio/portfolio-positions";
-import {
   MARKET_SORTS,
   type MarketSort,
   type SortableMarket,
   sortMarkets,
-} from "../market-sort";
+} from "@/features/markets/market-sort";
+import {
+  filterPositions,
+  summarizePositions,
+  unsettledPositions,
+} from "@/features/portfolio/portfolio-positions";
 import type { Bet, MarketStatus, PositionMarket } from "../types";
 
 function market(

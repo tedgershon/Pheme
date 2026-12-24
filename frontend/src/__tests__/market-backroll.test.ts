@@ -3,12 +3,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import MarketDetail from "@/app/markets/[id]/detail-client";
+import { marketQuery } from "@/features/markets/queries";
 import {
   backrollSummary,
   marketBackroll,
   responseBackroll,
 } from "@/lib/backroll";
-import { marketQuery } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
 
 vi.mock("@/lib/query/queries/auth", () => ({
