@@ -40,8 +40,8 @@ Preconditions: baseline from the [index](README.md).
   (`UserProfile` is the `GET /auth/me` snapshot, `ProfileSaveResult` what a
   profile save returns, `ProfileUpdateResult` the `PATCH` result with the
   photo it replaced and the current avatar revision); role preview:
-  `frontend/src/features/role-preview/` (bar, toggle and the role projection
-  `useMe` applies); navigation:
+  `frontend/src/features/role-preview/` (bar, toggle and the role projection),
+  `frontend/src/lib/query/queries/auth.ts` (`useMe` applies it); navigation:
   `frontend/src/features/navigation/` (navbar, its menu, the account menu and
   the page links);
   user directory: `frontend/src/lib/query/queries/admin.ts`,
