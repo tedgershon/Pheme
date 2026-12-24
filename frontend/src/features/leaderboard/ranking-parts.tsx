@@ -26,7 +26,6 @@ export function useBadgeLookup(entries: readonly RankedProfile[] | undefined) {
     );
 }
 
-/** The badges after a name in a list row. */
 export function NameBadges({ badges }: { badges: BadgeDefinition[] }) {
   return badges.map((badge) => (
     <BadgeCircle key={badge.id} badge={badge} size={20} />

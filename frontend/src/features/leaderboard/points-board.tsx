@@ -12,7 +12,6 @@ import { formatPoints, pointsPage, pointsTone, rankedCount } from "./points";
 import { CARD, NameBadges, useBadgeLookup } from "./ranking-parts";
 import { formatCountdown, msUntilReset, podiumTitle } from "./ranking-period";
 
-/** Minute-by-minute countdown to the period reset. */
 function useResetCountdown(period: BoardPeriod) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
