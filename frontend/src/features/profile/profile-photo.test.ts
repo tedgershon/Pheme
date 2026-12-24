@@ -4,25 +4,25 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type updateProfile } from "../api";
+import { ApiError, type updateProfile } from "@/lib/api";
+import { resetAfterSessionChange } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
+import { cacheWriteSession } from "@/lib/query/optimistic";
+import { meQuery } from "@/lib/query/queries/auth";
+import { GUEST_USER } from "@/lib/SessionProvider";
+import type { UserProfile } from "@/lib/types";
+import { updateProfileOptions } from "./mutations";
 import {
   type PhotoChange,
   type PhotoStore,
   photoCleanupQueue,
   saveProfileWithPhoto,
-} from "../profile-photo";
-import { resetAfterSessionChange } from "../query/invalidators";
-import { queryKeys } from "../query/keys";
-import { updateProfileOptions } from "../query/mutations/auth";
-import { cacheWriteSession } from "../query/optimistic";
-import { meQuery } from "../query/queries/auth";
-import { GUEST_USER } from "../SessionProvider";
-import type { UserProfile } from "../types";
+} from "./profile-photo";
 
 const api = vi.hoisted(() => ({ updateProfile: vi.fn(), getMe: vi.fn() }));
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api")>()),
+  ...(await importOriginal<typeof import("@/lib/api")>()),
   ...api,
 }));
 

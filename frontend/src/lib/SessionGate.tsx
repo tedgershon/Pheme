@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { UsernameSetup } from "@/components/username-setup";
+import { UsernameSetup } from "@/features/profile/username-setup";
 import { meQuery, ProfileContext } from "./query/queries/auth";
 import { GUEST_USER, useSession } from "./SessionProvider";
 import { isSignInPath } from "./sign-in-redirect";

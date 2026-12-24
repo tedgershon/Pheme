@@ -3,32 +3,23 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { PersonAvatar } from "@/components/person-avatar";
-import { AndrewIdField } from "@/components/profile-identity";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
+import { useUpdateProfile } from "@/features/profile/mutations";
+import { PersonAvatar } from "@/features/profile/person-avatar";
+import { AndrewIdField } from "@/features/profile/profile-identity";
 import {
   DisplayNameField,
   MAX_DISPLAY_NAME_LENGTH,
   UsernameField,
-} from "@/components/profile-name-fields";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
-import {
-  avatarStore,
-  getMe,
-  MAX_PROFILE_AVATAR_BYTES,
-  parseApiError,
-} from "@/lib/api";
+} from "@/features/profile/profile-name-fields";
 import {
   type PhotoChange,
   photoCleanupQueue,
   saveProfileWithPhoto,
-} from "@/lib/profile-photo";
-import { primaryName } from "@/lib/public-name";
-import { useUpdateProfile } from "@/lib/query/mutations/auth";
-import { cacheWriteSession } from "@/lib/query/optimistic";
-import { useMe } from "@/lib/query/queries/auth";
-import { useSession } from "@/lib/SessionProvider";
+} from "@/features/profile/profile-photo";
+import { primaryName } from "@/features/profile/public-name";
 import {
   DISPLAY_NAME_TOO_LONG,
   isDisplayNameRuleMessage,
@@ -36,7 +27,16 @@ import {
   normalizeDisplayName,
   normalizeUsername,
   usernameError,
-} from "@/lib/username";
+} from "@/features/profile/username";
+import {
+  avatarStore,
+  getMe,
+  MAX_PROFILE_AVATAR_BYTES,
+  parseApiError,
+} from "@/lib/api";
+import { cacheWriteSession } from "@/lib/query/optimistic";
+import { useMe } from "@/lib/query/queries/auth";
+import { useSession } from "@/lib/SessionProvider";
 import { cn } from "@/lib/utils";
 
 export default function EditProfilePage() {

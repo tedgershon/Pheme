@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
-import { useBadgeProfileUpdate } from "@/lib/query/mutations/auth";
+import { useBadgeProfileUpdate } from "@/features/profile/mutations";
 import { useMe } from "@/lib/query/queries/auth";
 import { rewardsQuery } from "@/lib/query/queries/rewards";
 import type { EquippedBadgesMap, TrackProgress } from "@/lib/types";

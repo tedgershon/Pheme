@@ -2,9 +2,9 @@
 
 import { X } from "lucide-react";
 import { useState } from "react";
-import { StreakPill } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button } from "@/components/ui/button";
+import { StreakPill } from "@/features/streaks/streak-pill";
 import { useMe } from "@/lib/query/queries/auth";
 import { useUiStore } from "@/lib/stores/uiStore";
 import { DAILY_CLAIM_FULL } from "./daily-claim";

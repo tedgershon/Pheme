@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { RolePreview } from "../role-preview";
+import type { RolePreview } from "@/features/role-preview/role-preview";
 
 // purely client-owned UI state, never mirrors server data
 interface UiState {

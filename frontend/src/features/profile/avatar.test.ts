@@ -11,9 +11,9 @@ const bucket = vi.hoisted(() => ({
 }));
 const from = vi.hoisted(() => vi.fn(() => bucket));
 
-vi.mock("../supabase", () => ({ supabase: { storage: { from } } }));
+vi.mock("@/lib/supabase", () => ({ supabase: { storage: { from } } }));
 
-import { avatarStore } from "../api";
+import { avatarStore } from "@/lib/api";
 
 const USER = "10000000-0000-0000-0000-000000000002";
 

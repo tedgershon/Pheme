@@ -2,23 +2,20 @@
 
 import { type FormEvent, useState } from "react";
 import { PhemeMark } from "@/components/pheme-logo";
-import {
-  DisplayNameField,
-  UsernameField,
-} from "@/components/profile-name-fields";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { parseApiError } from "@/lib/api";
-import { useCompleteProfileSetup } from "@/lib/query/mutations/auth";
 import { useSession } from "@/lib/SessionProvider";
 import type { UserProfile } from "@/lib/types";
+import { useCompleteProfileSetup } from "./mutations";
+import { DisplayNameField, UsernameField } from "./profile-name-fields";
 import {
   isDisplayNameRuleMessage,
   isUsernameRuleMessage,
   normalizeDisplayName,
   normalizeUsername,
   usernameError,
-} from "@/lib/username";
+} from "./username";
 
 /**
  * First sign-in: a new user confirms the suggested username, or picks

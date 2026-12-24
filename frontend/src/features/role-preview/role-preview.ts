@@ -1,4 +1,4 @@
-import type { UserProfile } from "./types";
+import type { UserProfile } from "@/lib/types";
 
 // Admin role preview (docs/AUTHZ_MATRIX.md section 2). Presentation only:
 // the preview changes what the UI renders and nothing else. The API, the

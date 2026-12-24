@@ -7,12 +7,19 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BadgeCircle } from "@/components/badge";
 import { PageNumbers } from "@/components/page-numbers";
-import { PersonAvatar } from "@/components/person-avatar";
 import { SegmentedControl } from "@/components/segmented-control";
-import { StreakFlame } from "@/components/streak-pill";
 import { TopicMenu } from "@/components/topic-menu";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { PersonAvatar } from "@/features/profile/person-avatar";
+import { primaryName, secondaryName } from "@/features/profile/public-name";
+import { StreakFlame } from "@/features/streaks/streak-pill";
+import {
+  easternDateKey,
+  easternWeekLabel,
+  formatCountdown,
+  msUntilReset,
+} from "@/lib/eastern-time";
 import {
   BOARD_PERIODS,
   type BoardPeriod,
@@ -28,7 +35,6 @@ import {
   pointsTone,
   rankedCount,
 } from "@/lib/points";
-import { primaryName, secondaryName } from "@/lib/public-name";
 import { useMe } from "@/lib/query/queries/auth";
 import {
   badgeDefinitionsQuery,
@@ -40,12 +46,6 @@ import {
 import { portfolioQuery } from "@/lib/query/queries/portfolio";
 import { useSession } from "@/lib/SessionProvider";
 import { SIGN_IN_PATH } from "@/lib/sign-in-redirect";
-import {
-  easternDateKey,
-  easternWeekLabel,
-  formatCountdown,
-  msUntilReset,
-} from "@/lib/streak";
 import type {
   BadgeDefinition,
   ClimberPeriod,

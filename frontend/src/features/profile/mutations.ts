@@ -5,21 +5,21 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type {
-  CreateProfileRequest,
-  ProfileSaveResult,
-  ProfileUpdateResult,
-  UserProfile,
-} from "@/lib/types";
-import { invalidateAfterProfileUpdate } from "../invalidators";
-import { queryKeys } from "../keys";
+import { invalidateAfterProfileUpdate } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
 import {
   beginCacheWrite,
   type CacheWrite,
   cacheWriteSession,
   sendInOrder,
   sessionChanged,
-} from "../optimistic";
+} from "@/lib/query/optimistic";
+import type {
+  CreateProfileRequest,
+  ProfileSaveResult,
+  ProfileUpdateResult,
+  UserProfile,
+} from "@/lib/types";
 
 type AccountWrite = { me: CacheWrite<UserProfile> };
 type ProfileWrite = AccountWrite & { ownsSession: () => boolean };

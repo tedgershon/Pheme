@@ -6,15 +6,15 @@ import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { StreakFlame } from "@/components/streak-pill";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { StreakFlame } from "@/features/streaks/streak-pill";
+import { streakWeek } from "@/features/streaks/streak-week";
 import { parseApiError } from "@/lib/api";
 import { queryKeys } from "@/lib/query/keys";
 import { useMe } from "@/lib/query/queries/auth";
 import { useUiStore } from "@/lib/stores/uiStore";
-import { streakWeek } from "@/lib/streak";
 import { useFirstVisitToday } from "@/lib/use-first-visit-today";
 import { cn } from "@/lib/utils";
 import {

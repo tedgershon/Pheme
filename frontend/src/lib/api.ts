@@ -1,8 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import type { Session } from "@supabase/supabase-js";
 import type { ContactRequest } from "@/features/contact/contact";
+import type { PhotoStore, StoredPhoto } from "@/features/profile/profile-photo";
 import { isRejectedSession } from "./auth-errors";
-import type { PhotoStore, StoredPhoto } from "./profile-photo";
 import { sessionChanged } from "./query/optimistic";
 import { SESSION_EXPIRED, signInPath } from "./sign-in-redirect";
 import { supabase } from "./supabase";

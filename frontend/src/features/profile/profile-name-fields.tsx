@@ -1,12 +1,12 @@
 import { type ChangeEvent, useId } from "react";
+import { cn } from "@/lib/utils";
 import {
   DISPLAY_NAME_MAX_LENGTH,
   filterDisplayNameInput,
   filterUsernameInput,
   normalizeUsername,
   USERNAME_MAX_LENGTH,
-} from "@/lib/username";
-import { cn } from "@/lib/utils";
+} from "./username";
 
 export const MAX_DISPLAY_NAME_LENGTH = DISPLAY_NAME_MAX_LENGTH;
 

@@ -1,13 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetAfterSessionChange } from "../query/invalidators";
-import { queryKeys } from "../query/keys";
-import { applyRolePreview } from "../role-preview";
-import { GUEST_USER } from "../SessionProvider";
-import { useUiStore } from "../stores/uiStore";
-import type { UserProfile } from "../types";
+import { resetAfterSessionChange } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
+import { GUEST_USER } from "@/lib/SessionProvider";
+import { useUiStore } from "@/lib/stores/uiStore";
+import type { UserProfile } from "@/lib/types";
+import { applyRolePreview } from "./role-preview";
 
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
 const PROFILE: UserProfile = {
   ...GUEST_USER,
