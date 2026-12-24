@@ -51,7 +51,8 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_trending_markets.py tests/test_bet_error_reasons.py
   tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
   src/features/markets/ src/features/market-topics/ src/features/market-proposals/
-  src/lib/__tests__/market-paths.test.ts
+  src/__tests__/filter-routes.test.tsx src/__tests__/market-slug-page.test.tsx
+  src/__tests__/market-query-states.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts src/lib/__tests__/overlapping-writes.test.ts`.
 - **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,
   `supabase/tests/market_privacy.sql`, `supabase/tests/market_slugs.sql` and
@@ -59,6 +60,7 @@ by `admin`, so the `user` fixture is not its creator.
 - **Browser.** `pnpm e2e e2e/betting/ e2e/error-toasts/bets.spec.ts
   e2e/market-paths/ e2e/filter-paths/markets.spec.ts
   e2e/section-filters/markets.spec.ts e2e/trending/ e2e/market-guidelines/
+  e2e/controls/market-categories.spec.ts e2e/error-toasts/validation.spec.ts
   e2e/controls/market-detail.spec.ts e2e/close-time/`.
 - **Observable result.** `e2e/betting/place-bet.spec.ts`: after a 25-coin YES
   bet the page shows `Placed 25 on YES!`, the navbar link is named
