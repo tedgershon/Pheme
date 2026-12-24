@@ -21,7 +21,10 @@ export function useMarketResolution(
           disputeDetails?.voting_deadline ?? market.voting_ends_at,
       })
     : null;
-  const countdown = useResolutionCountdown(stage?.deadline, {
+  // Wake the detail page at close_at even if the server still reports "open".
+  const deadline =
+    market?.status === "open" ? market.close_at : stage?.deadline;
+  const countdown = useResolutionCountdown(deadline, {
     showSeconds: stage?.kind === "community",
     // A server-prefetched market carries this timestamp through hydration.
     initialNow: marketUpdatedAt,

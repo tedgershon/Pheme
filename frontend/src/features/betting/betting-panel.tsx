@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { getMarketProbability } from "@/features/markets/market-model";
+import {
+  getMarketProbability,
+  isMarketOpen,
+} from "@/features/markets/market-model";
 import { parseApiError } from "@/lib/api";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
@@ -41,6 +44,7 @@ export function BettingPanel({
   async function handleBet(side: BetSide) {
     onError(null);
     onSuccess(null);
+    if (!isMarketOpen(market)) return;
     const amount = validateAmount();
     if (amount === null) return;
     try {

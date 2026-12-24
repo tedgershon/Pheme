@@ -207,6 +207,28 @@ describeControl("6a", "Place Bet (binary YES/NO)", () => {
   );
 });
 
+test("betting closes at the deadline while the market stays open on screen", async ({
+  page,
+  signInAs,
+  seedMarket,
+}) => {
+  const now = new Date();
+  const market = await seedMarket({
+    status: "open",
+    creatorRole: "admin",
+    close_at: new Date(now.getTime() + 600_000).toISOString(),
+  });
+  await page.clock.install({ time: now });
+  await openAs(page, signInAs, "user", market, NOTES.balance);
+  const amount = page.getByLabel("Bet amount");
+  await amount.fill("10");
+
+  await page.clock.fastForward("10:00");
+
+  await expect(page.getByText(NOTES.closed)).toBeVisible();
+  await expect(amount).toHaveCount(0);
+});
+
 describeControl("6a", "Place Bet (multichoice)", () => {
   controlCases(
     (["anon", "user", "admin", "super_admin"] as const).map((viewer) => ({
