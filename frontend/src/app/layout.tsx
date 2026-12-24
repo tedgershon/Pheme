@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Navbar } from "@/components/navbar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DailyClaimBanner } from "@/features/daily-claim/daily-claim-banner";
 import { DailyClaimModal } from "@/features/daily-claim/daily-claim-modal";
+import { Navbar } from "@/features/navigation/navbar";
 import { RolePreviewBar } from "@/features/role-preview/role-preview-bar";
 import { isRejectedSession } from "@/lib/auth-errors";
 import { QueryProvider } from "@/lib/query/QueryProvider";

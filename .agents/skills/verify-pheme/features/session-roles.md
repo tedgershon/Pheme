@@ -42,8 +42,8 @@ Preconditions: baseline from the [index](README.md).
   photo it replaced and the current avatar revision); role preview:
   `frontend/src/features/role-preview/` (bar, toggle and the role projection
   `useMe` applies); navigation:
-  `frontend/src/components/navbar.tsx`, `frontend/src/components/navbar-menu.tsx`,
-  `frontend/src/components/user-menu.tsx`, `frontend/src/lib/nav-links.ts`;
+  `frontend/src/features/navigation/` (navbar, its menu, the account menu and
+  the page links);
   user directory: `frontend/src/lib/query/queries/admin.ts`,
   `frontend/src/lib/query/mutations/admin.ts`; `backend/dependencies.py`
   (`get_current_user` and each route's database identity),

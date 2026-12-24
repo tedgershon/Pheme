@@ -3,19 +3,19 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NavbarMenu } from "@/components/navbar-menu";
 import { PhemeMark } from "@/components/pheme-logo";
 import { TartanCoin } from "@/components/tartan-coin";
 import { IconTooltip } from "@/components/ui/tooltip";
-import { UserMenu } from "@/components/user-menu";
 import { NotificationsMenu } from "@/features/notifications/notifications-menu";
 import { RolePreviewToggle } from "@/features/role-preview/role-preview-toggle";
 import { StreakPill } from "@/features/streaks/streak-pill";
-import { isActiveNavLink, NAV_LINKS } from "@/lib/nav-links";
 import { useMe } from "@/lib/query/queries/auth";
 import { useSession } from "@/lib/SessionProvider";
 import { useFirstVisitToday } from "@/lib/use-first-visit-today";
 import { cn } from "@/lib/utils";
+import { isActiveNavLink, NAV_LINKS } from "./nav-links";
+import { NavbarMenu } from "./navbar-menu";
+import { UserMenu } from "./user-menu";
 
 /**
  * The signed-in account's visit streak, coin balance and (admins) View as

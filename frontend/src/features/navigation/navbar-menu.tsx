@@ -12,9 +12,9 @@ import {
 } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { IconTooltip } from "@/components/ui/tooltip";
-import { isActiveNavLink, NAV_LINKS } from "@/lib/nav-links";
 import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
+import { isActiveNavLink, NAV_LINKS } from "./nav-links";
 
 /**
  * The navbar's menu below `lg`: a button that opens a panel under the
