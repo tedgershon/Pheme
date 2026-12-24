@@ -34,7 +34,9 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   writes a claim, wallet or streak field into the cached account),
   `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`
   (`UserProfile`, the `GET /auth/me` snapshot); streaks:
-  `frontend/src/components/streak-pill.tsx`, `frontend/src/lib/streak.ts`;
+  `frontend/src/features/streaks/` (flame, pill and the last-seven-days row),
+  `frontend/src/lib/streak.ts` (the Eastern clock),
+  `frontend/src/app/profile/profile-streaks.tsx`;
   rewards: `frontend/src/app/rewards/`, `frontend/src/components/badge.tsx`,
   `frontend/src/components/badge-art.tsx`, `frontend/src/components/badge-icon.tsx`,
   `frontend/src/components/profile-badges.tsx`,

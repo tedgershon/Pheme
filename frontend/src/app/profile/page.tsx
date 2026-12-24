@@ -4,7 +4,6 @@ import { Pencil, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PositionStakes } from "@/components/position-stakes";
 import { ProfileBadges } from "@/components/profile-badges";
-import { ProfileStreaks } from "@/components/profile-streaks";
 import { TartanCoin } from "@/components/tartan-coin";
 import { buttonVariants } from "@/components/ui/button";
 import { PersonAvatar } from "@/features/profile/person-avatar";
@@ -13,6 +12,7 @@ import { primaryName } from "@/features/profile/public-name";
 import { isOpenPosition } from "@/lib/portfolio-positions";
 import { useMe } from "@/lib/query/queries/auth";
 import { usePositions } from "@/lib/use-positions";
+import { ProfileStreaks } from "./profile-streaks";
 
 function ProfilePortfolio() {
   const { user } = useMe();
