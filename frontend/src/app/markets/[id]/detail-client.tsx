@@ -9,7 +9,10 @@ import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BettingPanel } from "@/features/betting/betting-panel";
-import { buildPriceHistory } from "@/features/betting/price-history";
+import {
+  buildMultiOptionPriceHistory,
+  buildPriceHistory,
+} from "@/features/betting/price-history";
 import { betsForMarketQuery } from "@/features/betting/queries";
 import { RecentActivity } from "@/features/betting/recent-activity";
 import { BackrollPanel } from "@/features/market-backroll/backroll-panel";
@@ -19,14 +22,16 @@ import {
   isMarketOpen,
 } from "@/features/markets/market-model";
 import {
-  buildMultiOptionPriceHistory,
   getOptionColor,
   MultiProbabilityChart,
   ProbabilityChart,
 } from "@/features/markets/probability-chart";
 import { marketQuery } from "@/features/markets/queries";
 import { ResolutionControls } from "@/features/resolution/resolution-controls";
-import { DEADLINE_LABEL } from "@/features/resolution/resolution-stage";
+import {
+  DEADLINE_LABEL,
+  getVoterRewardPool,
+} from "@/features/resolution/resolution-stage";
 import { useMarketResolution } from "@/features/resolution/use-market-resolution";
 import { ApiError } from "@/lib/api";
 import { marketPath } from "@/lib/market-paths";
@@ -139,7 +144,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const total = market.yes_pool_total + market.no_pool_total;
   const chartData = buildPriceHistory(marketBets ?? []);
   const isOpen = isMarketOpen(market);
-  const voterRewardPool = Math.round(total * 0.04);
+  const voterRewardPool = getVoterRewardPool(market);
 
   function toggleChartOption(optId: string) {
     setVisibleOptionIds((prev) =>

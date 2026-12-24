@@ -16,6 +16,7 @@ import { useCastCommunityVote, useCastDisputeVote } from "./mutations";
 import { communityVoteTallyQuery } from "./queries";
 import {
   DEADLINE_LABEL,
+  getVoterRewardPool,
   isProposer,
   resolutionStage,
 } from "./resolution-stage";
@@ -64,8 +65,7 @@ export function ResolutionCard({
   const [error, setError] = useState<string | null>(null);
 
   const isCreator = userId === market.creator_id;
-  const totalPool = market.yes_pool_total + market.no_pool_total;
-  const rewardPool = Math.round(totalPool * 0.04);
+  const rewardPool = getVoterRewardPool(market);
 
   async function handleVote(side: "YES" | "NO") {
     setError(null);
