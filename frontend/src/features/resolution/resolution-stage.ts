@@ -87,6 +87,12 @@ export function resolutionStage(market: StageFields): ResolutionStage | null {
   }
 }
 
+export function getVoterRewardPool(
+  market: Pick<Market, "yes_pool_total" | "no_pool_total">,
+): number {
+  return Math.round((market.yes_pool_total + market.no_pool_total) * 0.04);
+}
+
 /** What the deadline of each stage means, for a countdown label. */
 export const DEADLINE_LABEL: Record<ResolutionStageKind, string> = {
   awaiting_decision: "",

@@ -8,12 +8,12 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { buildPriceHistory } from "@/features/betting/price-history";
+import { betsForMarketQuery } from "@/features/betting/queries";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import { marketPath } from "@/lib/market-paths";
-import { betsForMarketQuery } from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { buildPriceHistory } from "./hottest-market";
 import { MarketStatusBadge } from "./market-card";
 import {
   getMarketPool,

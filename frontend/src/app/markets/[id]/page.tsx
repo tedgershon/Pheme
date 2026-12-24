@@ -1,5 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { permanentRedirect, redirect } from "next/navigation";
+import { betsForMarketQuery } from "@/features/betting/queries";
 import { marketIdForSlugQuery, marketQuery } from "@/features/markets/queries";
 import {
   ALL_TOPICS_SEGMENT,
@@ -8,7 +9,6 @@ import {
 } from "@/lib/filter-paths";
 import { isMarketId, marketPath } from "@/lib/market-paths";
 import { getQueryClient } from "@/lib/query/client";
-import { betsForMarketQuery } from "@/lib/query/queries/markets";
 import { MarketsView } from "../markets-view";
 import MarketDetailClient from "./detail-client";
 import MarketSlugClient from "./slug-client";

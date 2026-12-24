@@ -1,24 +1,13 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import { queryKeys } from "../keys";
-import { STALE } from "../staleTimes";
+import { queryKeys } from "@/lib/query/keys";
+import { STALE } from "@/lib/query/staleTimes";
 
 export const resolutionMarketsQuery = () =>
   queryOptions({
     queryKey: queryKeys.markets.resolutions,
     queryFn: ({ signal }) => api.listResolutionMarkets({ signal }),
     staleTime: STALE.MARKETS_LIST,
-  });
-
-export const betsForMarketQuery = (
-  marketId: string,
-  params?: api.ListBetsParams,
-) =>
-  queryOptions({
-    queryKey: queryKeys.bets.forMarket(marketId, params),
-    queryFn: ({ signal }) =>
-      api.listBetsForMarket(marketId, params, { signal }),
-    staleTime: STALE.BETS,
   });
 
 export const disputeQuery = (marketId: string) =>

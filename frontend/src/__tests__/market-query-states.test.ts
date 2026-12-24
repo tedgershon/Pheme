@@ -6,7 +6,7 @@ import HomeClient from "@/app/home-client";
 import MarketDetail from "@/app/markets/[id]/detail-client";
 import HomePage from "@/app/page";
 import PortfolioPage from "@/app/portfolio/page";
-import { ResolutionCard } from "@/components/resolution-card";
+import { betsForMarketQuery } from "@/features/betting/queries";
 import {
   hotMarketsQuery,
   marketQuery,
@@ -20,14 +20,14 @@ import {
   pageWindow,
   TRANSACTIONS_PAGE_SIZE,
 } from "@/features/portfolio/section-pages";
-import { ApiError, getHotMarkets, listMarkets } from "@/lib/api";
 import {
-  betsForMarketQuery,
   disputeEligibilityQuery,
   disputeQuery,
   disputeSubmissionsQuery,
   disputeVoteTallyQuery,
-} from "@/lib/query/queries/markets";
+} from "@/features/resolution/queries";
+import { ResolutionCard } from "@/features/resolution/resolution-card";
+import { ApiError, getHotMarkets, listMarkets } from "@/lib/api";
 import type { Bet, Market } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => ({

@@ -23,6 +23,10 @@ Each read applies the due transitions of the markets it reaches:
   Resolve Markets list first apply every due transition in the database.
   Approve New Markets first denies every pending proposal past its close date.
 
+An already open market page hides the bet form at `close_at` and checks the
+deadline again on submission. The cached status can still read `open` until
+the next API read. The database enforces the cutoff using its own clock.
+
 ## Decision tree
 
 ```mermaid
@@ -78,7 +82,7 @@ Each person submits at most one concern per case.
 
 Home (Pending Resolution), `/resolutions` and the market page read the stage
 from `status` and `proposed_outcome` with `resolutionStage`
-(`frontend/src/lib/resolution-stage.ts`), not from which timestamp is filled.
+(`frontend/src/features/resolution/resolution-stage.ts`), not from which timestamp is filled.
 Closing a market sets `resolution_window_end` in SQL, so a proposal can carry
 that old value beside its later `dispute_deadline`.
 

@@ -4,10 +4,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as api from "@/lib/api";
+import { invalidateAfterBet } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
+import {
+  beginCacheWrite,
+  type CacheWrite,
+  sendInOrder,
+} from "@/lib/query/optimistic";
 import type { Market, PlaceBetResponse, UserProfile } from "@/lib/types";
-import { invalidateAfterBet } from "../invalidators";
-import { queryKeys } from "../keys";
-import { beginCacheWrite, type CacheWrite, sendInOrder } from "../optimistic";
 
 type BetVars = { side: "YES" | "NO"; amount: number };
 

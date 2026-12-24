@@ -1,99 +1,42 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  ExternalLink,
-  Timer,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { BetForm } from "@/components/bet-form";
-import {
-  DisputeConcernForm,
-  PublicDisputeSubmissions,
-} from "@/components/dispute-concern-form";
+import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { TartanCoin } from "@/components/tartan-coin";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
+import { BettingPanel } from "@/features/betting/betting-panel";
+import {
+  buildMultiOptionPriceHistory,
+  buildPriceHistory,
+} from "@/features/betting/price-history";
+import { betsForMarketQuery } from "@/features/betting/queries";
+import { RecentActivity } from "@/features/betting/recent-activity";
+import { BackrollPanel } from "@/features/market-backroll/backroll-panel";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import {
   getMarketProbability,
   isMarketOpen,
 } from "@/features/markets/market-model";
 import {
-  buildMultiOptionPriceHistory,
   getOptionColor,
   MultiProbabilityChart,
   ProbabilityChart,
 } from "@/features/markets/probability-chart";
 import { marketQuery } from "@/features/markets/queries";
-import { ApiError, parseApiError } from "@/lib/api";
-import {
-  type BackrollRecord,
-  backrollSummary,
-  marketBackroll,
-  responseBackroll,
-} from "@/lib/backroll";
-import { marketPath } from "@/lib/market-paths";
-import { useBackrollMarket } from "@/lib/query/mutations/admin";
-import { usePlaceBet } from "@/lib/query/mutations/bets";
-import {
-  useCastCommunityVote,
-  useCastDisputeVote,
-  useDisputeMarket,
-  useResolveMarket,
-  useStartCommunityResolution,
-} from "@/lib/query/mutations/markets";
-import { useMe } from "@/lib/query/queries/auth";
-import {
-  betsForMarketQuery,
-  communityVoteTallyQuery,
-  disputeQuery,
-  disputeSubmissionsQuery,
-} from "@/lib/query/queries/markets";
+import { ResolutionControls } from "@/features/resolution/resolution-controls";
 import {
   DEADLINE_LABEL,
-  isProposer,
-  resolutionStage,
-} from "@/lib/resolution-stage";
-import { useSession } from "@/lib/SessionProvider";
-import type { Bet, BetSide, MarketOption, PricePoint } from "@/lib/types";
-import { useDisputeVoting } from "@/lib/use-dispute-voting";
-import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
+  getVoterRewardPool,
+} from "@/features/resolution/resolution-stage";
+import { useMarketResolution } from "@/features/resolution/use-market-resolution";
+import { ApiError } from "@/lib/api";
+import { marketPath } from "@/lib/market-paths";
+import type { MarketOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-function buildPriceHistory(bets: Bet[]): PricePoint[] {
-  if (bets.length === 0) return [];
-
-  const sorted = [...bets].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-
-  let yes = 0;
-  let no = 0;
-  const points: PricePoint[] = [];
-
-  for (const bet of sorted) {
-    if (bet.side === "YES") yes += bet.amount;
-    else no += bet.amount;
-    const total = yes + no;
-    points.push({
-      timestamp: bet.created_at,
-      probability: total > 0 ? Math.round((yes / total) * 100) : 50,
-    });
-  }
-
-  return points;
-}
 
 function getStatusLabel(status: string): string {
   switch (status) {
@@ -132,14 +75,6 @@ export function MarketUnavailable({ error }: { error: unknown }) {
 }
 
 export default function MarketDetailClient({ id }: { id: string }) {
-  type PendingConfirmationAction =
-    | { kind: "resolve"; outcome: BetSide }
-    | { kind: "community" }
-    | { kind: "backroll" };
-
-  const { user } = useMe();
-  const { isDemo } = useSession();
-
   const {
     data: market,
     dataUpdatedAt: marketUpdatedAt,
@@ -149,61 +84,14 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const { data: marketBets, isPending: betsLoading } = useQuery(
     betsForMarketQuery(id),
   );
-  const { data: disputeDetails, isPending: disputePending } = useQuery({
-    ...disputeQuery(id),
-    enabled: market?.status === "disputed",
-  });
-  const dispute = useDisputeVoting(id, market?.status === "disputed", isDemo);
-  const { data: disputeSubmissions, isPending: submissionsPending } = useQuery({
-    ...disputeSubmissionsQuery(id),
-    enabled: market?.status === "disputed",
-  });
-  // The dispute's own deadline is authoritative once it has loaded.
-  const stage = market
-    ? resolutionStage({
-        ...market,
-        voting_ends_at:
-          disputeDetails?.voting_deadline ?? market.voting_ends_at,
-      })
-    : null;
-  const isCommunityResolutionMode = stage?.kind === "community";
-  const { data: communityTally, isPending: communityTallyPending } = useQuery({
-    ...communityVoteTallyQuery(id),
-    enabled: isCommunityResolutionMode && !!stage?.deadline,
-  });
+  const resolution = useMarketResolution(id, market, marketUpdatedAt);
+  const { votingEndsAt, communityCountdown } = resolution;
 
-  const placeBetMut = usePlaceBet(id);
-  const resolveMut = useResolveMarket();
-  const disputeMut = useDisputeMarket();
-  const castDisputeMut = useCastDisputeVote();
-  const castCommunityMut = useCastCommunityVote();
-  const startCommunityMut = useStartCommunityResolution();
-  const backrollMut = useBackrollMarket();
-
-  const [betAmount, setBetAmount] = useState("");
-  const [betError, setBetError] = useState<string | null>(null);
-  const [betSuccess, setBetSuccess] = useState<string | null>(null);
-  const [disputeExplanation, setDisputeExplanation] = useState("");
-  const [backrollDate, setBackrollDate] = useState("");
-  const [backrollClose, setBackrollClose] = useState(true);
-  // Shown until the refetched market carries the stored record.
-  const [backrollResult, setBackrollResult] = useState<BackrollRecord | null>(
-    null,
-  );
-  const [backrollError, setBackrollError] = useState<string | null>(null);
-  const [communityError, setCommunityError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [chartOptionDropdownOpen, setChartOptionDropdownOpen] = useState(false);
   const [visibleOptionIds, setVisibleOptionIds] = useState<string[]>([]);
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<PendingConfirmationAction | null>(null);
-
-  const userCommunityVote = communityTally?.vote ?? null;
-
-  const countdown = useResolutionCountdown(stage?.deadline, {
-    showSeconds: isCommunityResolutionMode,
-    // A server-prefetched market carries this timestamp through hydration.
-    initialNow: marketUpdatedAt,
-  });
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   // A link by UUID, from before slugs, shows the market's slug path. The
   // server redirects public markets; this covers ones only the viewer can see.
@@ -256,63 +144,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const total = market.yes_pool_total + market.no_pool_total;
   const chartData = buildPriceHistory(marketBets ?? []);
   const isOpen = isMarketOpen(market);
-  const isDisputed = stage?.kind === "disputed";
-  const isMarketCreator = user.id === market.creator_id;
-  const isMarketProposer = isProposer(market, user.id);
-  const hasSubmittedConcern = disputeSubmissions?.has_submitted ?? false;
-  const votingEndsAt =
-    stage?.kind === "disputed" && stage.deadline && countdown
-      ? new Date(stage.deadline)
-      : null;
-  const votingClosed = isDisputed && countdown?.expired;
-  // stays false (buttons disabled) until eligibility loads, so nobody sees a
-  // button flash enabled and then disable
-  const canVoteInDispute =
-    !isMarketCreator &&
-    Boolean(votingEndsAt) &&
-    !votingClosed &&
-    dispute.canVote;
-  const disputeVoteNote = isMarketCreator
-    ? "You created this market, so you cannot vote on its dispute."
-    : user.id === market.admin_proposer_id
-      ? "You proposed this outcome, so you cannot vote on its dispute."
-      : dispute.eligibility?.is_bettor
-        ? "You bet on this market, so you cannot vote on its dispute."
-        : dispute.vote
-          ? `You voted ${dispute.vote}.`
-          : votingClosed
-            ? "Voting has ended."
-            : !votingEndsAt || !dispute.eligibility || dispute.tallyPending
-              ? disputePending ||
-                dispute.eligibilityPending ||
-                dispute.tallyPending
-                ? "Checking voting eligibility..."
-                : "Voting eligibility is unavailable."
-              : "Cast your vote on the final outcome.";
-  const disputeDeadline =
-    stage?.kind === "proposal" && stage.deadline && countdown
-      ? new Date(stage.deadline)
-      : null;
-  const communityCountdown = isCommunityResolutionMode ? countdown : null;
-  const isCreatorDecisionFlow = stage?.kind === "proposal";
-  const bettingClosedMessage =
-    market.status === "admin_review"
-      ? "This market is awaiting a final decision from an admin and no longer accepting bets."
-      : market.status === "resolved"
-        ? "This market has been resolved."
-        : isCommunityResolutionMode
-          ? "This market is pending review from community voters and no longer accepting bets."
-          : market.admin_proposer_id
-            ? "Betting is closed."
-            : "This market is pending review from the market creator and no longer accepting bets.";
-  const resolutionWindowExpired = communityCountdown?.expired ?? false;
-  const isCreator = user.id === market.creator_id;
-  const isAdmin = user.role === "admin" || user.role === "super_admin";
-  const canBackroll = isAdmin && market.status !== "resolved";
-  // A market is backrolled once; the stored record survives refresh and is
-  // what other admins see.
-  const completedBackroll = marketBackroll(market) ?? backrollResult;
-  const voterRewardPool = Math.round(total * 0.04);
+  const voterRewardPool = getVoterRewardPool(market);
 
   function toggleChartOption(optId: string) {
     setVisibleOptionIds((prev) =>
@@ -326,202 +158,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
       : 0;
   }
 
-  function validateAmount(): number | null {
-    const amount = Number(betAmount);
-    if (!betAmount || Number.isNaN(amount) || amount <= 0) {
-      setBetError("Enter a valid positive amount.");
-      return null;
-    }
-    if (amount > user.tartan_coin_balance) {
-      setBetError("Insufficient Tartan Coin balance.");
-      return null;
-    }
-    return amount;
-  }
-
-  async function handleBet(side: BetSide) {
-    setBetError(null);
-    setBetSuccess(null);
-    const amount = validateAmount();
-    if (amount === null) return;
-    try {
-      await placeBetMut.mutateAsync({ side, amount });
-      setBetSuccess(`Placed ${amount} on ${side}!`);
-      setBetAmount("");
-    } catch (err) {
-      setBetError(parseApiError(err, "Failed to place bet.").message);
-    }
-  }
-
-  async function executeBackroll() {
-    if (!market || !backrollDate || completedBackroll) return;
-    setBackrollError(null);
-    try {
-      const result = await backrollMut.mutateAsync({
-        marketId: market.id,
-        body: {
-          cutoff_date: new Date(backrollDate).toISOString(),
-          close_market: backrollClose,
-        },
-      });
-      setBackrollResult(responseBackroll(result));
-    } catch (err) {
-      setBackrollError(parseApiError(err, "Backroll failed.").message);
-    }
-  }
-
-  async function handleCommunityVote(side: BetSide) {
-    if (
-      !market ||
-      !communityTally ||
-      isDemo ||
-      isCreator ||
-      userCommunityVote ||
-      resolutionWindowExpired
-    )
-      return;
-    setCommunityError(null);
-    try {
-      await castCommunityMut.mutateAsync({ marketId: market.id, vote: side });
-    } catch (err) {
-      setCommunityError(parseApiError(err, "Failed to cast vote.").message);
-    }
-  }
-
-  async function executeResolve(outcome: BetSide) {
-    if (!market) return;
-    setBetError(null);
-    setBetSuccess(null);
-    try {
-      await resolveMut.mutateAsync({ marketId: market.id, outcome });
-      setBetSuccess(
-        `Resolution proposed as ${outcome}. Users will be able to dispute this resolution.`,
-      );
-    } catch (err) {
-      setBetError(parseApiError(err, "Failed to resolve market.").message);
-    }
-  }
-
-  async function executeStartCommunityResolution() {
-    if (!market) return;
-    setBetError(null);
-    setBetSuccess(null);
-    try {
-      await startCommunityMut.mutateAsync(market.id);
-      setBetSuccess(
-        "Community resolution started. Voting is now open for 24 hours.",
-      );
-    } catch (err) {
-      setBetError(
-        parseApiError(err, "Failed to start community resolution.").message,
-      );
-    }
-  }
-
-  function requestResolve(outcome: BetSide) {
-    setPendingConfirmation({ kind: "resolve", outcome });
-  }
-
-  function requestStartCommunityResolution() {
-    setPendingConfirmation({ kind: "community" });
-  }
-
-  function requestBackroll() {
-    setPendingConfirmation({ kind: "backroll" });
-  }
-
-  async function confirmPendingAction() {
-    const action = pendingConfirmation;
-    if (!action) return;
-    setPendingConfirmation(null);
-    if (action.kind === "resolve") {
-      await executeResolve(action.outcome);
-      return;
-    }
-    if (action.kind === "community") {
-      await executeStartCommunityResolution();
-      return;
-    }
-    await executeBackroll();
-  }
-
-  function pendingConfirmationContent() {
-    if (!pendingConfirmation) {
-      return { title: "", message: "", confirmLabel: "Confirm" };
-    }
-    if (pendingConfirmation.kind === "resolve") {
-      const { outcome } = pendingConfirmation;
-      return {
-        title: `Confirm ${outcome} Resolution`,
-        message:
-          `Are you sure you want to propose ${outcome} as the resolution? ` +
-          "Users will be able to dispute this resolution.",
-        confirmLabel: `Propose ${outcome}`,
-      };
-    }
-    if (pendingConfirmation.kind === "community") {
-      return {
-        title: "Start Community Resolution",
-        message: "Start 24-hour community resolution voting for this market?",
-        confirmLabel: "Start Community Resolution",
-      };
-    }
-    return {
-      title: "Confirm Backroll",
-      message:
-        "This will cancel all bets placed after the specified date and refund " +
-        "those users. This action cannot be undone.",
-      confirmLabel: "Execute Backroll",
-    };
-  }
-
-  async function handleDispute() {
-    const concernDeadline = isDisputed ? votingEndsAt : disputeDeadline;
-    if (
-      !market ||
-      isDemo ||
-      isMarketProposer ||
-      !concernDeadline ||
-      concernDeadline.getTime() <= Date.now() ||
-      (isDisputed && (!disputeSubmissions || hasSubmittedConcern))
-    )
-      return;
-    const explanation = disputeExplanation.trim();
-    if (!explanation) {
-      setBetError("Please add a short explanation of your concern.");
-      return;
-    }
-    setBetError(null);
-    setBetSuccess(null);
-    try {
-      const res = await disputeMut.mutateAsync({
-        marketId: market.id,
-        explanation,
-      });
-      setDisputeExplanation("");
-      setBetSuccess(
-        res.opened_case
-          ? "Dispute submitted. Voting is now open."
-          : "Concern submitted. It was added to this market's dispute.",
-      );
-    } catch (err) {
-      setBetError(parseApiError(err, "Failed to dispute market.").message);
-    }
-  }
-
-  async function handleVote(outcome: BetSide) {
-    if (!market) return;
-    setBetError(null);
-    setBetSuccess(null);
-    if (!canVoteInDispute) return;
-    try {
-      await castDisputeMut.mutateAsync({ marketId: market.id, vote: outcome });
-      setBetSuccess(`Voted ${outcome}.`);
-    } catch (err) {
-      setBetError(parseApiError(err, "Failed to submit vote.").message);
-    }
-  }
-
   const closesAt = new Date(market.close_at).toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
@@ -530,42 +166,13 @@ export default function MarketDetailClient({ id }: { id: string }) {
     minute: "2-digit",
   });
 
-  const voting = castDisputeMut.isPending;
-  const betting = placeBetMut.isPending;
-  const resolving = resolveMut.isPending;
-  const disputing = disputeMut.isPending;
-  const communityVoting = castCommunityMut.isPending;
-  const startingCommunityResolution = startCommunityMut.isPending;
-  const backrolling = backrollMut.isPending;
-
   return (
     <div className="space-y-6">
-      {pendingConfirmation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
-          <Card size="sm" className="w-full max-w-md">
-            <CardHeader className="pb-0">
-              <span className="text-sm font-semibold">
-                {pendingConfirmationContent().title}
-              </span>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-3">
-              <p className="text-sm text-muted-foreground">
-                {pendingConfirmationContent().message}
-              </p>
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setPendingConfirmation(null)}
-                >
-                  Cancel
-                </Button>
-                <Button onClick={confirmPendingAction}>
-                  {pendingConfirmationContent().confirmLabel}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      {confirmation && (
+        <ConfirmDialog
+          confirmation={confirmation}
+          onClose={() => setConfirmation(null)}
+        />
       )}
 
       <Link
@@ -697,7 +304,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
                     </dd>
                   </>
                 )}
-                {isDisputed && votingEndsAt && (
+                {votingEndsAt && (
                   <>
                     <dt className="text-muted-foreground">
                       {DEADLINE_LABEL.disputed}
@@ -816,573 +423,45 @@ export default function MarketDetailClient({ id }: { id: string }) {
               <h2 className="text-base font-bold">Place a bet</h2>
             </CardHeader>
             <CardContent className="space-y-3">
-              {betError && (
+              {actionError && (
                 <p role="alert" className="text-xs font-medium text-danger">
-                  {betError}
+                  {actionError}
                 </p>
               )}
-              {betSuccess && (
-                <p className="text-xs font-medium text-success">{betSuccess}</p>
+              {actionSuccess && (
+                <p className="text-xs font-medium text-success">
+                  {actionSuccess}
+                </p>
               )}
 
-              {isMultichoice ? (
-                <p className="text-sm text-muted-foreground">
-                  Only binary YES/NO markets are supported for betting.
-                </p>
-              ) : isOpen ? (
-                isDemo ? (
-                  <p className="text-sm text-muted-foreground">
-                    Sign in with your CMU email address to place a bet.
-                  </p>
-                ) : isCreator ? (
-                  <p className="text-sm text-muted-foreground">
-                    As the market creator, you cannot place bets on this market.
-                    You will be able to propose a resolution once the market
-                    closes.
-                  </p>
-                ) : (
-                  <BetForm
-                    balance={user.tartan_coin_balance}
-                    amount={betAmount}
-                    onAmountChange={(value) => {
-                      setBetAmount(value);
-                      setBetError(null);
-                      setBetSuccess(null);
-                    }}
-                    yesPool={market.yes_pool_total}
-                    noPool={market.no_pool_total}
-                    probability={probability}
-                    betting={betting}
-                    onBet={handleBet}
-                  />
-                )
+              {isMultichoice || isOpen ? (
+                <BettingPanel
+                  marketId={id}
+                  market={market}
+                  onError={setActionError}
+                  onSuccess={setActionSuccess}
+                />
               ) : (
-                <div className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    {bettingClosedMessage}
-                  </p>
-
-                  {market.admin_proposer_id && (
-                    <section className="space-y-1 text-sm">
-                      <h3 className="font-semibold">
-                        Admin proposal · {market.proposed_outcome}
-                      </h3>
-                      <p>Proposed by {market.admin_proposer_name}</p>
-                      <p className="whitespace-pre-wrap break-words">
-                        {market.proposal_evidence}
-                      </p>
-                    </section>
-                  )}
-                  {market.status === "admin_review" &&
-                    isAdmin &&
-                    user.id !== market.admin_proposer_id && (
-                      <Link
-                        href={`/admin/resolve#resolve-${market.id}`}
-                        className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                      >
-                        <AlertTriangle className="size-4" />
-                        Make the final call in Resolve Markets
-                      </Link>
-                    )}
-
-                  {communityCountdown && (
-                    <div className="space-y-3 mt-4 pt-4 border-t">
-                      <p className="text-sm font-medium">
-                        Community Resolution
-                      </p>
-
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="text-muted-foreground">
-                          Creator&apos;s Call:
-                        </span>
-                        {market.proposed_outcome ? (
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-xs font-semibold",
-                              market.proposed_outcome === "YES"
-                                ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-                                : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                            )}
-                          >
-                            {market.proposed_outcome}
-                          </span>
-                        ) : (
-                          <span className="italic text-muted-foreground">
-                            Undecided
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 text-sm">
-                        <Timer className="size-4 text-muted-foreground" />
-                        <span
-                          className={cn(
-                            "font-medium",
-                            communityCountdown.urgent && "text-danger",
-                          )}
-                        >
-                          {resolutionWindowExpired
-                            ? "Expired"
-                            : `${DEADLINE_LABEL.community} in ${communityCountdown.text}`}
-                        </span>
-                      </div>
-
-                      {communityTally ? (
-                        <>
-                          <div className="flex items-center justify-between text-xs">
-                            <span>YES votes: {communityTally.yes}</span>
-                            <span>NO votes: {communityTally.no}</span>
-                          </div>
-
-                          <p className="text-xs text-muted-foreground">
-                            Earn ~
-                            {communityTally.yes + communityTally.no > 0
-                              ? Math.round(
-                                  voterRewardPool /
-                                    (communityTally.yes + communityTally.no),
-                                ).toLocaleString()
-                              : voterRewardPool.toLocaleString()}{" "}
-                            Tartan Coins for voting correctly
-                          </p>
-                        </>
-                      ) : (
-                        <output className="text-xs text-muted-foreground">
-                          {communityTallyPending
-                            ? "Loading community votes..."
-                            : "Community votes are unavailable."}
-                        </output>
-                      )}
-
-                      {isDemo ? (
-                        resolutionWindowExpired ? (
-                          <p className="text-xs italic text-muted-foreground">
-                            Resolution window has expired
-                          </p>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            Sign in with your CMU email address to vote.
-                          </p>
-                        )
-                      ) : isCreator ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          As the market creator, you propose a resolution via
-                          the Creator Resolution section below.
-                        </p>
-                      ) : userCommunityVote ? (
-                        <p className="text-xs font-medium text-muted-foreground">
-                          You voted {userCommunityVote}
-                        </p>
-                      ) : resolutionWindowExpired ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          Resolution window has expired
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          {communityError && (
-                            <p
-                              role="alert"
-                              className="text-xs font-medium text-danger"
-                            >
-                              {communityError}
-                            </p>
-                          )}
-                          <div className="grid grid-cols-2 gap-2">
-                            <Button
-                              className="h-12 text-sm bg-success text-success-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)] hover:bg-success/90"
-                              onClick={() => handleCommunityVote("YES")}
-                              disabled={communityVoting || !communityTally}
-                            >
-                              Vote YES
-                            </Button>
-                            <Button
-                              className="h-12 text-sm bg-danger text-danger-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] hover:bg-danger/90"
-                              onClick={() => handleCommunityVote("NO")}
-                              disabled={communityVoting || !communityTally}
-                            >
-                              Vote NO
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {market.status === "closed" &&
-                    user.id === market.creator_id && (
-                      <div className="space-y-2 mt-4 pt-4 border-t">
-                        <p className="text-sm font-medium">
-                          Choose Resolution Path
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Propose an outcome now, or send this market to a
-                          24-hour community vote.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <Button
-                            variant="outline"
-                            className="h-10 text-success border-success hover:bg-success hover:text-success-foreground"
-                            onClick={() => requestResolve("YES")}
-                            disabled={resolving}
-                          >
-                            Resolve YES
-                          </Button>
-                          <Button
-                            variant="outline"
-                            className="h-10 text-danger border-danger hover:bg-danger hover:text-danger-foreground"
-                            onClick={() => requestResolve("NO")}
-                            disabled={resolving}
-                          >
-                            Resolve NO
-                          </Button>
-                        </div>
-                        <Button
-                          variant="outline"
-                          className="h-10 w-full border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white"
-                          onClick={requestStartCommunityResolution}
-                          disabled={startingCommunityResolution || resolving}
-                        >
-                          {startingCommunityResolution
-                            ? "Starting community resolution..."
-                            : "Start Community Resolution (24h)"}
-                        </Button>
-                      </div>
-                    )}
-
-                  {isCreatorDecisionFlow && (
-                    <div className="space-y-3 mt-4 pt-4 border-t">
-                      <p className="text-sm font-medium">Dispute Resolution</p>
-                      {countdown && !countdown.expired && (
-                        <div className="text-xs text-muted-foreground">
-                          Provide a short explanation if you want to dispute the
-                          proposed outcome.
-                        </div>
-                      )}
-                      {disputeDeadline && (
-                        <div className="text-xs text-muted-foreground">
-                          Dispute window ends on{" "}
-                          {disputeDeadline.toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}
-                          .
-                        </div>
-                      )}
-                      {countdown?.expired ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          The window for concerns has closed.
-                        </p>
-                      ) : !countdown ? (
-                        <p className="text-xs text-muted-foreground">
-                          Concern deadline unavailable.
-                        </p>
-                      ) : isDemo ? (
-                        <p className="text-xs text-muted-foreground">
-                          Sign in with your CMU email address to dispute this
-                          outcome.
-                        </p>
-                      ) : isMarketProposer ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          You proposed this outcome, so you cannot dispute it.
-                        </p>
-                      ) : (
-                        <DisputeConcernForm
-                          value={disputeExplanation}
-                          onChange={(value) => {
-                            setDisputeExplanation(value);
-                            setBetError(null);
-                            setBetSuccess(null);
-                          }}
-                          onSubmit={handleDispute}
-                          submitting={disputing}
-                          placeholder="Why are you disputing this outcome?"
-                          submitLabel="Submit Dispute"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  {isDisputed && (
-                    <div className="space-y-3 mt-4 pt-4 border-t">
-                      <p className="text-sm font-medium">Submitted Concerns</p>
-                      {disputeSubmissions ? (
-                        <PublicDisputeSubmissions
-                          items={disputeSubmissions.items}
-                          total={disputeSubmissions.total}
-                        />
-                      ) : (
-                        <output className="text-xs text-muted-foreground">
-                          {submissionsPending
-                            ? "Loading concerns..."
-                            : "Submitted concerns are unavailable."}
-                        </output>
-                      )}
-                      {isDemo ? (
-                        votingClosed ? null : (
-                          <p className="text-xs text-muted-foreground">
-                            Sign in with your CMU email address to submit a
-                            concern.
-                          </p>
-                        )
-                      ) : isMarketProposer ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          You proposed this outcome, so you cannot add a
-                          concern.
-                        </p>
-                      ) : votingClosed ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          The window for submitting concerns has closed.
-                        </p>
-                      ) : !disputeSubmissions || !votingEndsAt ? (
-                        <p className="text-xs text-muted-foreground">
-                          {disputePending || submissionsPending
-                            ? "Checking whether you can submit a concern..."
-                            : "Concern submission is unavailable."}
-                        </p>
-                      ) : hasSubmittedConcern ? (
-                        <p className="text-xs italic text-muted-foreground">
-                          You have already submitted a concern. It cannot be
-                          edited.
-                        </p>
-                      ) : (
-                        <>
-                          <p className="text-xs text-muted-foreground">
-                            Anyone except the proposer, including bettors, can
-                            add one concern until voting ends
-                            {votingEndsAt
-                              ? ` on ${votingEndsAt.toLocaleDateString(
-                                  "en-US",
-                                  {
-                                    month: "short",
-                                    day: "numeric",
-                                    hour: "numeric",
-                                    minute: "2-digit",
-                                  },
-                                )}`
-                              : ""}
-                            . Adding one does not extend voting.
-                          </p>
-                          <DisputeConcernForm
-                            value={disputeExplanation}
-                            onChange={(value) => {
-                              setDisputeExplanation(value);
-                              setBetError(null);
-                              setBetSuccess(null);
-                            }}
-                            onSubmit={handleDispute}
-                            submitting={disputing}
-                            placeholder="What concern do you want admins and voters to see?"
-                            submitLabel="Submit Concern"
-                          />
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {isDisputed && (
-                    <div className="space-y-3 mt-4 pt-4 border-t">
-                      <p className="text-sm font-medium">Dispute Vote</p>
-                      <div className="text-xs text-muted-foreground">
-                        {isDemo
-                          ? votingClosed
-                            ? "Voting has ended."
-                            : "Sign in with your CMU email address to vote."
-                          : disputeVoteNote}
-                      </div>
-                      {dispute.tally ? (
-                        <div className="flex items-center justify-between text-xs">
-                          <span>YES votes: {dispute.tally.yes}</span>
-                          <span>NO votes: {dispute.tally.no}</span>
-                        </div>
-                      ) : (
-                        <output className="text-xs text-muted-foreground">
-                          {dispute.tallyPending
-                            ? "Loading dispute votes..."
-                            : "Dispute votes are unavailable."}
-                        </output>
-                      )}
-                      {!isDemo && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <Button
-                            className="h-12 text-sm bg-success text-success-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-success)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-success)_70%,black)] hover:bg-success/90"
-                            onClick={() => handleVote("YES")}
-                            disabled={voting || !canVoteInDispute}
-                          >
-                            Vote YES
-                          </Button>
-                          <Button
-                            className="h-12 text-sm bg-danger text-danger-foreground [box-shadow:0_4px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] active:[box-shadow:0_2px_0_color-mix(in_oklch,var(--color-danger)_70%,black)] hover:bg-danger/90"
-                            onClick={() => handleVote("NO")}
-                            disabled={voting || !canVoteInDispute}
-                          >
-                            Vote NO
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <ResolutionControls
+                  marketId={id}
+                  market={market}
+                  resolution={resolution}
+                  voterRewardPool={voterRewardPool}
+                  onError={setActionError}
+                  onSuccess={setActionSuccess}
+                  onConfirmRequest={setConfirmation}
+                />
               )}
             </CardContent>
           </Card>
 
-          <section className="overflow-hidden rounded-xl border border-border bg-card">
-            <h2 className="border-b border-border px-4 py-3 text-base font-bold">
-              Recent activity
-            </h2>
-            {betsLoading ? (
-              <div className="flex justify-center py-4">
-                <Spinner className="size-5" />
-              </div>
-            ) : !marketBets ? (
-              <p
-                role="alert"
-                className="px-4 py-3 text-sm text-muted-foreground"
-              >
-                Recent activity is unavailable.
-              </p>
-            ) : marketBets.length > 0 ? (
-              <div className="max-h-80 divide-y divide-border overflow-y-auto">
-                {marketBets.map((bet) => {
-                  const optionLabel = bet.option_id
-                    ? marketOptions.find((o) => o.id === bet.option_id)?.label
-                    : null;
-                  // only the viewer learns which rows are theirs
-                  const isMine = !isDemo && bet.user_id === user.id;
-                  return (
-                    <div
-                      key={bet.id}
-                      className={cn(
-                        "flex items-center justify-between px-4 py-2.5 text-sm",
-                        isMine && "bg-primary/5",
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        {optionLabel ? (
-                          <Badge variant="outline">{optionLabel}</Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className={
-                              bet.side === "YES"
-                                ? "bg-success-foreground text-success"
-                                : "bg-danger-foreground text-danger"
-                            }
-                          >
-                            {bet.side}
-                          </Badge>
-                        )}
-                        <span className="text-muted-foreground">
-                          {new Date(bet.created_at).toLocaleDateString(
-                            "en-US",
-                            {
-                              month: "short",
-                              day: "numeric",
-                            },
-                          )}
-                        </span>
-                        {isMine && (
-                          <Badge
-                            variant="outline"
-                            className="border-primary/40 text-primary"
-                          >
-                            You
-                          </Badge>
-                        )}
-                      </div>
-                      <span className="inline-flex items-center gap-0.5 font-medium">
-                        <TartanCoin size={14} />
-                        {bet.amount.toLocaleString()}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="px-4 py-3 text-sm text-muted-foreground">
-                No activity yet.
-              </p>
-            )}
-          </section>
+          <RecentActivity
+            bets={marketBets}
+            loading={betsLoading}
+            options={marketOptions}
+          />
 
-          {canBackroll && (
-            <Card size="sm">
-              <CardHeader className="pb-0">
-                <span className="flex items-center gap-1.5 text-sm font-medium">
-                  <AlertTriangle className="size-4 text-warning" />
-                  Admin Backroll
-                </span>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-xs text-muted-foreground">
-                  {completedBackroll
-                    ? "This market has been backrolled. A market can be backrolled only once."
-                    : "Cancel all bets placed after a cutoff date and refund those users. A market can be backrolled only once, and this cannot be undone."}
-                </p>
-                {backrollError && (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {backrollError}
-                  </p>
-                )}
-                {completedBackroll ? (
-                  <output className="block space-y-0.5 text-xs">
-                    <span className="block font-medium text-success">
-                      {backrollSummary(completedBackroll)}
-                    </span>
-                    <span className="block text-muted-foreground">
-                      Cutoff:{" "}
-                      {new Date(completedBackroll.cutoffAt).toLocaleString(
-                        "en-US",
-                        { dateStyle: "medium", timeStyle: "short" },
-                      )}
-                    </span>
-                  </output>
-                ) : (
-                  <>
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="backroll-date"
-                        className="text-xs font-medium text-muted-foreground"
-                      >
-                        Cutoff Date/Time
-                      </label>
-                      <input
-                        id="backroll-date"
-                        type="datetime-local"
-                        value={backrollDate}
-                        onChange={(e) => setBackrollDate(e.target.value)}
-                        className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                      />
-                    </div>
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={backrollClose}
-                        onChange={(e) => setBackrollClose(e.target.checked)}
-                        className="rounded border-border"
-                      />
-                      Also close market at cutoff date
-                    </label>
-                  </>
-                )}
-                <Button
-                  variant="destructive"
-                  className="w-full"
-                  onClick={requestBackroll}
-                  disabled={
-                    backrolling || !backrollDate || completedBackroll !== null
-                  }
-                >
-                  {backrolling
-                    ? "Processing..."
-                    : completedBackroll
-                      ? "Backroll Complete"
-                      : "Execute Backroll"}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+          <BackrollPanel market={market} onConfirmRequest={setConfirmation} />
         </div>
       </div>
     </div>
