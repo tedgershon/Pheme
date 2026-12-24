@@ -43,8 +43,9 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/src/app/leaderboard/`, `frontend/src/features/leaderboard/`
   (the points board and its pages, the rank, climber and streak cards, Home
   highlights, period labels and countdown, points rules and ranking reads),
-  `frontend/src/components/page-numbers.tsx`; the claim, streak and
-  points functions in `supabase/migrations/`.
+  `frontend/src/components/page-numbers.tsx`,
+  `frontend/src/components/section-heading.tsx` (shared with Home); the claim,
+  streak and points functions in `supabase/migrations/`.
 - **Fixtures.** `setBalance` and `getBalance`, `resetDailyClaim`,
   `claimPopup`; `daily-claim/helpers.ts` (`popup`, `countClaimRequests`,
   `refetchAccount`) and the page clock (`page.clock.setFixedTime`) for the
