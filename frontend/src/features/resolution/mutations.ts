@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type { BetSide, Market, ResolveMarketResponse } from "@/lib/types";
 import {
   invalidateAfterCommunityVote,
   invalidateAfterDispute,
   invalidateAfterDisputeVote,
   invalidateAfterResolution,
-} from "../invalidators";
-import { queryKeys } from "../keys";
-import { beginCacheWrite, type CacheWrite } from "../optimistic";
+} from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
+import { beginCacheWrite, type CacheWrite } from "@/lib/query/optimistic";
+import type { BetSide, Market, ResolveMarketResponse } from "@/lib/types";
 
 type MarketWrite = { market: CacheWrite<Market> };
 

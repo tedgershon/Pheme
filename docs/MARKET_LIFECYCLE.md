@@ -78,7 +78,7 @@ Each person submits at most one concern per case.
 
 Home (Pending Resolution), `/resolutions` and the market page read the stage
 from `status` and `proposed_outcome` with `resolutionStage`
-(`frontend/src/lib/resolution-stage.ts`), not from which timestamp is filled.
+(`frontend/src/features/resolution/resolution-stage.ts`), not from which timestamp is filled.
 Closing a market sets `resolution_window_end` in SQL, so a proposal can carry
 that old value beside its later `dispute_deadline`.
 

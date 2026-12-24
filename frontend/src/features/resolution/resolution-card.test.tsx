@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PendingResolutionList } from "@/components/pending-resolution-list";
-import { ResolutionCard } from "@/components/resolution-card";
 import { queryKeys } from "@/lib/query/keys";
 import type { CallerVoteTally, Market } from "@/lib/types";
+import { PendingResolutionList } from "./pending-resolution-list";
+import { ResolutionCard } from "./resolution-card";
 
 const HOUR = 3_600_000;
 const iso = (hours: number) =>

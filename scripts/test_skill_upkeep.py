@@ -666,6 +666,7 @@ MAP_CASES = {
     "frontend/src/features/market-proposals/market-form.ts": {"features/markets-bets.md"},
     "frontend/src/features/markets/queries.ts": {"features/markets-bets.md"},
     "frontend/src/features/market-topics/taxonomy.ts": {"features/markets-bets.md"},
+    "frontend/src/features/resolution/resolution-controls.tsx": {"features/governance.md"},
     "frontend/src/lib/backroll.ts": {"features/governance.md"},
 }
 

@@ -36,17 +36,13 @@ for which states and viewers apply.
   `backend/schemas/market.py` (the two review responses);
   `frontend/src/app/markets/[id]/detail-client.tsx`,
   `frontend/src/app/resolutions/`, `frontend/src/app/admin/`,
-  `frontend/src/components/dispute-concern-form.tsx`,
-  `frontend/src/components/pending-resolution-list.tsx`,
-  `frontend/src/components/resolution-card.tsx`,
-  `frontend/src/lib/resolution-stage.ts` (the one reading of a market's
-  stage and deadline, shared by Home, `/resolutions` and the market page),
-  `frontend/src/lib/use-resolution-countdown.ts`,
-  `frontend/src/lib/use-dispute-voting.ts` (reconciles eligibility and vote totals),
+  `frontend/src/features/resolution/` (the market page's controls after
+  betting closes, the `/resolutions` card, Home's pending list, their reads and
+  mutations, the reconciliation of eligibility and vote totals, and the one
+  reading of a market's stage and deadline that all three screens share),
+  `frontend/src/components/confirm-dialog.tsx`,
   `frontend/src/components/admin-dispute-submissions.tsx`,
   `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
-  `frontend/src/lib/query/queries/markets.ts` (resolution reads),
-  `frontend/src/lib/query/mutations/markets.ts` (proposals, disputes, votes),
   `frontend/src/lib/query/queries/admin.ts`,
   `frontend/src/lib/query/mutations/admin.ts`, `frontend/src/lib/query/invalidators.ts` (what each action refreshes; a backroll also refreshes the admin's wallet, bets, positions and ledger), `frontend/src/lib/api.ts`
   (`reviewMarket`, typed by action) and `frontend/src/lib/types.ts` (the review
@@ -64,9 +60,7 @@ for which states and viewers apply.
   tests/test_admin_review_response.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/api.test.ts src/lib/__tests__/admin-resolution.test.ts
   src/lib/__tests__/admin-dashboard.test.ts
-  src/lib/__tests__/dispute-submissions.test.ts
-  src/lib/__tests__/resolution-stage.test.ts
-  src/__tests__/resolution-card.test.tsx
+  src/features/resolution/
   src/__tests__/market-query-states.test.ts
   src/__tests__/market-backroll.test.ts src/lib/__tests__/backroll-refresh.test.ts`.
 - **Beyond 1,000 rows.** `supabase/tests/complete_totals.sql` checks tallies,

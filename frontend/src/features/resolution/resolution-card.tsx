@@ -10,24 +10,21 @@ import { Button } from "@/components/ui/button";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import { parseApiError } from "@/lib/api";
 import { marketPath } from "@/lib/market-paths";
-import {
-  useCastCommunityVote,
-  useCastDisputeVote,
-} from "@/lib/query/mutations/markets";
-import { communityVoteTallyQuery } from "@/lib/query/queries/markets";
+import type { Market } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { useCastCommunityVote, useCastDisputeVote } from "./mutations";
+import { communityVoteTallyQuery } from "./queries";
 import {
   DEADLINE_LABEL,
   isProposer,
   resolutionStage,
-} from "@/lib/resolution-stage";
-import type { Market } from "@/lib/types";
-import { useDisputeVoting } from "@/lib/use-dispute-voting";
-import { useResolutionCountdown } from "@/lib/use-resolution-countdown";
-import { cn } from "@/lib/utils";
+} from "./resolution-stage";
+import { useDisputeVoting } from "./use-dispute-voting";
+import { useResolutionCountdown } from "./use-resolution-countdown";
 
 /**
  * A market in resolution, on the track its fields name (see
- * lib/resolution-stage.ts): a proposal open to concerns, a community vote, or
+ * ./resolution-stage.ts): a proposal open to concerns, a community vote, or
  * a dispute vote. Only the matching vote tally is requested.
  */
 export function ResolutionCard({

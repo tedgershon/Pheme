@@ -2,10 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import {
-  disputeEligibilityQuery,
-  disputeVoteTallyQuery,
-} from "./query/queries/markets";
+import { disputeEligibilityQuery, disputeVoteTallyQuery } from "./queries";
 
 export function useDisputeVoting(
   marketId: string,

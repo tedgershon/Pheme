@@ -2,10 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
-import { ResolutionCard } from "@/components/resolution-card";
 import { Spinner } from "@/components/ui/spinner";
+import { resolutionMarketsQuery } from "@/features/resolution/queries";
+import { ResolutionCard } from "@/features/resolution/resolution-card";
 import { useMe } from "@/lib/query/queries/auth";
-import { resolutionMarketsQuery } from "@/lib/query/queries/markets";
 import { useSession } from "@/lib/SessionProvider";
 
 export default function ResolutionsPage() {

@@ -5,14 +5,14 @@ import {
   getAdminDisputeCases,
   getDisputeEligibility,
   listDisputeSubmissions,
-} from "../api";
+} from "@/lib/api";
 import {
   invalidateAfterDispute,
   invalidateAfterDisputeVote,
-} from "../query/invalidators";
-import { queryKeys } from "../query/keys";
+} from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
 
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
 afterEach(() => vi.unstubAllGlobals());
 

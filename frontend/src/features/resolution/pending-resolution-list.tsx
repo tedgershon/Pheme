@@ -1,9 +1,9 @@
 import { ArrowRight, Clock3, Scale } from "lucide-react";
 import Link from "next/link";
 import { marketPath } from "@/lib/market-paths";
-import { resolutionStage } from "@/lib/resolution-stage";
 import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { resolutionStage } from "./resolution-stage";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -21,7 +21,7 @@ function timeLeft(deadline: string | null | undefined): string | null {
  * Where the market is in resolution: a proposal open to concerns until
  * dispute_deadline, or a community vote until resolution_window_end. The
  * stage, not whichever timestamp is filled, picks the deadline
- * (lib/resolution-stage.ts, docs/MARKET_LIFECYCLE.md).
+ * (./resolution-stage.ts, docs/MARKET_LIFECYCLE.md).
  */
 function ResolutionStage({ market }: { market: Market }) {
   const stage = resolutionStage(market);

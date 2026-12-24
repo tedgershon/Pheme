@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { Market } from "@/lib/types";
 import {
   formatCountdown,
   isProposer,
   resolutionStage,
-} from "@/lib/resolution-stage";
-import type { Market } from "@/lib/types";
+} from "./resolution-stage";
 
 const CLOSE_WINDOW = "2026-12-01T00:00:00Z"; // legacy window SQL sets on close
 const DISPUTE = "2026-12-05T00:00:00Z";
