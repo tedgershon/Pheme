@@ -18,7 +18,6 @@ import {
   DisputeConcernForm,
   PublicDisputeSubmissions,
 } from "@/components/dispute-concern-form";
-import { MarketTopicBadges } from "@/components/market-topic-badges";
 import {
   buildMultiOptionPriceHistory,
   getOptionColor,
@@ -30,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import { ApiError, parseApiError } from "@/lib/api";
 import {
   type BackrollRecord,

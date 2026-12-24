@@ -25,25 +25,6 @@ export const MARKET_STATUS_BADGES: Record<
   resolved: { label: "Resolved", className: "bg-primary/10 text-primary" },
 };
 
-export const CATEGORIES = [
-  "Buggy",
-  "Academics",
-  "Greek Life",
-  "Sports",
-  "Carnival",
-  "Clubs",
-  "Events",
-  "Dining",
-];
-
-export function marketTopics(categories: string[]) {
-  return categories.filter((category) => category !== "All");
-}
-
-export function storedCategories(topics: string[]) {
-  return topics.length ? topics : ["All"];
-}
-
 export const TIME_ZONE_OPTIONS = [
   { value: "America/New_York", label: "Eastern (EST/EDT)" },
   { value: "America/Chicago", label: "Central (CST/CDT)" },

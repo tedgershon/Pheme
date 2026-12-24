@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES } from "@/lib/constants";
+import { CATEGORIES } from "@/features/market-topics/taxonomy";
 import { marketsTopic, topicSlug } from "@/lib/filter-paths";
 import { isMarketId, marketPath } from "@/lib/market-paths";
 

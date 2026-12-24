@@ -40,11 +40,7 @@ by `admin`, so the `user` fixture is not its creator.
   `frontend/src/components/fire-icon.tsx`,
   `frontend/src/components/trending-markets.tsx`,
   `frontend/src/lib/market-paths.ts`, `frontend/src/lib/filter-paths.ts`;
-  topics: `frontend/src/components/category-chip.tsx`,
-  `frontend/src/components/category-filter.tsx`,
-  `frontend/src/components/category-picker.tsx`,
-  `frontend/src/components/market-topic-badges.tsx`,
-  `frontend/src/components/topic-menu.tsx`, `frontend/src/lib/constants.ts`;
+  topics: `frontend/src/features/market-topics/`, `frontend/src/lib/constants.ts`;
   proposals: `frontend/src/lib/market-form.ts`,
   `frontend/src/lib/datetime.ts` (close time in the selected zone),
   `frontend/src/lib/market-guidelines.ts`,
@@ -59,6 +55,7 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_market_privacy.py tests/test_market_limit_parity.py
   tests/test_trending_markets.py tests/test_bet_error_reasons.py
   tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
+  src/features/market-topics/
   src/lib/__tests__/market-form.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts src/lib/__tests__/overlapping-writes.test.ts`.
 - **SQL.** `supabase/tests/application.sql`, `supabase/tests/bet_error_reasons.sql`,

@@ -1,6 +1,6 @@
 "use client";
 
-import { CategoryChip } from "@/components/category-chip";
+import { CategoryChip } from "./category-chip";
 
 /** Single-select topic chips for browsing markets. "All" clears the filter. */
 export function CategoryFilter({

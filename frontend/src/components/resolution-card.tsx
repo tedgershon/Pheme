@@ -4,10 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import { parseApiError } from "@/lib/api";
 import { marketPath } from "@/lib/market-paths";
 import {

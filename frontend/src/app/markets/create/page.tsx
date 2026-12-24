@@ -3,10 +3,11 @@
 import { ArrowLeft, Check, Info } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CategoryPicker } from "@/components/category-picker";
 import { CharacterCounter } from "@/components/character-counter";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { CategoryPicker } from "@/features/market-topics/category-picker";
+import { storedCategories } from "@/features/market-topics/taxonomy";
 import { parseApiError } from "@/lib/api";
 import {
   MAX_MARKET_CRITERIA_LENGTH,
@@ -15,7 +16,6 @@ import {
   MAX_MARKET_OFFICIAL_SOURCE_LENGTH,
   MAX_MARKET_RESOLUTION_LENGTH,
   MAX_MARKET_TITLE_LENGTH,
-  storedCategories,
   TIME_ZONE_OPTIONS,
 } from "@/lib/constants";
 import {

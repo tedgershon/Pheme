@@ -2,7 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronDown, Tag } from "lucide-react";
-import { CATEGORIES } from "@/lib/constants";
+import { CATEGORIES } from "./taxonomy";
 
 const ALL = "All";
 

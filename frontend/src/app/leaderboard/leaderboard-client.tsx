@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Trophy } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { SegmentedControl } from "@/components/segmented-control";
-import { TopicMenu } from "@/components/topic-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { HotStreaks } from "@/features/leaderboard/hot-streaks";
 import { PointsBoard } from "@/features/leaderboard/points-board";
@@ -15,6 +14,7 @@ import {
 } from "@/features/leaderboard/ranking-period";
 import { TopClimbers } from "@/features/leaderboard/top-climbers";
 import { YourRankCard } from "@/features/leaderboard/your-rank-card";
+import { TopicMenu } from "@/features/market-topics/topic-menu";
 import {
   BOARD_PERIODS,
   type LeaderboardFilters,

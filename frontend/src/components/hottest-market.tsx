@@ -8,7 +8,7 @@ import { FireIcon } from "@/components/fire-icon";
 import { getOutcomes, OutcomeRows } from "@/components/market-outcomes";
 import { ProbabilityChart } from "@/components/probability-chart";
 import { TartanCoin } from "@/components/tartan-coin";
-import { marketTopics } from "@/lib/constants";
+import { marketTopics } from "@/features/market-topics/taxonomy";
 import { marketPath } from "@/lib/market-paths";
 import { betsForMarketQuery } from "@/lib/query/queries/markets";
 import {

@@ -7,6 +7,7 @@ import MarketSegmentPage from "@/app/markets/[id]/page";
 import MarketSlugClient from "@/app/markets/[id]/slug-client";
 import { MarketsView } from "@/app/markets/markets-view";
 import MarketsPage from "@/app/markets/page";
+import { CATEGORIES } from "@/features/market-topics/taxonomy";
 import {
   ApiError,
   getMarket,
@@ -14,7 +15,6 @@ import {
   listBetsForMarket,
   listMarkets,
 } from "@/lib/api";
-import { CATEGORIES } from "@/lib/constants";
 import { topicSlug } from "@/lib/filter-paths";
 import { queryKeys } from "@/lib/query/keys";
 import type { Market } from "@/lib/types";

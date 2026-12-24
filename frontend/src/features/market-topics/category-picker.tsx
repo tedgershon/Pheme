@@ -1,7 +1,7 @@
 "use client";
 
-import { CategoryChip } from "@/components/category-chip";
-import { CATEGORIES } from "@/lib/constants";
+import { CategoryChip } from "./category-chip";
+import { CATEGORIES } from "./taxonomy";
 
 /**
  * Multi-select topic chips for Create Market and admin review. Topics are

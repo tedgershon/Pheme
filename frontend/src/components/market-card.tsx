@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { CloseCountdown } from "@/components/close-countdown";
-import { MarketTopicBadges } from "@/components/market-topic-badges";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
+import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import { marketPath } from "@/lib/market-paths";
 import { getMarketPool, type Market } from "@/lib/types";
 import { cn } from "@/lib/utils";

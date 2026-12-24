@@ -4,13 +4,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { CategoryPicker } from "@/components/category-picker";
 import { CharacterCounter } from "@/components/character-counter";
 import { GuidelinesReference } from "@/components/guidelines-reference";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { CategoryPicker } from "@/features/market-topics/category-picker";
+import {
+  marketTopics,
+  storedCategories,
+} from "@/features/market-topics/taxonomy";
 import { parseApiError } from "@/lib/api";
 import {
   MARKET_STATUS_BADGES,
@@ -19,8 +23,6 @@ import {
   MAX_MARKET_RESOLUTION_LENGTH,
   MAX_MARKET_REVIEW_NOTES_LENGTH,
   MAX_MARKET_TITLE_LENGTH,
-  marketTopics,
-  storedCategories,
 } from "@/lib/constants";
 import { datetimeLocalToIso, formatForDatetimeLocal } from "@/lib/datetime";
 import { queryKeys } from "@/lib/query/keys";

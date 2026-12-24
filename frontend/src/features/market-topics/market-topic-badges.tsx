@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
-import { marketTopics } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { marketTopics } from "./taxonomy";
 
 /**
  * A market's topics as outline pills. Cards show the first `max` and a "+N"

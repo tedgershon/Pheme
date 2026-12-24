@@ -9,7 +9,7 @@ import {
   FilterSelect,
 } from "@/components/filter-popover";
 import { MARKET_SORT_ICONS } from "@/components/sort-icon";
-import { CATEGORIES } from "@/lib/constants";
+import { CATEGORIES } from "@/features/market-topics/taxonomy";
 import {
   DEFAULT_POSITION_FILTERS,
   type PositionFilters,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES } from "../constants";
+import { CATEGORIES } from "@/features/market-topics/taxonomy";
 import {
   BOARD_PERIODS,
   type BoardPeriod,
