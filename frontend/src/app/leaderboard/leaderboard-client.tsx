@@ -15,6 +15,12 @@ import { PersonAvatar } from "@/features/profile/person-avatar";
 import { primaryName, secondaryName } from "@/features/profile/public-name";
 import { StreakFlame } from "@/features/streaks/streak-pill";
 import {
+  easternDateKey,
+  easternWeekLabel,
+  formatCountdown,
+  msUntilReset,
+} from "@/lib/eastern-time";
+import {
   BOARD_PERIODS,
   type BoardPeriod,
   type LeaderboardFilters,
@@ -40,12 +46,6 @@ import {
 import { portfolioQuery } from "@/lib/query/queries/portfolio";
 import { useSession } from "@/lib/SessionProvider";
 import { SIGN_IN_PATH } from "@/lib/sign-in-redirect";
-import {
-  easternDateKey,
-  easternWeekLabel,
-  formatCountdown,
-  msUntilReset,
-} from "@/lib/streak";
 import type {
   BadgeDefinition,
   ClimberPeriod,

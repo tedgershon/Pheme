@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { easternDateKey } from "@/lib/streak";
+import { easternDateKey } from "@/lib/eastern-time";
 
 type VisitStorage = Pick<Storage, "getItem" | "setItem">;
 

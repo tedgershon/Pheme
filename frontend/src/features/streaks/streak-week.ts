@@ -1,4 +1,4 @@
-import { easternWallClock } from "@/lib/streak";
+import { easternWallClock } from "@/lib/eastern-time";
 
 export interface StreakDay {
   /** One-letter weekday, or "Today". */

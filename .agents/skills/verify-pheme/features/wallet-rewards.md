@@ -35,7 +35,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`
   (`UserProfile`, the `GET /auth/me` snapshot); streaks:
   `frontend/src/features/streaks/` (flame, pill and the last-seven-days row),
-  `frontend/src/lib/streak.ts` (the Eastern clock),
+  `frontend/src/lib/eastern-time.ts` (the Eastern clock),
   `frontend/src/app/profile/profile-streaks.tsx`;
   rewards: `frontend/src/app/rewards/`, `frontend/src/components/badge.tsx`,
   `frontend/src/components/badge-art.tsx`, `frontend/src/components/badge-icon.tsx`,
@@ -57,7 +57,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   tests/test_top_climbers.py tests/test_profile_save_contract.py`. From
   `frontend/`: `pnpm exec vitest run src/features/daily-claim/daily-claim.test.ts
   src/features/profile/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
-  src/lib/__tests__/first-visit-today.test.ts
+  src/features/streaks/streak-week.test.ts src/lib/__tests__/first-visit-today.test.ts
   src/lib/__tests__/points-page.test.ts src/__tests__/badges.test.tsx`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,
   `supabase/tests/points_leaderboard.sql` and `supabase/tests/top_climbers.sql`
