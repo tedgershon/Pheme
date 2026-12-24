@@ -15,17 +15,17 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { IconTooltip } from "@/components/ui/tooltip";
+import type { MarketQueues } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import {
   disputeCountdown,
   nextQueueEvent,
   type TimerIndicator,
   waitIndicator,
-} from "@/lib/admin-dashboard";
-import { marketQueuesQuery } from "@/lib/query/queries/admin";
-import type { MarketQueues } from "@/lib/types";
-import { cn } from "@/lib/utils";
+} from "./admin-dashboard";
 import { DashboardRefreshError } from "./dashboard-refresh-error";
 import { PANEL } from "./dashboard-stats";
+import { marketQueuesQuery } from "./queries";
 
 const markets = (n: number) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? "market" : "markets"}`;

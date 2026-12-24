@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { fullTimestamp } from "@/lib/admin-dashboard";
+import { fullTimestamp } from "@/features/admin/dashboard/admin-dashboard";
 import { parseApiError } from "@/lib/api";
 import { marketPath } from "@/lib/market-paths";
 import { useProposeOverdueResolution } from "@/lib/query/mutations/admin";

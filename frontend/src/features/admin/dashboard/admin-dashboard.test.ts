@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { MarketQueues } from "@/lib/types";
 import {
   disputeCountdown,
   longDuration,
@@ -6,8 +7,7 @@ import {
   shortDuration,
   WAIT_THRESHOLD_MS,
   waitIndicator,
-} from "../admin-dashboard";
-import type { MarketQueues } from "../types";
+} from "./admin-dashboard";
 
 const now = Date.parse("2026-12-06T12:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();

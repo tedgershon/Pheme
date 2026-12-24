@@ -43,7 +43,9 @@ for which states and viewers apply.
   `frontend/src/components/confirm-dialog.tsx`,
   `frontend/src/components/admin-dispute-submissions.tsx`,
   `frontend/src/features/market-backroll/` (the market page's admin panel and
-  what it records), `frontend/src/lib/admin-dashboard.ts`,
+  what it records), `frontend/src/features/admin/dashboard/` (the `/admin`
+  queue links, timers and statistics, and their reads),
+  `frontend/src/features/admin/market-status-badges.ts`,
   `frontend/src/lib/query/queries/admin.ts`,
   `frontend/src/lib/query/mutations/admin.ts`, `frontend/src/lib/query/invalidators.ts` (what each action refreshes; a backroll also refreshes the admin's wallet, bets, positions and ledger), `frontend/src/lib/api.ts`
   (`reviewMarket`, typed by action) and `frontend/src/lib/types.ts` (the review
@@ -60,7 +62,7 @@ for which states and viewers apply.
   tests/test_dispute_submissions.py tests/test_row_limits.py
   tests/test_admin_review_response.py`. From `frontend/`: `pnpm exec vitest run
   src/lib/__tests__/api.test.ts src/lib/__tests__/admin-resolution.test.ts
-  src/lib/__tests__/admin-dashboard.test.ts
+  src/features/admin/dashboard/
   src/features/resolution/
   src/__tests__/market-query-states.test.ts
   src/features/market-backroll/`.

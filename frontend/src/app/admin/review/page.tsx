@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { MARKET_STATUS_BADGES } from "@/features/admin/market-status-badges";
 import {
   MAX_MARKET_DESCRIPTION_LENGTH,
   MAX_MARKET_LINK_LENGTH,
@@ -23,7 +24,6 @@ import {
   storedCategories,
 } from "@/features/market-topics/taxonomy";
 import { parseApiError } from "@/lib/api";
-import { MARKET_STATUS_BADGES } from "@/lib/constants";
 import { datetimeLocalToIso, formatForDatetimeLocal } from "@/lib/datetime";
 import { queryKeys } from "@/lib/query/keys";
 import { useReviewMarket } from "@/lib/query/mutations/admin";
