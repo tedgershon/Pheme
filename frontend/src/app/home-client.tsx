@@ -7,13 +7,10 @@ import {
   FeaturedMarket,
   FeaturedMarketSkeleton,
 } from "@/components/hottest-market";
-import {
-  LeaderboardHighlights,
-  SectionHeading,
-  SectionLink,
-} from "@/components/leaderboard-highlights";
+import { LeaderboardHighlights } from "@/components/leaderboard-highlights";
 import { MarketCard } from "@/components/market-card";
 import { PendingResolutionList } from "@/components/pending-resolution-list";
+import { SectionHeading, SectionLink } from "@/components/section-heading";
 import { buttonVariants } from "@/components/ui/button";
 import { hotMarketsQuery, marketsQuery } from "@/lib/query/queries/markets";
 import { getMarketPool, isMarketOpen, type Market } from "@/lib/types";
