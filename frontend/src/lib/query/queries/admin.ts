@@ -4,29 +4,6 @@ import type { DirectoryUser } from "@/lib/types";
 import { queryKeys } from "../keys";
 import { STALE } from "../staleTimes";
 
-export const creatorFollowUpQuery = (offset: number, limit: number) =>
-  queryOptions({
-    queryKey: queryKeys.admin.creatorFollowUp(offset, limit),
-    queryFn: () => api.getCreatorFollowUp(offset, limit),
-    staleTime: STALE.ADMIN,
-    refetchInterval: 60_000,
-  });
-
-export const adminReviewQueueQuery = () =>
-  queryOptions({
-    queryKey: queryKeys.admin.reviewQueue,
-    queryFn: () => api.getAdminReviewQueue(),
-    staleTime: STALE.ADMIN,
-  });
-
-export const adminDisputeCasesQuery = (params: api.AdminDisputeCaseParams) =>
-  queryOptions({
-    queryKey: queryKeys.admin.disputeCasePage(params),
-    queryFn: () => api.getAdminDisputeCases(params),
-    staleTime: STALE.ADMIN,
-    placeholderData: (previous) => previous,
-  });
-
 /** Accounts per request; the API accepts up to 500. */
 export const USER_DIRECTORY_BATCH = 500;
 

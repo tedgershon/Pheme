@@ -1,23 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
-import type { DirectoryUser, ResolvedOutcome } from "@/lib/types";
-import {
-  invalidateAfterAdminResolution,
-  invalidateAfterResolution,
-  invalidateAfterUserRoleUpdate,
-} from "../invalidators";
+import type { DirectoryUser } from "@/lib/types";
+import { invalidateAfterUserRoleUpdate } from "../invalidators";
 import { queryKeys } from "../keys";
-
-export function useAdminResolveMarket() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: { marketId: string; outcome: ResolvedOutcome }) =>
-      api.adminResolveMarket(vars.marketId, { outcome: vars.outcome }),
-    // Also on failure: a concurrent admin may already have settled the market.
-    onSettled: (_d, _e, vars) =>
-      invalidateAfterAdminResolution(qc, vars.marketId),
-  });
-}
 
 export function useUpdateUserRole() {
   const qc = useQueryClient();
@@ -36,19 +21,5 @@ export function useUpdateUserRole() {
       );
     },
     onSettled: () => invalidateAfterUserRoleUpdate(qc),
-  });
-}
-
-export function useProposeOverdueResolution() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: {
-      marketId: string;
-      outcome: "YES" | "NO";
-      evidence: string;
-    }) =>
-      api.proposeOverdueResolution(vars.marketId, vars.outcome, vars.evidence),
-    onSettled: (_data, _error, vars) =>
-      invalidateAfterResolution(qc, vars.marketId),
   });
 }
