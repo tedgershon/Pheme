@@ -161,7 +161,7 @@ Before adding a test, ask: **What regression would this new test catch that
 the existing suite would miss?** If the answer is a rule that a function
 computes, extend the unit test beside it. The page boundaries and pin
 distances of the leaderboard are cases in
-`frontend/src/lib/__tests__/points-page.test.ts`, so a new boundary is one more
+`frontend/src/features/leaderboard/points-page.test.ts`, so a new boundary is one more
 case there. Use Playwright for what only a browser does: navigation, focus,
 keyboard and touch input, state kept across pages, and what the user sees, as
 in `frontend/e2e/leaderboard/pagination.spec.ts`. When you merge or remove a

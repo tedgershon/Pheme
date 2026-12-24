@@ -40,10 +40,10 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   rewards: `frontend/src/app/rewards/`, `frontend/src/features/rewards/`
   (badge artwork, profile badge slots, the rewards and badge catalog reads and
   the badge check); leaderboard:
-  `frontend/src/app/leaderboard/`,
-  `frontend/src/components/leaderboard-highlights.tsx`,
-  `frontend/src/components/weekly-leaderboard.tsx`, `frontend/src/lib/points.ts`,
-  `frontend/src/lib/query/queries/leaderboard.ts`; the claim, streak and
+  `frontend/src/app/leaderboard/`, `frontend/src/features/leaderboard/`
+  (the points board and its pages, the rank, climber and streak cards, Home
+  highlights, period labels and countdown, points rules and ranking reads),
+  `frontend/src/components/page-numbers.tsx`; the claim, streak and
   points functions in `supabase/migrations/`.
 - **Fixtures.** `setBalance` and `getBalance`, `resetDailyClaim`,
   `claimPopup`; `daily-claim/helpers.ts` (`popup`, `countClaimRequests`,
@@ -56,7 +56,7 @@ Preconditions: baseline from the [index](README.md). Reset the claim with
   `frontend/`: `pnpm exec vitest run src/features/daily-claim/daily-claim.test.ts
   src/features/profile/profile-save-cache.test.ts src/lib/__tests__/overlapping-writes.test.ts
   src/features/streaks/streak-week.test.ts src/lib/__tests__/first-visit-today.test.ts
-  src/lib/__tests__/points-page.test.ts src/features/rewards/badges.test.tsx`.
+  src/features/leaderboard/points-page.test.ts src/features/rewards/badges.test.tsx`.
 - **SQL.** `supabase/tests/login_streaks.sql`, `supabase/tests/win_streaks.sql`,
   `supabase/tests/points_leaderboard.sql` and `supabase/tests/top_climbers.sql`
   through the migration harness.

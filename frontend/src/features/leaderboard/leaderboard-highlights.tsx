@@ -9,17 +9,17 @@ import {
   type PublicIdentity,
   primaryName,
 } from "@/features/profile/public-name";
-import { findMyStanding, formatPoints, rankedCount } from "@/lib/points";
 import { useMe } from "@/lib/query/queries/auth";
-import {
-  climbersLeaderboardQuery,
-  pointsLeaderboardQuery,
-  winStreakLeaderboardQuery,
-} from "@/lib/query/queries/leaderboard";
 import { useSession } from "@/lib/SessionProvider";
 import { SIGN_IN_PATH } from "@/lib/sign-in-redirect";
 import type { LeaderboardProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { findMyStanding, formatPoints, rankedCount } from "./points";
+import {
+  climbersLeaderboardQuery,
+  pointsLeaderboardQuery,
+  winStreakLeaderboardQuery,
+} from "./queries";
 
 function HighlightCard({
   icon: Icon,

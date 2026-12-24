@@ -58,7 +58,7 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `leaderboard/` checks cached Previous and Next navigation (each shown only
   where it leads somewhere, with focus kept on a page button), a tie across the
   page break, the signed-in student's row, filter reset, and a podium-only board.
-  The page-size and pin-distance cases live in `src/lib/__tests__/points-page.test.ts`.
+  The page-size and pin-distance cases live in `src/features/leaderboard/points-page.test.ts`.
 - `market-paths/`: market pages at `/markets/<slug>` (#138): duplicate,
   reserved and letterless titles, direct navigation, and redirects from
   `/markets/<uuid>` links under the market visibility rules.

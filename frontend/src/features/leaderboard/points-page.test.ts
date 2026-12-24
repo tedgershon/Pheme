@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { POINTS_PAGE_SIZE, pointsPage } from "@/lib/points";
 import type { PointsEntry } from "@/lib/types";
+import { POINTS_PAGE_SIZE, pointsPage } from "./points";
 
 function board(count: number, rankOf = (index: number) => index + 1) {
   return Array.from(
