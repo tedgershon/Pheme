@@ -4,10 +4,10 @@ import { Popover } from "@base-ui/react/popover";
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown, ListFilter } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { CategoryChip } from "@/components/category-chip";
 import { SortIcon, type SortIconSource } from "@/components/sort-icon";
 import { Button } from "@/components/ui/button";
 import { IconTooltip } from "@/components/ui/tooltip";
+import { CategoryChip } from "@/features/market-topics/category-chip";
 
 /**
  * An icon that opens a panel of choices for one section. Each choice

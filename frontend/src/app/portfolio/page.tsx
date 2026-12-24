@@ -21,6 +21,7 @@ import {
   pointsTone,
 } from "@/features/leaderboard/points";
 import { pointsLeaderboardQuery } from "@/features/leaderboard/queries";
+import { marketTopics } from "@/features/market-topics/taxonomy";
 import {
   filterPositions,
   unsettledPositions,
@@ -43,7 +44,6 @@ import { TransactionHistory } from "@/features/portfolio/transaction-history";
 import { usePositions } from "@/features/portfolio/use-positions";
 import { primaryName } from "@/features/profile/public-name";
 import { parseApiError } from "@/lib/api";
-import { marketTopics } from "@/lib/constants";
 import { marketPath } from "@/lib/market-paths";
 import { useMe } from "@/lib/query/queries/auth";
 import type { Market } from "@/lib/types";

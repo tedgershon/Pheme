@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MARKET_TITLE_LENGTH } from "../constants";
-import { formatInstantInZone, zonedInstants } from "../datetime";
+import { formatInstantInZone, zonedInstants } from "@/lib/datetime";
+import { MAX_MARKET_TITLE_LENGTH } from "./constants";
 import {
   addCalendarYears,
   closeAtPickerBounds,
@@ -9,7 +9,7 @@ import {
   normalizeMarketLink,
   resolveCloseAt,
   validateMarketForm,
-} from "../market-form";
+} from "./market-form";
 
 const NOW = new Date("2026-06-01T12:00:00Z");
 

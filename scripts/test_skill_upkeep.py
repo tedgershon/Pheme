@@ -662,7 +662,9 @@ MAP_CASES = {
     "frontend/src/features/role-preview/role-preview.ts": {"features/session-roles.md"},
     "frontend/src/features/navigation/navbar.tsx": {"features/session-roles.md"},
     "frontend/src/features/portfolio/queries.ts": {"features/portfolio.md"},
-    "frontend/src/lib/market-form.ts": {"features/markets-bets.md"},
+    "frontend/src/features/market-proposals/market-form.ts": {"features/markets-bets.md"},
+    "frontend/src/features/markets/queries.ts": {"features/markets-bets.md"},
+    "frontend/src/features/market-topics/taxonomy.ts": {"features/markets-bets.md"},
     "frontend/src/lib/backroll.ts": {"features/governance.md"},
 }
 

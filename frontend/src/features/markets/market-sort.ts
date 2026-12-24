@@ -1,6 +1,7 @@
 // The Sort by choices shared by Markets and Positions.
 
-import { getMarketPool, type Market } from "@/lib/types";
+import type { Market } from "@/lib/types";
+import { getMarketPool } from "./market-model";
 
 export const MARKET_SORTS = [
   "pool-high",

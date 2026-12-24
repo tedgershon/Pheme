@@ -15,7 +15,8 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   `error-toasts/admin.spec.ts`.
 - `close-time/`: the wizard rejects a skipped time, updates a repeated time
   after a zone change and sends the UTC instant shown in the preview (#235).
-  The conversion and picker boundaries are in `src/lib/__tests__/market-form.test.ts`.
+  The conversion and picker boundaries are in
+  `src/features/market-proposals/market-form.test.ts`.
 - `page-gating/`: [AUTHZ_MATRIX.md](../../docs/AUTHZ_MATRIX.md) section 5.
 - `controls/`: AUTHZ_MATRIX.md section 6 (control visibility), plus the
   portfolio isolation check (section 7g).

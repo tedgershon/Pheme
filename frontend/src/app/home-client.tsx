@@ -3,17 +3,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
-import {
-  FeaturedMarket,
-  FeaturedMarketSkeleton,
-} from "@/components/hottest-market";
-import { MarketCard } from "@/components/market-card";
 import { PendingResolutionList } from "@/components/pending-resolution-list";
 import { SectionHeading, SectionLink } from "@/components/section-heading";
 import { buttonVariants } from "@/components/ui/button";
 import { LeaderboardHighlights } from "@/features/leaderboard/leaderboard-highlights";
-import { hotMarketsQuery, marketsQuery } from "@/lib/query/queries/markets";
-import { getMarketPool, isMarketOpen, type Market } from "@/lib/types";
+import {
+  FeaturedMarket,
+  FeaturedMarketSkeleton,
+} from "@/features/markets/hottest-market";
+import { MarketCard } from "@/features/markets/market-card";
+import { getMarketPool, isMarketOpen } from "@/features/markets/market-model";
+import { hotMarketsQuery, marketsQuery } from "@/features/markets/queries";
+import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MAX_POPULAR_MARKETS = 6;

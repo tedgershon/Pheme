@@ -8,12 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { marketPath } from "@/lib/market-paths";
-import {
-  topMarketsQuery,
-  trendingMarketsQuery,
-} from "@/lib/query/queries/markets";
 import type { Market } from "@/lib/types";
-import { getMarketProbability } from "@/lib/types";
+import { getMarketProbability } from "./market-model";
+import { topMarketsQuery, trendingMarketsQuery } from "./queries";
 
 function getDominantChoice(market: Market): { label: string; pct: number } {
   if (market.market_type === "multichoice" && market.options?.length) {

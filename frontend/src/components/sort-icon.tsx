@@ -5,7 +5,7 @@ import {
   CalendarArrowUp,
   type LucideIcon,
 } from "lucide-react";
-import type { MarketSort } from "@/lib/market-sort";
+import type { MarketSort } from "@/features/markets/market-sort";
 import { cn } from "@/lib/utils";
 
 /** A Lucide icon, or the text to draw in its place. */

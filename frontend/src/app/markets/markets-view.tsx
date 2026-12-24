@@ -1,6 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { fullMarketsQuery } from "@/features/markets/queries";
 import { getQueryClient } from "@/lib/query/client";
-import { fullMarketsQuery } from "@/lib/query/queries/markets";
 import MarketsClient from "./markets-client";
 
 // server component — prefetches the markets list for the topic in the path

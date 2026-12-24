@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CategoryPicker } from "@/components/category-picker";
-import { CATEGORIES, storedCategories } from "@/lib/constants";
+import { CategoryPicker } from "./category-picker";
+import { CATEGORIES, storedCategories } from "./taxonomy";
 
 function chips(selected: string[]) {
   const html = renderToStaticMarkup(

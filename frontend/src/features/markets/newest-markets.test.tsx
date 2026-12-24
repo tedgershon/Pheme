@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { NewestMarkets } from "@/app/markets/markets-client";
 import type { Market } from "@/lib/types";
+import { NewestMarkets } from "./market-highlights";
 
 const market: Market = {
   id: "game",

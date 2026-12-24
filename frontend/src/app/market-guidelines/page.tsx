@@ -5,7 +5,7 @@ import {
   MARKET_GUIDELINE_CATEGORIES,
   PROFANITY_RULE,
   REVIEWED_PROPOSAL_PARTS,
-} from "@/lib/market-guidelines";
+} from "@/features/market-proposals/market-guidelines";
 
 export const metadata: Metadata = {
   title: "Market approval guidelines | Pheme",

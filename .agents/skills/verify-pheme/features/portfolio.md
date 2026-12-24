@@ -27,7 +27,10 @@ Preconditions: baseline from the [index](README.md). Make positions with
 - **Source.** `backend/routers/portfolio.py`; `frontend/src/app/portfolio/`,
   `frontend/src/features/portfolio/` (grouped positions and their filters,
   transaction history, the section paging both share, and the portfolio and
-  proposed-market reads), `frontend/src/components/filter-popover.tsx`,
+  proposed-market reads), `frontend/src/features/markets/market-sort.ts` (the
+  sort orders Positions shares with Markets),
+  `frontend/src/components/sort-icon.tsx`,
+  `frontend/src/components/filter-popover.tsx`,
   `frontend/src/components/page-numbers.tsx`.
 - **Fixtures.** `seedMarket`, `seedBet`, `signInAs`, `apiAs`;
   `support/section-filters.ts` to choose filters.

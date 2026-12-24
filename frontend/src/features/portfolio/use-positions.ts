@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { marketQuery } from "@/lib/query/queries/markets";
+import { marketQuery } from "@/features/markets/queries";
 import { summarizePositions } from "./portfolio-positions";
 import { portfolioQuery } from "./queries";
 
