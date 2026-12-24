@@ -15,6 +15,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { placeBetOptions } from "@/features/betting/mutations";
 import { claimDailyOptions } from "@/features/daily-claim/use-claim-daily";
+import { backrollMarketOptions } from "@/features/market-backroll/mutations";
 import {
   badgeMapForEdit,
   updateProfileOptions,
@@ -22,7 +23,6 @@ import {
 import { ApiError } from "../api";
 import { resetAfterSessionChange } from "../query/invalidators";
 import { queryKeys } from "../query/keys";
-import { backrollMarketOptions } from "../query/mutations/admin";
 import { meQuery } from "../query/queries/auth";
 import { GUEST_USER } from "../SessionProvider";
 import type {

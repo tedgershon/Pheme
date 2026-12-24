@@ -42,7 +42,8 @@ for which states and viewers apply.
   reading of a market's stage and deadline that all three screens share),
   `frontend/src/components/confirm-dialog.tsx`,
   `frontend/src/components/admin-dispute-submissions.tsx`,
-  `frontend/src/lib/backroll.ts`, `frontend/src/lib/admin-dashboard.ts`,
+  `frontend/src/features/market-backroll/` (the market page's admin panel and
+  what it records), `frontend/src/lib/admin-dashboard.ts`,
   `frontend/src/lib/query/queries/admin.ts`,
   `frontend/src/lib/query/mutations/admin.ts`, `frontend/src/lib/query/invalidators.ts` (what each action refreshes; a backroll also refreshes the admin's wallet, bets, positions and ledger), `frontend/src/lib/api.ts`
   (`reviewMarket`, typed by action) and `frontend/src/lib/types.ts` (the review
@@ -62,7 +63,7 @@ for which states and viewers apply.
   src/lib/__tests__/admin-dashboard.test.ts
   src/features/resolution/
   src/__tests__/market-query-states.test.ts
-  src/__tests__/market-backroll.test.ts src/lib/__tests__/backroll-refresh.test.ts`.
+  src/features/market-backroll/`.
 - **Beyond 1,000 rows.** `supabase/tests/complete_totals.sql` checks tallies,
   participants, platform statistics and rankings on more rows than the API
   returns at once; no browser test seeds that many.

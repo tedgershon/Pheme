@@ -17,13 +17,13 @@ import {
   transactionsPageQuery,
 } from "@/features/portfolio/queries";
 import { rewardsQuery } from "@/features/rewards/queries";
-import { ApiError } from "../api";
-import { invalidateAfterBackroll } from "../query/invalidators";
-import { queryKeys } from "../query/keys";
-import { backrollMarketOptions } from "../query/mutations/admin";
-import { meQuery } from "../query/queries/auth";
-import { GUEST_USER } from "../SessionProvider";
-import type { UserProfile } from "../types";
+import { ApiError } from "@/lib/api";
+import { invalidateAfterBackroll } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
+import { meQuery } from "@/lib/query/queries/auth";
+import { GUEST_USER } from "@/lib/SessionProvider";
+import type { UserProfile } from "@/lib/types";
+import { backrollMarketOptions } from "./mutations";
 
 const api = vi.hoisted(() => ({
   getMe: vi.fn(),
@@ -34,9 +34,9 @@ const api = vi.hoisted(() => ({
   getUserRewards: vi.fn(),
   getPointsLeaderboard: vi.fn(),
 }));
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api")>()),
+  ...(await importOriginal<typeof import("@/lib/api")>()),
   ...api,
 }));
 

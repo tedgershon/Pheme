@@ -1,25 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  ExternalLink,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { TartanCoin } from "@/components/tartan-coin";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BettingPanel } from "@/features/betting/betting-panel";
 import { buildPriceHistory } from "@/features/betting/price-history";
 import { betsForMarketQuery } from "@/features/betting/queries";
 import { RecentActivity } from "@/features/betting/recent-activity";
+import { BackrollPanel } from "@/features/market-backroll/backroll-panel";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
 import {
   getMarketProbability,
@@ -35,16 +28,8 @@ import { marketQuery } from "@/features/markets/queries";
 import { ResolutionControls } from "@/features/resolution/resolution-controls";
 import { DEADLINE_LABEL } from "@/features/resolution/resolution-stage";
 import { useMarketResolution } from "@/features/resolution/use-market-resolution";
-import { ApiError, parseApiError } from "@/lib/api";
-import {
-  type BackrollRecord,
-  backrollSummary,
-  marketBackroll,
-  responseBackroll,
-} from "@/lib/backroll";
+import { ApiError } from "@/lib/api";
 import { marketPath } from "@/lib/market-paths";
-import { useBackrollMarket } from "@/lib/query/mutations/admin";
-import { useMe } from "@/lib/query/queries/auth";
 import type { MarketOption } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -85,8 +70,6 @@ export function MarketUnavailable({ error }: { error: unknown }) {
 }
 
 export default function MarketDetailClient({ id }: { id: string }) {
-  const { user } = useMe();
-
   const {
     data: market,
     dataUpdatedAt: marketUpdatedAt,
@@ -99,17 +82,8 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const resolution = useMarketResolution(id, market, marketUpdatedAt);
   const { votingEndsAt, communityCountdown } = resolution;
 
-  const backrollMut = useBackrollMarket();
-
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
-  const [backrollDate, setBackrollDate] = useState("");
-  const [backrollClose, setBackrollClose] = useState(true);
-  // Shown until the refetched market carries the stored record.
-  const [backrollResult, setBackrollResult] = useState<BackrollRecord | null>(
-    null,
-  );
-  const [backrollError, setBackrollError] = useState<string | null>(null);
   const [chartOptionDropdownOpen, setChartOptionDropdownOpen] = useState(false);
   const [visibleOptionIds, setVisibleOptionIds] = useState<string[]>([]);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -165,11 +139,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
   const total = market.yes_pool_total + market.no_pool_total;
   const chartData = buildPriceHistory(marketBets ?? []);
   const isOpen = isMarketOpen(market);
-  const isAdmin = user.role === "admin" || user.role === "super_admin";
-  const canBackroll = isAdmin && market.status !== "resolved";
-  // A market is backrolled once; the stored record survives refresh and is
-  // what other admins see.
-  const completedBackroll = marketBackroll(market) ?? backrollResult;
   const voterRewardPool = Math.round(total * 0.04);
 
   function toggleChartOption(optId: string) {
@@ -184,34 +153,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
       : 0;
   }
 
-  async function executeBackroll() {
-    if (!market || !backrollDate || completedBackroll) return;
-    setBackrollError(null);
-    try {
-      const result = await backrollMut.mutateAsync({
-        marketId: market.id,
-        body: {
-          cutoff_date: new Date(backrollDate).toISOString(),
-          close_market: backrollClose,
-        },
-      });
-      setBackrollResult(responseBackroll(result));
-    } catch (err) {
-      setBackrollError(parseApiError(err, "Backroll failed.").message);
-    }
-  }
-
-  function requestBackroll() {
-    setConfirmation({
-      title: "Confirm Backroll",
-      message:
-        "This will cancel all bets placed after the specified date and refund " +
-        "those users. This action cannot be undone.",
-      confirmLabel: "Execute Backroll",
-      onConfirm: executeBackroll,
-    });
-  }
-
   const closesAt = new Date(market.close_at).toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
@@ -219,8 +160,6 @@ export default function MarketDetailClient({ id }: { id: string }) {
     hour: "numeric",
     minute: "2-digit",
   });
-
-  const backrolling = backrollMut.isPending;
 
   return (
     <div className="space-y-6">
@@ -517,83 +456,7 @@ export default function MarketDetailClient({ id }: { id: string }) {
             options={marketOptions}
           />
 
-          {canBackroll && (
-            <Card size="sm">
-              <CardHeader className="pb-0">
-                <span className="flex items-center gap-1.5 text-sm font-medium">
-                  <AlertTriangle className="size-4 text-warning" />
-                  Admin Backroll
-                </span>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-xs text-muted-foreground">
-                  {completedBackroll
-                    ? "This market has been backrolled. A market can be backrolled only once."
-                    : "Cancel all bets placed after a cutoff date and refund those users. A market can be backrolled only once, and this cannot be undone."}
-                </p>
-                {backrollError && (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {backrollError}
-                  </p>
-                )}
-                {completedBackroll ? (
-                  <output className="block space-y-0.5 text-xs">
-                    <span className="block font-medium text-success">
-                      {backrollSummary(completedBackroll)}
-                    </span>
-                    <span className="block text-muted-foreground">
-                      Cutoff:{" "}
-                      {new Date(completedBackroll.cutoffAt).toLocaleString(
-                        "en-US",
-                        { dateStyle: "medium", timeStyle: "short" },
-                      )}
-                    </span>
-                  </output>
-                ) : (
-                  <>
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="backroll-date"
-                        className="text-xs font-medium text-muted-foreground"
-                      >
-                        Cutoff Date/Time
-                      </label>
-                      <input
-                        id="backroll-date"
-                        type="datetime-local"
-                        value={backrollDate}
-                        onChange={(e) => setBackrollDate(e.target.value)}
-                        className="w-full rounded-lg border border-border bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                      />
-                    </div>
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={backrollClose}
-                        onChange={(e) => setBackrollClose(e.target.checked)}
-                        className="rounded border-border"
-                      />
-                      Also close market at cutoff date
-                    </label>
-                  </>
-                )}
-                <Button
-                  variant="destructive"
-                  className="w-full"
-                  onClick={requestBackroll}
-                  disabled={
-                    backrolling || !backrollDate || completedBackroll !== null
-                  }
-                >
-                  {backrolling
-                    ? "Processing..."
-                    : completedBackroll
-                      ? "Backroll Complete"
-                      : "Execute Backroll"}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+          <BackrollPanel market={market} onConfirmRequest={setConfirmation} />
         </div>
       </div>
     </div>

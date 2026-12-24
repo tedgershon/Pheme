@@ -4,12 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import MarketDetail from "@/app/markets/[id]/detail-client";
 import { marketQuery } from "@/features/markets/queries";
-import {
-  backrollSummary,
-  marketBackroll,
-  responseBackroll,
-} from "@/lib/backroll";
 import type { Market } from "@/lib/types";
+import { backrollSummary, marketBackroll, responseBackroll } from "./backroll";
 
 vi.mock("@/lib/query/queries/auth", () => ({
   useMe: () => ({
