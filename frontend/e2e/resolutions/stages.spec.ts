@@ -142,8 +142,10 @@ test("community detail hydrates its countdown with a skewed browser clock", asyn
   page,
   signInAs,
   marketIn,
+  setBalance,
 }) => {
   const market = await marketIn("community", { creator: "admin" });
+  await setBalance("user", 5_000);
   await signInAs("user");
   await page.clock.install({ time: new Date(Date.now() + 300_000) });
   const pageErrors: string[] = [];
