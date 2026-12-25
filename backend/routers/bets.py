@@ -160,6 +160,7 @@ def list_bets_for_market(
         .select("*")
         .eq("market_id", market_id)
         .order("created_at", desc=True)
+        .order("id", desc=True)
         .range(offset, offset + limit - 1)
         .execute()
     )
