@@ -49,6 +49,32 @@ describeControl(
   },
 );
 
+test("dispute filters preserve other parameters and return to page one", async ({
+  page,
+  signInAs,
+  marketIn,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  for (let i = 0; i < 11; i++) {
+    await marketIn("disputed", { disputer: "user" });
+  }
+  await signInAs("admin");
+  await page.goto("/admin/disputes?source=dashboard");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Next" }).click();
+  await expect(main.getByText(/^Page 2 of /)).toBeVisible();
+  await expect(main.getByRole("button", { name: "Previous" })).toBeEnabled();
+
+  await main.getByRole("button", { name: "Voting" }).click();
+  await expect(page).toHaveURL(
+    "/admin/disputes?source=dashboard&status=disputed",
+  );
+  await expect(main.getByText(/^Page 1 of /)).toBeVisible();
+
+  await main.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page).toHaveURL("/admin/disputes?source=dashboard");
+});
+
 describeControl("6c", '/admin Users panel button "Manage User Roles"', () => {
   linkCases("Manage User Roles", "/admin/users", true);
 });
@@ -270,6 +296,14 @@ describeControl(
       );
       const b = outcomeButtons(page, second.id);
       await expectCell("visible", b.yes, b.no, b.ambiguous);
+
+      await page.evaluate((id) => {
+        window.location.hash = `resolve-${id}`;
+      }, first.id);
+      await expect(resolveToggle(page, first.id, first.title)).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
     });
 
     test("admin confirms in the open row → Cancel resolves nothing, Confirm settles only that market", async ({

@@ -383,7 +383,13 @@ function QueueItem({
   );
 }
 
-export function ResolutionQueue({ currentUserId }: { currentUserId: string }) {
+export function ResolutionQueue({
+  currentUserId,
+  linkedMarketId,
+}: {
+  currentUserId: string;
+  linkedMarketId: string | null;
+}) {
   const [notice, setNotice] = useState<string | null>(null);
   const [resolveError, setResolveError] = useState<ResolveError | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -393,23 +399,14 @@ export function ResolutionQueue({ currentUserId }: { currentUserId: string }) {
 
   const items = data ?? [];
 
-  // Open the market named by /admin/resolve#resolve-<market-id> once the queue
-  // has loaded. Links from the disputes page and the market banner use it.
-  const hashHandled = useRef<string | null>(null);
+  const handledMarketId = useRef<string | null>(null);
   useEffect(() => {
-    function openHashTarget() {
-      const hash = window.location.hash;
-      if (!hash.startsWith("#resolve-") || hashHandled.current === hash) return;
-      const marketId = hash.slice("#resolve-".length);
-      if (!data?.some((item) => item.market.id === marketId)) return;
-      hashHandled.current = hash;
-      setExpandedId(marketId);
-      document.getElementById(`resolve-${marketId}`)?.scrollIntoView();
-    }
-    openHashTarget();
-    window.addEventListener("hashchange", openHashTarget);
-    return () => window.removeEventListener("hashchange", openHashTarget);
-  }, [data]);
+    if (!linkedMarketId || handledMarketId.current === linkedMarketId) return;
+    if (!data?.some((item) => item.market.id === linkedMarketId)) return;
+    handledMarketId.current = linkedMarketId;
+    setExpandedId(linkedMarketId);
+    document.getElementById(`resolve-${linkedMarketId}`)?.scrollIntoView();
+  }, [data, linkedMarketId]);
 
   // Keep the error visible if the admin switches rows or a refetch removes the card.
   const showPageError =
