@@ -45,7 +45,8 @@ for which states and viewers apply.
   what it records), `frontend/src/features/admin/dashboard/` (the `/admin`
   queue links, timers and statistics, and their reads),
   `frontend/src/features/admin/proposal-review/` (the `/admin/review` queue with
-  its read and write), `frontend/src/features/admin/resolution/` (adjudication, dispute
+  its read, write and selection of the proposal linked by a notification),
+  `frontend/src/features/admin/resolution/` (adjudication, dispute
   cases, creator follow-up and the filed concerns, with their reads and
   writes), `frontend/src/features/admin/market-status-badges.ts`,
   `frontend/src/lib/query/invalidators.ts` (what each action refreshes; a backroll also refreshes the admin's wallet, bets, positions and ledger), `frontend/src/lib/api.ts`
