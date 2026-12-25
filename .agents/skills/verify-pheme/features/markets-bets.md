@@ -16,6 +16,8 @@ transaction.
 ## How to get to it (user POV)
 
 - Open `/markets`, then choose a topic or the sort icon.
+- Pending resolution cards show Proposed Yes or Proposed No for proposals and
+  Community Resolution for a community vote.
 - Choose a market card, or open `/markets/<slug>` directly.
 - On an open market, enter an amount and choose `Yes` or `No`.
 - Choose the `Create Market` link on `/markets` (signed in).

@@ -71,8 +71,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `notifications/`: where a notification row leads (#182). Badge awards open
   Rewards by click, Enter and tap, including a stored award with no track,
   tier or market; a market notice opens its market and a system notice with
-  no market stays plain text. Following a row closes the menu, and Delete
-  beside it removes only that row with the menu left open.
+  no market stays plain text. An admin already reviewing one proposal can
+  follow a notification to a newly submitted proposal on the same page.
+  Following a row closes the menu. Delete removes only that row and keeps
+  the menu open.
 - `screen-sizes/`: common phone and tablet sizes (#204), listed in
   `devices.ts`. Every page, signed out, as a user and as a super admin, fits
   each device width with nothing past either edge. On short screens (phones

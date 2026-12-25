@@ -471,32 +471,23 @@ export function ProposalReview({
   const qc = useQueryClient();
   const { data, isPending: isLoading } = useQuery(marketsForReviewQuery());
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [appliedDeepLink, setAppliedDeepLink] = useState(false);
   const [actionError, setActionError] = useState<ReviewActionError | null>(
     null,
   );
 
-  // deep-link from notification: scroll to and expand the market row
+  const pendingLink = data?.pending.some((m) => m.id === linkedMarketId)
+    ? linkedMarketId
+    : null;
   useEffect(() => {
-    if (isLoading || !data || appliedDeepLink) return;
-
-    if (!linkedMarketId) {
-      setAppliedDeepLink(true);
-      return;
-    }
-
-    const existsInPending = (data.pending ?? []).some(
-      (m) => m.id === linkedMarketId,
-    );
-    setAppliedDeepLink(true);
-    if (!existsInPending) return;
-
-    setExpandedId(linkedMarketId);
-    requestAnimationFrame(() => {
-      const row = document.getElementById(`review-market-${linkedMarketId}`);
-      row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!pendingLink) return;
+    setExpandedId(pendingLink);
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(`review-market-${pendingLink}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
-  }, [appliedDeepLink, data, isLoading, linkedMarketId]);
+    return () => cancelAnimationFrame(frame);
+  }, [pendingLink]);
 
   if (!data) {
     return (

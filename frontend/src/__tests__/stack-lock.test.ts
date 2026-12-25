@@ -226,13 +226,16 @@ function run(
   preload?: string,
   args: string[] = [],
 ) {
+  // Windows keeps the first case-insensitive match, so pnpm's uppercase
+  // NPM_LIFECYCLE_EVENT=test can shadow the simulated e2e:prod invocation.
+  const { NPM_LIFECYCLE_EVENT: _, ...inherited } = process.env;
   const child = spawn(
     process.execPath,
     [...(preload ? ["--require", preload] : []), cli, "test", ...args],
     {
       cwd: tmp,
       env: {
-        ...process.env,
+        ...inherited,
         CI: "",
         PLAYWRIGHT_BASE_URL: env.TEST_MANAGED_SERVER ? "" : serverUrl,
         E2E_FRONTEND_PORT: new URL(serverUrl).port,

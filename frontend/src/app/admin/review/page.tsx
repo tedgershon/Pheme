@@ -19,7 +19,7 @@ function AdminReviewPageContent() {
 
   if (user.role === "user") return null;
 
-  return <ProposalReview linkedMarketId={marketId} />;
+  return <ProposalReview key={marketId} linkedMarketId={marketId} />;
 }
 
 export default function AdminReviewPage() {

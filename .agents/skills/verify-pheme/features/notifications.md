@@ -2,7 +2,7 @@
 
 Signed-in users get notices about their markets, reviews, resolutions and
 badge awards. The navbar bell shows the unread count; the list marks notices
-read, links each row to its market or to Rewards, and deletes single rows.
+read, links rows to markets, proposal review or Rewards, and deletes single rows.
 
 ## Sub-features
 
@@ -11,6 +11,7 @@ read, links each row to its market or to Rewards, and deletes single rows.
   already has a positive unread count. A count that arrives while the list
   is open takes effect on the next open.
 - `notif-follow` follows a market notice to its market and a badge award to Rewards.
+  Review requests open the linked pending proposal even from another review.
 - `notif-delete` removes one row and keeps the menu open.
 - `notif-produce` creates notices from reviews, resolutions and rewards.
 
@@ -29,7 +30,7 @@ Preconditions: baseline from the [index](README.md).
   `backend/notification_service.py`; `frontend/src/features/notifications/`
   (the bell menu, destination paths, queries and mutations); the notification
   triggers and inserts in `supabase/migrations/`.
-- **Fixtures.** `e2e/notifications/destinations.spec.ts` inserts rows for `ROLE_IDS.user` with
+- **Fixtures.** `e2e/notifications/destinations.spec.ts` inserts rows for `ROLE_IDS.user` or `ROLE_IDS.admin` with
   the service client and deletes them afterwards. To prove that an action
   produces a notice, perform the action instead (for example approve a
   proposal on `/admin/review`) and read `apiAs("user", "GET",
@@ -46,6 +47,8 @@ Preconditions: baseline from the [index](README.md).
   stored result, confirm with `apiAs("user", "GET", "/api/notifications")`
   that the deleted row is gone. The destination spec also counts read
   requests and checks `is_read` after opening, a rejected write, and retry.
+  A review notification moves the Approve Market button to the newly submitted
+  proposal while the admin is already on `/admin/review`.
 
 ## Gotchas
 

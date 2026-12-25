@@ -65,7 +65,8 @@ Admins review proposals against the public market approval guidelines at
 ten categories that are not approved. Step one of `/markets/create` links to
 the page above the first input, and the create form's local draft survives
 reading it. On `/admin/review`, a reviewer can add a rule's published wording
-to the creator note; human review and the deny flow are unchanged.
+to the creator note. Following a review notification opens the linked
+pending proposal even when the reviewer already has another proposal open.
 `frontend/src/features/market-proposals/market-guidelines.ts` is the one
 definition of the category keys, labels and descriptions; market reports (#168)
 reuse those keys and labels as report reasons.
@@ -113,8 +114,9 @@ transition that a concurrent request already applied is accepted.
    otherwise it enters `admin_review`.
 4. Alternatively, the creator explicitly starts community resolution from
    `closed`, setting a fresh 24-hour window and `pending_resolution` without a
-   proposed outcome. Creators cannot vote; bettors may participate in this
-   track. At least three votes and a non-tied majority settle it, otherwise it
+   proposed outcome. Market cards label this track `Community Resolution`
+   and show `Proposed Yes` or `Proposed No` for proposals. Creators cannot
+   vote. Bettors may participate in this track. At least three votes and a non-tied majority settle it, otherwise it
    enters `admin_review`.
 5. Escalated markets appear in the Resolve Markets queue (`/admin/resolve`) with their
    criteria, proposal, dispute explanation, vote tallies and deadlines. A
