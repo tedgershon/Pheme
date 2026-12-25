@@ -70,6 +70,21 @@ Use existing query keys/invalidators after mutations. The resolutions list
 and notification unread count poll; Redis/WebSocket synchronization remains
 a proposed extension.
 
+## Market chart data
+
+The probability charts on Home, Markets and market detail are built in the
+browser from a market's 50 most recent bets. `betsForMarketQuery`
+(`src/features/betting/queries.ts`) asks for those 50 by default, so the three
+screens, the detail page's server prefetch and the refresh after a bet share
+one cache entry, and a chart draws at most 50 points. Market detail's Recent
+activity reads the same entry. Pass `limit` and `offset` for other pages of the
+feed. The API lists bets newest first, with ties broken by ID, and a chart
+draws that order reversed.
+
+A chart of a market's full history must not page through this feed. Aggregate
+on the server, return a capped series of chart-ready points, and specify and
+test that cap when adding the feature.
+
 ## Server-only boundary
 
 Put a module under `src/lib/server/` when it must never run in the browser: it

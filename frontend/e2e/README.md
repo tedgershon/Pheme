@@ -68,6 +68,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
   fallback to older open markets by pool (four at most), then to the newest
   public markets with their actual status, the empty message only when no
   market is publicly listed, and a failed request kept apart from that message.
+  `chart-window.spec.ts` (#209) switches the carousel between two markets with
+  600 synthetic bets each: every read is the first page of 50 and each chart
+  draws 50 points. `E2E_CHART_TRACE=4` also records a trace of each switch
+  under a 4x CPU slowdown and prints its timings; use it with `pnpm e2e:prod`.
 - `notifications/`: where a notification row leads (#182). Badge awards open
   Rewards by click, Enter and tap, including a stored award with no track,
   tier or market; a market notice opens its market and a system notice with

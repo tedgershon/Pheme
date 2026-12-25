@@ -155,7 +155,7 @@ describe("Market paths", () => {
     expect(getMarket).toHaveBeenCalledWith(MARKET.slug, expect.anything());
     expect(listBetsForMarket).toHaveBeenCalledWith(
       MARKET_ID,
-      undefined,
+      { limit: 50 },
       expect.anything(),
     );
     const cache = hydrated(page);

@@ -55,8 +55,9 @@ by `admin`, so the `user` fixture is not its creator.
   tests/test_market_schema_validation.py tests/test_market_slugs.py
   tests/test_market_privacy.py tests/test_market_limit_parity.py
   tests/test_trending_markets.py tests/test_bet_error_reasons.py
-  tests/test_row_limits.py`. From `frontend/`: `pnpm exec vitest run
+  tests/test_row_limits.py tests/test_bets_ordering.py`. From `frontend/`: `pnpm exec vitest run
   src/features/markets/ src/features/market-topics/ src/features/market-proposals/
+  src/__tests__/recent-bets-window.test.tsx
   src/__tests__/filter-routes.test.tsx src/__tests__/market-slug-page.test.tsx
   src/__tests__/market-query-states.test.ts src/lib/__tests__/market-paths.test.ts
   src/lib/__tests__/market-sort.test.ts src/lib/__tests__/filter-paths.test.ts src/lib/__tests__/overlapping-writes.test.ts`.
@@ -73,6 +74,9 @@ by `admin`, so the `user` fixture is not its creator.
   `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
   balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
   user, and a reload shows the same balance and pool. `e2e/close-time/close-time.spec.ts`: the wizard rejects a skipped New York time. Switching a repeated 01:30 from New York to Los Angeles updates the preview from 05:30 to 08:30 UTC, and the request sends 08:30 UTC. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
+- **Chart window.** `e2e/trending/chart-window.spec.ts`: with 600 synthetic
+  bets on each of two markets, the Trending chart draws 50 points for each and
+  every read is `?limit=50`.
 - **Betting deadline.** In `e2e/controls/market-detail.spec.ts`, advancing the
   browser clock past `close_at` removes the amount field and shows the closed
   market notice without a reload.
