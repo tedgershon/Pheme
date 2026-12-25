@@ -29,11 +29,14 @@ interface SeedOptions {
   metadata: Record<string, unknown>;
 }
 
-async function seedNotification({ type, title, metadata }: SeedOptions) {
+async function seedNotification(
+  { type, title, metadata }: SeedOptions,
+  userId: string = ROLE_IDS.user,
+) {
   const { data, error } = await serviceClient()
     .from("notifications")
     .insert({
-      user_id: ROLE_IDS.user,
+      user_id: userId,
       type,
       title,
       body: "Seeded by the notification destination tests.",
@@ -272,6 +275,46 @@ test("Delete on a badge award removes only that row and keeps the menu open", as
     expect(data?.map((n) => n.id)).toEqual([ids[1]]);
   } finally {
     await deleteNotifications(ids);
+  }
+});
+
+test("review notifications switch the expanded proposal on the same page", async ({
+  page,
+  seedMarket,
+  signInAs,
+}) => {
+  const first = await seedMarket({
+    status: "pending_review",
+    creatorRole: "user",
+  });
+  await signInAs("admin");
+  await page.goto(`/admin/review?marketId=${first.id}`);
+  const approve = (marketId: string) =>
+    page
+      .locator(`#review-market-${marketId}`)
+      .getByRole("button", { name: "Approve Market" });
+  await expect(approve(first.id)).toBeVisible();
+
+  const second = await seedMarket({
+    status: "pending_review",
+    creatorRole: "user",
+  });
+  const id = await seedNotification(
+    {
+      type: "market_submitted",
+      title: second.title,
+      metadata: { market_id: second.id },
+    },
+    ROLE_IDS.admin,
+  );
+  try {
+    await openNotifications(page);
+    await row(page, second.title).getByRole("link").click();
+    await expect(page).toHaveURL(`/admin/review?marketId=${second.id}`);
+    await expect(approve(second.id)).toBeVisible();
+    await expect(approve(first.id)).toHaveCount(0);
+  } finally {
+    await deleteNotifications([id]);
   }
 });
 

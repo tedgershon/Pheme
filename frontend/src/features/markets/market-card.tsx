@@ -2,6 +2,7 @@ import Link from "next/link";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { MarketTopicBadges } from "@/features/market-topics/market-topic-badges";
+import { resolutionStage } from "@/features/resolution/resolution-stage";
 import { marketPath } from "@/lib/market-paths";
 import type { Market } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,11 @@ export function MarketStatusBadge({ market }: { market: Market }) {
     case "pending_resolution":
       return (
         <Badge className="border-transparent bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-          Community Resolution
+          {resolutionStage(market)?.kind === "proposal"
+            ? market.proposed_outcome === "YES"
+              ? "Proposed Yes"
+              : "Proposed No"
+            : "Community Resolution"}
         </Badge>
       );
     case "admin_review":
