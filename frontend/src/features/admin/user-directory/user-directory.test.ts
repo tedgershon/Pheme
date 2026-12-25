@@ -2,12 +2,12 @@ import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listUsers } from "@/lib/api";
 import { queryKeys } from "@/lib/query/keys";
+import type { DirectoryUser, UserDirectoryPage } from "@/lib/types";
 import {
   fetchUserDirectory,
   USER_DIRECTORY_BATCH,
   userDirectoryQuery,
-} from "@/lib/query/queries/admin";
-import type { DirectoryUser, UserDirectoryPage } from "@/lib/types";
+} from "./queries";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),

@@ -44,8 +44,8 @@ Preconditions: baseline from the [index](README.md).
   `frontend/src/lib/query/queries/auth.ts` (`useMe` applies it); navigation:
   `frontend/src/features/navigation/` (navbar, its menu, the account menu and
   the page links);
-  user directory: `frontend/src/lib/query/queries/admin.ts`,
-  `frontend/src/lib/query/mutations/admin.ts`; `backend/dependencies.py`
+  user directory: `frontend/src/features/admin/user-directory/` (the search,
+  the table, role changes and their read and write); `backend/dependencies.py`
   (`get_current_user` and each route's database identity),
   `backend/database.py`, `backend/routers/auth.py`, `backend/routers/admin.py`
   (`/users`), `backend/services/username_policy.py`.
@@ -60,7 +60,7 @@ Preconditions: baseline from the [index](README.md).
   `frontend/`: `pnpm exec vitest run src/__tests__/proxy.test.ts
   src/lib/__tests__/session-gate.test.tsx src/lib/__tests__/session-expiry.test.ts
   src/lib/__tests__/overlapping-writes.test.ts src/features/profile/
-  src/features/role-preview/`.
+  src/features/role-preview/ src/features/admin/user-directory/`.
 - **SQL.** `supabase/tests/signup_exceptions.sql`,
   `supabase/tests/admin_user_directory.sql`,
   `supabase/tests/private_andrew_ids.sql` through the migration harness.

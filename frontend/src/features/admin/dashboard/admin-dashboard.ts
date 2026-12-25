@@ -2,7 +2,7 @@
  * Queue timers on the admin dashboard. Thresholds compare exact
  * elapsed milliseconds; labels are rounded down only for display.
  */
-import type { DashboardPeriod, MarketQueues } from "./types";
+import type { DashboardPeriod, MarketQueues } from "@/lib/types";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

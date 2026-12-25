@@ -8,15 +8,11 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { TartanCoin } from "@/components/tartan-coin";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  DASHBOARD_PERIOD_LABELS,
-  DASHBOARD_PERIODS,
-} from "@/lib/admin-dashboard";
-import { dashboardActivityQuery } from "@/lib/query/queries/admin";
 import type { DashboardPeriod } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
+import { DASHBOARD_PERIOD_LABELS, DASHBOARD_PERIODS } from "./admin-dashboard";
 import { DashboardRefreshError } from "./dashboard-refresh-error";
+import { dashboardActivityQuery } from "./queries";
 
 // Slimmer padding on phones leaves the period selector room at 320px.
 export const PANEL =

@@ -7,9 +7,9 @@ import { TartanCoin } from "@/components/tartan-coin";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { adminStatsQuery } from "@/features/admin/dashboard/queries";
+import { MARKET_STATUS_BADGES } from "@/features/admin/market-status-badges";
 import { parseApiError } from "@/lib/api";
-import { MARKET_STATUS_BADGES } from "@/lib/constants";
-import { adminStatsQuery } from "@/lib/query/queries/admin";
 import { useMe } from "@/lib/query/queries/auth";
 
 export default function AdminStatsPage() {

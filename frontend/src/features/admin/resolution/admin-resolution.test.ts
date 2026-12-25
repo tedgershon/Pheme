@@ -1,10 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adminResolveMarket, getAdminReviewQueue } from "../api";
-import { invalidateAfterAdminResolution } from "../query/invalidators";
-import { queryKeys } from "../query/keys";
+import { adminResolveMarket, getAdminReviewQueue } from "@/lib/api";
+import { invalidateAfterAdminResolution } from "@/lib/query/invalidators";
+import { queryKeys } from "@/lib/query/keys";
 
-vi.mock("../supabase", () => ({ supabase: null }));
+vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
 afterEach(() => vi.unstubAllGlobals());
 

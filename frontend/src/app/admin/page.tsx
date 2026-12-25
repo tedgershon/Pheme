@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { DashboardStats } from "@/features/admin/dashboard/dashboard-stats";
+import { MarketQueueLinks } from "@/features/admin/dashboard/market-queues";
 import { useMe } from "@/lib/query/queries/auth";
-import { DashboardStats } from "./dashboard-stats";
-import { MarketQueueLinks } from "./market-queues";
 
 export default function AdminPage() {
   const router = useRouter();

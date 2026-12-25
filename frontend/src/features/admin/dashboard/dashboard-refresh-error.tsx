@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { fullTimestamp } from "@/lib/admin-dashboard";
+import { fullTimestamp } from "./admin-dashboard";
 
 export function DashboardRefreshError({
   label,
