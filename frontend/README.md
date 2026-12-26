@@ -141,8 +141,13 @@ URL and keys (and empty Sentry DSNs) through environment variables, which take
 precedence over `.env.local` and `backend/.env`. You do not need to switch those
 files away from the hosted project.
 
-[Set up the checkout](../docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone), then
-[start a disposable project](../docs/LOCAL_DEVELOPMENT.md#live-browser-tests)
+[Set up the checkout](../docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone). From the
+repository root, `npm run test:e2e -- e2e/<folder>/` and
+`npm run test:e2e:prod -- e2e/<folder>/` start a disposable project, run
+`pnpm e2e` or `pnpm e2e:prod` below with it selected and delete it after a pass
+([live browser tests](../docs/LOCAL_DEVELOPMENT.md#live-browser-tests)). To run
+the commands below yourself,
+[start a disposable project by hand](../docs/LOCAL_DEVELOPMENT.md#step-by-step)
 and keep `SUPABASE_PROJECT_ID` set to it. From this directory:
 
 ```sh

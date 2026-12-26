@@ -1,5 +1,6 @@
 """Check the migration harness's own safeguards. Needs no Docker, database or npm packages."""
 
+import contextlib
 import io
 import json
 import os
@@ -180,6 +181,61 @@ class ReplaySessions(unittest.TestCase):
         market["credits"][0]["user"] = "u1"
         with self.assertRaisesRegex(AssertionError, "Credit recipient"):
             replay.expected_rows(trace, market)
+
+
+class Cleanup(TemporaryCase):
+    def setUp(self):
+        super().setUp()
+        self.events = []
+        self.resources = []
+        self.patch("CLI", Path(sys.executable))
+        self.patch("project_resources", lambda project: list(self.resources))
+        self.patch("cli", lambda *args: self.events.append(args) or self.resources.clear())
+
+        class Lease:
+            def __enter__(lease):
+                self.events.append("claimed")
+
+            def __exit__(lease, *_exc):
+                self.events.append("released")
+
+        claim = mock.patch.object(harness.stack_lock, "claim", return_value=Lease())
+        claim.start()
+        self.addCleanup(claim.stop)
+
+    def main(self, *argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            harness.main(list(argv))
+        return out.getvalue()
+
+    def test_a_pass_deletes_a_new_project_before_releasing_the_claim(self):
+        self.patch("bootstrap", lambda: self.events.append("verified") or self.resources.append("volume"))
+        self.assertIn("Deleted pheme-migrations", self.main("--cleanup"))
+        self.assertEqual(self.events, ["claimed", "verified", ("stop", "--no-backup"), "released"])
+
+    def test_a_project_that_existed_before_the_run_stays(self):
+        self.resources = ["volume"]
+        self.patch("bootstrap", lambda: self.events.append("verified"))
+        self.assertIn("left running", self.main("--cleanup"))
+        self.assertEqual(self.events, ["claimed", "verified", "released"])
+
+    def test_a_failed_run_or_no_cleanup_keeps_the_project(self):
+        def fail():
+            self.resources.append("volume")
+            raise AssertionError("a check failed")
+
+        self.patch("bootstrap", fail)
+        with self.assertRaises(AssertionError):
+            self.main("--cleanup")
+        self.patch("bootstrap", lambda: None)
+        self.main()
+        self.assertNotIn(("stop", "--no-backup"), self.events)
+
+    def test_resources_left_after_the_stop_fail_the_run(self):
+        self.patch("bootstrap", lambda: self.resources.append("volume"))
+        self.patch("cli", lambda *args: None)
+        with self.assertRaisesRegex(SystemExit, "Teardown incomplete"):
+            self.main("--cleanup")
 
 
 class OptimizedPython(unittest.TestCase):

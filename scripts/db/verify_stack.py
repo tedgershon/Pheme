@@ -6,7 +6,8 @@ migration harness. It refuses a name that already has containers or volumes,
 and records a run ID in .dev/verify-stack.json before creating an ownership
 volume on that engine. `name` prints the recorded name for SUPABASE_PROJECT_ID.
 `stop` verifies the ownership volume under the project claim before deleting
-Supabase resources, then removes the ownership volume and record.
+Supabase resources, then removes the ownership volume and record. With
+--run-id, it also refuses a record that names a different run.
 """
 
 import argparse
@@ -195,16 +196,21 @@ def start(name):
             change_marker(lease, "create", "--label", f"{OWNER_LABEL}={run_id}", owner_volume(name))
             if not marker_exists(name, run_id):
                 raise VerifyStackError(f"Could not confirm ownership of {name}. See the skill's teardown recovery instructions.")
-            if lease.run([binary, "start", "--exclude", EXCLUDE], cwd=ROOT).returncode:
+            # The CLI prints progress on stderr and the stack's keys on stdout.
+            if lease.run([binary, "start", "--exclude", EXCLUDE], cwd=ROOT, stdout=subprocess.DEVNULL).returncode:
                 raise VerifyStackError(
                     f"supabase start failed for {name}. The record stays; see the skill's teardown recovery instructions."
                 )
     print(f"Started {name}. Set SUPABASE_PROJECT_ID to the output of `verify_stack.py name`.")
 
 
-def stop():
+def stop(expected_run=None):
     with checkout_lock():
         name, run_id = read_record()
+        if expected_run is not None and run_id != expected_run:
+            raise VerifyStackError(
+                f"This checkout's record now names {name} from another run, not run {expected_run}. Nothing was changed."
+            )
         binary = cli()
         with stack_lock.claim(name, "verification stack stop") as lease:
             require_owner(name, run_id)
@@ -223,7 +229,8 @@ def main(argv=None):
     begin = sub.add_parser("start", help="create and start this checkout's verification project")
     begin.add_argument("--name", default=f"pheme-verify-{secrets.token_hex(3)}")
     sub.add_parser("name", help="print the recorded project name")
-    sub.add_parser("stop", help="stop the recorded project and delete its data")
+    end = sub.add_parser("stop", help="stop the recorded project and delete its data")
+    end.add_argument("--run-id", help="refuse unless the record names this run")
     args = parser.parse_args(argv)
     try:
         if args.action == "start":
@@ -233,7 +240,7 @@ def main(argv=None):
             require_owner(name, run_id)
             print(name)
         else:
-            stop()
+            stop(args.run_id)
     except stack_lock.StackBusy as error:
         print(error, file=sys.stderr)
         return stack_lock.BUSY

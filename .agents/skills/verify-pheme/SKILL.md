@@ -28,10 +28,10 @@ each file it lists, follow [UPKEEP.md](UPKEEP.md) in the same change.
 | --- | --- | --- |
 | Docs, comments, Markdown only | `git diff --check`; open every changed link; confirm each claim against the source it describes | root |
 | Backend route, permission or error code | `python -m ruff check .` and `python -m pytest tests/<file>.py`, with the root environment active (section 3); for a route change, the [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md) section 7 row and its cell in `tests/_matrix_cells.py` | `backend/` |
-| SQL, migration, RPC, RLS, ledger | `python scripts/db/test_migrations.py` (disposable `pheme-migrations`, [MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
+| SQL, migration, RPC, RLS, ledger | `npm run test:db`, which runs `scripts/db/test_migrations.py` on the disposable `pheme-migrations` and deletes it after a pass ([MIGRATIONS.md](../../../docs/MIGRATIONS.md#reproducible-verification)) | root |
 | Settlement guards, locks or retries; the lifecycle dispatcher | `python scripts/formal/check_settlement.py`, then the SQL harness above ([verify-settlement skill](../verify-settlement/SKILL.md)) | root |
 | Frontend logic: query keys, formatting, proxy gates | `pnpm exec vitest run <file>`, `pnpm lint`, `pnpm exec tsc --noEmit` | `frontend/` |
-| Something a user sees or does | Playwright folder from the feature map, `pnpm e2e` first, `pnpm e2e:prod` when rendering, hydration or `e2e/hygiene/` matters | `frontend/` |
+| Something a user sees or does | Playwright folder from the feature map: `npm run test:e2e -- e2e/<folder>/` first, `npm run test:e2e:prod -- e2e/<folder>/` when rendering, hydration or `e2e/hygiene/` matters | root |
 | Dev, environment or stack-claim scripts | their own tests in [CONTRIBUTING.md section 5](../../../CONTRIBUTING.md#5-local-checks) | root |
 
 Page and control visibility follow [AUTHZ_MATRIX.md](../../../docs/AUTHZ_MATRIX.md)
@@ -69,19 +69,23 @@ Say which kind of result you have; they prove different things.
 
 [LOCAL_DEVELOPMENT.md](../../../docs/LOCAL_DEVELOPMENT.md) is the contributor
 guide to setup, Supabase projects and teardown; keep this skill consistent with
-it. From the repository root:
+it. From the repository root, in any shell:
 
 ```sh
-npm ci                                    # pinned Supabase CLI 2.84.5
-python -m venv .venv                      # with a Python 3.12 interpreter, as CI
-. .venv/bin/activate
-python -m pip install -r backend/requirements-dev.txt
+npm run setup
 ```
 
-On PowerShell, activate with `.venv\Scripts\Activate.ps1`. The browser suite
-starts the backend with this root `.venv` (or `E2E_PYTHON` when set), and the
-backend checks in this skill and the feature map (`python -m pytest`,
-`python -m ruff`) must use it too. Activation lasts only for its shell: in a
+It installs the pinned Supabase CLI 2.84.5 with `npm ci` when needed, creates
+the root `.venv` with Python 3.12 and installs `backend/requirements-dev.txt`,
+runs `pnpm install --frozen-lockfile` in `frontend/` and installs Playwright's
+Chromium. It is safe to rerun. The steps by hand are in
+[LOCAL_DEVELOPMENT.md](../../../docs/LOCAL_DEVELOPMENT.md#set-up-by-hand).
+
+The `npm run` commands find `.venv` themselves. The browser suite starts the
+backend with it (or `E2E_PYTHON` when set), and the backend checks in this
+skill and the feature map (`python -m pytest`, `python -m ruff`) must use it
+too, activated with `. .venv/bin/activate` or, on PowerShell,
+`.venv\Scripts\Activate.ps1`. Activation lasts only for its shell: in a
 new terminal, or a tool that starts a fresh shell for each command, activate
 again in the same command line, for example
 `. .venv/bin/activate && cd backend && python -m pytest tests/test_contact.py`.
@@ -93,19 +97,13 @@ python -c "import sys; print(sys.executable, sys.version.split()[0])"
 
 It must print a path inside this checkout's `.venv` and `3.12.x`. Any other
 path means `pytest` and `ruff` would come from a different installation.
+Setup notes a different version; CI uses 3.12.
 
-From `frontend/`:
-
-```sh
-pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
-```
-
-Confirm `node_modules/supabase/bin/supabase --version` prints `2.84.5`. npm 12
-runs the CLI's postinstall only because `package.json` approves
-`supabase@2.84.5` in `allowScripts`; a CLI bump must update that entry. If the
-binary is still missing, the download failed: run `npm ci` again. The browser
-suite needs no `.env` files: its managed servers receive the stack's keys.
+npm 12 runs the CLI's postinstall only because `package.json` approves
+`supabase@2.84.5` in `allowScripts`; a CLI bump must update that entry. If
+setup reports that the CLI is still missing, the download failed: run it
+again. The browser suite needs no `.env` files: its managed servers receive
+the stack's keys.
 
 On Windows, keep the checkout path short (the main clone at about 50
 characters works). Under a longer path, such as a worktree in `.worktrees/`,
@@ -139,9 +137,39 @@ Never stop, restart or remove a project or container you did not start.
 
 ## 5. Launch a disposable stack
 
-Start a project of this checkout's own on the repository's ports, with the
-root environment active. Nothing else may be serving `45321`, including the
-`pheme` development project:
+From the repository root, in any shell, with nothing else serving `45321`
+(including the `pheme` development project):
+
+```sh
+npm run test:smoke -- --keep
+```
+
+`scripts/commands.py` implements the `npm run` commands. This one starts a
+project of this checkout's own, `pheme-verify-<random>`, on the repository's
+ports. The project is **ready** once it serves port 45321 with
+every file in `supabase/migrations/` applied, and the command checks both
+before any test runs. It then runs `e2e/smoke/` with `SUPABASE_PROJECT_ID`
+set for Playwright alone, and prints Playwright's summary and the project's
+name. A **usable fixture session** is one where this passes. Global setup
+creates or repairs the `user`, `admin` and `super_admin` accounts. It checks
+that the backend accepts a local session and allows the frontend's origin.
+The five smoke tests use every fixture once.
+
+`--keep` leaves the project running after a pass. Later `npm run test:*`
+commands from this checkout reuse it and leave it running too. Without
+`--keep`, a pass deletes the project the run started. A failure keeps it.
+Either way the run prints `python scripts/db/verify_stack.py stop`, the
+command that removes it (section 9). The command refuses to start, changing
+nothing, when Docker is unavailable or another project serves port 45321. It
+also refuses when `.dev/verify-stack.json` is stale or came from another
+checkout (section 9). It never prints the stack's keys.
+
+### By hand
+
+UI mode, a failure-signal worktree (section 7) and anything else run from
+`frontend/` need the project selected in that shell. Start one this way, or
+select the project the command above kept with the `name` lines alone. With
+the root environment active:
 
 ```sh
 unset SUPABASE_PROJECT_ID
@@ -172,38 +200,33 @@ starts the project under the same ownership claim as the browser suite. Startup 
 Set `SUPABASE_PROJECT_ID` from `verify_stack.py name` in every shell that runs
 Supabase or Playwright commands. Stop if lookup fails. The suite reads keys
 from `supabase status` and confirms the expected project and its run ID under
-the Docker claim before allowing fixture writes. The project is
-**ready** when every file in `supabase/migrations/` appears in both columns
-of the migration list. Do not paste `supabase start` or `supabase status`
-output: it contains the stack's keys.
+the Docker claim before allowing fixture writes. The project is ready when
+every file in `supabase/migrations/` appears in both columns of the migration
+list. Do not paste `supabase start` or `supabase status` output: it contains
+the stack's keys.
+From `frontend/`, `pnpm e2e e2e/smoke/` then proves a usable fixture session.
 
 `npx --no-install supabase start` without the variable starts the `pheme`
 project. On a new machine that is disposable too; on a machine where it holds
 your own development data, the suite rewrites its three fixture accounts.
 
-A **usable fixture session** is one where this passes, from `frontend/`:
-
-```sh
-pnpm e2e e2e/smoke/
-```
-
-Global setup creates or repairs the `user`, `admin` and `super_admin`
-accounts, checks that the backend accepts a local session and allows the
-frontend's origin, and the five smoke tests use every fixture once.
-
 ## 6. Drive the app
 
-From `frontend/`, with `SUPABASE_PROJECT_ID` set as in section 5:
+From the repository root:
 
 ```sh
-pnpm e2e e2e/<folder>/               # managed next dev + backend
-pnpm e2e e2e/<folder>/ -g "<title>"  # one test by title
-pnpm e2e:prod e2e/<folder>/          # production build, as CI; adds minutes
-pnpm e2e:ui e2e/<folder>/            # step through in UI mode
+npm run test:e2e -- e2e/<folder>/               # managed next dev + backend
+npm run test:e2e -- e2e/<folder>/ -g "<title>"  # one test by title
+npm run test:e2e:prod -- e2e/<folder>/          # production build, as CI; adds minutes
 ```
 
-- Add `E2E_FRONTEND_PORT=3210 E2E_API_URL=http://localhost:8210` when 3100 or
-  8100 is taken.
+A feature file's `pnpm e2e e2e/<folder>/` from `frontend/` is the same run as
+`npm run test:e2e -- e2e/<folder>/` from the root, and `pnpm e2e:prod` is
+`test:e2e:prod`. Use the `pnpm` form only with `SUPABASE_PROJECT_ID` set as in
+section 5's by-hand steps, as for UI mode: `pnpm e2e:ui e2e/<folder>/`.
+
+- Set `E2E_FRONTEND_PORT=3210` and `E2E_API_URL=http://localhost:8210` in
+  the environment when 3100 or 8100 is taken.
 - A path filter matches the whole path. A filter equal to the checkout's
   folder name selects every test; prefix it, for example `e2e.betting`.
 - Git Bash on Windows rewrites an argument that starts with `/` into a
@@ -238,7 +261,9 @@ A proof has four parts. Record each with the command and working directory.
 
 1. **Test count.** The final Playwright line as printed, such as
    `6 passed (1.2m)`, with every `skipped`, `flaky` or `did not run` and the
-   reason. Name the mode (`pnpm e2e` or `pnpm e2e:prod`) and the project.
+   reason. Name the mode (`test:e2e` or `pnpm e2e` for `next dev`,
+   `test:e2e:prod` or `pnpm e2e:prod` for a production build) and the
+   project; the `npm run` commands print both.
 2. **Visible result.** The user-facing assertion that passed: text, role or
    URL. Screenshots and video are kept only for failures; `--trace on`
    records every step of a passing run for you to inspect locally.
@@ -312,9 +337,13 @@ instead of attaching artifacts.
 
 Report each skipped check with the reason and the command that resumes it.
 
-- **Docker unavailable.** No browser or SQL harness run is possible. Run
-  pytest, Vitest, `pnpm lint`, `pnpm exec tsc --noEmit` and `pnpm build`, and
-  report the browser and SQL checks as not run.
+- **Docker unavailable.** No browser or SQL harness run is possible; the
+  `npm run test:*` commands exit non-zero with `did not run`. Run pytest,
+  Vitest, `pnpm lint`, `pnpm exec tsc --noEmit` and `pnpm build`, and report
+  the browser and SQL checks as not run.
+- **Port 45321 taken.** `npm run test:*` refuses, changing nothing, while
+  another project serves the port, and names it with its last claim. Wait
+  for its owner to stop it. Never stop a project you did not start.
 - **Project busy.** Playwright and the harness claim the Docker project
   before writing. A second run on the same project exits at once with
   `Supabase project '<project>' is in use by the browser suite (pid <n>,
@@ -340,8 +369,13 @@ Report each skipped check with the reason and the command that resumes it.
 ## 9. Teardown
 
 Playwright stops the servers it started. Stop only processes you started,
-by their process ID, and check the ports are free afterwards. From the
-repository root:
+by their process ID, and check the ports are free afterwards.
+
+A passing `npm run test:*` run deletes the project it started, after
+checking that this checkout's record still names that run, and exits non-zero
+if teardown does not finish. It leaves a project in place after a failure,
+with `--keep`, or when the project was there before the run. Remove it from
+the repository root:
 
 ```sh
 python scripts/db/verify_stack.py stop
@@ -364,8 +398,11 @@ that its original project is gone. Leave unfamiliar containers, volumes,
 and ownership markers in place. Before manually cleaning a partial project,
 establish who created its resources and that their work has finished.
 
-Every other stop also goes through the ownership wrapper. To stop the
-`pheme` development project and keep its data:
+`npm run test:db` deletes `pheme-migrations` after a pass unless it existed
+before the run; otherwise it prints the stop command for it. Every other stop
+also goes through the ownership wrapper. `npm run dev:stop` stops a `pheme`
+that this checkout's `npm run dev:local` started and keeps its data. To stop a
+`pheme` started by hand and keep its data:
 
 ```sh
 python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase stop

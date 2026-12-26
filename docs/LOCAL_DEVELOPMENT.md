@@ -6,6 +6,10 @@ account, Google OAuth, real SMTP or application environment files. For local
 app servers on the hosted project, see
 [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md).
 
+The `npm run` commands below work the same in Windows PowerShell, macOS, Linux
+and WSL. Run them from the repository root; they need no activated
+environment or exported variables.
+
 ## Choose a check
 
 | You changed, or want to | Docker | Supabase project | What to run |
@@ -14,10 +18,10 @@ app servers on the hosted project, see
 | Backend code | No | none | [Ruff and pytest](#fast-checks) |
 | Frontend code | No | none | [Biome, server-only markers, TypeScript, Vitest](#fast-checks) |
 | Frontend build or server/client imports | No | none | [Production build](#fast-checks) |
-| What a user sees or does | Yes | disposable `pheme-verify-*` | [Live browser tests](#live-browser-tests) |
-| SQL, migrations, RPCs, RLS or the ledger | Yes | `pheme-migrations` | [SQL verification](#sql-verification) |
+| What a user sees or does | Yes | disposable `pheme-verify-*` | `npm run test:smoke`, then `npm run test:e2e -- e2e/<folder>/` ([live browser tests](#live-browser-tests)) |
+| SQL, migrations, RPCs, RLS or the ledger | Yes | `pheme-migrations` | `npm run test:db` ([SQL verification](#sql-verification)) |
 | Stack claim scripts or browser stack ownership | Yes | throwaway names | [Docker ownership tests](#docker-ownership-tests) |
-| Click through the app yourself | Yes | `pheme` | [Manual development](#manual-development) |
+| Click through the app yourself | Yes | `pheme` | `npm run dev:local` ([manual development](#manual-development)) |
 
 [CONTRIBUTING.md section 5](../CONTRIBUTING.md#5-local-checks) lists the extra
 tests for settlement, environment, dev-server and skill scripts.
@@ -37,11 +41,33 @@ Install:
 - For Docker rows only, Docker Desktop with Linux containers, or Docker Engine.
   In WSL, turn on Docker Desktop's integration for your distribution.
 
-`npm ci` installs the pinned Supabase CLI, 2.84.5, so don't install another. On
+Setup installs the pinned Supabase CLI, 2.84.5, so don't install another. On
 Windows, keep the checkout path short (about 50 characters at most). Under a
 long path, the Next.js server can fail with
-`Can't resolve '@sentry/nextjs'`. To contribute from a fork, clone it as
+`Can't resolve '@sentry/nextjs'`. Use separate clones for Windows and WSL:
+their `.venv` and `node_modules` differ, and setup refuses a `.venv` made on
+the other platform. To contribute from a fork, clone it as
 [CONTRIBUTING.md section 1](../CONTRIBUTING.md#1-workflow) describes.
+
+```sh
+git clone https://github.com/tedgershon/Pheme.git
+cd Pheme
+npm run setup
+```
+
+Setup runs `npm ci` when the pinned CLI is missing or a different version. It
+creates the root `.venv` with Python 3.12 (`py -3.12`, `python3.12` or
+`uv python find 3.12`), or with the newest Python 3.12+ it finds, and installs
+`backend/requirements-dev.txt` into it. Then it runs `pnpm install
+--frozen-lockfile` in `frontend/` and installs Playwright's Chromium. It ends
+by saying whether Docker is available; only the Docker rows above need it.
+Run it again after pulling changes. It reuses what is already installed. On
+Linux, if Chromium reports missing libraries, run
+`pnpm exec playwright install --with-deps chromium` from `frontend/`.
+
+### Set up by hand
+
+The same steps, for when setup cannot run or you want to control each one.
 
 PowerShell:
 
@@ -85,9 +111,10 @@ Supabase CLI is missing after `npm ci`, its download failed; run `npm ci`
 again.
 
 This root `.venv` is the only Python environment: the backend checks, the
-browser tests and `npm run dev` all use it. Activation lasts for one shell, so
-activate it again in each new terminal. If PowerShell blocks the activation
-script, run `Set-ExecutionPolicy -Scope Process RemoteSigned` first.
+browser tests and the `npm run` commands all use it. The `npm run` commands
+find it themselves. To run `python` directly, activate it, once in each new
+terminal. If PowerShell blocks the activation script, run
+`Set-ExecutionPolicy -Scope Process RemoteSigned` first.
 
 ## Fast checks
 
@@ -117,16 +144,17 @@ pnpm check:server-boundary
 `pnpm build`, `pnpm dev` and the browser tests can rewrite
 `frontend/next-env.d.ts`; don't commit that change.
 
-If Docker is unavailable (`docker info` fails), these checks still run. Report
-the browser and SQL checks as not run.
+If Docker is unavailable (`docker info` fails), these checks still run. The
+Docker commands then exit non-zero with `did not run` and change nothing.
+Report the browser and SQL checks as not run.
 
 ## Supabase projects
 
 | Project | Started by | API port | Data | For |
 | --- | --- | --- | --- | --- |
-| `pheme-verify-<suffix>` | `verify_stack.py start` | 45321 | Deleted by its stop | Browser tests (use this by default) |
-| `pheme` | `supabase start` | 45321 | Kept across stops | Manual development |
-| `pheme-migrations` | `test_migrations.py` | 55321 | Reset by every harness run | SQL verification |
+| `pheme-verify-<suffix>` | `npm run test:*` or `verify_stack.py start` | 45321 | Deleted by its stop | Browser tests (use this by default) |
+| `pheme` | `npm run dev:local` or `supabase start` | 45321 | Kept across stops | Manual development |
+| `pheme-migrations` | `npm run test:db` or `test_migrations.py` | 55321 | Reset by every harness run | SQL verification |
 
 `pheme` and a `pheme-verify-*` project use the same ports, so only one can run
 at a time. A `pheme-verify-*` project belongs to the checkout that started it.
@@ -134,9 +162,72 @@ The browser suite rewrites its three fixture accounts in whichever project it
 runs against, so keep it off data you care about.
 
 The Supabase CLI and the browser suite pick a project from
-`SUPABASE_PROJECT_ID`. When it is unset, they mean `pheme`.
+`SUPABASE_PROJECT_ID`. When it is unset, they mean `pheme`. The `npm run`
+commands set it for the processes they start and leave your shell alone.
 
 ## Live browser tests
+
+From the repository root:
+
+```sh
+npm run test:smoke
+```
+
+It checks that Docker is up and that nothing else serves port 45321, then
+starts this checkout's own `pheme-verify-<suffix>` project. Once the project
+serves the API port with every migration in `supabase/migrations/`, it runs
+`e2e/smoke/`. The run creates the fixture `user`, `admin` and `super_admin`
+accounts and starts the backend on port 8100 and `next dev` on port 3100 with
+the project's keys. It stops both servers when it finishes and ends with
+`5 passed`. After a pass it deletes the project and its data. The first start
+downloads the Supabase images. A first test that times out while `next dev`
+compiles usually passes on a rerun.
+
+Then run the folders that cover your change. Arguments after `--` go to
+Playwright:
+
+```sh
+npm run test:e2e -- e2e/betting/
+npm run test:e2e -- e2e/betting/ -g "a YES bet"
+npm run test:e2e:prod -- e2e/hygiene/
+npm run test:e2e                      # the whole suite, more than 20 minutes
+```
+
+`test:e2e` uses `next dev`. Run `test:e2e:prod`, which builds first, when a
+change affects rendering or hydration, or anything under `e2e/hygiene/`: its
+session-token tests are skipped on `next dev`, and a skip is not a pass. CI
+always tests a production build. The test fixtures are described in
+[frontend/README.md](../frontend/README.md#running-e2e-tests).
+
+What each run leaves behind:
+
+- **After a pass**, the project this run started is deleted. Teardown first
+  confirms that this checkout's record still names that run, so it never
+  removes a project that another run recorded since.
+- **After a failure or Ctrl+C**, the project stays for inspection. The run
+  prints its name and the command that removes it,
+  `python scripts/db/verify_stack.py stop`. Reports stay in
+  `frontend/playwright-report/` and `frontend/test-results/`.
+- **With `--keep`** (`npm run test:smoke -- --keep`), a passing project
+  stays too. Later runs from this checkout reuse a project that is already
+  there and leave it running, which saves a minute per run. Remove it with
+  the same stop command when you are done.
+
+The exit status is Playwright's when tests fail. It is also non-zero when
+Docker is unavailable, port 45321 is taken, the project is behind the
+migrations, or teardown did not finish. In each case the run says what it
+kept. These commands read keys only from the local stack, never edit
+`backend/.env` or `frontend/.env.local`, and refuse to run with `CI` or
+`PLAYWRIGHT_BASE_URL` set, since Playwright would then start no servers. For
+the same reason they ignore `E2E_SUPABASE_*` and `PHEME_VERIFY_STACK_CHECKOUT`
+from your shell.
+
+### Step by step
+
+The commands above wrap these steps. Use them to drive a project from another
+worktree, as the
+[failure signal](../.agents/skills/verify-pheme/SKILL.md#7-evidence) does, or
+to recover by hand.
 
 Check that nothing serves port 45321. This must print nothing:
 
@@ -174,16 +265,8 @@ python scripts/db/verify_stack.py start &&
   (cd frontend && pnpm e2e e2e/smoke/)
 ```
 
-The run ends with `5 passed`. It creates the fixture `user`, `admin` and
-`super_admin` accounts, starts the backend on port 8100 and `next dev` on port
-3100 with the stack's keys, and stops both when it finishes. The first start
-downloads the Supabase images. A first test that times out while `next dev`
-compiles usually passes on a rerun.
-
-`pnpm e2e` uses `next dev`. Run `pnpm e2e:prod`, which builds first, when a
-change affects rendering or hydration, or anything under `e2e/hygiene/`: its
-session-token tests are skipped on `next dev`, and a skip is not a pass. CI
-always tests a production build. Other commands and the test fixtures are in
+`pnpm e2e` and `pnpm e2e:prod` are what `test:e2e` and `test:e2e:prod` run.
+Other commands are in
 [frontend/README.md](../frontend/README.md#running-e2e-tests).
 
 When you are done, delete the project and its data:
@@ -224,19 +307,25 @@ The harness starts `pheme-migrations` on its own ports and resets only that
 project, so it can run beside the others. From the repository root:
 
 ```sh
-python scripts/db/test_migrations.py
+npm run test:db
 ```
 
-It prints each SQL test as it passes, then the file counts, and exits 0. After
-a successful run, delete the project:
+It prints each SQL test as it passes, then the file counts. After a pass it
+deletes the project before giving up its claim, so no other run can take the
+project in between. If `pheme-migrations` already existed when the run claimed
+it, it stays running, and the run prints the command that deletes it. With
+`--keep` it stays as well. After a failure it stays for inspection, and the
+command exits non-zero with the same delete command.
+[MIGRATIONS.md](MIGRATIONS.md#reproducible-verification) covers what the
+harness checks and how to recover its claim.
+
+By hand, with `.venv` active, the same run is
+`python scripts/db/test_migrations.py --cleanup`. Without `--cleanup` the
+project always stays; after a successful run, delete it with:
 
 ```sh
 python scripts/db/stack_lock.py run --project pheme-migrations -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
 ```
-
-After a failed run, keep it for inspection.
-[MIGRATIONS.md](MIGRATIONS.md#reproducible-verification) covers what the
-harness checks and how to recover its claim.
 
 ## Docker ownership tests
 
@@ -264,7 +353,9 @@ PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.bro
 
 ## Busy ports and projects
 
-These show who holds a project without printing any keys:
+The `npm run` commands refuse a busy port and name the project serving it with
+its last claim. They never stop it. These show who holds a project without
+printing any keys:
 
 ```sh
 docker ps --filter name=supabase_kong_ --format '{{.Names}}\t{{.Ports}}'
@@ -308,15 +399,18 @@ Leave another process alone and run the browser tests on other ports by setting
 
 | Started with | Stop with | Kept | Deleted |
 | --- | --- | --- | --- |
+| `npm run test:smoke`, `test:e2e` or `test:e2e:prod` | itself after a pass; after a failure or with `--keep`, `python scripts/db/verify_stack.py stop` | Test reports | That project's containers, volumes and record |
 | `verify_stack.py start` | `python scripts/db/verify_stack.py stop` | Test reports | That project's containers, volumes and record |
-| `supabase start` (`pheme`) | `python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase stop` | Database and storage | Containers |
+| `npm run test:db` | itself after a pass; otherwise the [SQL verification](#sql-verification) stop command | The generated `.migration-test/` config | That project's containers and volumes |
 | `test_migrations.py` | the [SQL verification](#sql-verification) stop command | The generated `.migration-test/` config | That project's containers and volumes |
+| `npm run dev:local` | Ctrl+C for the servers, then `npm run dev:stop` | Database and storage | Containers |
+| `supabase start` (`pheme`) | `python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase stop` | Database and storage | Containers |
 | `pnpm e2e` | stops its own servers; the Supabase project keeps running | Reports in `frontend/test-results/` and `frontend/playwright-report/` | nothing |
 | Servers in your terminals | Ctrl+C | | |
 | `npm run dev` | `npm run dev:stop` | Logs in `.dev/` | Process records |
 
 After a failed run, leave its project running until you have looked at it, then
-stop it with the same command. `pnpm exec playwright show-report
+stop it with the command the run printed. `pnpm exec playwright show-report
 playwright-report/<run-id>` opens a report from `frontend/`. Reports and traces
 hold session tokens, so don't attach them to issues or pull requests.
 
@@ -334,6 +428,39 @@ This runs the app against the persistent `pheme` project. Guest browsing works
 without further setup; signing in needs [Google OAuth](#google-sign-in). To use
 a hosted database instead, follow
 [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md).
+
+From the repository root:
+
+```sh
+npm run dev:local
+```
+
+It refuses to start, changing nothing, while another process holds port 8000
+or 3000, or another project, such as a `pheme-verify-*` one, serves port 45321.
+Otherwise it uses `pheme`. A running `pheme` is used as it is. If none is
+running, it starts one under the project's ownership claim and records that
+this checkout started it. A new database gets every migration. If an existing
+one lacks some, the command says so. Then it points `backend/.env` and
+`frontend/.env.local` at the stack, as
+[the environment helper](#environment-files-and-application-servers) does,
+and runs the backend on port 8000 and `next dev` on port 3000 in this terminal.
+Open `http://localhost:3000` once it prints `Ready`. Ctrl+C stops both
+servers; `pheme` keeps running with its data. To use other ports, set
+`PHEME_DEV_BACKEND_PORT` and `PHEME_DEV_FRONTEND_PORT`; the command passes the
+matching API URL and CORS origin to the servers.
+
+```sh
+npm run dev:stop
+```
+
+This stops the servers that `npm run dev` started (macOS, Linux and WSL). It
+also stops `pheme`, keeping its database and storage, if this checkout's
+`dev:local` started it and that container is still the one running. A `pheme`
+that someone else started, or that was restarted since, is left running. A
+record written from another path to the same folder, such as WSL for a
+Windows checkout, is refused; stop it from there.
+
+### By hand
 
 Check that port 45321 is free, as for [browser tests](#live-browser-tests).
 Then, from the repository root with `.venv` active, in PowerShell:
@@ -446,6 +573,10 @@ repository root:
 npm run dev        # backend on 8000, frontend on 3000
 npm run dev:stop
 ```
+
+Unlike `npm run dev:local`, this starts no Supabase project and runs the
+servers in the background. `npm run dev:stop` stops both kinds: these servers,
+and a `pheme` that this checkout's `dev:local` started.
 
 `npm run dev` returns once the backend answers `GET /` with `pheme-api` and the
 frontend answers `GET /sign-in`. It waits up to 90 seconds

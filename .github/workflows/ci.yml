@@ -54,13 +54,19 @@ jobs:
         run: python scripts/db/test_stack_lock.py
       - name: Check the verification stack's ownership rules
         run: python scripts/db/test_verify_stack.py
+      - name: Check the root npm commands
+        run: python scripts/test_commands.py
       # The harness's ports (config.toml's plus 10,000) lie in Linux's ephemeral
       # range (32768-60999), so an outbound connection, such as one of the
       # parallel image pulls, can hold one just before its container binds it.
       - name: Reserve the disposable Supabase ports
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
+      # npm run test:db runs the harness with the root .venv interpreter. The
+      # harness needs only the standard library, so the environment stays empty.
+      - name: Create the root Python environment
+        run: python -m venv .venv
       - name: Test migrations in disposable Supabase
-        run: python scripts/db/test_migrations.py
+        run: npm run test:db
       - name: Stop disposable Supabase
         if: always()
         run: |

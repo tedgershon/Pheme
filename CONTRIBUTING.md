@@ -148,7 +148,13 @@ pnpm exec tsc --noEmit
 pnpm test
 pnpm build
 pnpm check:server-boundary
-pnpm e2e   # needs Docker; see docs/LOCAL_DEVELOPMENT.md, Live browser tests
+```
+
+With Docker running, from the repository root:
+
+```sh
+npm run test:e2e -- e2e/<folder>/   # docs/LOCAL_DEVELOPMENT.md, Live browser tests
+npm run test:db                     # docs/LOCAL_DEVELOPMENT.md, SQL verification
 ```
 
 Use `pnpm format` for frontend formatting (Biome). For documentation-only
@@ -176,6 +182,11 @@ For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
 `scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
 root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
+For changes to `scripts/commands.py` or `scripts/commands.mjs`, which implement
+the root `npm run` commands, run `python scripts/test_commands.py` from the
+repository root. It needs Node.js but no Docker: Docker, the Supabase CLI,
+Playwright and the stack claim are fakes.
+
 For changes to `scripts/configure_local_env.py`, `scripts/configure_hosted_env.py`,
 `scripts/app_env.py` or `scripts/env_status.py`, run
 `python scripts/test_configure_env.py` from the repository root. It uses
@@ -199,9 +210,8 @@ claims. For changes to `scripts/db/verify_stack.py`, which starts and stops a
 checkout's disposable verification project, run
 `python scripts/db/test_verify_stack.py`; it needs no Docker.
 
-For database migration or SQL test changes, install the root lockfile with
-`npm ci`, start Docker, and run `python scripts/db/test_migrations.py` from the
-repository root. For changes to that harness, also run
+For database migration or SQL test changes, start Docker and run
+`npm run test:db` from the repository root. For changes to that harness, also run
 `python scripts/db/test_sql_harness.py`, which needs no Docker.
 See [MIGRATIONS.md](docs/MIGRATIONS.md) for how SQL tests are found, the
 disposable project and cleanup.

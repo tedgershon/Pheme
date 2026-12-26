@@ -57,11 +57,11 @@ class Contenders(unittest.TestCase):
               mock.patch.object(test_migrations, "bootstrap", side_effect=work.mkdir)):
             with stack_lock.claim(self.project, "the browser suite"):
                 with self.assertRaisesRegex(SystemExit, "in use by the browser suite"):
-                    test_migrations.main()
+                    test_migrations.main([])
                 self.assertFalse(work.exists())
                 with stack_lock.claim(self.project + "-independent", "another stack"):
                     self.assertEqual(self.contender().returncode, stack_lock.BUSY)
-            test_migrations.main()
+            test_migrations.main([])
             self.assertTrue(work.is_dir())
 
     def test_browser_reservation_is_refused_during_bootstrap(self):
@@ -71,7 +71,7 @@ class Contenders(unittest.TestCase):
         with (mock.patch.object(test_migrations, "CLI", Path(sys.executable)),
               mock.patch.object(test_migrations, "PROJECT", self.project),
               mock.patch.object(test_migrations, "bootstrap", side_effect=bootstrap)):
-            test_migrations.main()
+            test_migrations.main([])
         with stack_lock.claim(self.project, "a later browser"):
             pass
 
