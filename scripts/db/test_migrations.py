@@ -8,8 +8,11 @@ another worktree's harness or a browser run holds it.
 
 Runs every SQL file under supabase/tests (see FIXTURES and UPGRADE_SCRIPTS for
 the only exceptions) and refuses optimized Python, which would drop the checks.
+With --cleanup, a pass deletes the project before releasing the claim, unless
+it already existed when the run claimed it.
 """
 
+import argparse
 import ast
 import re
 import shutil
@@ -21,6 +24,7 @@ from pathlib import Path
 import stack_lock
 from governance_concurrency import verify as verify_governance_concurrency
 from settlement_replay import verify as verify_settlement_replay
+from verify_stack import VerifyStackError, project_resources
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".migration-test"
@@ -728,8 +732,12 @@ def verify_operator_bootstrap():
 lease: stack_lock.StackLease
 
 
-def main():
+def main(argv=None):
     global lease
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cleanup", action="store_true",
+                        help="after a pass, delete the project unless it existed before this run")
+    args = parser.parse_args(argv)
     # -O and PYTHONOPTIMIZE remove assert statements, and with them both the
     # checks and the calls made inside them. Stop before changing anything.
     if not __debug__:
@@ -744,7 +752,30 @@ def main():
     except stack_lock.ClaimError as error:
         raise SystemExit(str(error)) from None
     with lease:
+        existed = docker_resources()
         bootstrap()
+        if args.cleanup:
+            delete_project(existed)
+
+
+def docker_resources():
+    try:
+        return project_resources(PROJECT)
+    except VerifyStackError as error:
+        raise SystemExit(str(error)) from None
+
+
+def delete_project(existed):
+    stop = (f"python scripts/db/stack_lock.py run --project {PROJECT} -- "
+            "node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup")
+    if existed:
+        print(f"{PROJECT} existed before this run, so it was left running. Delete it with: {stop}", flush=True)
+        return
+    cli("stop", "--no-backup")
+    if docker_resources():
+        raise SystemExit(f"Teardown incomplete: Docker still has resources of {PROJECT}. "
+                         f"Retry the deletion with: {stop}")
+    print(f"Deleted {PROJECT} and its data.", flush=True)
 
 
 def disposable_config(source):
