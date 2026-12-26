@@ -2,8 +2,14 @@
   "name": "pheme",
   "private": true,
   "scripts": {
+    "setup": "node scripts/commands.mjs setup",
     "dev": "bash scripts/start-dev.sh",
-    "dev:stop": "bash scripts/stop-dev.sh"
+    "dev:local": "node scripts/commands.mjs dev:local",
+    "dev:stop": "node scripts/commands.mjs dev:stop",
+    "test:db": "node scripts/commands.mjs test:db",
+    "test:smoke": "node scripts/commands.mjs test:smoke",
+    "test:e2e": "node scripts/commands.mjs test:e2e",
+    "test:e2e:prod": "node scripts/commands.mjs test:e2e:prod"
   },
   "devDependencies": {
     "supabase": "2.84.5"
