@@ -5,15 +5,11 @@ Zustand UI state and Biome formatting/linting.
 
 ## Setup
 
-Use Node.js 20 and pnpm 9 to match CI. From this directory:
-
-```sh
-pnpm install
-cp .env.local.example .env.local
-pnpm dev
-```
-
-On PowerShell use `Copy-Item .env.local.example .env.local`.
+Follow [local development and verification](../docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone)
+to install dependencies.
+[Manual development](../docs/LOCAL_DEVELOPMENT.md#manual-development) writes
+`.env.local` for the local stack; then run `pnpm dev` from this directory. For
+another Supabase project, copy `.env.local.example` to `.env.local`.
 
 Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the
 same Supabase project used by the backend. Set `NEXT_PUBLIC_API_URL` to the API origin (locally `http://localhost:8000`). Missing service configuration displays an unavailable state. A configured app supports guest browsing. Keep the service-role key on the backend.
@@ -145,13 +141,11 @@ URL and keys (and empty Sentry DSNs) through environment variables, which take
 precedence over `.env.local` and `backend/.env`. You do not need to switch those
 files away from the hosted project.
 
-One-time setup, from the repository root: install the Supabase CLI and the
-backend virtual environment as described in
-[LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md), then run
-`pnpm exec playwright install chromium` from this directory.
+[Set up the checkout](../docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone), then
+[start a disposable project](../docs/LOCAL_DEVELOPMENT.md#live-browser-tests)
+and keep `SUPABASE_PROJECT_ID` set to it. From this directory:
 
 ```sh
-npx --no-install supabase start   # from the repository root, with Docker running
 pnpm e2e                          # all browser tests
 pnpm e2e:prod                     # all browser tests on a production build, as in CI
 pnpm e2e e2e/page-gating/         # one directory or file
@@ -169,9 +163,8 @@ frontend's origin (CORS). Your usual dev servers on 3000/8000 can keep running
 against the hosted project. The frontend server
 builds into a stack-specific directory under `.next-e2e/` so it can run
 alongside a different test stack or `pnpm dev`. It uses
-`../.venv` for Python; set `E2E_PYTHON` to use another interpreter. If a local
-database predates recent migrations, apply them with
-`npx --no-install supabase migration up --local`.
+`../.venv` for Python; set `E2E_PYTHON` to use another interpreter. If a
+disposable project predates recent migrations, stop it and start a new one.
 
 Playwright claims the Docker project serving the local API port before probing
 servers or provisioning accounts. It rechecks which project serves the API

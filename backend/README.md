@@ -6,27 +6,16 @@ coordinates deadline-based transitions.
 
 ## Setup
 
-Use Python 3.12. Create the virtual environment at the repository root, not
-in this directory: the browser tests and `npm run dev` start the backend with
-`.venv` there. `requirements-dev.txt` adds the pinned Ruff, pytest and
-Schemathesis versions to the runtime requirements, as CI installs them. From
-the repository root:
+Follow [local development and verification](../docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone)
+to create the root `.venv` with `requirements-dev.txt`, which adds the pinned
+Ruff, pytest and Schemathesis versions to the runtime requirements, as CI
+installs them. Run the commands below from this directory with that
+environment active.
 
-```sh
-python -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements-dev.txt
-cp backend/.env.example backend/.env
-```
-
-PowerShell equivalents for activation and copying:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-Copy-Item backend/.env.example backend/.env
-```
-
-Run the commands below from this directory with that environment active.
+To run the backend yourself,
+[manual development](../docs/LOCAL_DEVELOPMENT.md#manual-development) writes
+`backend/.env` for the local stack. For another Supabase project, copy
+`.env.example` to `.env`.
 
 Configure `SUPABASE_URL` and `SUPABASE_KEY` in `.env`. The
 `SUPABASE_SERVICE_ROLE_KEY` is required on the backend for trusted operations including market normalization, reviews, bets, claims and reminder dispatch. Never put it in frontend public variables.
@@ -211,7 +200,9 @@ database suite from the repository root with Docker and `npm ci`:
 python scripts/db/test_migrations.py
 ```
 
-That harness resets only its own `pheme-migrations` project. Neither the HTTP
+That harness resets only its own `pheme-migrations` project;
+[SQL verification](../docs/LOCAL_DEVELOPMENT.md#sql-verification) has the
+command that removes it. Neither the HTTP
 fixtures nor the database suite read application `.env` files, and neither
 requires hosted project credentials.
 

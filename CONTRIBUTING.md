@@ -24,8 +24,8 @@ By submitting a contribution, you agree to license it under the
    git switch -c docs/local-setup upstream/main
    ```
 
-3. Use the [local Docker and Supabase setup](docs/LOCAL_DEVELOPMENT.md) for app
-   changes. Maintainers manage hosted credentials, migrations and deployments.
+3. [Set up your checkout and choose checks](docs/LOCAL_DEVELOPMENT.md).
+   Maintainers manage hosted credentials, migrations and deployments.
    One commit is fine for a small fix. Split larger changes into logical
    commits that each leave the codebase valid.
 4. Run the [local checks](#5-local-checks) for the parts you changed. Use the
@@ -127,6 +127,9 @@ reasonable-looking change would be wrong.
 
 ## 5. Local checks
 
+[Local development and verification](docs/LOCAL_DEVELOPMENT.md) sets up a
+fresh clone, says which checks need Docker and pairs each start with its stop.
+
 From `backend/`, with the repository-root virtual environment from the
 [backend setup](backend/README.md#setup) active (`requirements-dev.txt`, as CI
 installs it):
@@ -145,7 +148,7 @@ pnpm exec tsc --noEmit
 pnpm test
 pnpm build
 pnpm check:server-boundary
-pnpm e2e   # needs Docker and the local Supabase stack; see frontend/README.md
+pnpm e2e   # needs Docker; see docs/LOCAL_DEVELOPMENT.md, Live browser tests
 ```
 
 Use `pnpm format` for frontend formatting (Biome). For documentation-only

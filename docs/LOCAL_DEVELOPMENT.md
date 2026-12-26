@@ -1,71 +1,368 @@
-# Development application setup
+# Local development and verification
 
-Two supported database targets use the same migrations: local Docker for
-disposable tests, or a hosted Supabase project for browser sign-in and manual
-development. The current Pheme setup runs the frontend/API locally against the
-hosted project; follow [the hosted setup guide](HOSTED_DEVELOPMENT.md) for that
-path. The instructions below configure the disposable Docker target.
+Start here. This guide takes a fresh clone to a checked change and says how to
+stop whatever you started. Fast checks and browser tests need no hosted
+account, Google OAuth, real SMTP or application environment files. For local
+app servers on the hosted project, see
+[HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md).
 
-The Docker project is `pheme`. It is independent of the Supabase cloud dashboard;
-no hosted project is required. Start Docker Desktop with Linux containers.
-Use the repository's pinned Supabase CLI 2.84.5, Python 3.12+, Node 20+ and pnpm 9.
+## Choose a check
 
-## Install and create the database
+| You changed, or want to | Docker | Supabase project | What to run |
+| --- | --- | --- | --- |
+| Docs or Markdown only | No | none | `git diff --check`, then open each changed link |
+| Backend code | No | none | [Ruff and pytest](#fast-checks) |
+| Frontend code | No | none | [Biome, server-only markers, TypeScript, Vitest](#fast-checks) |
+| Frontend build or server/client imports | No | none | [Production build](#fast-checks) |
+| What a user sees or does | Yes | disposable `pheme-verify-*` | [Live browser tests](#live-browser-tests) |
+| SQL, migrations, RPCs, RLS or the ledger | Yes | `pheme-migrations` | [SQL verification](#sql-verification) |
+| Stack claim scripts or browser stack ownership | Yes | throwaway names | [Docker ownership tests](#docker-ownership-tests) |
+| Click through the app yourself | Yes | `pheme` | [Manual development](#manual-development) |
 
-From the repository root in PowerShell:
+[CONTRIBUTING.md section 5](../CONTRIBUTING.md#5-local-checks) lists the extra
+tests for settlement, environment, dev-server and skill scripts.
+
+Next.js, FastAPI, Playwright's Chromium, pytest and Vitest run on your machine.
+Docker runs Supabase (PostgreSQL, Auth, PostgREST, Storage and the Mailpit test
+inbox) and short-lived ownership containers. There are no application
+containers.
+
+## Set up a fresh clone
+
+Install:
+
+- Git.
+- Node.js 20, as in CI, and pnpm 9 (`npm install --global pnpm@9`).
+- Python 3.12, as in CI.
+- For Docker rows only, Docker Desktop with Linux containers, or Docker Engine.
+  In WSL, turn on Docker Desktop's integration for your distribution.
+
+`npm ci` installs the pinned Supabase CLI, 2.84.5, so don't install another. On
+Windows, keep the checkout path short (about 50 characters at most). Under a
+long path, the Next.js server can fail with
+`Can't resolve '@sentry/nextjs'`. To contribute from a fork, clone it as
+[CONTRIBUTING.md section 1](../CONTRIBUTING.md#1-workflow) describes.
+
+PowerShell:
 
 ```powershell
+git clone https://github.com/tedgershon/Pheme.git
+cd Pheme
 npm ci
-npx --no-install supabase --version
-npx --no-install supabase start
-```
-
-If npm reports that it blocked Supabase's postinstall, review and run that
-package's installer to download and checksum-verify the pinned binary:
-
-```powershell
-Push-Location node_modules/supabase
-node scripts/postinstall.js
-Pop-Location
-```
-
-For a deliberately fresh **local** database (this deletes its users, profiles,
-markets, wallets and other data):
-
-```powershell
-npx --no-install supabase db reset --local
-npx --no-install supabase migration list --local
-```
-
-Compare the recorded versions with the timestamped files in
-[`supabase/migrations/`](../supabase/migrations/). After a fresh local reset,
-the Local and Remote columns of the local migration list should match for every
-file. [MIGRATIONS.md](MIGRATIONS.md) describes each version. There are no seeded
-users, markets, balances or privileged accounts. New signups receive the normal
-1,000-coin grant and matching ledger entry through the database trigger.
-
-Ports 45320–45329 avoid the default range reserved on the development Windows
-machine. Studio is `http://127.0.0.1:45323`, the API is
-`http://127.0.0.1:45321`, and the test inbox is `http://127.0.0.1:45324`.
-The test inbox also accepts SMTP on port 45325. When the backend's contact form
-(`/contact`) is pointed at it, a submitted request appears there, addressed to
-`contact-inbox@example.test`, instead of reaching a real mailbox
-([HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery)). See
-[Database target and contact mail](#database-target-and-contact-mail) for when
-that happens.
-Optional Studio log analytics is disabled; application Sentry can remain unset.
-
-## Environment files and application servers
-
-```powershell
+npx --no-install supabase --version    # 2.84.5
+python --version                       # 3.12.x
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
-.venv/Scripts/python.exe scripts/configure_local_env.py
-pnpm --dir frontend install --frozen-lockfile
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements-dev.txt
+cd frontend
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+cd ..
 ```
 
-This is the same root environment the backend checks and the browser tests
-use ([backend setup](../backend/README.md#setup)).
+macOS, Linux and WSL (in Git Bash, activate with `. .venv/Scripts/activate`):
+
+```sh
+git clone https://github.com/tedgershon/Pheme.git
+cd Pheme
+npm ci
+npx --no-install supabase --version    # 2.84.5
+python3 --version                      # 3.12.x
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r backend/requirements-dev.txt
+cd frontend
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+cd ..
+```
+
+If your default interpreter is not 3.12, create the environment with
+`py -3.12 -m venv .venv` (Windows), `python3.12 -m venv .venv`, or
+`uv venv --python 3.12 --seed .venv`. On Linux, if Chromium reports missing
+libraries, run `pnpm exec playwright install --with-deps chromium`. If the
+Supabase CLI is missing after `npm ci`, its download failed; run `npm ci`
+again.
+
+This root `.venv` is the only Python environment: the backend checks, the
+browser tests and `npm run dev` all use it. Activation lasts for one shell, so
+activate it again in each new terminal. If PowerShell blocks the activation
+script, run `Set-ExecutionPolicy -Scope Process RemoteSigned` first.
+
+## Fast checks
+
+These need no Docker. From the repository root, with `.venv` active:
+
+```sh
+cd backend
+python -m ruff check .
+python -m pytest
+cd ../frontend
+pnpm lint
+pnpm check:server-only
+pnpm exec tsc --noEmit
+pnpm test
+cd ..
+```
+
+While working, run one file, such as
+`python -m pytest tests/test_contact.py` from `backend/`. When a change affects
+what Next.js builds or what runs only on the server, also run from `frontend/`:
+
+```sh
+pnpm build
+pnpm check:server-boundary
+```
+
+`pnpm build`, `pnpm dev` and the browser tests can rewrite
+`frontend/next-env.d.ts`; don't commit that change.
+
+If Docker is unavailable (`docker info` fails), these checks still run. Report
+the browser and SQL checks as not run.
+
+## Supabase projects
+
+| Project | Started by | API port | Data | For |
+| --- | --- | --- | --- | --- |
+| `pheme-verify-<suffix>` | `verify_stack.py start` | 45321 | Deleted by its stop | Browser tests (use this by default) |
+| `pheme` | `supabase start` | 45321 | Kept across stops | Manual development |
+| `pheme-migrations` | `test_migrations.py` | 55321 | Reset by every harness run | SQL verification |
+
+`pheme` and a `pheme-verify-*` project use the same ports, so only one can run
+at a time. A `pheme-verify-*` project belongs to the checkout that started it.
+The browser suite rewrites its three fixture accounts in whichever project it
+runs against, so keep it off data you care about.
+
+The Supabase CLI and the browser suite pick a project from
+`SUPABASE_PROJECT_ID`. When it is unset, they mean `pheme`.
+
+## Live browser tests
+
+Check that nothing serves port 45321. This must print nothing:
+
+```sh
+docker ps --filter publish=45321 --format '{{.Names}}'
+```
+
+If it prints a name, see [Busy ports and projects](#busy-ports-and-projects).
+Starting anyway fails and leaves a stopped claim and a record behind. Follow
+[claim recovery](MIGRATIONS.md#reproducible-verification) to remove the claim,
+then run `python scripts/db/verify_stack.py stop`.
+
+Then start this checkout's own project and run the signed-in smoke tests, from
+the repository root with `.venv` active.
+
+PowerShell:
+
+```powershell
+python scripts/db/verify_stack.py start
+if ($LASTEXITCODE -ne 0) { throw "The verification stack did not start" }
+$project = python scripts/db/verify_stack.py name
+if ($LASTEXITCODE -ne 0) { throw "Could not confirm this checkout's project" }
+$env:SUPABASE_PROJECT_ID = $project
+cd frontend
+pnpm e2e e2e/smoke/
+cd ..
+```
+
+macOS, Linux and WSL:
+
+```sh
+python scripts/db/verify_stack.py start &&
+  project="$(python scripts/db/verify_stack.py name)" &&
+  export SUPABASE_PROJECT_ID="$project" &&
+  (cd frontend && pnpm e2e e2e/smoke/)
+```
+
+The run ends with `5 passed`. It creates the fixture `user`, `admin` and
+`super_admin` accounts, starts the backend on port 8100 and `next dev` on port
+3100 with the stack's keys, and stops both when it finishes. The first start
+downloads the Supabase images. A first test that times out while `next dev`
+compiles usually passes on a rerun.
+
+`pnpm e2e` uses `next dev`. Run `pnpm e2e:prod`, which builds first, when a
+change affects rendering or hydration, or anything under `e2e/hygiene/`: its
+session-token tests are skipped on `next dev`, and a skip is not a pass. CI
+always tests a production build. Other commands and the test fixtures are in
+[frontend/README.md](../frontend/README.md#running-e2e-tests).
+
+When you are done, delete the project and its data:
+
+```sh
+python scripts/db/verify_stack.py stop
+```
+
+Then clear the variable with `$env:SUPABASE_PROJECT_ID = $null` or
+`unset SUPABASE_PROJECT_ID`.
+
+### In a new shell
+
+Activate `.venv` and select the project again from the repository root. Without
+this, the browser suite reports that it could not read the local Supabase status
+even though your project is running.
+
+PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+$project = python scripts/db/verify_stack.py name
+if ($LASTEXITCODE -ne 0) { throw "Could not confirm this checkout's project" }
+$env:SUPABASE_PROJECT_ID = $project
+```
+
+macOS, Linux and WSL:
+
+```sh
+. .venv/bin/activate
+project="$(python scripts/db/verify_stack.py name)" &&
+  export SUPABASE_PROJECT_ID="$project"
+```
+
+## SQL verification
+
+The harness starts `pheme-migrations` on its own ports and resets only that
+project, so it can run beside the others. From the repository root:
+
+```sh
+python scripts/db/test_migrations.py
+```
+
+It prints each SQL test as it passes, then the file counts, and exits 0. After
+a successful run, delete the project:
+
+```sh
+python scripts/db/stack_lock.py run --project pheme-migrations -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
+```
+
+After a failed run, keep it for inspection.
+[MIGRATIONS.md](MIGRATIONS.md#reproducible-verification) covers what the
+harness checks and how to recover its claim.
+
+## Docker ownership tests
+
+Run these only for changes to the stack claim scripts in `scripts/db/`, or to
+`frontend/e2e/support/` and `frontend/playwright.config.mts`. They create and
+remove their own throwaway containers. From the repository root:
+
+```sh
+python scripts/db/test_stack_lock.py
+```
+
+From `frontend/`, in PowerShell:
+
+```powershell
+$env:PHEME_TEST_BROWSER_OWNERSHIP = '1'
+pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts
+$env:PHEME_TEST_BROWSER_OWNERSHIP = $null
+```
+
+On macOS, Linux and WSL:
+
+```sh
+PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts
+```
+
+## Busy ports and projects
+
+These show who holds a project without printing any keys:
+
+```sh
+docker ps --filter name=supabase_kong_ --format '{{.Names}}\t{{.Ports}}'
+docker ps -a --filter name=pheme-verification- --format '{{.Names}}\t{{.Status}}\t{{.Label `org.pheme.verification.owner`}}'
+```
+
+The first lists running projects and their API ports. The second lists
+ownership claims with the purpose, process ID and checkout of each holder:
+
+| Claim status | Meaning |
+| --- | --- |
+| `Up ...` | That run is using the project. Wait for it. |
+| `Exited (42)` | It finished cleanly. The next run replaces the claim. |
+| Anything else | Follow [claim recovery](MIGRATIONS.md#reproducible-verification). |
+
+`python scripts/db/verify_stack.py name` prints the project this checkout owns.
+A `pheme-verify-*` project that it does not print belongs to another checkout.
+Wait for its owner to stop it, or ask them to.
+
+For the app ports, find the process before deciding anything.
+
+PowerShell:
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 3100,8100 -ErrorAction SilentlyContinue |
+  ForEach-Object { Get-Process -Id $_.OwningProcess }
+```
+
+macOS, Linux and WSL:
+
+```sh
+lsof -nP -iTCP:3100 -iTCP:8100 -sTCP:LISTEN
+```
+
+On Linux and WSL, `ss -ltnp` can show a listener that `lsof` misses.
+
+Leave another process alone and run the browser tests on other ports by setting
+`E2E_FRONTEND_PORT=3210` and `E2E_API_URL=http://localhost:8210`.
+
+## Stopping and cleanup
+
+| Started with | Stop with | Kept | Deleted |
+| --- | --- | --- | --- |
+| `verify_stack.py start` | `python scripts/db/verify_stack.py stop` | Test reports | That project's containers, volumes and record |
+| `supabase start` (`pheme`) | `python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase stop` | Database and storage | Containers |
+| `test_migrations.py` | the [SQL verification](#sql-verification) stop command | The generated `.migration-test/` config | That project's containers and volumes |
+| `pnpm e2e` | stops its own servers; the Supabase project keeps running | Reports in `frontend/test-results/` and `frontend/playwright-report/` | nothing |
+| Servers in your terminals | Ctrl+C | | |
+| `npm run dev` | `npm run dev:stop` | Logs in `.dev/` | Process records |
+
+After a failed run, leave its project running until you have looked at it, then
+stop it with the same command. `pnpm exec playwright show-report
+playwright-report/<run-id>` opens a report from `frontend/`. Reports and traces
+hold session tokens, so don't attach them to issues or pull requests.
+
+- Stop only what you started. Don't stop, remove or reset another checkout's
+  project.
+- Don't use `supabase stop --all`, `docker system prune` or
+  `docker volume prune`: they reach projects other than yours.
+- Never reset a hosted database.
+- Startup never needs a reset. To rebuild a local database on purpose, see
+  [MIGRATIONS.md](MIGRATIONS.md#fresh-local-bootstrap).
+
+## Manual development
+
+This runs the app against the persistent `pheme` project. Guest browsing works
+without further setup; signing in needs [Google OAuth](#google-sign-in). To use
+a hosted database instead, follow
+[HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md).
+
+Check that port 45321 is free, as for [browser tests](#live-browser-tests).
+Then, from the repository root with `.venv` active, in PowerShell:
+
+```powershell
+$env:SUPABASE_PROJECT_ID = $null
+npx --no-install supabase start
+python scripts/configure_local_env.py
+```
+
+macOS, Linux and WSL:
+
+```sh
+unset SUPABASE_PROJECT_ID
+npx --no-install supabase start
+python scripts/configure_local_env.py
+```
+
+`supabase start` prints the stack's keys, so don't paste its output anywhere. A
+new database gets every migration and has no users, markets or privileged
+accounts. An existing one can be behind the repository;
+`npx --no-install supabase migration up --local` applies what is pending and
+keeps the data.
+
+Studio is at `http://127.0.0.1:45323`, the API at `http://127.0.0.1:45321` and
+the test inbox at `http://127.0.0.1:45324`. Ports 45320–45329 avoid a range
+that Windows can reserve.
+
+### Environment files and application servers
 
 The environment helper preserves unrelated settings and writes local keys to
 ignored `backend/.env` and `frontend/.env.local`. It never prints credentials.
@@ -75,7 +372,29 @@ with Supabase Auth and ignores that setting, and either helper deletes it.
 Running this helper switches both applications back to Docker. Use
 `scripts/configure_hosted_env.py --project-ref PROJECT_REF` for the hosted target.
 
-### Database target and contact mail
+In one terminal, with `.venv` active:
+
+```sh
+cd backend
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+In a second terminal:
+
+```sh
+cd frontend
+pnpm dev --hostname localhost --port 3000
+```
+
+Use `http://localhost:3000` consistently for browser testing. Backend CORS
+defaults to that origin. Stop both servers with Ctrl+C, then stop Supabase from
+the repository root. This keeps your local data:
+
+```sh
+python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase stop
+```
+
+#### Database target and contact mail
 
 The database target and contact-form delivery are separate choices, and both
 helpers accept `--mail` to state the second one:
@@ -85,6 +404,11 @@ helpers accept `--mail` to state the second one:
 | `--mail auto` (default) | Keeps the `contact_*` settings already in `backend/.env`, so your own SMTP settings survive local → hosted → local. The local helper fills in the Mailpit test mailbox only while no `contact_smtp_host` is set (a fresh checkout or CI); the hosted helper leaves an unset host unset, and `/contact` answers 503. |
 | `--mail mailpit` | Points delivery at the local test mailbox for either database target, such as local servers on a hosted database. It replaces the existing `contact_*` values, so keep your own SMTP password somewhere else first; to go back, enter your settings in `backend/.env` again. It needs the local stack running for the inbox. |
 
+The test inbox accepts SMTP on port 45325. A request from `/contact` pointed at
+it appears there, addressed to `contact-inbox@example.test`, instead of
+reaching a real mailbox
+([HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery)).
+
 Only the `contact_*` keys of `backend/.env` are involved; the frontend never
 receives them. Playwright's managed servers set the test mailbox in their own
 environment, whatever `backend/.env` holds. A backend you start yourself uses
@@ -92,8 +416,8 @@ environment, whatever `backend/.env` holds. A backend you start yourself uses
 
 To see the effective database and mail mode without displaying credentials:
 
-```powershell
-.venv/Scripts/python.exe scripts/env_status.py
+```sh
+python scripts/env_status.py
 ```
 
 It names the target of each file (local stack or hosted project reference),
@@ -113,29 +437,10 @@ run while one of those files exists, so a saved copy is never overwritten.
 `python scripts/test_configure_env.py` covers these paths with temporary
 checkouts and fake CLI output.
 
-In one terminal, from the repository root:
+#### One command for both servers (macOS, Linux, WSL)
 
-```powershell
-cd backend
-../.venv/Scripts/python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-In a second terminal:
-
-```powershell
-cd frontend
-pnpm dev --hostname localhost --port 3000
-```
-
-Use `http://localhost:3000` consistently for browser testing. Backend CORS defaults
-to that origin. Stop the applications with Ctrl+C and Supabase with
-`npx --no-install supabase stop` (preserves local data).
-
-### One command for both servers (macOS, Linux, WSL)
-
-With a virtual environment at `.venv/` (`python3 -m venv .venv` and
-`.venv/bin/pip install -r backend/requirements-dev.txt`), run from the repository
-root:
+With the root `.venv` set up and the environment files written, run from the
+repository root:
 
 ```sh
 npm run dev        # backend on 8000, frontend on 3000
@@ -167,6 +472,8 @@ a temporary checkout. It needs no real backend, frontend or Supabase stack.
 
 ## Google sign-in
 
+Optional. Nothing above needs it.
+
 Create a Google Cloud OAuth **Web application** client. Configure its consent
 screen for external users; if in testing mode, add each intended test account.
 Use scopes `openid`, `email` and `profile`.
@@ -189,12 +496,15 @@ base stack and CI can run without an OAuth client.
 
 Visit `/sign-in` and sign in with the intended Andrew account. Verify the callback
 returns to the app, refreshing retains the session, the account has one profile,
-and its initial balance and ledger grant are both 1,000 Tartan Coins.
+and its initial balance and ledger grant are both 1,000 Tartan Coins. Database
+and browser tests sign in with passwords, so they do not prove that OAuth
+credentials work.
 
 ## Operator signup exception and initial super-admin
 
-Ordinary signup requires `@andrew.cmu.edu`. An operator can approve one exact
-external email before it signs in. This does not create a user or assign a role:
+Optional. Ordinary signup requires `@andrew.cmu.edu`. An operator can approve
+one exact external email before it signs in. This does not create a user or
+assign a role:
 
 ```powershell
 Get-Content scripts/db/allow_signup_email.sql -Raw |
@@ -210,22 +520,11 @@ Get-Content scripts/db/bootstrap_super_admin.sql -Raw |
   docker exec -i supabase_db_pheme psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -v user_id=CONFIRMED_USER_UUID
 ```
 
+In a POSIX shell, replace `Get-Content <file> -Raw |` with a `< <file>`
+redirect at the end of the `docker exec` command.
+
 The script requires a confirmed CMU or operator-approved identity with a
 profile, refuses to replace a different super-admin, and is safe to repeat for
 the same account. Sign out/in or refresh the profile after promotion. Verify
 the admin page and user management are accessible. Test the ordinary Andrew
 account separately; it must retain the `user` role.
-
-## Phase 1 verification
-
-- API `/` returns success; `/api/markets` returns an empty list on a fresh database.
-- Frontend loads and its requests reach the API without CORS errors.
-- Google callback, profile creation and session persistence work for a real user.
-- New profiles have one initial grant; no historic balances or markets are imported.
-- The approved super-admin has admin access; the ordinary account does not.
-- A disposable reset installs the same migrations without manual schema edits.
-
-Keep browser verification pending until someone completes the real Google flow.
-Database tests alone do not prove OAuth credentials or browser cookies work.
-Hosted browser verification was completed on 2026-11-15; see the operator
-record in [issue #42](https://github.com/tedgershon/Pheme/issues/42).

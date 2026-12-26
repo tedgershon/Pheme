@@ -1,6 +1,8 @@
 # Agents / new contributors, start here
 
 - **Development documentation:** [docs/](docs/README.md) (AUTHZ_MATRIX, DATA_MODEL, MARKET_LIFECYCLE, MIGRATIONS, PROJECT_SPECS, OBSERVABILITY).
+- **Setup, check selection and teardown:**
+  [local development and verification](docs/LOCAL_DEVELOPMENT.md).
 - **Design plans and work queue:** [GitHub Issues](https://github.com/tedgershon/Pheme/issues), filtered by label.
 - **Frontend module placement:** code that must never run in the browser goes
   under `frontend/src/lib/server/` with `import "server-only"`; see the

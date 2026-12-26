@@ -65,21 +65,23 @@ the guards and locks, updates the model and reruns the checker and the replay.
 
 ## Fresh local bootstrap
 
-Install Docker and Node.js, then from the repository root:
+A new local database applies the whole chain when it starts, so routine setup
+needs no reset. Follow
+[LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md#manual-development).
+
+To rebuild the `pheme` database from scratch, which deletes its users, markets,
+balances and other data, start `pheme` and run from the repository root:
 
 ```sh
-npm ci
-npx --no-install supabase start
-npx --no-install supabase db reset --local
+python scripts/db/stack_lock.py run --project pheme -- node_modules/supabase/bin/supabase db reset --local
 npx --no-install supabase migration list --local
 ```
 
-Use the CLI pinned by `package-lock.json` (2.84.5). Avoid unpinned CLI downloads:
-CLI 3 has incompatible configuration keys. Allow the Supabase package's
-postinstall to install its binary. `db reset --local` destroys data in that
-local project; use it only for disposable development databases. No seed file
-is required; badge definitions are installed by the baseline. No account is
-automatically promoted.
+Run the second command with `SUPABASE_PROJECT_ID` unset. The Local and Remote
+columns should then match for every file. Use the CLI pinned by
+`package-lock.json` (2.84.5); CLI 3 has incompatible configuration keys. No
+seed file is required, since the baseline installs the badge definitions, and
+no account is promoted automatically.
 
 For an empty hosted Supabase project, use the same chain with the normal
 linked-project `supabase db push` workflow after reviewing its dry run.

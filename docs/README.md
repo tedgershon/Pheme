@@ -2,7 +2,7 @@
 
 | Document | Purpose |
 | --- | --- |
-| [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md) | Local Docker, app environment, Google sign-in and operator setup |
+| [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md) | Start here: fresh-clone setup, choosing checks, Docker projects and teardown |
 | [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md) | Hosted Supabase with local app servers, independent Google OAuth and release transition |
 | [PROJECT_SPECS.md](PROJECT_SPECS.md) | Product rules, implemented workflows and architecture |
 | [MARKET_LIFECYCLE.md](MARKET_LIFECYCLE.md) | Market status decision tree and where each status appears for admins |
@@ -18,6 +18,7 @@ not proof that every route enforces it: known gaps are linked to issues.
 SQL files describe repository schema history, not the state of a deployed
 database. Update the relevant docs alongside behavior changes.
 
-For local setup and checks, see the [root README](../README.md),
+For local setup and checks, start with
+[local development and verification](LOCAL_DEVELOPMENT.md). The
 [backend guide](../backend/README.md), [frontend guide](../frontend/README.md)
-and [contribution workflow](../CONTRIBUTING.md).
+and [contribution workflow](../CONTRIBUTING.md) add area-specific detail.
