@@ -1,18 +1,11 @@
 import type { Bet, MarketOption, PricePoint } from "@/lib/types";
 
-export function buildPriceHistory(bets: Bet[]): PricePoint[] {
-  if (bets.length === 0) return [];
-
-  const sorted = [...bets].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-
+export function buildPriceHistory(newestFirst: Bet[]): PricePoint[] {
   let yes = 0;
   let no = 0;
   const points: PricePoint[] = [];
 
-  for (const bet of sorted) {
+  for (const bet of [...newestFirst].reverse()) {
     if (bet.side === "YES") yes += bet.amount;
     else no += bet.amount;
     const total = yes + no;
@@ -32,15 +25,8 @@ export interface MultiOptionDataPoint {
 
 export function buildMultiOptionPriceHistory(
   options: MarketOption[],
-  bets: Bet[],
+  newestFirst: Bet[],
 ): MultiOptionDataPoint[] {
-  if (bets.length === 0) return [];
-
-  const sorted = [...bets].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-
   const pools: Record<string, number> = {};
   for (const opt of options) {
     pools[opt.id] = 0;
@@ -48,7 +34,7 @@ export function buildMultiOptionPriceHistory(
 
   const points: MultiOptionDataPoint[] = [];
 
-  for (const bet of sorted) {
+  for (const bet of [...newestFirst].reverse()) {
     if (!bet.option_id) continue;
     pools[bet.option_id] = (pools[bet.option_id] || 0) + bet.amount;
     const totalPool = Object.values(pools).reduce((s, v) => s + v, 0);
