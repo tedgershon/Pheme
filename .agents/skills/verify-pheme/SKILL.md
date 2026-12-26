@@ -67,7 +67,9 @@ Say which kind of result you have; they prove different things.
 
 ## 3. Set up a checkout once
 
-From the repository root:
+[LOCAL_DEVELOPMENT.md](../../../docs/LOCAL_DEVELOPMENT.md) is the contributor
+guide to setup, Supabase projects and teardown; keep this skill consistent with
+it. From the repository root:
 
 ```sh
 npm ci                                    # pinned Supabase CLI 2.84.5

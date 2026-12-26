@@ -14,8 +14,8 @@ against the live production database.
 
 ## Connect and migrate
 
-Install the pinned CLI with `npm ci` and allow its binary installer as described
-in [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md). From the repository root:
+[Set up the checkout](LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone), which
+installs the pinned CLI. From the repository root:
 
 ```powershell
 npx --no-install supabase login

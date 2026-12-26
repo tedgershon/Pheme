@@ -22,46 +22,12 @@ limited polling. Redis and WebSockets are a proposed
 
 ## Local development
 
-Start with [the local setup guide](docs/LOCAL_DEVELOPMENT.md) for the `pheme`
-Docker stack, Windows ports, environment files, Google OAuth and initial admin.
-Local Supabase does not require a hosted project or appear in the cloud dashboard.
-For local app servers connected to hosted Pheme, use
-[the hosted development guide](docs/HOSTED_DEVELOPMENT.md). The Docker database
-remains available for disposable tests.
-
-Use Python 3.12, Node.js 20 and pnpm 9 to match CI. Run the backend and
-frontend in separate terminals. Create one virtual environment at the
-repository root; the backend checks, the browser tests and `npm run dev` all
-use it.
-
-```sh
-python -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements-dev.txt
-cd backend
-cp .env.example .env
-```
-
-On PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and copy the
-environment template with `Copy-Item .env.example .env`. Configure Supabase
-using [backend setup](backend/README.md), then run:
-
-```sh
-uvicorn main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-For the frontend:
-
-```sh
-cd frontend
-pnpm install
-cp .env.local.example .env.local
-pnpm dev
-```
-
-On PowerShell use `Copy-Item .env.local.example .env.local`. Configure the
-public Supabase URL/key in that file. The frontend is at
-`http://localhost:3000`; local setup configures the API at `http://localhost:8000`.
+Start with [local development and verification](docs/LOCAL_DEVELOPMENT.md).
+It picks the right check for a change, sets up a fresh clone and says how to
+stop what you start. Unit tests, lint, type checks and builds need no Docker,
+and nothing local needs a hosted Supabase project. For local app servers
+connected to hosted Pheme, use
+[the hosted development guide](docs/HOSTED_DEVELOPMENT.md).
 
 Use [MIGRATIONS.md](docs/MIGRATIONS.md) for database bootstrap and upgrades.
 Never reset an existing deployment to install these migrations.
