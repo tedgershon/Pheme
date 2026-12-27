@@ -12,6 +12,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,9 @@ from commands import stack_lock, verify_stack  # noqa: E402
 
 PROJECT = "pheme-verify-run1"
 RUN = "a" * 32
+PORT_IN_USE = commands.port_in_use
+# Windows sockets need it, and CommandTest clears the environment.
+SYSTEM_ROOT = {key: value for key, value in os.environ.items() if key.upper() == "SYSTEMROOT"}
 
 
 class FakeLease:
@@ -418,12 +422,69 @@ class DevCommands(CommandTest):
         self.assertFalse(self.dev_record.exists())
         self.assertIn("did not start it", out)
 
+    def test_dev_local_does_not_record_a_pheme_another_checkout_started_meanwhile(self):
+        def started_elsewhere():
+            self.serving, self.db = {"pheme"}, "theirs"
+
+        self.on_claim = started_elsewhere
+        code, out, _ = self.main("dev:local")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.leases, [])
+        self.assertFalse(self.dev_record.exists())
+        self.assertIn("did not start it", out)
+
+    def test_dev_local_refuses_a_partly_running_pheme(self):
+        for record, advice in ((False, "This checkout did not start it"), (True, "npm run dev:stop stops it")):
+            with self.subTest(record=record):
+                self.db = "c1"
+                if record:
+                    self.write_dev_record()
+                code, _, err = self.main("dev:local")
+                self.assertEqual(code, stack_lock.BUSY)
+                self.assertIn("only partly running", err)
+                self.assertIn(advice, err)
+                self.assertEqual(self.dev_record.exists(), record)
+        self.assertEqual((self.leases, self.kinds()), ([], []))
+
     def test_dev_local_refuses_busy_ports_before_starting_anything(self):
         for busy, serving in (({3000}, set()), (set(), {"pheme-verify-other"})):
             with self.subTest(busy=busy, serving=serving):
                 self.busy_ports, self.serving = busy, serving
                 self.assertEqual(self.main("dev:local")[0], stack_lock.BUSY)
         self.assertEqual((self.claims, self.calls), ([], []))
+
+    def test_dev_local_refuses_a_port_held_on_either_loopback_address(self):
+        for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            with self.subTest(host=host), mock.patch.dict("os.environ", SYSTEM_ROOT):
+                try:
+                    listener = socket.socket(family)
+                    listener.bind((host, 0))
+                except OSError:
+                    self.skipTest(f"{host} is unavailable")
+                self.addCleanup(listener.close)
+                listener.listen()
+                port = listener.getsockname()[1]
+                with mock.patch.object(commands, "port_in_use", lambda p: p == port and PORT_IN_USE(p)), \
+                        mock.patch.dict("os.environ", {"PHEME_DEV_FRONTEND_PORT": str(port)}):
+                    code, _, err = self.main("dev:local")
+                self.assertEqual(code, stack_lock.BUSY)
+                self.assertIn(f"Port {port} is already in use", err)
+        self.assertEqual((self.claims, self.calls), ([], []))
+
+    def test_servers_ignore_shell_settings_that_point_elsewhere(self):
+        hosted = "https://abcdefghijklmnopqrst.supabase.co"
+        shell = {"supabase_url": hosted, "SUPABASE_KEY": "hosted", "Supabase_Service_Role_Key": "hosted",
+                 "NEXT_PUBLIC_SUPABASE_URL": hosted, "NEXT_PUBLIC_SUPABASE_ANON_KEY": "hosted",
+                 "NEXT_PUBLIC_API_URL": "https://api.example.com", "CONTACT_SMTP_HOST": "smtp.example.com"}
+        with mock.patch.dict("os.environ", shell), contextlib.redirect_stdout(io.StringIO()) as out:
+            backend, frontend = commands.server_envs("dev:local", 8200, 3200)
+        targets = commands.DATABASE_SETTINGS | {name.lower() for name in commands.FRONTEND_TARGETS}
+        self.assertFalse([key for key in backend if key.lower() in targets])
+        self.assertEqual([key for key in frontend if key.lower() in targets], ["NEXT_PUBLIC_API_URL"])
+        self.assertEqual(frontend["NEXT_PUBLIC_API_URL"], "http://localhost:8200")
+        self.assertEqual(json.loads(backend["CORS_ORIGINS"]), ["http://localhost:3200"])
+        self.assertEqual({backend.get("CONTACT_SMTP_HOST"), frontend.get("CONTACT_SMTP_HOST")}, {"smtp.example.com"})
+        self.assertIn("Ignoring NEXT_PUBLIC_SUPABASE_URL", out.getvalue())
 
     def test_dev_local_refuses_a_record_written_from_another_path(self):
         self.write_dev_record(checkout=self.root / "elsewhere")

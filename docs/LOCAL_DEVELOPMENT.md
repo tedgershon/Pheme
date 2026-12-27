@@ -446,14 +446,20 @@ npm run dev:local
 ```
 
 It refuses to start, changing nothing, while another process holds port 8000
-or 3000, or another project, such as a `pheme-verify-*` one, serves port 45321.
-Otherwise it uses `pheme`. A running `pheme` is used as it is. If none is
-running, it starts one under the project's ownership claim and records that
-this checkout started it. A new database gets every migration. If an existing
-one lacks some, the command says so. Then it points `backend/.env` and
-`frontend/.env.local` at the stack, as
+or 3000 on `127.0.0.1` or `::1`, or another project, such as a
+`pheme-verify-*` one, serves port 45321. Otherwise it uses `pheme`. A running
+`pheme` is used as it is. If none is running, it takes the project's ownership
+claim, checks again, and starts one, recording that this checkout started it.
+It refuses a `pheme` whose database runs while nothing serves port 45321:
+`supabase start` would not repair it. A new database gets every migration. If
+an existing one lacks some, the command says so. Then it points `backend/.env`
+and `frontend/.env.local` at the stack, as
 [the environment helper](#environment-files-and-application-servers) does,
 and runs the backend on port 8000 and `next dev` on port 3000 in this terminal.
+The servers ignore `SUPABASE_URL`, `SUPABASE_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY` and the `NEXT_PUBLIC_` Supabase and API settings
+from your shell, which would otherwise override those files. The `CONTACT_`
+mail settings still apply.
 Open `http://localhost:3000` once it prints `Ready`. Ctrl+C stops both
 servers; `pheme` keeps running with its data. To use other ports, set
 `PHEME_DEV_BACKEND_PORT` and `PHEME_DEV_FRONTEND_PORT`; the command passes the

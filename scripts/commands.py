@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "db"))
 
 import stack_lock  # noqa: E402
 import verify_stack  # noqa: E402
+from app_env import DATABASE_SETTINGS  # noqa: E402
 
 FRONTEND = ROOT / "frontend"
 PLAYWRIGHT = FRONTEND / "node_modules" / "@playwright" / "test" / "cli.js"
@@ -60,6 +61,7 @@ SHELL_TARGETS = (
     "E2E_SUPABASE_SERVICE_ROLE_KEY",
     "PHEME_VERIFY_STACK_CHECKOUT",
 )
+FRONTEND_TARGETS = {"NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "NEXT_PUBLIC_API_URL"}
 
 
 class CommandError(Exception):
@@ -198,9 +200,16 @@ def port_projects():
 
 
 def port_in_use(port):
-    with socket.socket() as probe:
-        probe.settimeout(1)
-        return probe.connect_ex(("127.0.0.1", port)) == 0
+    # next dev binds localhost, which may resolve to either loopback address.
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family) as probe:
+                probe.settimeout(1)
+                if probe.connect_ex((host, port)) == 0:
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def last_claim(project):
@@ -488,6 +497,17 @@ def foreign_record(record):
     )
 
 
+def use_running_dev_project(command, state):
+    if port_projects() != {DEV_PROJECT}:
+        return False
+    if state == "current":
+        say(command, f"Using {DEV_PROJECT}, which this checkout started.")
+    else:
+        say(command, f"Using the running {DEV_PROJECT} project. This checkout did not start it, "
+                     "so npm run dev:stop leaves it running.")
+    return True
+
+
 def start_dev_project(command):
     with verify_stack.checkout_lock():
         state, record = dev_state()
@@ -495,16 +515,24 @@ def start_dev_project(command):
             raise CommandError(foreign_record(record))
         if state == "stale":
             DEV_RECORD.unlink()
-        serving = port_projects()
-        if serving == {DEV_PROJECT}:
-            if state == "current":
-                say(command, f"Using {DEV_PROJECT}, which this checkout started.")
-            else:
-                say(command, f"Using the running {DEV_PROJECT} project. This checkout did not start it, "
-                             "so npm run dev:stop leaves it running.")
+        if use_running_dev_project(command, state):
             return
         require_free_api_port()
         with stack_lock.claim(DEV_PROJECT, "dev:local start") as lease:
+            # Another checkout may have started it since the checks above.
+            if use_running_dev_project(command, state):
+                return
+            require_free_api_port()
+            if db_container(DEV_PROJECT) is not None:
+                # supabase start would only report the running database.
+                problem = (f"Docker already has supabase_db_{DEV_PROJECT}, but nothing serves port {API_PORT}, "
+                           f"so {DEV_PROJECT} is only partly running.")
+                if state == "current":
+                    raise CommandError(f"{problem} This checkout started it: npm run dev:stop stops it and keeps "
+                                       "its data. Then run this again.", stack_lock.BUSY)
+                raise CommandError(f"{problem} This checkout did not start it, so it was left alone. If you "
+                                   f"started it, stop it, keeping its data, with: {stop_dev_project()} Then run "
+                                   "this again.", stack_lock.BUSY)
             # supabase start prints the stack's keys on stdout and its progress on stderr.
             if lease.run([verify_stack.cli(), "start"], cwd=ROOT, stdout=subprocess.DEVNULL).returncode:
                 raise CommandError(
@@ -553,14 +581,23 @@ def stop_child(child):
         child.wait(5)
 
 
-def serve(command, backend_port, frontend_port):
-    env = dict(os.environ)
+def server_envs(command, backend_port, frontend_port):
+    """Both servers' environments, without shell settings that override the files dev:local wrote."""
+    env = {}
+    for key, value in os.environ.items():
+        # The backend reads its settings in any case.
+        if key.lower() in DATABASE_SETTINGS or key.upper() in FRONTEND_TARGETS:
+            say(command, f"Ignoring {key} from this shell; both servers use the local project.")
+        else:
+            env[key] = value
     backend_env = dict(env)
-    frontend_env = dict(env)
     if frontend_port != 3000:
         backend_env["CORS_ORIGINS"] = json.dumps([f"http://localhost:{frontend_port}"])
-    if backend_port != 8000:
-        frontend_env["NEXT_PUBLIC_API_URL"] = f"http://localhost:{backend_port}"
+    return backend_env, dict(env, NEXT_PUBLIC_API_URL=f"http://localhost:{backend_port}")
+
+
+def serve(command, backend_port, frontend_port):
+    backend_env, frontend_env = server_envs(command, backend_port, frontend_port)
     # Each server gets its own process group, so stopping one reaches everything it started.
     group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
     servers = {
