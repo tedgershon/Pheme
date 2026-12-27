@@ -443,7 +443,8 @@ def test_db(command, args):
     code = run([sys.executable, HARNESS, *([] if keep else ["--cleanup"])], cwd=ROOT)
     if code == 0:
         if keep:
-            say(command, f"Kept pheme-migrations (--keep). Delete it with: {stop_harness()}")
+            say(command, f"Kept pheme-migrations (--keep). If you started it and no other run has reused it, "
+                         f"delete it with: {stop_harness()}")
         say(command, "passed.")
         return 0
     outcome = "was interrupted" if code == INTERRUPTED else f"did not pass (exit {code})"

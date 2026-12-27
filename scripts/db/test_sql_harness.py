@@ -224,10 +224,10 @@ class Cleanup(TemporaryCase):
         self.assertEqual(self.events, ["claimed", "verified", "released"])
 
     def test_only_a_run_that_reset_the_project_says_to_delete_it(self):
-        def failed_run():
+        def failed_run(error=SystemExit):
             err = io.StringIO()
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
-                    self.assertRaises((SystemExit, AssertionError)):
+                    self.assertRaises(error):
                 harness.main([])
             return err.getvalue()
 
@@ -236,15 +236,24 @@ class Cleanup(TemporaryCase):
                                      return_value=subprocess.CompletedProcess([], 0, stdout, ""))
 
         self.patch("WORK", self.tmp)
-        self.patch("verify_fresh_bootstrap", mock.Mock(side_effect=AssertionError("a check failed")))
+        self.patch("MIGRATIONS", [])
+        self.patch("verify", mock.Mock(side_effect=AssertionError("a check failed")))
+        self.patch("cli", lambda *args: self.events.append(args))
         with mock.patch.object(harness.stack_lock, "claim", side_effect=harness.stack_lock.StackBusy("in use")):
             self.assertNotIn(harness.DELETE, failed_run())
         with docker_ps("old-stack-container\n"):
             self.assertNotIn(harness.DELETE, failed_run())
         self.assertNotIn(("start",), [event[:1] for event in self.events if isinstance(event, tuple)])
         with docker_ps(""):
-            self.assertIn(f"kept for inspection (docs/MIGRATIONS.md#reproducible-verification). "
-                          f"Delete it afterwards with: {harness.DELETE}", failed_run())
+            self.resources = ["existing-volume"]
+            self.write("supabase/migrations", "blocks the staging directory")
+            self.assertNotIn(harness.DELETE, failed_run(FileExistsError))
+            self.assertNotIn(("db", "reset", "--local"), self.events)
+            (self.tmp / "supabase/migrations").unlink()
+            with mock.patch.object(harness, "reset", side_effect=OSError("reset interrupted")):
+                self.assertNotIn(harness.DELETE, failed_run(OSError))
+            self.assertIn(harness.DELETE, failed_run(AssertionError))
+            self.assertIn(("db", "reset", "--local"), self.events)
 
     def test_a_failed_run_or_no_cleanup_keeps_the_project(self):
         def fail():

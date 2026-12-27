@@ -823,25 +823,29 @@ def bootstrap():
     config = disposable_config((ROOT / "supabase/config.toml").read_text(encoding="utf-8"))
     (WORK / "supabase").mkdir(parents=True, exist_ok=True)
     (WORK / "supabase/config.toml").write_text(config, encoding="utf-8")
-    # A failed start removes what it created, and a project that was already
-    # running still holds its previous state. Only the reset makes it this run's.
     cli(
         "start",
         "--exclude",
         "studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy",
     )
+    print("Fresh bootstrap via supabase db reset", flush=True)
+    try:
+        reset(MIGRATIONS)
+    except BaseException:
+        print(f"Could not confirm a completed reset of {PROJECT}. Check ownership and follow "
+              "docs/MIGRATIONS.md#reproducible-verification before retrying.", file=sys.stderr, flush=True)
+        raise
     try:
         verify_fresh_bootstrap()
     except BaseException:
         print(f"{PROJECT} holds this run's state and was kept for inspection "
-              f"(docs/MIGRATIONS.md#reproducible-verification). Delete it afterwards with: {DELETE}",
+              f"(docs/MIGRATIONS.md#reproducible-verification). If you started it and no other run "
+              f"has reused it, delete it with: {DELETE}",
               file=sys.stderr, flush=True)
         raise
 
 
 def verify_fresh_bootstrap():
-    print("Fresh bootstrap via supabase db reset", flush=True)
-    reset(MIGRATIONS)
     verify()
     verify_settlement_replay(psql, read_sql, psql_session)
     verify_category_constraint()
