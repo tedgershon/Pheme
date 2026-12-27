@@ -3,8 +3,8 @@
     python scripts/test_commands.py
 
 Docker, the Supabase CLI, Playwright and the stack claim are fakes, and the
-records live in a temporary checkout. The launcher tests run Node on a copy of
-commands.mjs with a throwaway virtual environment.
+records live in a temporary checkout. The launcher and argument tests run Node
+on a copy of commands.mjs or a stand-in for Playwright's CLI.
 """
 
 import contextlib
@@ -31,17 +31,27 @@ RUN = "a" * 32
 class FakeLease:
     def __init__(self, test, project):
         self.test, self.project = test, project
+        self.reservation = {"project": project, "port": 7341, "token": "t" * 64, "container": "holder"}
 
     def __enter__(self):
         return self
 
     def __exit__(self, *_exc):
+        self.test.held.discard(self.project)
+        self.test.events.append(("released", self.project))
         return False
 
     def run(self, args, **kwargs):
         self.test.leases.append((self.project, args[1:], kwargs.get("stdout")))
+        self.test.events.append(("lease", self.project, args[1]))
         if self.test.lease_code == 0:
-            self.test.db = "c1" if args[1] == "start" else None
+            if args[1] == "start":
+                self.test.db = "c1"
+            elif args[1] == "stop":
+                self.test.db = None
+                self.test.resources.pop(self.project, None)
+            elif args[1:3] == ["volume", "rm"]:
+                self.test.markers.pop(self.project, None)
         return subprocess.CompletedProcess(args, self.test.lease_code)
 
 
@@ -53,8 +63,12 @@ class CommandTest(unittest.TestCase):
         self.record = self.root / ".dev" / "verify-stack.json"
         self.dev_record = self.root / ".dev" / "dev-stack.json"
         self.calls = []
+        self.events = []
         self.leases = []
         self.claims = []
+        self.held = set()
+        self.foreign_claims = set()
+        self.on_claim = None
         self.serving = set()
         self.busy_ports = set()
         self.markers = {}
@@ -63,12 +77,20 @@ class CommandTest(unittest.TestCase):
         self.docker_down = None
         self.claim_owner = ""
         self.db = None
-        self.codes = {"start": 0, "stop": 0, "playwright": 0, "harness": 0}
+        self.codes = {"start": 0, "playwright": 0, "harness": 0}
+        self.stats = {"expected": 5, "skipped": 0, "unexpected": 0, "flaky": 0}
         self.during_playwright = None
+        self.started = PROJECT
         self.lease_code = 0
 
         def claim(project, purpose):
+            if project in self.held or project in self.foreign_claims:
+                raise stack_lock.StackBusy(f"Supabase project '{project}' is in use by another run.")
             self.claims.append(project)
+            self.held.add(project)
+            self.events.append(("claimed", project))
+            if self.on_claim:
+                self.on_claim()
             return FakeLease(self, project)
 
         patches = [
@@ -79,6 +101,8 @@ class CommandTest(unittest.TestCase):
             mock.patch.object(commands, "serve", side_effect=lambda *a: self.calls.append(("serve", a)) or 0),
             mock.patch.object(commands, "require_checkout", return_value=None),
             mock.patch.object(commands, "pnpm", return_value="pnpm"),
+            mock.patch.object(commands, "tool", side_effect=lambda name, _hint: name),
+            mock.patch.object(commands.secrets, "token_hex", return_value=PROJECT.rsplit("-", 1)[1]),
             mock.patch.object(commands, "docker_problem", side_effect=lambda: self.docker_down),
             mock.patch.object(commands, "port_projects", side_effect=lambda: set(self.serving)),
             mock.patch.object(commands, "port_in_use", side_effect=lambda port: port in self.busy_ports),
@@ -104,27 +128,26 @@ class CommandTest(unittest.TestCase):
         self.record.write_text(json.dumps({"project": project, "checkout": str(checkout or self.root),
                                            "run_id": run_id}))
         self.markers[project] = run_id
+        self.resources[project] = ["db", "volume", "network"]
 
     def fake_run(self, args, **kwargs):
         args = [str(arg) for arg in args]
         script = Path(args[1]).name if len(args) > 1 else ""
         if script == "verify_stack.py":
             self.calls.append(("verify_stack", args[2:]))
-            action = args[2]
-            if action == "start":
-                self.write_record()
-                if self.codes["start"] == 0:
-                    self.serving = {PROJECT}
-                return self.codes["start"]
-            if self.codes["stop"] == 0:
-                self.record.unlink()
-                self.markers.pop(PROJECT)
-                self.serving = set()
-            return self.codes["stop"]
-        if args[0] == "pnpm":
-            self.calls.append(("pnpm", args[1:], kwargs["env"]))
+            self.write_record(self.started)
+            if self.codes["start"] == 0:
+                self.serving = {self.started}
+            return self.codes["start"]
+        if args[0] == "node":
+            self.assertEqual((Path(args[1]), args[2]), (commands.PLAYWRIGHT, "test"))
+            env = kwargs["env"]
+            self.calls.append(("playwright", args[3:], env))
+            self.events.append(("playwright", set(self.held)))
             if self.during_playwright:
                 self.during_playwright()
+            if self.stats is not None:
+                Path(env["E2E_RESULTS_FILE"]).write_text(json.dumps({"stats": self.stats}), encoding="utf-8")
             return self.codes["playwright"]
         if script == "test_migrations.py":
             self.calls.append(("harness", args[2:]))
@@ -143,61 +166,102 @@ class CommandTest(unittest.TestCase):
 
 
 class BrowserCommands(CommandTest):
-    def test_a_pass_deletes_the_project_this_run_started(self):
+    def test_a_pass_deletes_the_project_this_run_started_under_one_claim(self):
         code, out, _ = self.main("test:smoke")
         self.assertEqual(code, 0)
-        self.assertEqual(self.calls[0], ("verify_stack", ["start"]))
+        self.assertEqual(self.calls[0], ("verify_stack", ["start", "--name", PROJECT]))
         _, args, env = self.calls[1]
-        self.assertEqual(args, ["run", "e2e", "e2e/smoke/"])
-        self.assertEqual((env["SUPABASE_PROJECT_ID"], env["PLAYWRIGHT_HTML_OPEN"]), (PROJECT, "never"))
-        self.assertEqual(self.calls[2], ("verify_stack", ["stop", "--run-id", RUN]))
+        self.assertEqual(args, ["e2e/smoke/"])
+        self.assertEqual((env["SUPABASE_PROJECT_ID"], env["PLAYWRIGHT_HTML_OPEN"], env["npm_lifecycle_event"]),
+                         (PROJECT, "never", "e2e"))
+        self.assertEqual(json.loads(env["PHEME_BROWSER_CLAIM"]),
+                         {**FakeLease(self, PROJECT).reservation, "apiUrl": "http://127.0.0.1:45321"})
+        self.assertEqual(self.events, [
+            ("claimed", PROJECT), ("playwright", {PROJECT}), ("lease", PROJECT, "stop"),
+            ("lease", PROJECT, "volume"), ("released", PROJECT),
+        ])
         self.assertFalse(self.record.exists())
-        self.assertIn("next dev", out)
+        self.assertIn("next dev): 5 passed, 0 skipped", out)
 
     def test_arguments_reach_playwright_and_production_runs_its_own_script(self):
         # The root npm script's event, as Windows Python reports it.
         with mock.patch.dict("os.environ", {"NPM_LIFECYCLE_EVENT": "test:e2e:prod", "npm_lifecycle_script": "x"}):
             self.main("test:e2e:prod", "e2e/hygiene/", "-g", "a b", "--keep")
         _, args, env = self.calls[1]
-        self.assertEqual(args, ["run", "e2e:prod", "e2e/hygiene/", "-g", "a b"])
-        self.assertFalse([key for key in env if key.upper().startswith("NPM_LIFECYCLE_")])
-        self.assertEqual(env["E2E_REQUIRE_PRODUCTION"], "1")
-        self.write_record()
+        self.assertEqual(args, ["e2e/hygiene/", "-g", "a b"])
+        self.assertEqual([key for key in env if key.upper().startswith("NPM_LIFECYCLE_")], ["npm_lifecycle_event"])
+        self.assertEqual((env["npm_lifecycle_event"], env["E2E_REQUIRE_PRODUCTION"]), ("e2e:prod", "1"))
         self.main("test:e2e", "--headed")
-        self.assertEqual(self.calls[-1][1], ["run", "e2e", "--headed"])
+        self.assertEqual(self.calls[-1][1], ["--headed"])
+        self.assertEqual(self.calls[-1][2]["npm_lifecycle_event"], "e2e")
         self.assertNotIn("E2E_REQUIRE_PRODUCTION", self.calls[-1][2])
 
-    def test_a_failure_keeps_the_project_and_says_how_to_remove_it(self):
+    def test_a_failure_keeps_the_project_and_says_how_to_remove_this_run(self):
         self.codes["playwright"] = 1
         code, _, err = self.main("test:e2e", "e2e/betting/")
         self.assertEqual(code, 1)
-        self.assertEqual(self.kinds(), ["verify_stack", "pnpm"])
+        self.assertEqual(self.kinds(), ["verify_stack", "playwright"])
+        self.assertEqual(self.leases, [])
         self.assertTrue(self.record.exists())
         self.assertIn(f"Kept {PROJECT}", err)
-        self.assertIn("verify_stack.py stop", err)
+        self.assertIn(f"verify_stack.py stop --run-id {RUN}", err)
 
     def test_keep_retains_a_passing_project(self):
         code, out, _ = self.main("test:smoke", "--keep")
         self.assertEqual(code, 0)
-        self.assertEqual(self.kinds(), ["verify_stack", "pnpm"])
+        self.assertEqual((self.kinds(), self.leases), (["verify_stack", "playwright"], []))
         self.assertTrue(self.record.exists())
         self.assertIn("--keep", out)
 
-    def test_an_existing_project_is_reused_and_left_running(self):
+    def test_an_existing_project_is_reused_under_its_claim_and_left_running(self):
         self.write_record()
         self.serving = {PROJECT}
         code, out, _ = self.main("test:smoke")
         self.assertEqual(code, 0)
-        self.assertEqual(self.kinds(), ["pnpm"])
+        self.assertEqual((self.kinds(), self.claims, self.leases), (["playwright"], [PROJECT], []))
         self.assertTrue(self.record.exists())
         self.assertIn("stays", out)
+
+    def test_another_run_cannot_reuse_the_project_before_teardown(self):
+        later = []
+
+        def second_run():
+            self.during_playwright = None
+            for argv in (("test:e2e",), ("test:smoke", "--keep")):
+                later.append(self.main(*argv))
+
+        self.during_playwright = second_run
+        code, _, _ = self.main("test:smoke")
+        self.assertEqual(code, 0)
+        self.assertEqual([result[0] for result in later], [stack_lock.BUSY] * 2)
+        self.assertTrue(all("in use by another run" in result[2] for result in later))
+        self.assertEqual(self.kinds(), ["verify_stack", "playwright"])
+        self.assertFalse(self.record.exists())
+
+    def test_a_record_replaced_during_startup_is_not_adopted(self):
+        self.started = "pheme-verify-other"
+        code, _, err = self.main("test:smoke")
+        self.assertEqual(code, 1)
+        self.assertEqual((self.kinds(), self.claims, self.leases), (["verify_stack"], [PROJECT], []))
+        self.assertEqual(json.loads(self.record.read_text())["project"], "pheme-verify-other")
+        self.assertIn(f"record no longer names {PROJECT}", err)
+        self.assertNotIn("stop --run-id", err)
+
+    def test_a_competing_claim_after_startup_keeps_the_project(self):
+        self.foreign_claims = {PROJECT}
+        code, _, err = self.main("test:smoke")
+        self.assertEqual(code, stack_lock.BUSY)
+        self.assertEqual(self.kinds(), ["verify_stack"])
+        self.assertTrue(self.record.exists())
+        self.assertIn(f"Kept {PROJECT} for inspection. Remove it with: ", err)
+        self.assertIn(f"stop --run-id {RUN}", err)
 
     def test_a_stale_record_is_refused_before_anything_runs(self):
         self.write_record()
         del self.markers[PROJECT]
         code, _, err = self.main("test:smoke")
         self.assertEqual(code, stack_lock.FAILED)
-        self.assertEqual(self.calls, [])
+        self.assertEqual((self.calls, self.claims), ([], []))
         self.assertIn("Cannot confirm Docker ownership", err)
         self.assertTrue(self.record.exists())
 
@@ -232,30 +296,27 @@ class BrowserCommands(CommandTest):
         self.codes["start"] = commands.INTERRUPTED
         code, _, err = self.main("test:smoke")
         self.assertEqual(code, commands.INTERRUPTED)
-        self.assertEqual(self.kinds(), ["verify_stack"])
+        self.assertEqual((self.kinds(), self.claims), (["verify_stack"], []))
         self.assertTrue(self.record.exists())
         self.assertIn("interrupted", err)
         self.assertIn("claim recovery", err)
+        self.assertIn(f"stop --run-id {RUN}", err)
 
     def test_a_failed_teardown_fails_the_run(self):
-        self.codes["stop"] = stack_lock.FAILED
+        self.lease_code = 1
         code, _, err = self.main("test:smoke")
         self.assertEqual(code, stack_lock.FAILED)
         self.assertIn("incomplete", err)
+        self.assertIn(f"stop --run-id {RUN}", err)
         self.assertTrue(self.record.exists())
 
-    def test_teardown_leaves_a_project_that_a_later_run_recorded(self):
-        def replace():
-            self.markers.pop(PROJECT)
-            self.write_record("pheme-verify-later", "b" * 32)
-
-        self.during_playwright = replace
-        self.codes["stop"] = stack_lock.FAILED
-        code, out, _ = self.main("test:smoke")
-        self.assertEqual(code, 0)
-        self.assertEqual(self.calls[-1], ("verify_stack", ["stop", "--run-id", RUN]))
+    def test_teardown_deletes_nothing_once_the_record_names_another_project(self):
+        self.during_playwright = lambda: self.write_record("pheme-verify-later", "b" * 32)
+        code, _, err = self.main("test:smoke")
+        self.assertEqual(code, stack_lock.FAILED)
+        self.assertEqual(self.leases, [])
         self.assertEqual(json.loads(self.record.read_text())["project"], "pheme-verify-later")
-        self.assertIn("already removed", out)
+        self.assertIn(f"record no longer names {PROJECT}", err)
 
     def test_a_project_behind_the_migrations_is_kept_untested(self):
         self.gap = (["20991231000000"], [])
@@ -265,6 +326,30 @@ class BrowserCommands(CommandTest):
         self.assertIn("1 migrations missing", err)
         self.assertIn(f"Kept {PROJECT}", err)
 
+    def test_a_selection_that_only_skipped_is_not_a_pass(self):
+        self.stats = {"expected": 0, "skipped": 4, "unexpected": 0, "flaky": 0}
+        code, out, err = self.main("test:e2e", "e2e/hygiene/")
+        self.assertEqual(code, 1)
+        self.assertIn("No test ran", err)
+        self.assertIn("4 skipped, and a skip is not a pass", err)
+        self.assertNotIn("passed", out)
+        # Nothing failed, so there is nothing to inspect.
+        self.assertFalse(self.record.exists())
+
+    def test_some_skips_still_pass_and_say_so(self):
+        self.stats = {"expected": 3, "skipped": 2, "unexpected": 0, "flaky": 0}
+        code, out, _ = self.main("test:e2e", "e2e/hygiene/")
+        self.assertEqual(code, 0)
+        self.assertIn("3 passed, 2 skipped", out)
+        self.assertIn("npm run test:e2e:prod runs them", out)
+
+    def test_without_result_counts_the_run_does_not_claim_a_pass(self):
+        self.stats = None
+        code, out, _ = self.main("test:smoke", "--reporter=dot")
+        self.assertEqual(code, 0)
+        self.assertIn("cannot say how many tests ran", out)
+        self.assertNotIn("passed", out)
+
     def test_settings_that_disable_managed_servers_are_refused(self):
         for name in ("CI", "PLAYWRIGHT_BASE_URL"):
             with self.subTest(name=name), mock.patch.dict("os.environ", {name: "1"}):
@@ -273,13 +358,14 @@ class BrowserCommands(CommandTest):
 
     def test_shell_settings_cannot_redirect_the_run(self):
         shell = {"SUPABASE_PROJECT_ID": "pheme", "E2E_SUPABASE_URL": "http://127.0.0.1:55321",
-                 "PHEME_VERIFY_STACK_CHECKOUT": "/elsewhere"}
+                 "PHEME_VERIFY_STACK_CHECKOUT": "/elsewhere", "PHEME_BROWSER_CLAIM": '{"token": "theirs"}'}
         with mock.patch.dict("os.environ", shell):
             self.main("test:smoke")
         env = self.calls[1][2]
         self.assertEqual(env["SUPABASE_PROJECT_ID"], PROJECT)
         self.assertNotIn("E2E_SUPABASE_URL", env)
         self.assertNotIn("PHEME_VERIFY_STACK_CHECKOUT", env)
+        self.assertEqual(json.loads(env["PHEME_BROWSER_CLAIM"])["token"], "t" * 64)
 
 
 class DatabaseCommand(CommandTest):
@@ -399,6 +485,19 @@ class DevCommands(CommandTest):
 class Children(unittest.TestCase):
     def test_exit_status_passes_through(self):
         self.assertEqual(commands.run([sys.executable, "-c", "raise SystemExit(5)"]), 5)
+
+    @unittest.skipUnless(shutil.which("node"), "needs Node.js")
+    def test_playwright_receives_filters_unchanged(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cli, seen = Path(tmp.name) / "cli.js", Path(tmp.name) / "argv.json"
+        cli.write_text("require('fs').writeFileSync(process.env.SEEN, JSON.stringify(process.argv.slice(2)))")
+        # Characters a Windows batch launcher would read as shell syntax.
+        filters = ["-g", "betting|governance", "a (b) & c", "100%", "%PATH%", "^x", 'say "hi"', "<in>"]
+        with mock.patch.object(commands, "PLAYWRIGHT", cli):
+            argv = commands.playwright_command(shutil.which("node"), ["e2e/smoke/"], filters)
+        self.assertEqual(commands.run(argv, env={**os.environ, "SEEN": str(seen)}), 0)
+        self.assertEqual(json.loads(seen.read_text()), ["test", "e2e/smoke/", *filters])
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node.js")

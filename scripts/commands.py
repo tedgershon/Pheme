@@ -14,16 +14,19 @@ npm runs this through scripts/commands.mjs with the root .venv interpreter.
                  Playwright
 
 After a pass, the test commands delete what they created unless --keep is
-given. After a failure they keep it and print how to remove it.
+given. After a failure they keep it and print how to remove it. A browser run
+in which every selected test skipped is not a pass.
 """
 
 import json
 import os
+import secrets
 import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -36,9 +39,11 @@ import stack_lock  # noqa: E402
 import verify_stack  # noqa: E402
 
 FRONTEND = ROOT / "frontend"
+PLAYWRIGHT = FRONTEND / "node_modules" / "@playwright" / "test" / "cli.js"
 VERIFY_STACK = ROOT / "scripts" / "db" / "verify_stack.py"
 HARNESS = ROOT / "scripts" / "db" / "test_migrations.py"
 API_PORT = 45321
+API_URL = f"http://127.0.0.1:{API_PORT}"
 DEV_PROJECT = "pheme"
 DEV_RECORD = ROOT / ".dev" / "dev-stack.json"
 WINDOWS = os.name == "nt"
@@ -79,8 +84,8 @@ def python_command(*args):
     return " ".join([python, *args])
 
 
-def stop_verify():
-    return python_command("scripts/db/verify_stack.py", "stop")
+def stop_verify(run_id):
+    return python_command("scripts/db/verify_stack.py", "stop", "--run-id", run_id)
 
 
 def stop_harness():
@@ -146,7 +151,7 @@ def require_checkout(frontend=True):
         raise CommandError(
             f"Expected the pinned Supabase CLI {pinned_cli()}, found {version or 'none'}. Run npm run setup."
         )
-    if frontend and not (FRONTEND / "node_modules").is_dir():
+    if frontend and not PLAYWRIGHT.exists():
         raise CommandError("The frontend dependencies are missing. Run npm run setup.")
 
 
@@ -267,8 +272,25 @@ def parse_keep(command, args, *, forward):
     return keep, rest
 
 
+def recorded_run(project):
+    """The run ID in this checkout's record, if the record names project."""
+    try:
+        name, run_id = verify_stack.read_record()
+    except verify_stack.VerifyStackError:
+        return None
+    return run_id if name == project else None
+
+
+def removal(project):
+    run_id = recorded_run(project)
+    if run_id is None:
+        return (f"This checkout's record does not name {project}, so establish who started it before removing "
+                "anything (.agents/skills/verify-pheme/SKILL.md, section 9).")
+    return f"Remove it with: {stop_verify(run_id)}"
+
+
 def acquire(command):
-    """This checkout's verification project: (name, run ID, created by this run)."""
+    """This checkout's verification project, and whether this run started it."""
     if verify_stack.RECORD.exists():
         try:
             name, run_id = verify_stack.read_record()
@@ -280,61 +302,86 @@ def acquire(command):
                 stack_lock.FAILED,
             ) from error
         say(command, f"Using {name}, which this checkout already had. It stays after this run.")
-        return name, run_id, False
+        return name, False
     require_free_api_port()
-    code = run([sys.executable, VERIFY_STACK, "start"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    # A record that names another project after startup is not this run's.
+    name = f"pheme-verify-{secrets.token_hex(3)}"
+    code = run([sys.executable, VERIFY_STACK, "start", "--name", name], cwd=ROOT, stdout=subprocess.DEVNULL)
     if code:
         outcome = "was interrupted" if code == INTERRUPTED else f"failed (exit {code})"
         kept = ""
-        if verify_stack.RECORD.exists():
+        if run_id := recorded_run(name):
             kept = (
                 " Anything it started was kept with its record. If a message above names an ownership "
                 "container, follow the claim recovery in docs/MIGRATIONS.md#reproducible-verification first. "
-                f"Then remove it with: {stop_verify()}"
+                f"Then remove it with: {stop_verify(run_id)}"
             )
         raise CommandError(f"Starting the verification project {outcome}.{kept}", code)
-    name, run_id = verify_stack.read_record()
     say(command, f"Started {name} for this run.")
-    return name, run_id, True
+    return name, True
 
 
-def browser_env(command, project, production):
-    # Windows Python keeps the root script's event as NPM_LIFECYCLE_EVENT, and
-    # Playwright would read it instead of pnpm's own npm_lifecycle_event.
+def confirm(project):
+    """Under the project's claim: still this checkout's and ready. Returns its run ID."""
+    run_id = recorded_run(project)
+    if run_id is None:
+        raise CommandError(f"This checkout's record no longer names {project}.")
+    try:
+        verify_stack.require_owner(project, run_id)
+    except verify_stack.VerifyStackError as error:
+        raise CommandError(str(error)) from error
+    ready(project)
+    return run_id
+
+
+def playwright_command(node, targets, forwarded):
+    # Not pnpm run: on Windows pnpm is a batch file, and cmd.exe would read a
+    # filter such as "a|b" as a pipe.
+    return [node, PLAYWRIGHT, "test", *targets, *forwarded]
+
+
+def browser_env(command, project, script, reservation, results):
+    # Windows Python keeps the root script's event as NPM_LIFECYCLE_EVENT,
+    # which would shadow the one set here.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("NPM_LIFECYCLE_")}
     for name in SHELL_TARGETS:
         if env.pop(name, None) is not None:
             say(command, f"Ignoring {name} from this shell; the run uses {project}.")
     env["SUPABASE_PROJECT_ID"] = project
+    # As pnpm run sets it: the config builds for production under e2e:prod.
+    env["npm_lifecycle_event"] = script
+    # Playwright joins this claim instead of taking its own, so the project
+    # stays claimed from the readiness check through teardown.
+    env["PHEME_BROWSER_CLAIM"] = json.dumps({**reservation, "apiUrl": API_URL})
+    env["E2E_RESULTS_FILE"] = str(results)
     # A failed run would otherwise serve its HTML report until Ctrl+C.
     env["PLAYWRIGHT_HTML_OPEN"] = "never"
-    if production:
+    if script == "e2e:prod":
         env["E2E_REQUIRE_PRODUCTION"] = "1"
     return env
 
 
-def gone(project, run_id):
+def result_counts(results):
+    """(passed, skipped) from Playwright's JSON report, or None without one."""
     try:
-        if verify_stack.project_resources(project) or verify_stack.marker_exists(project):
-            return False
-        return not verify_stack.RECORD.exists() or verify_stack.read_record()[1] != run_id
-    except (verify_stack.VerifyStackError, stack_lock.ClaimError):
-        return False
+        stats = json.loads(results.read_text(encoding="utf-8"))["stats"]
+        return stats["expected"] + stats["flaky"], stats["skipped"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
-def teardown(command, project, run_id):
-    code = run([sys.executable, VERIFY_STACK, "stop", "--run-id", run_id], cwd=ROOT)
-    if code == 0:
-        return 0
-    if code != INTERRUPTED and gone(project, run_id):
-        say(command, f"{project} was already removed. Any project now recorded for this checkout was left alone.")
-        return 0
-    warn(
-        command,
-        f"Teardown of {project} is incomplete (exit {code}), although the tests passed. Follow any claim "
-        f"recovery named above (docs/MIGRATIONS.md#reproducible-verification), then run: {stop_verify()}",
-    )
-    return code
+def teardown(command, lease, project, run_id):
+    try:
+        with verify_stack.checkout_lock():
+            if recorded_run(project) != run_id:
+                raise verify_stack.VerifyStackError(f"This checkout's record no longer names {project}.")
+            verify_stack.delete(lease, project, run_id)
+    except (verify_stack.VerifyStackError, stack_lock.ClaimError) as error:
+        warn(command, f"Teardown of {project} is incomplete: {error} Follow any claim recovery named above "
+                      f"(docs/MIGRATIONS.md#reproducible-verification), then run: {stop_verify(run_id)}")
+        return stack_lock.FAILED
+    say(command, f"Deleted {project} and its data.")
+    return 0
 
 
 def browser(command, args):
@@ -346,37 +393,52 @@ def browser(command, args):
                 "from frontend/ with your own servers (frontend/README.md#running-e2e-tests)."
             )
     require_checkout()
-    runner = pnpm()
+    pnpm()  # Playwright starts the web servers with pnpm exec.
+    node = tool("node", "Install Node.js 20.")
     require_docker(command)
-    project, run_id, created = acquire(command)
+    project, created = acquire(command)
     kept = f"Kept {project} for inspection" if created else f"{project} stays, as it was here before this run"
     try:
-        ready(project)
-    except CommandError as error:
-        error.args = (f"{error} {kept}. Remove it with {stop_verify()}, then run this again for a new one.",)
-        raise
-    script, targets = BROWSER[command]
-    production = script == "e2e:prod"
-    mode = "a production build" if production else "next dev"
-    code = run([runner, "run", script, *targets, *forwarded], cwd=FRONTEND,
-               env=browser_env(command, project, production))
-    if code:
-        outcome = "was interrupted" if code == INTERRUPTED else f"failed (exit {code})"
-        warn(command, f"Playwright {outcome} on {project} ({mode}). Reports are in frontend/playwright-report/.")
-        warn(command, f"{kept}. When you are done, remove it with: {stop_verify()}")
-        return code
-    say(command, f"Playwright passed on {project} ({mode}).")
-    if command == "test:e2e":
-        say(command, "Tests that need a production build skip on next dev, and a skip is not a pass. "
-                     "npm run test:e2e:prod runs them.")
-    if not created:
-        say(command, f"{project} was here before this run, so it stays. Remove it with: {stop_verify()}")
-        return 0
-    if keep:
-        say(command, f"Kept {project} (--keep); later runs from this checkout reuse it. "
-                     f"Remove it with: {stop_verify()}")
-        return 0
-    return teardown(command, project, run_id)
+        lease = stack_lock.claim(project, f"npm run {command}")
+    except stack_lock.ClaimError as error:
+        code = stack_lock.BUSY if isinstance(error, stack_lock.StackBusy) else stack_lock.FAILED
+        raise CommandError(f"{error} {kept}. {removal(project)}", code) from error
+    with lease:
+        try:
+            run_id = confirm(project)
+        except CommandError as error:
+            error.args = (f"{error} {kept}. {removal(project)} Then run this again for a new one.",)
+            raise
+        script, targets = BROWSER[command]
+        mode = "a production build" if script == "e2e:prod" else "next dev"
+        with tempfile.TemporaryDirectory() as results:
+            report = Path(results) / "results.json"
+            code = run(playwright_command(node, targets, forwarded), cwd=FRONTEND,
+                       env=browser_env(command, project, script, lease.reservation, report))
+            counts = result_counts(report)
+        if code:
+            outcome = "was interrupted" if code == INTERRUPTED else f"failed (exit {code})"
+            warn(command, f"Playwright {outcome} on {project} ({mode}). Reports are in frontend/playwright-report/.")
+            warn(command, f"{kept}. When you are done: {removal(project)}")
+            return code
+        status = 0
+        if counts is None:
+            say(command, f"Playwright exited 0 on {project} ({mode}) without its result counts, which a --reporter "
+                         "argument replaces, so this run cannot say how many tests ran.")
+        elif counts[0] == 0:
+            warn(command, f"No test ran on {project} ({mode}): {counts[1]} skipped, and a skip is not a pass.")
+            status = 1
+        else:
+            say(command, f"Playwright passed on {project} ({mode}): {counts[0]} passed, {counts[1]} skipped.")
+        if counts and counts[1] and command == "test:e2e":
+            say(command, "Tests that need a production build skip on next dev. npm run test:e2e:prod runs them.")
+        if not created:
+            say(command, f"{project} was here before this run, so it stays. {removal(project)}")
+            return status
+        if keep:
+            say(command, f"Kept {project} (--keep); later runs from this checkout reuse it. {removal(project)}")
+            return status
+        return teardown(command, lease, project, run_id) or status
 
 
 def test_db(command, args):

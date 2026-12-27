@@ -211,16 +211,20 @@ def stop(expected_run=None):
             raise VerifyStackError(
                 f"This checkout's record now names {name} from another run, not run {expected_run}. Nothing was changed."
             )
-        binary = cli()
         with stack_lock.claim(name, "verification stack stop") as lease:
-            require_owner(name, run_id)
-            if lease.run([binary, "stop", "--no-backup"], cwd=ROOT).returncode:
-                raise VerifyStackError(f"supabase stop failed for {name}; the record stays for recovery.")
-            if project_resources(name):
-                raise VerifyStackError(f"Docker still has resources for {name}; the record stays for recovery.")
-            change_marker(lease, "rm", owner_volume(name))
-            RECORD.unlink()
+            delete(lease, name, run_id)
     print(f"Stopped {name} and deleted its data.")
+
+
+def delete(lease, name, run_id):
+    """Delete the recorded project. The caller holds the checkout lock and the project's claim."""
+    require_owner(name, run_id)
+    if lease.run([cli(), "stop", "--no-backup"], cwd=ROOT).returncode:
+        raise VerifyStackError(f"supabase stop failed for {name}; the record stays for recovery.")
+    if project_resources(name):
+        raise VerifyStackError(f"Docker still has resources for {name}; the record stays for recovery.")
+    change_marker(lease, "rm", owner_volume(name))
+    RECORD.unlink()
 
 
 def main(argv=None):

@@ -131,6 +131,10 @@ export default defineConfig({
   reporter: [
     ["list"],
     ["html", { open: process.env.CI ? "never" : "on-failure" }],
+    // The root npm commands count passes and skips from it.
+    ...(process.env.E2E_RESULTS_FILE
+      ? [["json", { outputFile: process.env.E2E_RESULTS_FILE }] as const]
+      : []),
   ],
   use: {
     baseURL,

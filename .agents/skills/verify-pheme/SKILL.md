@@ -147,10 +147,12 @@ npm run test:smoke -- --keep
 `scripts/commands.py` implements the `npm run` commands. This one starts a
 project of this checkout's own, `pheme-verify-<random>`, on the repository's
 ports. The project is **ready** once it serves port 45321 with
-every file in `supabase/migrations/` applied, and the command checks both
-before any test runs. It then runs `e2e/smoke/` with `SUPABASE_PROJECT_ID`
-set for Playwright alone, and prints Playwright's summary and the project's
-name. A **usable fixture session** is one where this passes. Global setup
+every file in `supabase/migrations/` applied. The command takes the project's
+ownership claim and checks both before any test runs. It then runs
+`e2e/smoke/` under that claim, with `SUPABASE_PROJECT_ID` set for Playwright
+alone, and prints the passed and skipped counts and the project's name. A
+selection in which every test skipped exits 1 with `No test ran`. A
+**usable fixture session** is one where this passes. Global setup
 creates or repairs the `user`, `admin` and `super_admin` accounts. It checks
 that the backend accepts a local session and allows the frontend's origin.
 The five smoke tests use every fixture once.
@@ -158,8 +160,8 @@ The five smoke tests use every fixture once.
 `--keep` leaves the project running after a pass. Later `npm run test:*`
 commands from this checkout reuse it and leave it running too. Without
 `--keep`, a pass deletes the project the run started. A failure keeps it.
-Either way the run prints `python scripts/db/verify_stack.py stop`, the
-command that removes it (section 9). The command refuses to start, changing
+Either way the run prints `python scripts/db/verify_stack.py stop --run-id
+<run>`, the command that removes it (section 9). The command refuses to start, changing
 nothing, when Docker is unavailable or another project serves port 45321. It
 also refuses when `.dev/verify-stack.json` is stale or came from another
 checkout (section 9). It never prints the stack's keys.
@@ -345,9 +347,11 @@ Report each skipped check with the reason and the command that resumes it.
   another project serves the port, and names it with its last claim. Wait
   for its owner to stop it. Never stop a project you did not start.
 - **Project busy.** Playwright and the harness claim the Docker project
-  before writing. A second run on the same project exits at once with
+  before writing; `npm run test:*` holds that claim until its teardown ends.
+  A second run on the same project exits at once with
   `Supabase project '<project>' is in use by the browser suite (pid <n>,
-  checkout <path>). Nothing was changed.` Same-project runs are serialized:
+  checkout <path>). Nothing was changed.`, naming `npm run test:<command>`
+  instead when the holder is that command. Same-project runs are serialized:
   wait for the holder to finish (its `pheme-verification-<project>`
   container exits), then rerun. Do not remove a running holder. Another
   project can run only if it does not need the same API port.
@@ -371,15 +375,19 @@ Report each skipped check with the reason and the command that resumes it.
 Playwright stops the servers it started. Stop only processes you started,
 by their process ID, and check the ports are free afterwards.
 
-A passing `npm run test:*` run deletes the project it started, after
-checking that this checkout's record still names that run, and exits non-zero
-if teardown does not finish. It leaves a project in place after a failure,
-with `--keep`, or when the project was there before the run. Remove it from
-the repository root:
+A passing `npm run test:*` run deletes the project it started under the
+claim it has held since its readiness check, so no other run can have used
+the project in between, and exits non-zero if teardown does not finish. It
+leaves a project in place after a failure, with `--keep`, or when the project
+was there before the run. Remove it from the repository root with the command
+the run printed:
 
 ```sh
-python scripts/db/verify_stack.py stop
+python scripts/db/verify_stack.py stop --run-id <run>
 ```
+
+Without `--run-id`, `stop` removes whichever project this checkout records
+now.
 
 It stops only the project recorded for this checkout in
 `.dev/verify-stack.json`, whatever `SUPABASE_PROJECT_ID` says, and deletes

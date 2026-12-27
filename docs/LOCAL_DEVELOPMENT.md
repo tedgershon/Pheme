@@ -199,19 +199,27 @@ session-token tests are skipped on `next dev`, and a skip is not a pass. CI
 always tests a production build. The test fixtures are described in
 [frontend/README.md](../frontend/README.md#running-e2e-tests).
 
-What each run leaves behind:
+The run holds the project's ownership claim from its readiness check until
+after teardown, and Playwright works under that claim. Until the run ends, no
+other run can use the project, which a second run reports as busy. What each
+run leaves behind:
 
-- **After a pass**, the project this run started is deleted. Teardown first
-  confirms that this checkout's record still names that run, so it never
-  removes a project that another run recorded since.
+- **After a pass**, the project this run started is deleted.
 - **After a failure or Ctrl+C**, the project stays for inspection. The run
   prints its name and the command that removes it,
-  `python scripts/db/verify_stack.py stop`. Reports stay in
-  `frontend/playwright-report/` and `frontend/test-results/`.
+  `python scripts/db/verify_stack.py stop --run-id <run>`. That command
+  refuses, changing nothing, once this checkout records another project.
+  Reports stay in `frontend/playwright-report/` and `frontend/test-results/`.
 - **With `--keep`** (`npm run test:smoke -- --keep`), a passing project
   stays too. Later runs from this checkout reuse a project that is already
   there and leave it running, which saves a minute per run. Remove it with
   the same stop command when you are done.
+
+A run passes only if at least one test passed and none failed. When every
+selected test skips, such as the session-token tests on `next dev`, the run
+says `No test ran`, exits 1 and deletes the project it started. The counts
+come from a JSON report the command asks Playwright for, so a `--reporter`
+argument, which replaces it, leaves the run unable to say how many tests ran.
 
 The exit status is Playwright's when tests fail. It is also non-zero when
 Docker is unavailable, port 45321 is taken, the project is behind the
@@ -265,8 +273,8 @@ python scripts/db/verify_stack.py start &&
   (cd frontend && pnpm e2e e2e/smoke/)
 ```
 
-`pnpm e2e` and `pnpm e2e:prod` are what `test:e2e` and `test:e2e:prod` run.
-Other commands are in
+`test:e2e` and `test:e2e:prod` run the same Playwright configuration as
+`pnpm e2e` and `pnpm e2e:prod`. Other commands are in
 [frontend/README.md](../frontend/README.md#running-e2e-tests).
 
 When you are done, delete the project and its data:
@@ -401,7 +409,7 @@ Leave another process alone and run the browser tests on other ports by setting
 
 | Started with | Stop with | Kept | Deleted |
 | --- | --- | --- | --- |
-| `npm run test:smoke`, `test:e2e` or `test:e2e:prod` | itself after a pass; after a failure or with `--keep`, `python scripts/db/verify_stack.py stop` | Test reports | That project's containers, volumes and record |
+| `npm run test:smoke`, `test:e2e` or `test:e2e:prod` | itself after a pass; after a failure or with `--keep`, the `python scripts/db/verify_stack.py stop --run-id <run>` it printed | Test reports | That project's containers, volumes and record |
 | `verify_stack.py start` | `python scripts/db/verify_stack.py stop` | Test reports | That project's containers, volumes and record |
 | `npm run test:db` | itself after a pass; otherwise the [SQL verification](#sql-verification) stop command | The generated `.migration-test/` config | That project's containers and volumes |
 | `test_migrations.py` | the [SQL verification](#sql-verification) stop command | The generated `.migration-test/` config | That project's containers and volumes |

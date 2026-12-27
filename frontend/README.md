@@ -144,7 +144,8 @@ files away from the hosted project.
 [Set up the checkout](../docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone). From the
 repository root, `npm run test:e2e -- e2e/<folder>/` and
 `npm run test:e2e:prod -- e2e/<folder>/` start a disposable project, run
-`pnpm e2e` or `pnpm e2e:prod` below with it selected and delete it after a pass
+the suite as `pnpm e2e` or `pnpm e2e:prod` below would with it selected, and
+delete it after a pass
 ([live browser tests](../docs/LOCAL_DEVELOPMENT.md#live-browser-tests)). To run
 the commands below yourself,
 [start a disposable project by hand](../docs/LOCAL_DEVELOPMENT.md#step-by-step)
