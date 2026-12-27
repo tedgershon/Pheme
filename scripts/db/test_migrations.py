@@ -17,6 +17,7 @@ import ast
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -765,16 +766,20 @@ def docker_resources():
         raise SystemExit(str(error)) from None
 
 
+DELETE = (f"python scripts/db/stack_lock.py run --project {PROJECT} -- "
+          "node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup")
+
+
 def delete_project(existed):
-    stop = (f"python scripts/db/stack_lock.py run --project {PROJECT} -- "
-            "node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup")
     if existed:
-        print(f"{PROJECT} existed before this run, so it was left running. Delete it with: {stop}", flush=True)
+        print(f"{PROJECT} was already there when this run claimed it, so it stays. Another checkout "
+              f"may be using it between runs. If you started it, delete it with: {DELETE}", flush=True)
         return
+    lease.leave_networks()
     cli("stop", "--no-backup")
     if docker_resources():
         raise SystemExit(f"Teardown incomplete: Docker still has resources of {PROJECT}. "
-                         f"Retry the deletion with: {stop}")
+                         f"Retry the deletion with: {DELETE}")
     print(f"Deleted {PROJECT} and its data.", flush=True)
 
 
@@ -818,11 +823,23 @@ def bootstrap():
     config = disposable_config((ROOT / "supabase/config.toml").read_text(encoding="utf-8"))
     (WORK / "supabase").mkdir(parents=True, exist_ok=True)
     (WORK / "supabase/config.toml").write_text(config, encoding="utf-8")
+    # A failed start removes what it created, and a project that was already
+    # running still holds its previous state. Only the reset makes it this run's.
     cli(
         "start",
         "--exclude",
         "studio,postgres-meta,edge-runtime,logflare,vector,realtime,imgproxy",
     )
+    try:
+        verify_fresh_bootstrap()
+    except BaseException:
+        print(f"{PROJECT} holds this run's state and was kept for inspection "
+              f"(docs/MIGRATIONS.md#reproducible-verification). Delete it afterwards with: {DELETE}",
+              file=sys.stderr, flush=True)
+        raise
+
+
+def verify_fresh_bootstrap():
     print("Fresh bootstrap via supabase db reset", flush=True)
     reset(MIGRATIONS)
     verify()

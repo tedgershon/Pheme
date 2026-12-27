@@ -313,11 +313,13 @@ npm run test:db
 It prints each SQL test as it passes, then the file counts. After a pass it
 deletes the project before giving up its claim, so no other run can take the
 project in between. If `pheme-migrations` already existed when the run claimed
-it, it stays running, and the run prints the command that deletes it. With
-`--keep` it stays as well. After a failure it stays for inspection, and the
-command exits non-zero with the same delete command.
-[MIGRATIONS.md](MIGRATIONS.md#reproducible-verification) covers what the
-harness checks and how to recover its claim.
+it, it stays running, because another checkout may use it between runs. With
+`--keep` it stays as well. After a failure it stays for inspection and the
+command exits non-zero. The harness prints the delete command only once it
+has reset the project, so the project holds that run's state. A run refused
+the claim, or stopped before the reset, changed nothing and prints no delete
+command. [MIGRATIONS.md](MIGRATIONS.md#reproducible-verification) covers what
+the harness checks and how to recover its claim.
 
 By hand, with `.venv` active, the same run is
 `python scripts/db/test_migrations.py --cleanup`. Without `--cleanup` the

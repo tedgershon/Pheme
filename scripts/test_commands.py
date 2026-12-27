@@ -295,11 +295,13 @@ class DatabaseCommand(CommandTest):
         self.assertEqual(self.calls, [("harness", [])])
         self.assertIn("Kept pheme-migrations", out)
 
-    def test_a_failure_reports_how_to_delete_the_kept_project(self):
+    def test_a_failure_leaves_the_delete_command_to_the_harness(self):
+        # The harness may have been refused the claim, leaving another run's project.
         self.codes["harness"] = 1
         code, _, err = self.main("test:db")
         self.assertEqual(code, 1)
-        self.assertIn("stack_lock.py run --project pheme-migrations", err)
+        self.assertNotIn("--no-backup", err)
+        self.assertIn("messages above say whether it kept pheme-migrations", err)
 
     def test_other_arguments_and_missing_docker_run_nothing(self):
         self.assertEqual(self.main("test:db", "-k", "x")[0], 2)

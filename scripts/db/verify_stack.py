@@ -56,9 +56,9 @@ def cli():
 
 
 def project_resources(project):
-    """IDs of every container and volume the Supabase CLI labeled for this project."""
+    """IDs of every container, volume and network the Supabase CLI labeled for this project."""
     found = []
-    for listing in (("ps", "--all"), ("volume", "ls")):
+    for listing in (("ps", "--all"), ("volume", "ls"), ("network", "ls")):
         try:
             result = subprocess.run(
                 ["docker", *listing, "--quiet", "--filter", f"label={stack_lock.PROJECT_LABEL}={project}"],

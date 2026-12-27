@@ -399,7 +399,8 @@ and ownership markers in place. Before manually cleaning a partial project,
 establish who created its resources and that their work has finished.
 
 `npm run test:db` deletes `pheme-migrations` after a pass unless it existed
-before the run; otherwise it prints the stop command for it. Every other stop
+before the run. After a failure, the harness prints the stop command only if
+it had reset the project. Every other stop
 also goes through the ownership wrapper. `npm run dev:stop` stops a `pheme`
 that this checkout's `npm run dev:local` started and keeps its data. To stop a
 `pheme` started by hand and keep its data:

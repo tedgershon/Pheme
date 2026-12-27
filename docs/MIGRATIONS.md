@@ -119,10 +119,13 @@ npm run test:db
 
 It runs `scripts/db/test_migrations.py --cleanup`. After a pass, the harness
 deletes the disposable test project before it releases the project's claim,
-unless the project already existed when the run claimed it. A failure keeps
-the project for inspection. Without `--cleanup`, as in `npm run test:db --
---keep` or a direct `python scripts/db/test_migrations.py`, it always stays.
-Delete it with:
+unless the project already existed when the run claimed it. Before deleting,
+it detaches its claim holder from the project's network, so the stop removes
+that network too. A failure keeps the project for inspection. Once a run has
+reset the project, a failure prints the delete command; a run refused the
+claim, or stopped before the reset, changed nothing and prints none. Without
+`--cleanup`, as in `npm run test:db -- --keep` or a direct
+`python scripts/db/test_migrations.py`, it always stays. Delete it with:
 
 ```sh
 python scripts/db/stack_lock.py run --project pheme-migrations -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup

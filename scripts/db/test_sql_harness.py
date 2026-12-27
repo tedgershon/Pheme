@@ -199,6 +199,9 @@ class Cleanup(TemporaryCase):
             def __exit__(lease, *_exc):
                 self.events.append("released")
 
+            def leave_networks(lease):
+                self.events.append("left networks")
+
         claim = mock.patch.object(harness.stack_lock, "claim", return_value=Lease())
         claim.start()
         self.addCleanup(claim.stop)
@@ -211,13 +214,37 @@ class Cleanup(TemporaryCase):
     def test_a_pass_deletes_a_new_project_before_releasing_the_claim(self):
         self.patch("bootstrap", lambda: self.events.append("verified") or self.resources.append("volume"))
         self.assertIn("Deleted pheme-migrations", self.main("--cleanup"))
-        self.assertEqual(self.events, ["claimed", "verified", ("stop", "--no-backup"), "released"])
+        # A network the claim holder still uses would survive the stop.
+        self.assertEqual(self.events, ["claimed", "verified", "left networks", ("stop", "--no-backup"), "released"])
 
     def test_a_project_that_existed_before_the_run_stays(self):
         self.resources = ["volume"]
         self.patch("bootstrap", lambda: self.events.append("verified"))
-        self.assertIn("left running", self.main("--cleanup"))
+        self.assertIn("If you started it, delete it with", self.main("--cleanup"))
         self.assertEqual(self.events, ["claimed", "verified", "released"])
+
+    def test_only_a_run_that_reset_the_project_says_to_delete_it(self):
+        def failed_run():
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                    self.assertRaises((SystemExit, AssertionError)):
+                harness.main([])
+            return err.getvalue()
+
+        def docker_ps(stdout):
+            return mock.patch.object(harness.stack_lock, "docker",
+                                     return_value=subprocess.CompletedProcess([], 0, stdout, ""))
+
+        self.patch("WORK", self.tmp)
+        self.patch("verify_fresh_bootstrap", mock.Mock(side_effect=AssertionError("a check failed")))
+        with mock.patch.object(harness.stack_lock, "claim", side_effect=harness.stack_lock.StackBusy("in use")):
+            self.assertNotIn(harness.DELETE, failed_run())
+        with docker_ps("old-stack-container\n"):
+            self.assertNotIn(harness.DELETE, failed_run())
+        self.assertNotIn(("start",), [event[:1] for event in self.events if isinstance(event, tuple)])
+        with docker_ps(""):
+            self.assertIn(f"kept for inspection (docs/MIGRATIONS.md#reproducible-verification). "
+                          f"Delete it afterwards with: {harness.DELETE}", failed_run())
 
     def test_a_failed_run_or_no_cleanup_keeps_the_project(self):
         def fail():

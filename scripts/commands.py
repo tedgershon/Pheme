@@ -390,11 +390,9 @@ def test_db(command, args):
         say(command, "passed.")
         return 0
     outcome = "was interrupted" if code == INTERRUPTED else f"did not pass (exit {code})"
-    warn(
-        command,
-        f"The SQL harness {outcome}; see above. Anything left of pheme-migrations was kept for inspection "
-        f"(docs/MIGRATIONS.md#reproducible-verification). Delete it afterwards with: {stop_harness()}",
-    )
+    # Only the harness knows whether it claimed and reset the project.
+    warn(command, f"The SQL harness {outcome}. The messages above say whether it kept pheme-migrations "
+                  "and how to delete it (docs/MIGRATIONS.md#reproducible-verification).")
     return code
 
 

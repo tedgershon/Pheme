@@ -299,7 +299,7 @@ sys.exit(verify_stack.main(sys.argv[3:]))
 
 
 class ProjectResourceTests(unittest.TestCase):
-    def test_lists_labeled_containers_and_volumes(self):
+    def test_lists_labeled_containers_volumes_and_networks(self):
         calls = []
 
         def run(args, **_kwargs):
@@ -307,9 +307,9 @@ class ProjectResourceTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, stdout="abc\n", stderr="")
 
         with mock.patch.object(verify_stack.subprocess, "run", side_effect=run):
-            self.assertEqual(verify_stack.project_resources("pheme-verify-x"), ["abc", "abc"])
+            self.assertEqual(verify_stack.project_resources("pheme-verify-x"), ["abc", "abc", "abc"])
         label = "label=com.supabase.cli.project=pheme-verify-x"
-        self.assertEqual([c[1:3] for c in calls], [["ps", "--all"], ["volume", "ls"]])
+        self.assertEqual([c[1:3] for c in calls], [["ps", "--all"], ["volume", "ls"], ["network", "ls"]])
         self.assertTrue(all(c[-2:] == ["--filter", label] for c in calls))
 
     def test_a_docker_failure_is_not_an_empty_project(self):
