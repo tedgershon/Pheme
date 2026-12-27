@@ -42,6 +42,7 @@ import verify_stack  # noqa: E402
 
 FRONTEND = ROOT / "frontend"
 PLAYWRIGHT = FRONTEND / "node_modules" / "@playwright" / "test" / "cli.js"
+COUNTS_REPORTER = FRONTEND / "e2e" / "support" / "result-counts.ts"
 HARNESS = ROOT / "scripts" / "db" / "test_migrations.py"
 API_PORT = 45321
 API_URL = f"http://127.0.0.1:{API_PORT}"
@@ -329,7 +330,18 @@ def start_browser_project(command, lease, project, run_id):
 def playwright_command(node, targets, forwarded):
     # Not pnpm run: on Windows pnpm is a batch file, and cmd.exe would read a
     # filter such as "a|b" as a pipe.
-    return [node, PLAYWRIGHT, "test", *targets, *forwarded]
+    args = [*targets, *forwarded]
+    end = args.index("--") if "--" in args else len(args)
+    for index in reversed(range(end)):
+        if args[index] == "--add-reporter" and index + 1 < end:
+            args[index + 1] += f",{COUNTS_REPORTER}"
+            break
+        if args[index].startswith("--add-reporter="):
+            args[index] += f",{COUNTS_REPORTER}"
+            break
+    else:
+        args[end:end] = ["--add-reporter", str(COUNTS_REPORTER)]
+    return [node, PLAYWRIGHT, "test", *args]
 
 
 def browser_env(command, project, script, reservation, results):
@@ -352,10 +364,9 @@ def browser_env(command, project, script, reservation, results):
 
 
 def result_counts(results):
-    """(passed, skipped) from Playwright's JSON report, or None without one."""
     try:
-        stats = json.loads(results.read_text(encoding="utf-8"))["stats"]
-        return stats["expected"] + stats["flaky"], stats["skipped"]
+        counts = json.loads(results.read_text(encoding="utf-8"))
+        return counts["passed"], counts["skipped"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -417,15 +428,20 @@ def browser(command, args):
             warn(command, f"{kept}. When you are done: {removal(project, run_id)}")
             return code
         status = 0
-        if counts is None:
-            say(command, f"Playwright exited 0 on {project} ({mode}) without its result counts, which a --reporter "
-                         "argument replaces, so this run cannot say how many tests ran.")
+        options = forwarded[:forwarded.index("--")] if "--" in forwarded else forwarded
+        listing = "--list" in options
+        if listing:
+            say(command, f"Listed Playwright tests on {project}. No tests were executed.")
+        elif counts is None:
+            warn(command, f"Playwright exited 0 without result counts. Verification is inconclusive. "
+                          f"{kept}. {removal(project, run_id)}")
+            return 1
         elif counts[0] == 0:
             warn(command, f"No test ran on {project} ({mode}): {counts[1]} skipped, and a skip is not a pass.")
             status = 1
         else:
             say(command, f"Playwright passed on {project} ({mode}): {counts[0]} passed, {counts[1]} skipped.")
-        if counts and counts[1] and command == "test:e2e":
+        if not listing and counts and counts[1] and command == "test:e2e":
             say(command, "Tests that need a production build skip on next dev. npm run test:e2e:prod runs them.")
         if not created:
             say(command, f"{project} was here before this run, so it stays. {removal(project, run_id)}")

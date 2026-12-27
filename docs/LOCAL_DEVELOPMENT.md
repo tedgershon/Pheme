@@ -202,8 +202,7 @@ always tests a production build. The test fixtures are described in
 The run holds one ownership claim from before project creation (or the
 readiness check for a reused project) through Playwright and teardown.
 A second run reports the project as busy. Wait for the holder to finish
-and retry. What each
-run leaves behind:
+and retry.
 
 - **After a pass**, the project this run started is deleted.
 - **After a failure or Ctrl+C**, the project stays for inspection. The run
@@ -218,9 +217,11 @@ run leaves behind:
 
 A run passes only if at least one test passed and none failed. When every
 selected test skips, such as the session-token tests on `next dev`, the run
-says `No test ran`, exits 1 and deletes the project it started. The counts
-come from a JSON report the command asks Playwright for, so a `--reporter`
-argument, which replaces it, leaves the run unable to say how many tests ran.
+says `No test ran` and exits 1. It cleans up as it would after a pass.
+The command collects counts independently of your `--reporter` choice.
+If counts are missing, verification is inconclusive and the command exits 1,
+keeping the project for inspection. Use `--list` to preview a selection.
+Successful discovery exits 0 without reporting a test pass or skip.
 
 The exit status is Playwright's when tests fail. It is also non-zero when
 Docker is unavailable, port 45321 is taken, the project is behind the

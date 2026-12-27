@@ -151,8 +151,13 @@ every file in `supabase/migrations/` applied. The command takes the project's
 ownership claim and checks both before any test runs. It then runs
 `e2e/smoke/` under that claim, with `SUPABASE_PROJECT_ID` set for Playwright
 alone, and prints the passed and skipped counts and the project's name. A
-selection in which every test skipped exits 1 with `No test ran`. A
-**usable fixture session** is one where this passes. Global setup
+selection in which every test skipped exits 1 with `No test ran`, including
+with a custom `--reporter`. The command adds
+`frontend/e2e/support/result-counts.ts` to collect the counts. Missing
+counts mean verification is inconclusive. A successful `--list` only
+confirms discovery.
+
+A **usable fixture session** is one where the smoke tests pass. Global setup
 creates or repairs the `user`, `admin` and `super_admin` accounts. It checks
 that the backend accepts a local session and allows the frontend's origin.
 The five smoke tests use every fixture once.
@@ -160,8 +165,9 @@ The five smoke tests use every fixture once.
 `--keep` leaves the project running after a pass. Later `npm run test:*`
 commands from this checkout reuse it and leave it running too. Without
 `--keep`, a pass deletes the project the run started. A failure keeps it.
-Either way the run prints `python scripts/db/verify_stack.py stop --run-id
-<run>`, the command that removes it (section 9). The command refuses to start, changing
+When the project stays, the run prints the command to remove it (section 9),
+`python scripts/db/verify_stack.py stop --run-id <run>`.
+The command refuses to start, changing
 nothing, when Docker is unavailable or another project serves port 45321. It
 also refuses when `.dev/verify-stack.json` is stale or came from another
 checkout (section 9). It never prints the stack's keys.

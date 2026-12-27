@@ -2,9 +2,9 @@
 
     python scripts/test_commands.py
 
-Docker, the Supabase CLI, Playwright and the stack claim are fakes, and the
-records live in a temporary checkout. The launcher and argument tests run Node
-on a copy of commands.mjs or a stand-in for Playwright's CLI.
+Docker and Supabase are fakes. Records live in a temporary checkout. With
+frontend dependencies installed, two tests use Next.js and Playwright against
+temporary files. No app servers or database are needed.
 """
 
 import contextlib
@@ -90,7 +90,7 @@ class CommandTest(unittest.TestCase):
         self.claim_owner = ""
         self.db = None
         self.codes = {"start": 0, "playwright": 0, "harness": 0}
-        self.stats = {"expected": 5, "skipped": 0, "unexpected": 0, "flaky": 0}
+        self.stats = {"passed": 5, "skipped": 0}
         self.during_playwright = None
         self.lease_code = 0
 
@@ -147,12 +147,13 @@ class CommandTest(unittest.TestCase):
         if args[0] == "node":
             self.assertEqual((Path(args[1]), args[2]), (commands.PLAYWRIGHT, "test"))
             env = kwargs["env"]
-            self.calls.append(("playwright", args[3:], env))
+            self.assertEqual(args[-2:], ["--add-reporter", str(commands.COUNTS_REPORTER)])
+            self.calls.append(("playwright", args[3:-2], env))
             self.events.append(("playwright", set(self.held)))
             if self.during_playwright:
                 self.during_playwright()
             if self.stats is not None:
-                Path(env["E2E_RESULTS_FILE"]).write_text(json.dumps({"stats": self.stats}), encoding="utf-8")
+                Path(env["E2E_RESULTS_FILE"]).write_text(json.dumps(self.stats), encoding="utf-8")
             return self.codes["playwright"]
         if script == "test_migrations.py":
             self.calls.append(("harness", args[2:]))
@@ -356,7 +357,7 @@ class BrowserCommands(CommandTest):
         self.assertIn(f"Kept {PROJECT}", err)
 
     def test_a_selection_that_only_skipped_is_not_a_pass(self):
-        self.stats = {"expected": 0, "skipped": 4, "unexpected": 0, "flaky": 0}
+        self.stats = {"passed": 0, "skipped": 4}
         code, out, err = self.main("test:e2e", "e2e/hygiene/")
         self.assertEqual(code, 1)
         self.assertIn("No test ran", err)
@@ -366,18 +367,53 @@ class BrowserCommands(CommandTest):
         self.assertFalse(self.record.exists())
 
     def test_some_skips_still_pass_and_say_so(self):
-        self.stats = {"expected": 3, "skipped": 2, "unexpected": 0, "flaky": 0}
+        self.stats = {"passed": 3, "skipped": 2}
         code, out, _ = self.main("test:e2e", "e2e/hygiene/")
         self.assertEqual(code, 0)
         self.assertIn("3 passed, 2 skipped", out)
         self.assertIn("npm run test:e2e:prod runs them", out)
 
-    def test_without_result_counts_the_run_does_not_claim_a_pass(self):
+    def test_missing_results_are_inconclusive_and_keep_the_project(self):
         self.stats = None
-        code, out, _ = self.main("test:smoke", "--reporter=dot")
-        self.assertEqual(code, 0)
-        self.assertIn("cannot say how many tests ran", out)
+        code, out, err = self.main("test:smoke")
+        self.assertNotEqual(code, 0)
+        self.assertIn("inconclusive", err)
         self.assertNotIn("passed", out)
+        self.assertTrue(self.record.exists())
+
+    def test_listing_is_successful_discovery_even_when_every_result_is_skipped(self):
+        self.stats = {"passed": 0, "skipped": 1}
+        code, out, err = self.main("test:e2e", "--list", "-g", "betting")
+        self.assertEqual(code, 0)
+        self.assertIn("Listed", out)
+        self.assertNotIn("passed", out)
+        self.assertNotIn("skip", out + err)
+        self.assertFalse(self.record.exists())
+
+    @unittest.skipUnless(commands.PLAYWRIGHT.exists() and NODE, "needs the frontend dependencies")
+    def test_custom_reporter_preserves_real_playwright_outcomes(self):
+        package = json.dumps(str(commands.PLAYWRIGHT.parent))
+        (self.root / "sample.spec.js").write_text(
+            f"const {{test}} = require({package});\n"
+            "test('skips', () => test.skip(true, 'production only'));\n"
+            "test('passes', () => {});\n")
+
+        def playwright(args, *, env, cwd):
+            env.update(SYSTEM_ROOT, USERPROFILE=str(self.root), HOME=str(self.root), TEMP=str(self.root))
+            result = subprocess.run([NODE, *args[1:]], cwd=self.root, env=env,
+                                    text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.returncode
+
+        self.write_record()
+        self.serving = {PROJECT}
+        with mock.patch.object(commands, "run", playwright):
+            code, _, err = self.main("test:e2e", "--reporter=dot", "-g", "skips")
+            self.assertEqual(code, 1)
+            self.assertIn("1 skipped", err)
+            code, out, _ = self.main("test:e2e", "--reporter", "dot")
+            self.assertEqual(code, 0)
+            self.assertIn("1 passed, 1 skipped", out)
 
     def test_settings_that_disable_managed_servers_are_refused(self):
         for name in ("CI", "PLAYWRIGHT_BASE_URL"):
@@ -607,7 +643,7 @@ class Children(unittest.TestCase):
         with mock.patch.object(commands, "PLAYWRIGHT", cli):
             argv = commands.playwright_command(shutil.which("node"), ["e2e/smoke/"], filters)
         self.assertEqual(commands.run(argv, env={**os.environ, "SEEN": str(seen)}), 0)
-        self.assertEqual(json.loads(seen.read_text()), ["test", "e2e/smoke/", *filters])
+        self.assertEqual(json.loads(seen.read_text())[:-2], ["test", "e2e/smoke/", *filters])
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node.js")

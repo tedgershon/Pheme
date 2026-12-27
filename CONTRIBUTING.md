@@ -184,8 +184,9 @@ root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
 
 For changes to `scripts/commands.py` or `scripts/commands.mjs`, which implement
 the root `npm run` commands, run `python scripts/test_commands.py` from the
-repository root. It needs Node.js but no Docker: Docker, the Supabase CLI,
-Playwright and the stack claim are fakes.
+repository root. It needs Node.js and uses fake Docker and Supabase commands.
+With frontend dependencies installed it also checks Next.js environment
+loading and Playwright reporting against temporary fixtures.
 
 For changes to `scripts/configure_local_env.py`, `scripts/configure_hosted_env.py`,
 `scripts/app_env.py` or `scripts/env_status.py`, run
