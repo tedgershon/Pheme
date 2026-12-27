@@ -23,6 +23,7 @@ function probe(command, prefix) {
     command,
     [
       ...prefix,
+      "-B",
       "-c",
       "import sys; print(sys.executable); print('%d.%d' % sys.version_info[:2])",
     ],

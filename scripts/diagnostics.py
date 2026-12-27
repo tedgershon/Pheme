@@ -36,12 +36,12 @@ RECOVERY = "docs/MIGRATIONS.md#reproducible-verification"
 HOME_PATH = re.compile(r"(?i)(?:[a-z]:\\users\\|/mnt/[a-z]/users/|/users/|/home/)[^\\/\r\n]+")
 TASKS = (
     ("Backend checks (Ruff, pytest)", ("venv", "backend")),
-    ("Frontend checks (Biome, TypeScript, Vitest, build)", ("node", "pnpm", "frontend")),
+    ("Frontend checks (Biome, TypeScript, Vitest, build)", ("vitest_node", "pnpm", "frontend")),
     ("SQL verification (npm run test:db)", ("venv", "node", "cli", "docker")),
     ("Browser tests (npm run test:smoke, test:e2e, test:e2e:prod)",
-     ("venv", "backend", "node", "pnpm", "frontend", "chromium", "cli", "docker")),
+     ("venv", "backend", "next_node", "pnpm", "frontend", "chromium", "cli", "docker")),
     ("Manual development (npm run dev:local)",
-     ("venv", "backend", "node", "pnpm", "frontend", "cli", "docker")),
+     ("venv", "backend", "next_node", "pnpm", "frontend", "cli", "docker")),
 )
 
 
@@ -105,9 +105,17 @@ def check_backend():
 
 def check_node():
     version = probe(["node", "--version"])
-    if not version:
-        return "missing", "Install Node.js 20."
-    return version + ("" if version.startswith("v20.") else " (CI uses 20)"), ""
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.\d+", version or "")
+    if not match:
+        return "missing" if not version else "unrecognized version", dict.fromkeys(
+            ("node", "next_node", "vitest_node"), "Node.js")
+    major, minor = map(int, match.groups())
+    missing = {}
+    if (major, minor) < (20, 9):
+        missing["next_node"] = "Node.js 20.9+ for Next.js"
+    if not (major == 20 and minor >= 19 or major == 22 and minor >= 12 or major >= 24):
+        missing["vitest_node"] = "Node.js ^20.19, ^22.12 or >=24 for Vite and Vitest"
+    return version + ("" if major == 20 else " (CI uses 20)"), missing
 
 
 def check_pnpm():
@@ -172,7 +180,6 @@ def doctor():
     checks = (
         ("venv", ".venv", check_venv),
         ("backend", "Backend dependencies", check_backend),
-        ("node", "Node.js", check_node),
         ("pnpm", "pnpm", check_pnpm),
         ("frontend", "Frontend dependencies", check_frontend),
         ("chromium", "Playwright Chromium", check_chromium),
@@ -181,7 +188,10 @@ def doctor():
     )
     print("doctor: read only. Nothing is installed, started or changed.\n\nPrerequisites")
     print(f"  ok       Python: {sys.version.split()[0]}, running this report")
-    missing = {}
+    version, missing = check_node()
+    print(f"  {'BLOCKED' if missing else 'ok':<8} Node.js: {version}")
+    if missing:
+        print("           Install the latest Node.js 20 release (20.19 or newer).")
     for key, name, check in checks:
         found, fix = check()
         print(f"  {'MISSING' if fix else 'ok':<8} {name}: {found}")

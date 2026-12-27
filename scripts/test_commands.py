@@ -677,10 +677,12 @@ class Launcher(unittest.TestCase):
         (self.root / "scripts" / "diagnostics.py").write_text(
             "import json, sys\n"
             "print(json.dumps([sys.argv[1:], sys.flags.dont_write_bytecode]))\n", encoding="utf-8")
+        (self.root / "sitecustomize.py").write_text("pass", encoding="utf-8")
         for command in ("doctor", "docker:status"):
-            result = self.launch(command)
+            result = self.launch(command, PYTHONPATH=str(self.root), PYTHONDONTWRITEBYTECODE="")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), [[command], 1])
+            self.assertFalse((self.root / "__pycache__").exists())
 
     def test_arguments_and_exit_status_pass_through_the_root_venv(self):
         subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(self.root / ".venv")], check=True)

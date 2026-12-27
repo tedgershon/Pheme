@@ -252,7 +252,7 @@ class DockerStatus(DiagnosticTest):
 class Doctor(DiagnosticTest):
     def setUp(self):
         super().setUp()
-        self.answers = {"node": "v20.1.0", "pnpm": "9.15.0"}
+        self.answers = {"node": "v20.19.0", "pnpm": "9.15.0"}
         self.installed = {"docker", "node", "pnpm"}
         browser = self.root / "browsers/chromium-1"
         self.listing = f"Chrome (playwright chromium v1)\n  Install location:    {browser}\n"
@@ -286,6 +286,24 @@ class Doctor(DiagnosticTest):
         self.assertEqual(code, 0, out)
         self.assertNotIn("MISSING", out)
         self.assertNotIn("blocked", out)
+
+    def test_node_requirements_depend_on_the_task(self):
+        self.healthy_checkout()
+        for version, frontend, servers in (
+            ("v20.1.0", "blocked", "blocked"),
+            ("v20.9.0", "blocked", "ready"),
+            ("v22.12.0", "ready", "ready"),
+            ("v23.0.0", "blocked", "ready"),
+            ("v24.0.0", "ready", "ready"),
+        ):
+            with self.subTest(version=version):
+                self.answers["node"] = version
+                code, out = self.run_command("doctor")
+                self.assertEqual(code, 1 if frontend == "blocked" else 0, out)
+                self.assertRegex(out, f"{frontend} +Frontend checks")
+                self.assertRegex(out, f"{servers} +Browser tests")
+                self.assertRegex(out, f"{servers} +Manual development")
+                self.assertRegex(out, "ready +SQL verification")
 
     def test_a_stopped_engine_blocks_only_the_tasks_that_need_it(self):
         self.healthy_checkout()

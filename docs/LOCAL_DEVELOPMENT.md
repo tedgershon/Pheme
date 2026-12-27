@@ -36,7 +36,7 @@ containers.
 Install:
 
 - Git.
-- Node.js 20, as in CI, and pnpm 9 (`npm install --global pnpm@9`).
+- Node.js 20.19 or newer in the 20.x line, as in CI, and pnpm 9 (`npm install --global pnpm@9`).
 - Python 3.12, as in CI.
 - For Docker rows only, Docker Desktop with Linux containers, or Docker Engine.
   In WSL, turn on Docker Desktop's integration for your distribution.
@@ -133,6 +133,10 @@ Both work before `npm run setup`, given Node.js and a Python 3.12 or newer.
 | 0 | Every task has what it needs | Nothing needs action |
 | 1 | A task is blocked; the others still work | See `Needs action` at the end |
 | 2 | Not run: wrong usage or no Python | Incomplete, usually because Docker is unavailable |
+
+The frontend checks need Node.js 20.19+ in the 20.x line, 22.12+ in the 22.x
+line or 24+ for Vite and Vitest. Browser tests and manual development need
+Node.js 20.9+ for Next.js.
 
 A stopped Docker engine blocks only the SQL, browser and manual development
 tasks. Abridged `doctor` output from a checkout in that state:
