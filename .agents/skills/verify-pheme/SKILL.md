@@ -116,20 +116,39 @@ browser check and run it from a short-path clone.
 Read-only. Run it first, and again whenever a run behaves oddly.
 
 ```sh
-docker info --format "{{.ServerVersion}}"
-docker ps --filter name=supabase_kong_ --format "{{.Names}}\t{{.Ports}}"
-docker ps -a --filter name=pheme-verification- --format "{{.Names}}\t{{.Status}}"
+npm run doctor          # missing prerequisites, by task
+npm run docker:status   # settings, ports, projects, claims and what to do
 ```
 
-1. An error from `docker info` means Docker is unavailable: go to section 8.
-2. `supabase_kong_<project>` on `45321` is the repository's stack (`pheme`, or
-   a `pheme-verify-<suffix>` project from section 5); on `55321` it is the
-   migration harness (`pheme-migrations`). The browser suite accepts only these
-   two API ports. `python scripts/db/verify_stack.py name` prints the project
-   this checkout started, if any.
-3. A running `pheme-verification-<project>` container means another run owns
-   that project now. `Exited (42)` means its owner finished cleanly. Any
-   other exit status needs the recovery in section 8.
+`scripts/diagnostics.py` implements both. They exit 0 when nothing needs
+action, 1 when `doctor` finds a blocked task or `docker:status` lists
+`Needs action`, and 2 when the report is incomplete. Each problem comes with
+its next step, as in this abridged `docker:status` output beside a SQL harness
+run, with app files that expect port 45321:
+
+```text
+  pheme-migrations: SQL harness: reset by every run
+    state: running, API on port 55321; ready
+    migrations: match this checkout
+    claim: active, held by the migration harness (pid 26380), this checkout
+    next:  Wait for that run to finish, or contact its owner.
+
+Needs action
+  - The application settings expect the local API on port 45321, but nothing serves it. pheme-migrations is running on port 55321: that is the SQL harness, not an app database. Start the app database with npm run dev:local; leave pheme-migrations running unless you started it.
+```
+
+[LOCAL_DEVELOPMENT.md](../../../docs/LOCAL_DEVELOPMENT.md#check-your-environment)
+describes each part of the report.
+
+1. `docker:status` also exits 2 when Docker is unavailable: go to section 8.
+2. Check the project name and API port together. Expect `pheme` or a
+   `pheme-verify-<suffix>` project on `45321` and the migration harness
+   (`pheme-migrations`) on `55321`. Other projects can occupy those ports.
+   If migration history is unreadable, readiness is unknown and the command
+   exits 2. Check Docker access and retry when PostgreSQL is ready.
+3. Wait for an `active` or `pending` claim before acting on missing resources
+   or migration differences. A claim `released cleanly` means its owner
+   finished. An `UNCERTAIN` claim needs the recovery in section 8.
 4. The managed servers use ports 3100 and 8100. If another process holds
    them, choose others (section 6); Playwright refuses an occupied port.
 

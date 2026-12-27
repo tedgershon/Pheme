@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "setup": "node scripts/commands.mjs setup",
+    "doctor": "node scripts/commands.mjs doctor",
+    "docker:status": "node scripts/commands.mjs docker:status",
     "dev": "bash scripts/start-dev.sh",
     "dev:local": "node scripts/commands.mjs dev:local",
     "dev:stop": "node scripts/commands.mjs dev:stop",

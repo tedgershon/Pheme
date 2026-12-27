@@ -1,7 +1,8 @@
 // Starts scripts/commands.py with the root .venv interpreter. npm scripts run
 // under cmd.exe on Windows and sh elsewhere, so they cannot name that path
 // themselves. Before .venv exists, setup runs with a Python 3.12 if one is
-// installed, otherwise the newest 3.12+ interpreter found.
+// installed, otherwise the newest 3.12+ interpreter found. doctor and
+// docker:status run scripts/diagnostics.py, with or without .venv.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { constants } from "node:os";
@@ -13,12 +14,16 @@ const windows = process.platform === "win32";
 const venvPython = (forWindows) =>
   path.join(root, ".venv", forWindows ? "Scripts/python.exe" : "bin/python");
 const args = process.argv.slice(2);
+const readOnly = args[0] === "doctor" || args[0] === "docker:status";
+// The Windows Python install manager otherwise installs a version it is asked for.
+if (readOnly) process.env.PYTHON_MANAGER_AUTOMATIC_INSTALL = "false";
 
 function probe(command, prefix) {
   const result = spawnSync(
     command,
     [
       ...prefix,
+      "-B",
       "-c",
       "import sys; print(sys.executable); print('%d.%d' % sys.version_info[:2])",
     ],
@@ -60,6 +65,15 @@ function bootstrapPython() {
 }
 
 function interpreter() {
+  if (readOnly) {
+    const found =
+      probe(venvPython(windows), [])?.executable ?? bootstrapPython();
+    if (found) return found;
+    console.error(
+      "Python 3.12 or newer was not found, so nothing was checked. Install Python 3.12, then run npm run setup.",
+    );
+    process.exit(2);
+  }
   if (existsSync(venvPython(windows))) return venvPython(windows);
   if (args[0] === "setup") {
     const found = bootstrapPython();
@@ -77,11 +91,11 @@ function interpreter() {
   process.exit(1);
 }
 
-const child = spawn(
-  interpreter(),
-  [path.join(root, "scripts", "commands.py"), ...args],
-  { stdio: "inherit" },
-);
+// -B: a read-only command writes no bytecode into the checkout.
+const script = readOnly
+  ? ["-B", path.join(root, "scripts", "diagnostics.py")]
+  : [path.join(root, "scripts", "commands.py")];
+const child = spawn(interpreter(), [...script, ...args], { stdio: "inherit" });
 // The terminal delivers Ctrl+C to the Python process and its children too.
 process.on("SIGINT", () => {});
 if (!windows) {

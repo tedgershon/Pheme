@@ -36,7 +36,7 @@ containers.
 Install:
 
 - Git.
-- Node.js 20, as in CI, and pnpm 9 (`npm install --global pnpm@9`).
+- Node.js 20.19 or newer in the 20.x line, as in CI, and pnpm 9 (`npm install --global pnpm@9`).
 - Python 3.12, as in CI.
 - For Docker rows only, Docker Desktop with Linux containers, or Docker Engine.
   In WSL, turn on Docker Desktop's integration for your distribution.
@@ -115,6 +115,94 @@ browser tests and the `npm run` commands all use it. The `npm run` commands
 find it themselves. To run `python` directly, activate it, once in each new
 terminal. If PowerShell blocks the activation script, run
 `Set-ExecutionPolicy -Scope Process RemoteSigned` first.
+
+## Check your environment
+
+Two commands say what you can run and what is running. They only read: no
+pulls, installs, starts, stops, claims, writes or resets.
+
+```sh
+npm run doctor          # prerequisites, listed by the task that needs them
+npm run docker:status   # app settings, ports, local Supabase projects and claims
+```
+
+Both work before `npm run setup`, given Node.js and a Python 3.12 or newer.
+
+| Exit | `doctor` | `docker:status` |
+| --- | --- | --- |
+| 0 | Every task has what it needs | Nothing needs action |
+| 1 | A task is blocked; the others still work | See `Needs action` at the end |
+| 2 | Not run: wrong usage or no Python | Incomplete, usually because Docker is unavailable |
+
+The frontend checks need Node.js 20.19+ in the 20.x line, 22.12+ in the 22.x
+line or 24+ for Vite and Vitest. Browser tests and manual development need
+Node.js 20.9+ for Next.js.
+
+A stopped Docker engine blocks only the SQL, browser and manual development
+tasks. Abridged `doctor` output from a checkout in that state:
+
+```text
+Prerequisites
+  ok       .venv: Python 3.12.16
+  ok       Node.js: v20.19.0
+  MISSING  Docker: the Docker engine is not answering
+           Start Docker Desktop or Docker Engine; in WSL, turn on Docker Desktop's integration.
+
+Tasks (documentation checks need only Git)
+  ready    Backend checks (Ruff, pytest)
+  ready    Frontend checks (Biome, TypeScript, Vitest, build)
+  blocked  SQL verification (npm run test:db): needs Docker
+```
+
+`docker:status` keeps what the environment files select apart from what is
+running. In this abridged example the apps expect port 45321, but only the SQL
+harness is up, on 55321:
+
+```text
+Application settings (what the files select, not what is running)
+  Database target
+    backend (backend/.env): local Docker stack (port 45321)
+    frontend (frontend/.env.local): local Docker stack (port 45321)
+
+Ports
+  45321  local API: apps and browser tests  free
+  55321  local API: SQL harness             served by Docker project pheme-migrations
+
+Supabase projects in Docker
+
+  pheme-migrations: SQL harness: reset by every run
+    state: running, API on port 55321; ready
+    migrations: match this checkout
+    claim: none
+    owner: unknown; this checkout has no record of starting it
+    next:  If you started it and no other run has reused it: python scripts/db/stack_lock.py run ...
+
+Needs action
+  - The application settings expect the local API on port 45321, but nothing serves it. pheme-migrations is running on port 55321: that is the SQL harness, not an app database. Start the app database with npm run dev:local; leave pheme-migrations running unless you started it.
+```
+
+The fix is `npm run dev:local`. Don't point the apps at 55321: every harness
+run resets that database.
+
+For Pheme projects, `ready` requires the expected API port on the gateway,
+running database, gateway, Auth, REST, Storage and Mailpit containers, no reported
+service failures and matching migrations. If the migration history cannot be
+read, readiness is unknown and the command exits 2. During startup or
+teardown, wait for the claim to finish before diagnosing missing resources.
+
+Each project is listed as development (`pheme`), browser verification
+(`pheme-verify-*`), SQL harness (`pheme-migrations`, or `pheme-issue36`, its
+old name) or not one of this repository's names. `owner` says only what this
+checkout can confirm; anything else is `unknown`. A claim is `active` (wait for
+it or ask its holder), `released cleanly` (exit 42, nothing to do), `pending`
+or `UNCERTAIN` (follow
+[claim recovery](MIGRATIONS.md#reproducible-verification) first). The reports
+show no keys, passwords, mail addresses or SMTP hosts, and shorten home
+folders to `~`. They can name a hosted project reference and other projects on
+your machine, so read a report before pasting it.
+
+`doctor` reads the Supabase CLI's installed version without running it,
+because the CLI checks for updates and writes `supabase/.temp/cli-latest`.
 
 ## Fast checks
 
@@ -366,8 +454,8 @@ PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.bro
 ## Busy ports and projects
 
 The `npm run` commands refuse a busy port and name the project serving it with
-its last claim. They never stop it. These show who holds a project without
-printing any keys:
+its last claim. They never stop it. `npm run docker:status` shows who holds
+each project and port. By hand, these do so without printing any keys:
 
 ```sh
 docker ps --filter name=supabase_kong_ --format '{{.Names}}\t{{.Ports}}'
