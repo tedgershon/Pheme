@@ -42,7 +42,6 @@ import verify_stack  # noqa: E402
 
 FRONTEND = ROOT / "frontend"
 PLAYWRIGHT = FRONTEND / "node_modules" / "@playwright" / "test" / "cli.js"
-VERIFY_STACK = ROOT / "scripts" / "db" / "verify_stack.py"
 HARNESS = ROOT / "scripts" / "db" / "test_migrations.py"
 API_PORT = 45321
 API_URL = f"http://127.0.0.1:{API_PORT}"
@@ -291,16 +290,14 @@ def recorded_run(project):
     return run_id if name == project else None
 
 
-def removal(project):
-    run_id = recorded_run(project)
-    if run_id is None:
-        return (f"This checkout's record does not name {project}, so establish who started it before removing "
+def removal(project, run_id):
+    if recorded_run(project) != run_id:
+        return (f"This checkout's record changed. Establish who started {project} before removing "
                 "anything (.agents/skills/verify-pheme/SKILL.md, section 9).")
     return f"Remove it with: {stop_verify(run_id)}"
 
 
-def acquire(command):
-    """This checkout's verification project, and whether this run started it."""
+def browser_target():
     if verify_stack.RECORD.exists():
         try:
             name, run_id = verify_stack.read_record()
@@ -311,37 +308,22 @@ def acquire(command):
                 f"stale {verify_stack.RECORD.relative_to(ROOT).as_posix()} can be moved aside.",
                 stack_lock.FAILED,
             ) from error
-        say(command, f"Using {name}, which this checkout already had. It stays after this run.")
-        return name, False
+        return name, run_id, False
     require_free_api_port()
-    # A record that names another project after startup is not this run's.
-    name = f"pheme-verify-{secrets.token_hex(3)}"
-    code = run([sys.executable, VERIFY_STACK, "start", "--name", name], cwd=ROOT, stdout=subprocess.DEVNULL)
-    if code:
-        outcome = "was interrupted" if code == INTERRUPTED else f"failed (exit {code})"
-        kept = ""
-        if run_id := recorded_run(name):
-            kept = (
-                " Anything it started was kept with its record. If a message above names an ownership "
-                "container, follow the claim recovery in docs/MIGRATIONS.md#reproducible-verification first. "
-                f"Then remove it with: {stop_verify(run_id)}"
-            )
-        raise CommandError(f"Starting the verification project {outcome}.{kept}", code)
-    say(command, f"Started {name} for this run.")
-    return name, True
+    return f"pheme-verify-{secrets.token_hex(3)}", secrets.token_hex(16), True
 
 
-def confirm(project):
-    """Under the project's claim: still this checkout's and ready. Returns its run ID."""
-    run_id = recorded_run(project)
-    if run_id is None:
-        raise CommandError(f"This checkout's record no longer names {project}.")
-    try:
-        verify_stack.require_owner(project, run_id)
-    except verify_stack.VerifyStackError as error:
-        raise CommandError(str(error)) from error
-    ready(project)
-    return run_id
+def start_browser_project(command, lease, project, run_id):
+    with verify_stack.checkout_lock():
+        verify_stack.require_empty_checkout()
+        try:
+            verify_stack.create(lease, project, run_id)
+        except (KeyboardInterrupt, verify_stack.VerifyStackError, stack_lock.ClaimError, OSError):
+            if recorded_run(project) == run_id:
+                warn(command, f"Startup of {project} did not finish. Follow any claim recovery in "
+                              f"docs/MIGRATIONS.md#reproducible-verification first. Then run: {stop_verify(run_id)}")
+            raise
+    say(command, f"Started {project} for this run.")
 
 
 def playwright_command(node, targets, forwarded):
@@ -360,8 +342,6 @@ def browser_env(command, project, script, reservation, results):
     env["SUPABASE_PROJECT_ID"] = project
     # As pnpm run sets it: the config builds for production under e2e:prod.
     env["npm_lifecycle_event"] = script
-    # Playwright joins this claim instead of taking its own, so the project
-    # stays claimed from the readiness check through teardown.
     env["PHEME_BROWSER_CLAIM"] = json.dumps({**reservation, "apiUrl": API_URL})
     env["E2E_RESULTS_FILE"] = str(results)
     # A failed run would otherwise serve its HTML report until Ctrl+C.
@@ -406,19 +386,24 @@ def browser(command, args):
     pnpm()  # Playwright starts the web servers with pnpm exec.
     node = tool("node", "Install Node.js 20.")
     require_docker(command)
-    project, created = acquire(command)
-    kept = f"Kept {project} for inspection" if created else f"{project} stays, as it was here before this run"
+    project, run_id, created = browser_target()
     try:
         lease = stack_lock.claim(project, f"npm run {command}")
-    except stack_lock.ClaimError as error:
-        code = stack_lock.BUSY if isinstance(error, stack_lock.StackBusy) else stack_lock.FAILED
-        raise CommandError(f"{error} {kept}. {removal(project)}", code) from error
+    except stack_lock.StackBusy as error:
+        raise CommandError(f"{error} Wait for the holder to finish, then retry.", stack_lock.BUSY) from error
     with lease:
+        if created:
+            start_browser_project(command, lease, project, run_id)
+        if recorded_run(project) != run_id:
+            raise CommandError(f"This checkout's record no longer names {project} from this run.")
+        verify_stack.require_owner(project, run_id)
+        if not created:
+            say(command, f"Using {project}, which this checkout already had. It stays after this run.")
+        kept = f"Kept {project} for inspection" if created else f"{project} stays, as it was here before this run"
         try:
-            run_id = confirm(project)
+            ready(project)
         except CommandError as error:
-            error.args = (f"{error} {kept}. {removal(project)} Then run this again for a new one.",)
-            raise
+            raise CommandError(f"{error} {kept}. {removal(project, run_id)}", error.code) from error
         script, targets = BROWSER[command]
         mode = "a production build" if script == "e2e:prod" else "next dev"
         with tempfile.TemporaryDirectory() as results:
@@ -429,7 +414,7 @@ def browser(command, args):
         if code:
             outcome = "was interrupted" if code == INTERRUPTED else f"failed (exit {code})"
             warn(command, f"Playwright {outcome} on {project} ({mode}). Reports are in frontend/playwright-report/.")
-            warn(command, f"{kept}. When you are done: {removal(project)}")
+            warn(command, f"{kept}. When you are done: {removal(project, run_id)}")
             return code
         status = 0
         if counts is None:
@@ -443,10 +428,10 @@ def browser(command, args):
         if counts and counts[1] and command == "test:e2e":
             say(command, "Tests that need a production build skip on next dev. npm run test:e2e:prod runs them.")
         if not created:
-            say(command, f"{project} was here before this run, so it stays. {removal(project)}")
+            say(command, f"{project} was here before this run, so it stays. {removal(project, run_id)}")
             return status
         if keep:
-            say(command, f"Kept {project} (--keep); later runs from this checkout reuse it. {removal(project)}")
+            say(command, f"Kept {project} (--keep); later runs from this checkout reuse it. {removal(project, run_id)}")
             return status
         return teardown(command, lease, project, run_id) or status
 

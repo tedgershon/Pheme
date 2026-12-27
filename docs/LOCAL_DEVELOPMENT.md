@@ -199,9 +199,10 @@ session-token tests are skipped on `next dev`, and a skip is not a pass. CI
 always tests a production build. The test fixtures are described in
 [frontend/README.md](../frontend/README.md#running-e2e-tests).
 
-The run holds the project's ownership claim from its readiness check until
-after teardown, and Playwright works under that claim. Until the run ends, no
-other run can use the project, which a second run reports as busy. What each
+The run holds one ownership claim from before project creation (or the
+readiness check for a reused project) through Playwright and teardown.
+A second run reports the project as busy. Wait for the holder to finish
+and retry. What each
 run leaves behind:
 
 - **After a pass**, the project this run started is deleted.

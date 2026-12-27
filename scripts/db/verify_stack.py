@@ -175,32 +175,40 @@ def change_marker(lease, *args):
         raise VerifyStackError("Could not update the Docker ownership volume. See the skill's teardown recovery instructions.")
 
 
+def require_empty_checkout():
+    if RECORD.exists():
+        existing, _ = read_record()
+        raise VerifyStackError(
+            f"This checkout already has a verification project, {existing}. "
+            "Wait for the current run to finish before reusing it. Nothing was changed."
+        )
+
+
+def create(lease, name, run_id):
+    """Create the recorded project under the checkout lock and the project's claim."""
+    binary = cli()
+    if project_resources(name) or marker_exists(name):
+        raise VerifyStackError(
+            f"Docker already has resources or an ownership volume for {name}; they are not this run's. "
+            "Choose another name. Nothing was changed."
+        )
+    write_record(name, run_id)
+    change_marker(lease, "create", "--label", f"{OWNER_LABEL}={run_id}", owner_volume(name))
+    if not marker_exists(name, run_id):
+        raise VerifyStackError(f"Could not confirm ownership of {name}. See the skill's teardown recovery instructions.")
+    # The CLI prints progress on stderr and the stack's keys on stdout.
+    if lease.run([binary, "start", "--exclude", EXCLUDE], cwd=ROOT, stdout=subprocess.DEVNULL).returncode:
+        raise VerifyStackError(
+            f"supabase start failed for {name}. The record stays; see the skill's teardown recovery instructions."
+        )
+
+
 def start(name):
     with checkout_lock():
-        if RECORD.exists():
-            existing, _ = read_record()
-            raise VerifyStackError(
-                f"This checkout already has a verification project, {existing}. "
-                "Use it, or remove it with `stop` first. Nothing was changed."
-            )
+        require_empty_checkout()
         check_name(name)
-        binary = cli()
         with stack_lock.claim(name, "verification stack start") as lease:
-            if project_resources(name) or marker_exists(name):
-                raise VerifyStackError(
-                    f"Docker already has resources or an ownership volume for {name}; they are not this run's. "
-                    "Choose another name. Nothing was changed."
-                )
-            run_id = secrets.token_hex(16)
-            write_record(name, run_id)
-            change_marker(lease, "create", "--label", f"{OWNER_LABEL}={run_id}", owner_volume(name))
-            if not marker_exists(name, run_id):
-                raise VerifyStackError(f"Could not confirm ownership of {name}. See the skill's teardown recovery instructions.")
-            # The CLI prints progress on stderr and the stack's keys on stdout.
-            if lease.run([binary, "start", "--exclude", EXCLUDE], cwd=ROOT, stdout=subprocess.DEVNULL).returncode:
-                raise VerifyStackError(
-                    f"supabase start failed for {name}. The record stays; see the skill's teardown recovery instructions."
-                )
+            create(lease, name, secrets.token_hex(16))
     print(f"Started {name}. Set SUPABASE_PROJECT_ID to the output of `verify_stack.py name`.")
 
 

@@ -376,7 +376,7 @@ Playwright stops the servers it started. Stop only processes you started,
 by their process ID, and check the ports are free afterwards.
 
 A passing `npm run test:*` run deletes the project it started under the
-claim it has held since its readiness check, so no other run can have used
+claim it has held since before startup, so no other run can have used
 the project in between, and exits non-zero if teardown does not finish. It
 leaves a project in place after a failure, with `--keep`, or when the project
 was there before the run. Remove it from the repository root with the command
