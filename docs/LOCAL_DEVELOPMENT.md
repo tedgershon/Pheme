@@ -458,8 +458,9 @@ and `frontend/.env.local` at the stack, as
 and runs the backend on port 8000 and `next dev` on port 3000 in this terminal.
 The servers ignore `SUPABASE_URL`, `SUPABASE_KEY`,
 `SUPABASE_SERVICE_ROLE_KEY` and the `NEXT_PUBLIC_` Supabase and API settings
-from your shell, which would otherwise override those files. The `CONTACT_`
-mail settings still apply.
+from your shell. The command passes the local Supabase URL and anon key
+directly to Next.js, so even `.env.development.local` cannot redirect the
+frontend. The `CONTACT_` mail settings still apply.
 Open `http://localhost:3000` once it prints `Ready`. Ctrl+C stops both
 servers; `pheme` keeps running with its data. To use other ports, set
 `PHEME_DEV_BACKEND_PORT` and `PHEME_DEV_FRONTEND_PORT`; the command passes the

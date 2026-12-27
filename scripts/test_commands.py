@@ -27,6 +27,7 @@ from commands import stack_lock, verify_stack  # noqa: E402
 
 PROJECT = "pheme-verify-run1"
 RUN = "a" * 32
+NODE = shutil.which("node")
 PORT_IN_USE = commands.port_in_use
 # Windows sockets need it, and CommandTest clears the environment.
 SYSTEM_ROOT = {key: value for key, value in os.environ.items() if key.upper() == "SYSTEMROOT"}
@@ -464,7 +465,7 @@ class DevCommands(CommandTest):
                 self.addCleanup(listener.close)
                 listener.listen()
                 port = listener.getsockname()[1]
-                with mock.patch.object(commands, "port_in_use", lambda p: p == port and PORT_IN_USE(p)), \
+                with mock.patch.object(commands, "port_in_use", lambda p, port=port: p == port and PORT_IN_USE(p)), \
                         mock.patch.dict("os.environ", {"PHEME_DEV_FRONTEND_PORT": str(port)}):
                     code, _, err = self.main("dev:local")
                 self.assertEqual(code, stack_lock.BUSY)
@@ -472,6 +473,9 @@ class DevCommands(CommandTest):
         self.assertEqual((self.claims, self.calls), ([], []))
 
     def test_servers_ignore_shell_settings_that_point_elsewhere(self):
+        (self.root / "frontend").mkdir()
+        (self.root / "frontend/.env.local").write_text(
+            f"NEXT_PUBLIC_SUPABASE_URL={commands.API_URL}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=local\n")
         hosted = "https://abcdefghijklmnopqrst.supabase.co"
         shell = {"supabase_url": hosted, "SUPABASE_KEY": "hosted", "Supabase_Service_Role_Key": "hosted",
                  "NEXT_PUBLIC_SUPABASE_URL": hosted, "NEXT_PUBLIC_SUPABASE_ANON_KEY": "hosted",
@@ -480,11 +484,32 @@ class DevCommands(CommandTest):
             backend, frontend = commands.server_envs("dev:local", 8200, 3200)
         targets = commands.DATABASE_SETTINGS | {name.lower() for name in commands.FRONTEND_TARGETS}
         self.assertFalse([key for key in backend if key.lower() in targets])
-        self.assertEqual([key for key in frontend if key.lower() in targets], ["NEXT_PUBLIC_API_URL"])
+        self.assertEqual(frontend["NEXT_PUBLIC_SUPABASE_URL"], commands.API_URL)
+        self.assertEqual(frontend["NEXT_PUBLIC_SUPABASE_ANON_KEY"], "local")
+        self.assertFalse([key for key in frontend if key.lower() in commands.DATABASE_SETTINGS])
         self.assertEqual(frontend["NEXT_PUBLIC_API_URL"], "http://localhost:8200")
         self.assertEqual(json.loads(backend["CORS_ORIGINS"]), ["http://localhost:3200"])
         self.assertEqual({backend.get("CONTACT_SMTP_HOST"), frontend.get("CONTACT_SMTP_HOST")}, {"smtp.example.com"})
         self.assertIn("Ignoring NEXT_PUBLIC_SUPABASE_URL", out.getvalue())
+
+    @unittest.skipUnless((commands.FRONTEND / "node_modules/next").is_dir() and NODE,
+                         "needs the frontend dependencies")
+    def test_next_development_file_cannot_redirect_dev_local(self):
+        folder = self.root / "frontend"
+        folder.mkdir()
+        (folder / ".env.local").write_text(
+            f"NEXT_PUBLIC_SUPABASE_URL={commands.API_URL}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=local\n")
+        (folder / ".env.development.local").write_text(
+            "NEXT_PUBLIC_SUPABASE_URL=https://example.invalid\nNEXT_PUBLIC_SUPABASE_ANON_KEY=other\n")
+        _, env = commands.server_envs("dev:local", 8000, 3000)
+        probe = """
+const load = require('node:module').createRequire(require.resolve('next/package.json'));
+const { combinedEnv: env } = load('@next/env').loadEnvConfig(process.argv[1], true);
+console.log(JSON.stringify([env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY]));
+"""
+        result = subprocess.check_output([NODE, "-e", probe, folder], cwd=commands.FRONTEND,
+                                         env={**SYSTEM_ROOT, **env}, text=True)
+        self.assertEqual(json.loads(result), [commands.API_URL, "local"])
 
     def test_dev_local_refuses_a_record_written_from_another_path(self):
         self.write_dev_record(checkout=self.root / "elsewhere")

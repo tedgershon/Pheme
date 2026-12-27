@@ -32,12 +32,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from app_env import DATABASE_SETTINGS, FRONTEND_ENV, load_values
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "db"))
 
 import stack_lock  # noqa: E402
 import verify_stack  # noqa: E402
-from app_env import DATABASE_SETTINGS  # noqa: E402
 
 FRONTEND = ROOT / "frontend"
 PLAYWRIGHT = FRONTEND / "node_modules" / "@playwright" / "test" / "cli.js"
@@ -593,7 +594,15 @@ def server_envs(command, backend_port, frontend_port):
     backend_env = dict(env)
     if frontend_port != 3000:
         backend_env["CORS_ORIGINS"] = json.dumps([f"http://localhost:{frontend_port}"])
-    return backend_env, dict(env, NEXT_PUBLIC_API_URL=f"http://localhost:{backend_port}")
+    local = load_values(ROOT / FRONTEND_ENV)
+    if local.get("next_public_supabase_url") != API_URL or not local.get("next_public_supabase_anon_key"):
+        raise CommandError(f"Cannot confirm the local Supabase settings in {FRONTEND_ENV}.")
+    return backend_env, dict(
+        env,
+        NEXT_PUBLIC_SUPABASE_URL=API_URL,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY=local["next_public_supabase_anon_key"],
+        NEXT_PUBLIC_API_URL=f"http://localhost:{backend_port}",
+    )
 
 
 def serve(command, backend_port, frontend_port):
