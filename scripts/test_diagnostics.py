@@ -35,6 +35,7 @@ class Docker:
         self.databases = {}
         self.migrations = []
         self.error = None
+        self.error_on = ()
 
     def add(self, name, state="running", status="Up 2 minutes (healthy)", ports="", project="", owner=""):
         ident = f"id{len(self.containers)}"
@@ -42,7 +43,7 @@ class Docker:
         return ident
 
     def stack(self, project, port=None, **services):
-        for service in ("db", "kong", "auth"):
+        for service in ("db", "kong", "auth", "rest", "storage", "inbucket"):
             ports = f"0.0.0.0:{port}->8000/tcp, [::]:{port}->8000/tcp" if service == "kong" and port else ""
             self.add(f"supabase_{service}_{project}", project=project, ports=ports, **services.get(service, {}))
         self.volumes.append(project)
@@ -55,7 +56,7 @@ class Docker:
         def done(out="", code=0, err=""):
             return subprocess.CompletedProcess(args, code, out, err)
 
-        if self.error:
+        if self.error and args[:len(self.error_on)] == self.error_on:
             return done(code=1, err=self.error)
         if args[0] == "info":
             return done("29.0.0")
@@ -165,6 +166,31 @@ class DockerStatus(DiagnosticTest):
         self.assertIn("Leave it to whoever started it.", out)
         self.assertNotIn("migrations:", out)
 
+    def test_only_a_harness_project_is_identified_as_the_sql_harness(self):
+        self.local_settings()
+        self.docker.stack("other-app", 55321)
+        _, out = self.run_command("docker:status")
+        self.assertIn("served by Docker project other-app", out)
+        self.assertNotIn("that is the SQL harness", out)
+
+    def test_the_api_port_and_required_services_must_be_present(self):
+        self.docker.stack("pheme")
+        self.docker.containers = [row for row in self.docker.containers if row[1] != "supabase_auth_pheme"]
+        code, out = self.run_command("docker:status")
+        self.assertEqual(code, 1, out)
+        self.assertIn("not ready", out)
+        self.assertIn("auth is missing", out)
+        self.assertIn("API port 45321 is not published", out)
+
+    def test_an_unreadable_migration_history_leaves_readiness_unknown(self):
+        self.docker.stack("pheme", 45321)
+        with mock.patch.object(commands, "migration_gap", side_effect=commands.CommandError(SECRET)):
+            code, out = self.run_command("docker:status")
+        self.assertEqual(code, 2, out)
+        self.assertIn("readiness unknown", out)
+        self.assertNotIn(SECRET, out)
+        self.assertNotIn("Nothing needs action", out)
+
     def test_busy_ports_name_what_can_be_verified(self):
         self.busy_ports = {45321, 3000, 8000}
         self.write(".dev/backend.state", f"root={self.root}\nport=8000\n")
@@ -202,6 +228,33 @@ class DockerStatus(DiagnosticTest):
         self.assertIn("not ready: auth is still starting", out)
         self.assertNotIn("someone", out)
 
+    def test_a_claim_takes_precedence_over_record_and_migration_recovery(self):
+        self.record()
+        self.docker.markers[MINE] = RUN
+        self.docker.claim(MINE, self.root)
+        code, out = self.run_command("docker:status")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("stale", out)
+        self.assertNotIn("stop --run-id", out)
+
+        self.docker.stack(MINE, 45321)
+        self.docker.migrations = []
+        for state, status in (("running", "Up"), ("created", "Created"), ("exited", "Exited (1)")):
+            with self.subTest(state=state):
+                self.docker.containers[0][2:4] = [state, status]
+                code, out = self.run_command("docker:status")
+                self.assertEqual(code, 1 if state == "exited" else 0, out)
+                self.assertIn("not ready", out)
+                self.assertNotIn("stop --run-id", out)
+
+    def test_a_foreign_record_cannot_identify_a_replacement_database(self):
+        self.write(".dev/dev-stack.json", json.dumps({"checkout": "/elsewhere", "container": "old"}))
+        self.docker.databases["supabase_db_pheme"] = "replacement"
+        self.docker.stack("pheme", 45321)
+        _, out = self.run_command("docker:status")
+        self.assertIn("owner: unknown", out)
+        self.assertNotIn("Run npm run dev:stop", out)
+
     def test_stale_records_are_reported_with_their_recovery(self):
         self.record("pheme-verify-gone")
         self.write(".dev/dev-stack.json", json.dumps({"checkout": str(self.root), "container": "old"}))
@@ -232,6 +285,17 @@ class DockerStatus(DiagnosticTest):
         self.assertRegex(out, r"8000 +development backend +in use; owner unknown")
         self.assertIn("this user may not use the Docker engine", out)
         self.assertNotIn(SECRET, out)
+
+    def test_late_docker_failures_do_not_print_engine_errors(self):
+        self.record()
+        self.write(".dev/dev-stack.json", json.dumps({"checkout": str(self.root), "container": "db1"}))
+        self.docker.error = f"permission denied ssh://{SECRET}@host"
+        for operation in (("volume", "ls", "--quiet"), ("container", "inspect")):
+            with self.subTest(operation=operation):
+                self.docker.error_on = operation
+                code, out = self.run_command("docker:status")
+                self.assertNotIn(SECRET, out)
+                self.assertEqual(code, 2, out)
 
     def test_secrets_in_files_and_the_shell_are_never_printed(self):
         hosted = "https://abcdefghijklmnopqrst.supabase.co"

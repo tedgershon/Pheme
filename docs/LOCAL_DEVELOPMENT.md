@@ -184,6 +184,12 @@ Needs action
 The fix is `npm run dev:local`. Don't point the apps at 55321: every harness
 run resets that database.
 
+For Pheme projects, `ready` requires the expected API port on the gateway,
+running database, gateway, Auth, REST, Storage and Mailpit containers, no reported
+service failures and matching migrations. If the migration history cannot be
+read, readiness is unknown and the command exits 2. During startup or
+teardown, wait for the claim to finish before diagnosing missing resources.
+
 Each project is listed as development (`pheme`), browser verification
 (`pheme-verify-*`), SQL harness (`pheme-migrations`, or `pheme-issue36`, its
 old name) or not one of this repository's names. `owner` says only what this

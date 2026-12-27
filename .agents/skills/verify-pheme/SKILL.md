@@ -141,14 +141,14 @@ Needs action
 describes each part of the report.
 
 1. `docker:status` also exits 2 when Docker is unavailable: go to section 8.
-2. A project serving `45321` is the repository's stack (`pheme`, or a
-   `pheme-verify-<suffix>` project from section 5); on `55321` it is the
-   migration harness (`pheme-migrations`). The browser suite accepts only these
-   two API ports. Act on every line under `Needs action` that concerns a
-   project you own.
-3. An `active` claim means another run owns that project now; `released
-   cleanly` means its owner finished. An `UNCERTAIN` claim needs the recovery
-   in section 8.
+2. Check the project name and API port together. Expect `pheme` or a
+   `pheme-verify-<suffix>` project on `45321` and the migration harness
+   (`pheme-migrations`) on `55321`. Other projects can occupy those ports.
+   If migration history is unreadable, readiness is unknown and the command
+   exits 2. Check Docker access and retry when PostgreSQL is ready.
+3. Wait for an `active` or `pending` claim before acting on missing resources
+   or migration differences. A claim `released cleanly` means its owner
+   finished. An `UNCERTAIN` claim needs the recovery in section 8.
 4. The managed servers use ports 3100 and 8100. If another process holds
    them, choose others (section 6); Playwright refuses an occupied port.
 

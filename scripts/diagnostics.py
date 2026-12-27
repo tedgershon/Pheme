@@ -339,6 +339,10 @@ def claim_state(claim):
     return "uncertain"
 
 
+def protected(claim):
+    return claim is not None and claim_state(claim) != "released"
+
+
 def holder(claim):
     """The claim's holder in words, and whether it ran from this checkout."""
     match = re.fullmatch(r"(.*) \(pid (\d+), checkout (.*)\)", claim["owner"])
@@ -352,14 +356,21 @@ def holder(claim):
     return f"{shown(purpose)} (pid {pid}), {where}", here
 
 
-def readiness(project, members):
-    """One line about a running project, and whether it can be used."""
+def api_ports(project, members):
+    return {port for item in members if item["state"] == "running" and item["name"] == f"supabase_kong_{project}"
+            for port in item["ports"]}
+
+
+def readiness(project, members, expected_port):
     service = re.compile(rf"supabase_(.+)_{re.escape(project)}")
     named = {}
     for item in members:
         match = service.fullmatch(item["name"])
         named[match.group(1) if match else item["name"]] = item
-    problems = [f"{name} is missing" for name in ("db", "kong") if name not in named]
+    required = ("db", "kong", "auth", "rest", "storage", "inbucket") if expected_port else ("db", "kong")
+    problems = [f"{name} is missing" for name in required if name not in named]
+    if expected_port and expected_port not in api_ports(project, members):
+        problems.append(f"API port {expected_port} is not published")
     for name, item in sorted(named.items()):
         if item["state"] != "running":
             problems.append(f"{name} is not running")
@@ -376,11 +387,11 @@ def verify_record(actions):
         return None, None, False
     try:
         name, run_id = verify_stack.read_record()
-        return name, run_id, verify_stack.marker_exists(name, run_id)
-    except (verify_stack.VerifyStackError, stack_lock.ClaimError, OSError) as error:
-        actions.append(f"This checkout's verification record is unusable: {shown(error)} Section 9 of "
+    except (verify_stack.VerifyStackError, OSError):
+        actions.append("This checkout's verification record is unusable. Section 9 of "
                        ".agents/skills/verify-pheme/SKILL.md covers recovery.")
         return None, None, False
+    return name, run_id, verify_stack.marker_exists(name, run_id)
 
 
 class Project:
@@ -390,9 +401,8 @@ class Project:
         self.has_volumes = has_volumes
         self.claim = claim
         self.running = any(item["state"] == "running" for item in members)
-        self.api_ports = sorted({port for item in members if item["state"] == "running"
-                                 for port in item["ports"]} & {API_PORT, HARNESS_PORT})
-        self.busy = claim is not None and claim_state(claim) in ("active", "pending")
+        self.api_ports = sorted(api_ports(name, members))
+        self.protected = protected(claim)
         record_name, self.run_id, confirmed = record
         self.mine = record_name == name and confirmed
         self.dev_state = dev_state if name == commands.DEV_PROJECT else None
@@ -403,14 +413,14 @@ class Project:
         if self.dev_state == "current":
             return "started by npm run dev:local in this checkout"
         if self.dev_state == "foreign":
-            return "started by dev:local from another path to this folder"
+            return "started by dev:local from another checkout path"
         return "unknown; this checkout has no record of starting it"
 
     def advice(self):
-        if self.busy:
+        if self.protected:
+            if claim_state(self.claim) == "uncertain":
+                return "Settle its claim first, as under Needs action."
             return "Wait for that run to finish, or contact its owner."
-        if self.claim and claim_state(self.claim) == "uncertain":
-            return "Settle its claim first, as under Needs action."
         if self.mine:
             return f"Remove it when you are done: {commands.stop_verify(self.run_id)}"
         if verify_stack.NAME.fullmatch(self.name):
@@ -430,7 +440,7 @@ class Project:
             return f"If you started it, stop it as {RECOVERY} describes."
         return "Leave it to whoever started it."
 
-    def describe(self, actions):
+    def describe(self, actions, incomplete):
         print(f"\n  {shown(self.name)}: {kind(self.name)}")
         ours = kind(self.name) != "not one of this repository's project names"
         if not self.running:
@@ -439,12 +449,24 @@ class Project:
             print(f"    state: stopped; {left}")
         else:
             served = f"API on port {', '.join(map(str, self.api_ports))}" if self.api_ports else "no API port"
-            problems = readiness(self.name, self.members)
-            print(f"    state: running, {served}; " + (f"not ready: {problems}" if problems else "ready"))
-            if ours and problems and not self.busy:
+            expected = HARNESS_PORT if self.name in (HARNESS, OLD_HARNESS) else API_PORT
+            problems = readiness(self.name, self.members, expected if ours else None)
+            status = f"not ready: {problems}" if problems else "ready"
+            migrations = None
+            if ours and problems and not self.protected:
                 actions.append(f"{self.name} is only partly running ({problems}). {self.recovery()}")
             if ours and not problems:
-                self.migrations(actions)
+                try:
+                    migrations = self.migrations(actions)
+                    if migrations:
+                        status = "not ready: migrations differ"
+                except CommandError:
+                    status = "readiness unknown"
+                    incomplete.append(f"Could not read migration history for {self.name}. Check Docker access "
+                                      "and retry when PostgreSQL is ready.")
+            print(f"    state: running, {served}; {status}")
+            if migrations is not None:
+                print(f"    migrations: {migrations or 'match this checkout'}")
         if self.claim:
             self.describe_claim(actions)
         else:
@@ -458,28 +480,24 @@ class Project:
             return f"Remove it with {commands.stop_verify(self.run_id)}, then start a new run."
         if self.dev_state == "current":
             return "Run npm run dev:stop, which keeps its data, then npm run dev:local."
-        return "This checkout did not start it: ask its owner before touching it."
+        return "Ask the owner before touching it."
 
     def migrations(self, actions):
-        try:
-            missing, unknown = commands.migration_gap(self.name)
-        except CommandError:
-            print("    migrations: history could not be read")
-            return
+        missing, unknown = commands.migration_gap(self.name)
         if not missing and not unknown:
-            print("    migrations: match this checkout")
-            return
+            return ""
         gaps = []
         if missing:
             gaps.append(f"{len(missing)} of this checkout's are not applied, from {shown(missing[0])}")
         if unknown:
             gaps.append(f"{len(unknown)} applied are not in this checkout, from {shown(unknown[0])}")
-        print(f"    migrations: {'; '.join(gaps)}")
-        if self.name == commands.DEV_PROJECT:
-            actions.append("pheme does not match supabase/migrations/. If it is yours, "
-                           "docs/LOCAL_DEVELOPMENT.md#manual-development applies pending ones and keeps the data.")
-        elif self.mine:
-            actions.append(f"{self.name} does not match supabase/migrations/. {self.recovery()}")
+        if not self.protected:
+            if self.name == commands.DEV_PROJECT:
+                actions.append("pheme does not match supabase/migrations/. If it is yours, "
+                               "docs/LOCAL_DEVELOPMENT.md#manual-development applies pending ones and keeps the data.")
+            elif self.mine:
+                actions.append(f"{self.name} does not match supabase/migrations/. {self.recovery()}")
+        return "; ".join(gaps)
 
     def describe_claim(self, actions):
         state = claim_state(self.claim)
@@ -499,7 +517,7 @@ class Project:
                            "describes.")
 
 
-def projects(found, actions):
+def projects(found, actions, incomplete):
     volumes = volume_projects()
     members, claims = {}, {}
     for item in found:
@@ -508,7 +526,9 @@ def projects(found, actions):
         elif item["name"].startswith("pheme-verification-"):
             claims[item["name"].removeprefix("pheme-verification-")] = item
     record = verify_record(actions)
-    dev_state, _ = commands.dev_state()
+    dev_state, dev_record = commands.dev_state()
+    if dev_state == "foreign" and commands.db_container(commands.DEV_PROJECT) != dev_record["container"]:
+        dev_state = "none"
     names = set(members) | volumes | set(claims)
     leftover = sorted(name for name, claim in claims.items()
                       if name not in members and name not in volumes and claim_state(claim) == "released")
@@ -519,20 +539,25 @@ def projects(found, actions):
 
     print("\nSupabase projects in Docker" + ("" if listed else ": none"))
     for name in listed:
-        Project(name, members.get(name, []), name in volumes, claims.get(name), record, dev_state).describe(actions)
+        project = Project(name, members.get(name, []), name in volumes, claims.get(name), record, dev_state)
+        project.describe(actions, incomplete)
+        if name == OLD_HARNESS and project.running and not project.protected:
+            actions.append(f"{OLD_HARNESS} still uses the harness ports, so npm run test:db refuses. If you "
+                           f"started it, stop it as {RECOVERY} describes.")
     if leftover:
         print(f"\nClaims released cleanly, with no project (no action needed): {shown(', '.join(leftover))}")
 
     record_name, run_id, confirmed = record
-    if record_name and record_name not in members and record_name not in volumes:
+    check_record = record_name and not protected(claims.get(record_name))
+    if check_record and record_name not in members and record_name not in volumes:
         fix = (f"Clear both with {commands.stop_verify(run_id)}" if confirmed else
                "Its ownership volume is missing too; section 9 of .agents/skills/verify-pheme/SKILL.md says when "
                "the record can be moved aside")
         actions.append(f".dev/verify-stack.json is stale: {record_name} no longer exists. {fix}.")
-    elif record_name and not confirmed:
+    elif check_record and not confirmed:
         actions.append(f"Docker does not confirm that {record_name} is this checkout's run. Leave it in place; "
                        "section 9 of .agents/skills/verify-pheme/SKILL.md covers recovery.")
-    if dev_state == "stale":
+    if dev_state == "stale" and not protected(claims.get(commands.DEV_PROJECT)):
         actions.append(".dev/dev-stack.json is stale: it does not match the pheme database now in Docker. "
                        "npm run dev:stop removes the record and leaves any other pheme running.")
     return members
@@ -542,21 +567,19 @@ def compare(expected, members, actions):
     """Set the ports the settings name against the ports projects actually serve."""
     serving = {}
     for name, items in members.items():
-        for item in items:
-            if item["state"] == "running":
-                for port in item["ports"]:
-                    serving.setdefault(port, name)
+        for port in api_ports(name, items):
+            serving.setdefault(port, name)
     harness = serving.get(HARNESS_PORT)
     if HARNESS_PORT in expected:
-        actions.append(f"The application settings point at port {HARNESS_PORT}, which belongs to the SQL harness "
-                       "and is reset by every run. Run npm run dev:local to use pheme.")
+        actions.append(f"The application settings point at port {HARNESS_PORT}, reserved here for the SQL harness. "
+                       "Harness runs reset their database. Run npm run dev:local to use pheme.")
     for port in sorted(expected - {HARNESS_PORT}):
         if port in serving:
             name = serving[port]
             if verify_stack.NAME.fullmatch(name):
                 print(f"\nNote: the application settings point at port {port}, served by {shown(name)}, a disposable "
                       "test project. Data written there is deleted with it.")
-        elif harness:
+        elif harness in (HARNESS, OLD_HARNESS):
             actions.append(f"The application settings expect the local API on port {port}, but nothing serves it. "
                            f"{shown(harness)} is running on port {HARNESS_PORT}: that is the SQL harness, not an "
                            f"app database. Start the app database with npm run dev:local; leave {shown(harness)} "
@@ -568,6 +591,7 @@ def compare(expected, members, actions):
 
 def docker_status():
     actions = []
+    incomplete = []
     print("docker:status: read only. Nothing is started, stopped, claimed or changed.")
     expected = settings(actions)
     problem = docker_problem()
@@ -577,18 +601,19 @@ def docker_status():
         print(f"\nDocker is unavailable: {problem}. Projects and claims were not inspected.")
         print("Start Docker and run this again; npm run doctor shows what still works without it.")
     else:
-        members = projects(found, actions)
-        if any(item["state"] == "running" for item in members.get(OLD_HARNESS, [])):
-            actions.append(f"{OLD_HARNESS} still uses the harness ports, so npm run test:db refuses. If you "
-                           f"started it, stop it as {RECOVERY} describes.")
+        members = projects(found, actions, incomplete)
         compare(expected, members, actions)
+    if incomplete:
+        print("\nIncomplete report")
+        for reason in incomplete:
+            print(f"  - {reason}")
     if actions:
         print("\nNeeds action")
         for action in actions:
             print(f"  - {action}")
-    elif not problem:
+    elif not problem and not incomplete:
         print("\nNothing needs action.")
-    if problem:
+    if problem or incomplete:
         return INCOMPLETE
     return ATTENTION if actions else 0
 
@@ -603,8 +628,9 @@ def main(argv=None):
         return 0 if argv[-1:] in (["-h"], ["--help"]) else INCOMPLETE
     try:
         return COMMANDS[argv[0]]()
-    except (CommandError, verify_stack.VerifyStackError, stack_lock.ClaimError, OSError) as error:
-        print(f"{argv[0]}: the report is incomplete: {shown(error)}", file=sys.stderr)
+    except (CommandError, verify_stack.VerifyStackError, stack_lock.ClaimError, OSError):
+        print(f"{argv[0]}: the report is incomplete. Check Docker access and checkout permissions, then retry.",
+              file=sys.stderr)
         return INCOMPLETE
 
 
