@@ -188,6 +188,10 @@ repository root. It needs Node.js and uses fake Docker and Supabase commands.
 With frontend dependencies installed it also checks Next.js environment
 loading and Playwright reporting against temporary fixtures.
 
+For changes to `scripts/diagnostics.py`, which implements `npm run doctor` and
+`npm run docker:status`, run `python scripts/test_diagnostics.py` from the
+repository root. It uses a fake Docker and temporary checkouts.
+
 For changes to `scripts/configure_local_env.py`, `scripts/configure_hosted_env.py`,
 `scripts/app_env.py` or `scripts/env_status.py`, run
 `python scripts/test_configure_env.py` from the repository root. It uses
