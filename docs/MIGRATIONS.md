@@ -110,12 +110,26 @@ bootstrap RPC is exposed to clients.
 
 ## Reproducible verification
 
-From the repository root, with Docker running, Python 3.12+ and `npm ci` complete,
-run the harness. After a successful run, use the second command to delete
-the disposable test project. On failure, keep it for inspection.
+From the repository root, with Docker running and `npm run setup` complete,
+run the harness:
 
 ```sh
-python scripts/db/test_migrations.py
+npm run test:db
+```
+
+It runs `scripts/db/test_migrations.py --cleanup`. After a pass, the harness
+deletes the disposable test project before it releases the project's claim,
+unless the project already existed when the run claimed it. Before deleting,
+it detaches its claim holder from the project's network, so the stop removes
+that network too. A failure keeps the project for inspection. Once a run has
+completed the first reset, a failure prints the delete command. A refused
+claim, failed migration staging or unconfirmed reset prints no delete command.
+Check ownership and any pending writes before retrying. Without
+`--cleanup`, as in `npm run test:db -- --keep` or a direct
+`python scripts/db/test_migrations.py`, it always stays. If you started it and nobody else has reused it, delete it
+with this command:
+
+```sh
 python scripts/db/stack_lock.py run --project pheme-migrations -- node_modules/supabase/bin/supabase stop --workdir .migration-test --no-backup
 ```
 

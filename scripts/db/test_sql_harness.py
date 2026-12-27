@@ -1,5 +1,6 @@
 """Check the migration harness's own safeguards. Needs no Docker, database or npm packages."""
 
+import contextlib
 import io
 import json
 import os
@@ -180,6 +181,97 @@ class ReplaySessions(unittest.TestCase):
         market["credits"][0]["user"] = "u1"
         with self.assertRaisesRegex(AssertionError, "Credit recipient"):
             replay.expected_rows(trace, market)
+
+
+class Cleanup(TemporaryCase):
+    def setUp(self):
+        super().setUp()
+        self.events = []
+        self.resources = []
+        self.patch("CLI", Path(sys.executable))
+        self.patch("project_resources", lambda project: list(self.resources))
+        self.patch("cli", lambda *args: self.events.append(args) or self.resources.clear())
+
+        class Lease:
+            def __enter__(lease):
+                self.events.append("claimed")
+
+            def __exit__(lease, *_exc):
+                self.events.append("released")
+
+            def leave_networks(lease):
+                self.events.append("left networks")
+
+        claim = mock.patch.object(harness.stack_lock, "claim", return_value=Lease())
+        claim.start()
+        self.addCleanup(claim.stop)
+
+    def main(self, *argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            harness.main(list(argv))
+        return out.getvalue()
+
+    def test_a_pass_deletes_a_new_project_before_releasing_the_claim(self):
+        self.patch("bootstrap", lambda: self.events.append("verified") or self.resources.append("volume"))
+        self.assertIn("Deleted pheme-migrations", self.main("--cleanup"))
+        # A network the claim holder still uses would survive the stop.
+        self.assertEqual(self.events, ["claimed", "verified", "left networks", ("stop", "--no-backup"), "released"])
+
+    def test_a_project_that_existed_before_the_run_stays(self):
+        self.resources = ["volume"]
+        self.patch("bootstrap", lambda: self.events.append("verified"))
+        self.assertIn("If you started it, delete it with", self.main("--cleanup"))
+        self.assertEqual(self.events, ["claimed", "verified", "released"])
+
+    def test_only_a_run_that_reset_the_project_says_to_delete_it(self):
+        def failed_run(error=SystemExit):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                    self.assertRaises(error):
+                harness.main([])
+            return err.getvalue()
+
+        def docker_ps(stdout):
+            return mock.patch.object(harness.stack_lock, "docker",
+                                     return_value=subprocess.CompletedProcess([], 0, stdout, ""))
+
+        self.patch("WORK", self.tmp)
+        self.patch("MIGRATIONS", [])
+        self.patch("verify", mock.Mock(side_effect=AssertionError("a check failed")))
+        self.patch("cli", lambda *args: self.events.append(args))
+        with mock.patch.object(harness.stack_lock, "claim", side_effect=harness.stack_lock.StackBusy("in use")):
+            self.assertNotIn(harness.DELETE, failed_run())
+        with docker_ps("old-stack-container\n"):
+            self.assertNotIn(harness.DELETE, failed_run())
+        self.assertNotIn(("start",), [event[:1] for event in self.events if isinstance(event, tuple)])
+        with docker_ps(""):
+            self.resources = ["existing-volume"]
+            self.write("supabase/migrations", "blocks the staging directory")
+            self.assertNotIn(harness.DELETE, failed_run(FileExistsError))
+            self.assertNotIn(("db", "reset", "--local"), self.events)
+            (self.tmp / "supabase/migrations").unlink()
+            with mock.patch.object(harness, "reset", side_effect=OSError("reset interrupted")):
+                self.assertNotIn(harness.DELETE, failed_run(OSError))
+            self.assertIn(harness.DELETE, failed_run(AssertionError))
+            self.assertIn(("db", "reset", "--local"), self.events)
+
+    def test_a_failed_run_or_no_cleanup_keeps_the_project(self):
+        def fail():
+            self.resources.append("volume")
+            raise AssertionError("a check failed")
+
+        self.patch("bootstrap", fail)
+        with self.assertRaises(AssertionError):
+            self.main("--cleanup")
+        self.patch("bootstrap", lambda: None)
+        self.main()
+        self.assertNotIn(("stop", "--no-backup"), self.events)
+
+    def test_resources_left_after_the_stop_fail_the_run(self):
+        self.patch("bootstrap", lambda: self.resources.append("volume"))
+        self.patch("cli", lambda *args: None)
+        with self.assertRaisesRegex(SystemExit, "Teardown incomplete"):
+            self.main("--cleanup")
 
 
 class OptimizedPython(unittest.TestCase):

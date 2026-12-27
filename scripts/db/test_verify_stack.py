@@ -30,9 +30,10 @@ class FakeLease:
     def __exit__(self, *_exc):
         return False
 
-    def run(self, args, **_kwargs):
+    def run(self, args, **kwargs):
         # What exists on disk when the CLI runs is part of the contract.
         self.test.commands.append((self.project, args[1:], verify_stack.RECORD.exists()))
+        self.test.outputs[args[1]] = kwargs.get("stdout")
         if args[0] == "docker":
             if args[2] == "create":
                 self.test.markers[self.project] = args[4].split("=", 1)[1]
@@ -49,6 +50,7 @@ class VerifyStackTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.record = self.root / ".dev" / "verify-stack.json"
         self.commands = []
+        self.outputs = {}
         self.claims = []
         self.resources = []
         self.markers = {}
@@ -93,6 +95,20 @@ class VerifyStackTests(unittest.TestCase):
         self.assertTrue(recorded)
         self.assertEqual(json.loads(self.record.read_text())["project"], "pheme-verify-run1")
         self.assertIn("pheme-verify-run1", out)
+
+    def test_start_keeps_the_stack_keys_out_of_the_output(self):
+        self.assertEqual(self.main("start", "--name", "pheme-verify-run1")[0], 0)
+        self.assertIs(self.outputs["start"], subprocess.DEVNULL)
+
+    def test_stop_with_a_run_id_leaves_a_project_that_a_later_run_recorded(self):
+        self.write_record("pheme-verify-later")
+        code, _, err = self.main("stop", "--run-id", "b" * 32)
+        self.assertEqual(code, stack_lock.FAILED)
+        self.assertIn("another run", err)
+        self.assertEqual(self.claims, [])
+        self.assertTrue(self.record.exists())
+        self.assertEqual(self.main("stop", "--run-id", "a" * 32)[0], 0)
+        self.assertFalse(self.record.exists())
 
     def test_default_names_are_new_verification_names(self):
         self.assertEqual(self.main("start")[0], 0)
@@ -283,7 +299,7 @@ sys.exit(verify_stack.main(sys.argv[3:]))
 
 
 class ProjectResourceTests(unittest.TestCase):
-    def test_lists_labeled_containers_and_volumes(self):
+    def test_lists_labeled_containers_volumes_and_networks(self):
         calls = []
 
         def run(args, **_kwargs):
@@ -291,9 +307,9 @@ class ProjectResourceTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, stdout="abc\n", stderr="")
 
         with mock.patch.object(verify_stack.subprocess, "run", side_effect=run):
-            self.assertEqual(verify_stack.project_resources("pheme-verify-x"), ["abc", "abc"])
+            self.assertEqual(verify_stack.project_resources("pheme-verify-x"), ["abc", "abc", "abc"])
         label = "label=com.supabase.cli.project=pheme-verify-x"
-        self.assertEqual([c[1:3] for c in calls], [["ps", "--all"], ["volume", "ls"]])
+        self.assertEqual([c[1:3] for c in calls], [["ps", "--all"], ["volume", "ls"], ["network", "ls"]])
         self.assertTrue(all(c[-2:] == ["--filter", label] for c in calls))
 
     def test_a_docker_failure_is_not_an_empty_project(self):

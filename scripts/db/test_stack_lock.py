@@ -57,11 +57,11 @@ class Contenders(unittest.TestCase):
               mock.patch.object(test_migrations, "bootstrap", side_effect=work.mkdir)):
             with stack_lock.claim(self.project, "the browser suite"):
                 with self.assertRaisesRegex(SystemExit, "in use by the browser suite"):
-                    test_migrations.main()
+                    test_migrations.main([])
                 self.assertFalse(work.exists())
                 with stack_lock.claim(self.project + "-independent", "another stack"):
                     self.assertEqual(self.contender().returncode, stack_lock.BUSY)
-            test_migrations.main()
+            test_migrations.main([])
             self.assertTrue(work.is_dir())
 
     def test_browser_reservation_is_refused_during_bootstrap(self):
@@ -71,7 +71,7 @@ class Contenders(unittest.TestCase):
         with (mock.patch.object(test_migrations, "CLI", Path(sys.executable)),
               mock.patch.object(test_migrations, "PROJECT", self.project),
               mock.patch.object(test_migrations, "bootstrap", side_effect=bootstrap)):
-            test_migrations.main()
+            test_migrations.main([])
         with stack_lock.claim(self.project, "a later browser"):
             pass
 
@@ -356,6 +356,23 @@ while not Path(sys.argv[2]).exists() and time.monotonic() < deadline:
         stack_lock.docker("exec", target_id, "test", "-f", "/wrote").check_returncode()
         with stack_lock.claim(self.project, "later run"):
             pass
+
+    def test_leaving_the_project_network_lets_it_be_removed(self):
+        label = f"{stack_lock.PROJECT_LABEL}={self.project}"
+        network = stack_lock.docker("network", "create", "--label", label, self.project)
+        network.check_returncode()
+        self.addCleanup(stack_lock.docker, "network", "rm", network.stdout.strip())
+        target = stack_lock.docker("run", "--detach", "--rm", "--network", self.project, "bash:5", "sleep", "600")
+        target.check_returncode()
+        self.addCleanup(stack_lock.docker, "rm", "--force", target.stdout.strip())
+        with stack_lock.claim(self.project, "harness") as lease:
+            lease.exec_host(target.stdout.strip())
+            stack_lock.docker("rm", "--force", target.stdout.strip()).check_returncode()
+            # The Supabase CLI's stop prunes only networks without endpoints.
+            self.assertIn("active endpoints", stack_lock.docker("network", "rm", self.project).stderr)
+            lease.leave_networks()
+            stack_lock.docker("network", "rm", self.project).check_returncode()
+        self.assertEqual(stack_lock.docker("network", "ls", "--quiet", "--filter", f"label={label}").stdout, "")
 
     def test_uncertain_holder_answers_clients_instead_of_letting_them_retry(self):
         reservation = stack_lock.reserve(self.project, "lost writer")

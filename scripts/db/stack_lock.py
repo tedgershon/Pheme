@@ -247,6 +247,7 @@ class StackLease:
         self.token = reservation["token"]
         self.connection = connect(reservation)
         self.exec_hosts = {}
+        self.joined = set()
         self.network_lock = threading.Lock()
 
     def exec_host(self, target):
@@ -269,9 +270,24 @@ class StackLease:
                     joined = docker("network", "connect", shared, self.container)
                     if joined.returncode:
                         raise ClaimError(f"Could not join {shared}: {joined.stderr.strip()}")
+                    self.joined.add(shared)
                     holder = networks(self.container)
                 self.exec_hosts[target] = holder[shared]["IPAddress"]
             return self.exec_hosts[target]
+
+    def leave_networks(self):
+        """Detach the holder from the networks guarded commands joined.
+
+        The Supabase CLI's stop removes a project's network only when no
+        container uses it. Call this after the last guarded command.
+        """
+        with self.network_lock:
+            for network in sorted(self.joined):
+                left = docker("network", "disconnect", network, self.container)
+                if left.returncode:
+                    raise ClaimError(f"Could not leave {network}: {left.stderr.strip()}")
+                self.joined.discard(network)
+            self.exec_hosts.clear()
 
     def guarded_exec(self, args):
         # Keep Docker's exec options intact and insert the guard immediately

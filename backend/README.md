@@ -194,15 +194,15 @@ failures. `tests/test_event_loop.py` uses the same setup to check that a slow
 Supabase call does not hold up an unrelated request.
 
 For SQL, RLS, ledger, and concurrency behavior, use the disposable Supabase
-database suite from the repository root with Docker and `npm ci`:
+database suite from the repository root with Docker running:
 
 ```sh
-python scripts/db/test_migrations.py
+npm run test:db
 ```
 
-That harness resets only its own `pheme-migrations` project;
-[SQL verification](../docs/LOCAL_DEVELOPMENT.md#sql-verification) has the
-command that removes it. Neither the HTTP
+That harness resets only its own `pheme-migrations` project and deletes it
+after a pass; [SQL verification](../docs/LOCAL_DEVELOPMENT.md#sql-verification)
+says when it stays and how to remove it. Neither the HTTP
 fixtures nor the database suite read application `.env` files, and neither
 requires hosted project credentials.
 

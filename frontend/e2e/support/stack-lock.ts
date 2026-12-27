@@ -255,7 +255,7 @@ async function rejectOccupiedPort(url: URL) {
       socket.destroy();
       reject(
         new Error(
-          `${url.origin} is already used. Stop the server or set PLAYWRIGHT_BASE_URL to use your own servers.`,
+          `${url.origin} is already used. Stop the server, choose free ports with E2E_FRONTEND_PORT and E2E_API_URL, or set PLAYWRIGHT_BASE_URL to use your own servers.`,
         ),
       );
     });
