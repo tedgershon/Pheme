@@ -80,7 +80,7 @@ disjoint, such as a backend-only task and a frontend-only task.
   callers and unrelated defensive hardening.
 - Add focused tests for distinct regressions. Test computed rules in unit
   tests and reserve browser tests for behavior that needs a browser. Follow
-  [the testing guidance](CONTRIBUTING.md#5-local-checks).
+  [the testing guidance](CONTRIBUTING.md#choosing-the-right-test).
 - Run exhaustive checks during development when useful. Commit the cases
   that protect distinct behavior or satisfy explicit coverage requirements.
 - Default to writing no comments. Do not copy surrounding comment patterns
@@ -89,7 +89,7 @@ disjoint, such as a backend-only task and a frontend-only task.
   while preserving correctness and required coverage. Review every comment
   the change adds or affects, including test narration. Keep useful rationale,
   valid warnings and required directives as described in
-  [Review comments](CONTRIBUTING.md#4-rules-enforced-in-review).
+  [Review comments](CONTRIBUTING.md#review-comments).
 - If a small bug fix adds more than 200 lines, explain why in the PR
   description. This threshold prompts review and imposes no size limit.
 

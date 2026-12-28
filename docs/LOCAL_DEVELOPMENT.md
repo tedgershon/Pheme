@@ -23,7 +23,7 @@ environment or exported variables.
 | Stack claim scripts or browser stack ownership | Yes | throwaway names | [Docker ownership tests](#docker-ownership-tests) |
 | Click through the app yourself | Yes | `pheme` | `npm run dev:local` ([manual development](#manual-development)) |
 
-[CONTRIBUTING.md section 5](../CONTRIBUTING.md#5-local-checks) lists the extra
+[CONTRIBUTING.md section 5](../CONTRIBUTING.md#additional-checks-by-changed-file) lists the extra
 tests for settlement, environment, dev-server and skill scripts.
 
 Next.js, FastAPI, Playwright's Chromium, pytest and Vitest run on your machine.
@@ -252,6 +252,10 @@ runs against, so keep it off data you care about.
 The Supabase CLI and the browser suite pick a project from
 `SUPABASE_PROJECT_ID`. When it is unset, they mean `pheme`. The `npm run`
 commands set it for the processes they start and leave your shell alone.
+
+The [CI workflow](../.github/workflows/ci.yml) pulls Supabase images from
+`ghcr.io` for the database and browser jobs because Public ECR has rejected
+pulls from GitHub-hosted runners with `Data limit exceeded`.
 
 ## Live browser tests
 

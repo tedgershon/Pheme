@@ -9,14 +9,13 @@ By submitting a contribution, you agree to license it under the
 
 ## 1. Workflow
 
-1. Pick an unassigned [ready issue](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee+-label%3Ablocked+-label%3Ain-progress).
-   Check for open prerequisites and recent claims. If the issue is still
-   available, comment to claim it. A maintainer assigns it and replaces
-   `ready` with `in-progress`. For new work, open an issue to agree on scope.
+1. **Claim an issue.** Pick an unassigned [ready issue](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee+-label%3Ablocked+-label%3Ain-progress).
+   Check [eligibility](#3-issue-lifecycle) before commenting to claim it.
+   For new work, open an issue to agree on scope.
    Typos and small documentation fixes can go straight to a pull request (PR).
-2. Fork `tedgershon/Pheme` on GitHub and clone your fork. In that clone,
-   `origin` points to your fork. Add the project remote once, then fetch and
-   branch from the latest `upstream/main`. For example:
+2. **Create a branch.** Fork `tedgershon/Pheme` and clone your fork (`origin`).
+   Add `upstream` once. Follow the [branch naming conventions](#2-branch-naming)
+   and branch from the latest `upstream/main`.
 
    ```sh
    git remote add upstream https://github.com/tedgershon/Pheme.git
@@ -24,17 +23,17 @@ By submitting a contribution, you agree to license it under the
    git switch -c docs/local-setup upstream/main
    ```
 
-3. [Set up your checkout and choose checks](docs/LOCAL_DEVELOPMENT.md).
-   Maintainers manage hosted credentials, migrations and deployments.
-   One commit is fine for a small fix. Split larger changes into logical
-   commits that each leave the codebase valid.
-4. Run the [local checks](#5-local-checks) for the parts you changed. Use the
-   [docs index](docs/README.md) to find descriptions, examples and commands
-   affected by the change and update them in the same PR.
-5. Push to your fork (`git push -u origin HEAD`) and open a PR against
-   `tedgershon/Pheme:main`. Fill in the [PR template](.github/PULL_REQUEST_TEMPLATE.md)
-   and include `Closes #<number>` when completing an issue. A maintainer reviews
-   the change and handles the squash merge once required CI passes.
+   In a direct project clone, fetch `origin` and branch from `origin/main`.
+3. **Set up your checkout.** Follow the [local development guide](docs/LOCAL_DEVELOPMENT.md)
+   and the [review rules](#4-rules-enforced-in-review). Maintainers manage
+   hosted credentials, migrations and deployments.
+4. **Verify your changes.** Run the applicable [local checks](#5-local-checks)
+   and review the [required coverage](#required-coverage). Use the
+   [docs index](docs/README.md) to find affected descriptions, examples and
+   commands. Update them in the same PR.
+5. **Open a pull request.** Push to your fork (`git push -u origin HEAD`)
+   and target `tedgershon/Pheme:main`. Follow the [commit and PR format](#7-commit-pr-and-squash-merge-format)
+   and include `Closes #<number>` when completing an issue.
 
 ### Agent workflows
 
@@ -72,305 +71,303 @@ still pushes fixes to the PR. These commands never merge or poll CI.
 
 ## 3. Issue lifecycle
 
-Use area labels (`backend`, `frontend`, `infra`, `documentation`) and status
-labels (`ready`, `blocked`, `in-progress`). Maintainers apply `ready` once
-they accept the scope, the issue has actionable acceptance criteria, and its
-prerequisites are complete. Use `blocked` for an open prerequisite and link
-its issue number. On a claim, the maintainer assigns the contributor and
-replaces `ready` with `in-progress`.
+Claim only open, unassigned issues labeled `ready`. Skip issues with an open
+prerequisite, an existing claim in the comments, or a `blocked` or `in-progress` label.
 
-Prefix major architecture proposals with `[EXTENSION]`. Check existing issues
-before adding a proposal; add missing design detail to the existing issue when
-it already covers the work. Keep issue references current when docs move.
+Use area labels (`backend`, `frontend`, `infra`, `documentation`) and a status label.
+
+- **`ready`** — Maintainers accept the scope, confirm actionable acceptance
+  criteria and check that all prerequisites are complete.
+- **`blocked`** — Link the open prerequisite by issue number.
+- **`in-progress`** — On a claim, a maintainer assigns the contributor and
+  replaces `ready` with `in-progress`.
+
+Search existing issues before proposing work. Add missing design details to
+an existing issue when it covers the work. Prefix major architecture proposals
+with `[EXTENSION]`. Keep issue references current when docs move.
 
 ## 4. Rules (enforced in review)
 
-1. Preserve the dual-track resolution process: creator proposals with a dispute
-   window, or community voting, with admin adjudication for escalated markets.
-   Do not bypass it with direct edits to settled outcomes.
-2. Balance changes and their ledger entries belong in the transactional database
-   engine. Do not add ad hoc application writes to balances.
-3. Keep client state consistent through existing query keys and invalidators.
+1. **Market resolution.** Preserve dual-track resolution through creator
+   proposals with a dispute window or community voting. Admins adjudicate
+   escalated markets. Never edit settled outcomes directly.
+2. **Balances and ledger entries.** Use the transactional database engine for
+   both. Never write balances directly from application code.
+3. **Client state.** Use the existing query keys and invalidators.
    Redis/WebSocket delivery is proposed in [#30](https://github.com/tedgershon/Pheme/issues/30)
    and is not a current dependency.
-4. Virtual currency is never purchasable, saleable or cashable, in code or copy.
-5. Update [AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) when routes or permissions change.
-   UI visibility does not replace server authorization. Treat the matrix as the
-   intended policy; its linked issues identify known implementation gaps.
-6. Never reset the hosted Supabase project. Do not run `supabase db reset
-   --linked`, or `db reset --db-url` against any hosted database; resets are
-   for local Docker and the `pheme-migrations` harness only. Before every
-   `supabase db push --linked`, run `supabase db push --linked --dry-run` and
-   confirm the linked project ref and that only the expected new versions are
-   listed. See [HOSTED_DEVELOPMENT.md](docs/HOSTED_DEVELOPMENT.md#connect-and-migrate).
-   [.claude/settings.json](.claude/settings.json) blocks the reset for Claude
-   Code agents and requires a prompt before any push.
+4. **Virtual currency.** Never make it purchasable, saleable or cashable in
+   code or copy.
+5. **Authorization.** Enforce permissions on the server even when the UI hides
+   an action. Update [AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) when routes or
+   permissions change. The matrix defines intended policy. Linked issues
+   identify known implementation gaps.
+6. **Database safety.** Never reset a hosted database. Never run
+   `supabase db reset --linked` or point `supabase db reset --db-url` at a
+   hosted database. Only reset local Docker projects or the `pheme-migrations`
+   harness. Before every `supabase db push --linked`, run
+   `supabase db push --linked --dry-run`. Confirm the linked project ref and
+   check that only expected new versions appear. See the
+   [hosted migration procedure](docs/HOSTED_DEVELOPMENT.md#connect-and-migrate).
+   [.claude/settings.json](.claude/settings.json) blocks both reset flags
+   in Claude Code and prompts before database pushes.
 
-**Review comments.** Start with no comment. Review the comments that the
-current change introduces, edits or makes inaccurate in production code, tests,
-scripts and SQL. Leave unrelated files and already-merged migrations alone. Keep
-a comment only when deleting it would leave a maintainer guessing why a
-reasonable-looking change would be wrong.
+### Review comments
 
-- **Delete** a comment that restates an operation, labels an obvious block,
-  repeats a test name or narrates each step. It needs no replacement, and
-  deleting it is not a reason to add a test.
-- **Rename or simplify** instead of decoding an unclear name or tangled
-  condition in a comment. Do not extract a one-use abstraction just to remove a
-  sentence.
-- **Move history to the issue or PR:** ticket numbers, implementation diary,
-  reviewer conversation and temporary debugging observations. Durable
-  operational instructions belong in the relevant existing guide.
-- **Keep the reason** for an external limitation, surprising ordering
-  constraint, tradeoff or failure that the code cannot express. Write the
-  shortest explanation that still makes sense after the code moves, as in the
-  note beside the request queue in `frontend/src/lib/query/optimistic.ts` about
-  when its count changes relative to `onSettled`.
-- **Preserve** required notices, shebangs, type-test directives such as the
-  `@ts-expect-error` lines in `frontend/src/features/profile/profile-save-cache.test.ts`,
-  meaningful public API documentation and scoped lint suppressions. Say
-  narrowly why a suppression is needed, as the `biome-ignore
-  lint/correctness/noEmptyPattern` directives in `frontend/e2e/fixtures.ts` do
-  for Playwright's empty destructuring pattern.
-- When a comment states what must always be true, confirm the contract against
-  the issue, docs or the code that consumes it, then look for an existing check.
-  If one covers it, delete the wording. Otherwise enforce it with the cheapest
-  suitable mechanism: a shared definition or type for an invalid state,
-  validation for untrusted data, or a focused regression or parity check for
-  behavior across a boundary, as `backend/tests/test_market_limit_parity.py` does
-  for the market limits. Use lint only for a recurring pattern that tooling can
-  distinguish reliably. Never add a test only to replace prose. If enforcing a
-  still-valid warning is outside the change, keep it and record the open
-  question in the issue or PR. An unverified or ambiguous comment does not
-  establish a new requirement on its own.
-- Keep task-specific corrections and rationale on the issue or PR. Promote one
-  to repository policy only after a maintainer confirms its scope, with an
-  example that should fail and a nearby valid change that should pass. Apply the
-  same standard to proposed lint rules.
+Start with no comment. Review comments the change adds, edits or makes
+inaccurate in production code, tests, scripts and SQL. Leave unrelated files
+and already-merged migrations alone.
+
+#### When to keep or remove a comment
+
+Would deleting the comment leave a maintainer guessing why a reasonable-looking
+change would be wrong?
+
+- **Delete narration.** Remove obvious block labels, repeated test names and
+  step-by-step descriptions without replacing them.
+- **Rename or simplify** unclear names and tangled conditions. Avoid creating
+  a one-use abstraction just to remove a sentence.
+- **Move history to the issue or PR.** Keep ticket numbers, development notes,
+  reviewer conversations and debugging observations there. Put durable
+  operational instructions in the relevant guide.
+- **Keep the reason** for a limitation, ordering constraint, tradeoff or
+  failure the code cannot express. Keep it brief and clear if the code moves.
+  The queue comment in `frontend/src/lib/query/optimistic.ts` explains why
+  the count changes before `onSettled`.
+- **Preserve notices, shebangs, public API documentation and directives.**
+  Keep type tests such as `@ts-expect-error` in
+  `frontend/src/features/profile/profile-save-cache.test.ts`. Keep lint
+  suppressions scoped and explain why each is needed, as `frontend/e2e/fixtures.ts`
+  does for `biome-ignore lint/correctness/noEmptyPattern` and Playwright's
+  empty destructuring pattern.
+
+#### When to enforce a documented rule
+
+1. Confirm the rule against the issue, docs or consuming code. An ambiguous
+   or unverified comment alone cannot establish a requirement.
+2. Look for an existing check. If it covers the rule, delete the redundant
+   wording. Never add a test solely to replace prose.
+3. Otherwise, use the simplest suitable check. Use a shared definition or
+   type to prevent invalid states, validate untrusted data, or check behavior
+   across a boundary with a focused regression or parity test. See
+   `backend/tests/test_market_limit_parity.py` for a market limits example.
+4. If enforcement is outside the change, keep the valid warning and record
+   the open question in the issue or PR.
+
+#### When to introduce repository-wide policy
+
+Keep task-specific corrections and rationale on the issue or PR. Promote a
+rule only after a maintainer confirms its scope with an example that should
+fail and a similar valid change that should pass. Apply the same standard
+to lint rules, and use lint only for recurring patterns tooling can reliably
+distinguish.
 
 ## 5. Local checks
 
-[Local development and verification](docs/LOCAL_DEVELOPMENT.md) sets up a
-fresh clone, says which checks need Docker and pairs each start with its stop.
+**Before every PR**, run the [verification skill upkeep checks](#verification-skill-upkeep).
+Check for [additional tests by file](#additional-checks-by-changed-file),
+[stack ownership](#stack-ownership-checks) and [settlement](#settlement-verification).
 
-From `backend/`, with the repository-root virtual environment from the
-[backend setup](backend/README.md#setup) active (`requirements-dev.txt`, as CI
-installs it):
+### Standard checks
+
+Use [Choose a check](docs/LOCAL_DEVELOPMENT.md#choose-a-check) to select
+all applicable commands. The guide covers setup, working directories and cleanup.
+
+- **Docs only.** Run `git diff --check`, open each changed link and verify
+  claims against the source. No new runtime tests are needed.
+- **Backend or frontend.** Run the relevant [fast checks and build](docs/LOCAL_DEVELOPMENT.md#fast-checks).
+  Use the root `.venv` with [backend development dependencies](backend/README.md#setup).
+  Format frontend code with `pnpm format`.
+- **Server-only code.** Put shared modules in `frontend/src/lib/server/` and
+  start them with `import "server-only"`. See the [server-only boundary](frontend/README.md#server-only-boundary)
+  for `pnpm check:server-only` and `pnpm check:server-boundary`.
+- **Browser and SQL tests.** Start Docker. From the root, run
+  `npm run test:e2e -- e2e/<folder>/` for [user-visible changes](docs/LOCAL_DEVELOPMENT.md#live-browser-tests)
+  or `npm run test:db` for [migrations and SQL tests](docs/MIGRATIONS.md#reproducible-verification).
+
+### Choosing the right test
+
+**What regression would this new test catch that the existing suite would miss?**
+
+- **Computed rules.** Extend the unit test beside the function. A new
+  leaderboard page boundary or pin distance belongs in
+  `frontend/src/features/leaderboard/points-page.test.ts`.
+- **Browser behavior.** Use Playwright for navigation, focus, keyboard and
+  touch input, state across pages and visible results. See
+  `frontend/e2e/leaderboard/pagination.spec.ts`.
+- **Merging or removing tests.** Name the check that still catches the
+  regression. Preserve [required coverage](#required-coverage) for matrix
+  cells, error messages and data leaks even when tests look similar.
+
+### Additional checks by changed file
+
+Run every matching command from the repository root.
+
+| Changed files | Also run | Requirements |
+| --- | --- | --- |
+| `scripts/start-dev.sh`, `scripts/stop-dev.sh`, `scripts/dev-lib.sh` | `bash scripts/test-dev-scripts.sh` | Linux, macOS or WSL |
+| `scripts/commands.py`, `scripts/commands.mjs` | `python scripts/test_commands.py` | Node.js. Install frontend dependencies for Next.js and Playwright checks. |
+| `scripts/diagnostics.py` | `python scripts/test_diagnostics.py` | No Docker |
+| `scripts/configure_local_env.py`, `scripts/configure_hosted_env.py`, `scripts/app_env.py`, `scripts/env_status.py` | `python scripts/test_configure_env.py` | No Docker |
+| `scripts/db/verify_stack.py` | `python scripts/db/test_verify_stack.py` | No Docker |
+| SQL harness (`scripts/db/test_migrations.py`) | `python scripts/db/test_sql_harness.py` | Only `npm run test:db` needs Docker. Run both. |
+| `scripts/skill_upkeep.py` | `python scripts/test_skill_upkeep.py` | Git |
+
+### Stack ownership checks
+
+Start Docker for the [ownership tests](docs/LOCAL_DEVELOPMENT.md#docker-ownership-tests).
+They use disposable containers. The guide includes PowerShell commands.
+
+- **Stack claims in `scripts/db/`.** After `npm ci`, run
+  `python scripts/db/test_stack_lock.py` from the root. On Windows, set
+  `PHEME_TEST_WSL_DISTRO` to a WSL distribution name to also exercise
+  Windows and WSL on the same Docker Desktop engine.
+- **Browser ownership in `frontend/e2e/support/` or `frontend/playwright.config.mts`.**
+  From `frontend/`, run `pnpm test` for Playwright startup and worker ownership.
+  With Playwright Chromium installed, also run the browser check below
+  (Linux, macOS or WSL).
+
+  ```sh
+  PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts
+  ```
+
+### Settlement verification
+
+Changes to binary settlement SQL guards, locks or writes, or to the lifecycle
+dispatcher in `backend/services/market_state_machine.py`, require both checks
+from the repository root.
+
+1. Run `python scripts/formal/check_settlement.py` to check the model.
+   It needs only Python.
+2. Run `npm run test:db` with Docker to replay a settlement in PostgreSQL.
+
+The [verify-settlement skill](.agents/skills/verify-settlement/SKILL.md)
+lists the covered functions and explains failures.
+
+### Verification skill upkeep
+
+**Before every PR**, run both commands from the root with Python and Git.
+Use `upstream/main` in place of `origin/main` in a fork clone.
 
 ```sh
-ruff check .
-pytest
+python scripts/skill_upkeep.py check
+python scripts/skill_upkeep.py changes --base origin/main
 ```
 
-From `frontend/`:
+- `check` flags moved, deleted or replaced files, functions and migrations
+  cited by a verification skill. It also catches settlement functions that
+  stop being tracked without being retired.
+- `changes` lists affected skill files and settlement properties. For each
+  result, follow the corresponding `UPKEEP.md` for
+  [verify-pheme](.agents/skills/verify-pheme/UPKEEP.md) or
+  [verify-settlement](.agents/skills/verify-settlement/UPKEEP.md).
 
-```sh
-pnpm lint
-pnpm check:server-only
-pnpm exec tsc --noEmit
-pnpm test
-pnpm build
-pnpm check:server-boundary
-```
-
-With Docker running, from the repository root:
-
-```sh
-npm run test:e2e -- e2e/<folder>/   # docs/LOCAL_DEVELOPMENT.md, Live browser tests
-npm run test:db                     # docs/LOCAL_DEVELOPMENT.md, SQL verification
-```
-
-Use `pnpm format` for frontend formatting (Biome). For documentation-only
-changes, verify links, source claims and `git diff --check`; no runtime test
-additions are needed.
-
-Shared code that must run only on the server belongs under
-`frontend/src/lib/server/` and starts with `import "server-only"`. The
-[server-only boundary](frontend/README.md#server-only-boundary) describes
-`pnpm check:server-only` and `pnpm check:server-boundary`.
-
-Before adding a test, ask: **What regression would this new test catch that
-the existing suite would miss?** If the answer is a rule that a function
-computes, extend the unit test beside it. The page boundaries and pin
-distances of the leaderboard are cases in
-`frontend/src/features/leaderboard/points-page.test.ts`, so a new boundary is
-one more case there. Use Playwright for what only a browser does: navigation, focus,
-keyboard and touch input, state kept across pages, and what the user sees, as
-in `frontend/e2e/leaderboard/pagination.spec.ts`. When you merge or remove a
-test, name the check that still covers its regression. Do not remove a test
-that section 6 requires (matrix cells, error messages, no-leak checks) because
-another one looks similar.
-
-For changes to `scripts/start-dev.sh`, `scripts/stop-dev.sh` or
-`scripts/dev-lib.sh`, run `bash scripts/test-dev-scripts.sh` from the repository
-root (Linux, macOS or WSL). It uses dummy listeners and a temporary checkout.
-
-For changes to `scripts/commands.py` or `scripts/commands.mjs`, which implement
-the root `npm run` commands, run `python scripts/test_commands.py` from the
-repository root. It needs Node.js and uses fake Docker and Supabase commands.
-With frontend dependencies installed it also checks Next.js environment
-loading and Playwright reporting against temporary fixtures.
-
-For changes to `scripts/diagnostics.py`, which implements `npm run doctor` and
-`npm run docker:status`, run `python scripts/test_diagnostics.py` from the
-repository root. It uses a fake Docker and temporary checkouts.
-
-For changes to `scripts/configure_local_env.py`, `scripts/configure_hosted_env.py`,
-`scripts/app_env.py` or `scripts/env_status.py`, run
-`python scripts/test_configure_env.py` from the repository root. It uses
-temporary checkouts, fake Supabase CLI output and dummy credentials.
-
-For changes to the stack ownership scripts in `scripts/db/`, run
-`python scripts/db/test_stack_lock.py`
-from the repository root with Docker running and `npm ci` complete. The tests
-use disposable project names, the pinned Supabase CLI for a read-only target
-check and disposable `bash:5` containers for interrupted Docker exec and stop
-commands.
-On Windows, set `PHEME_TEST_WSL_DISTRO` to a WSL distribution name to
-also exercise Windows and WSL on the same Docker Desktop engine.
-The frontend's `pnpm test` covers Playwright startup and worker ownership.
-For changes to browser-side ownership (`frontend/e2e/support/`,
-`frontend/playwright.config.mts`), also run
-`PHEME_TEST_BROWSER_OWNERSHIP=1 pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts`
-from `frontend/` with Docker running and Playwright's Chromium installed. It
-drives real Chromium pages against disposable loopback services and Docker
-claims. For changes to `scripts/db/verify_stack.py`, which starts and stops a
-checkout's disposable verification project, run
-`python scripts/db/test_verify_stack.py`; it needs no Docker.
-
-For database migration or SQL test changes, start Docker and run
-`npm run test:db` from the repository root. For changes to that harness, also run
-`python scripts/db/test_sql_harness.py`, which needs no Docker.
-See [MIGRATIONS.md](docs/MIGRATIONS.md) for how SQL tests are found, the
-disposable project and cleanup.
-
-For changes to binary settlement (its SQL functions' guards, locks or writes)
-or to the lifecycle dispatcher in `backend/services/market_state_machine.py`,
-also run `python scripts/formal/check_settlement.py` from the repository root.
-It needs only Python and takes about a minute. The
-[verify-settlement skill](.agents/skills/verify-settlement/SKILL.md) lists the
-covered code and how to read a failure.
-
-Edit verification skills in `.agents/skills/`, where Codex discovers them.
-Claude Code looks only in `.claude/skills/`, so each skill has a small
-`SKILL.md` there that points to the shared one. Use regular files, not symlinks,
-which Windows checkouts often turn into text files. When you add a skill or
-change its `name` or `description`, copy the frontmatter to its `.claude/skills/`
-file; `python scripts/test_skill_upkeep.py` fails if the two differ.
-
-Before opening a PR, run `python scripts/skill_upkeep.py check` and
-`python scripts/skill_upkeep.py changes --base origin/main` from the
-repository root. They need only Git; in a fork clone, use `upstream/main`.
-`check` fails when the change moves, deletes or replaces a file, function or
-migration that a verification skill cites, or stops tracking a settlement
-function without retiring it. `changes` lists the skill files
-and settlement properties the change affects; follow that skill's `UPKEEP.md`
-for each one. For changes to `scripts/skill_upkeep.py`, run
-`python scripts/test_skill_upkeep.py`, which builds temporary Git histories.
+**Editing a skill.** Edit the shared `SKILL.md` in `.agents/skills/` for Codex.
+Keep a regular `SKILL.md` file in `.claude/skills/` pointing to it for Claude
+Code. Avoid symlinks because Windows checkouts can turn them into text files.
+When adding a skill or changing its `name` or `description`, copy the frontmatter
+to the Claude Code file. `python scripts/test_skill_upkeep.py` checks that
+the two match.
 
 ## 6. CI
 
-[ci.yml](.github/workflows/ci.yml) runs backend Ruff and pytest, plus frontend
-Biome, the server-only marker check, TypeScript, Vitest, the Next.js build and
-the server-only build-boundary check on PRs and pushes to `main`.
-A separate job runs `scripts/test-dev-scripts.sh` for the dev start/stop scripts,
-and another runs `scripts/test_configure_env.py` for the environment switch scripts.
-It also runs the migration harness's safeguard tests, the stack-claim tests and
-the fresh-database checks in disposable Supabase, which replay the settlement
-model's trace in PostgreSQL. A settlement-model job runs
-`scripts/formal/check_settlement.py` and its tests. A verification-skills job
-runs `scripts/skill_upkeep.py check` and its tests, and on PRs adds the
-`changes` report to the job summary.
-The database and browser jobs pull Supabase images from `ghcr.io` because
-Public ECR has rejected pulls from GitHub-hosted runners with `Data limit exceeded`.
-Keep `backend/requirements.txt` and `frontend/pnpm-lock.yaml` consistent with
-dependency changes. Backend requirements are installed directly; frontend CI
-uses `pnpm install --frozen-lockfile`.
+### What runs
 
-On PRs to `main`, the database job first fails any change to a migration that
-is already merged
-([local command](docs/MIGRATIONS.md#immutable-migrations)).
-`pytest` also fails when the generated error table in
-[OBSERVABILITY.md](docs/OBSERVABILITY.md#user-facing-messages) is stale.
+[ci.yml](.github/workflows/ci.yml) runs on PRs targeting `main` or `backend/**`,
+pushes to `main` and manual dispatches.
 
-A new revision of a PR cancels the CI run still in progress for that PR. Runs
-for other PRs, pushes to `main` and manual runs are left alone. Re-running an
-older run of a PR counts as a newer run, so it cancels the latest revision's
-run; re-run only the latest one.
+| Job | Checks |
+| --- | --- |
+| Backend (`backend`) | Ruff, pytest, API authorization and the generated error table |
+| Frontend (`frontend`) | Biome, server-only markers, TypeScript, Vitest, Next.js build and server-only build boundary |
+| Database (`database`) | Migration safeguards, stack ownership, root commands, diagnostics, fresh Supabase bootstrap and settlement replay in PostgreSQL |
+| Browser (`e2e`) | Browser stack claims, then Playwright in `frontend/e2e/` against the backend, a production frontend build and disposable Supabase |
+| Dev start/stop scripts (`dev-scripts`) | Startup, shutdown and cleanup |
+| Environment switch scripts (`env-scripts`) | Target switching and contact delivery settings |
+| Settlement model (`settlement-model`) | Checker tests, settlement properties, broken variants and replay trace |
+| Verification skills (`verification-skills`) | Upkeep tests and reference checks. The PR job summary lists affected files and properties. |
+| [Schemathesis](backend/README.md#run-schemathesis-locally) (`schemathesis`) | Optional OpenAPI and anonymous access checks after the backend job |
 
-`pytest` includes the matrix-driven endpoint tests: every cell of
-[AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) section 7 is a test in
-`backend/tests/_matrix_cells.py`, and `test_route_coverage.py` fails when a
-mounted `/api` route has no cell. Add the matrix row and the cell together when
-you add or change a route. CI uploads the JUnit report (`backend-pytest-report`)
-so a failing cell is named by method, path and role. These tests use an
-in-memory database that emulates stored-function preconditions; SQL behavior
-stays in the disposable-database suite above.
+### Required coverage
 
-The `e2e` job starts a disposable local Supabase stack, points the backend
-and a production frontend build at it, and runs the Playwright suite in
-`frontend/e2e/`. Before the suite, it runs the browser stack-claim tests. On
-failure it uploads `playwright-report` (HTML report, traces and server logs).
-It includes the page-gating tests generated from
-[AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) section 5. As with the API matrix, add
-a section 5 row and its `describePage()` call together; a coverage test fails
-otherwise (see [frontend/e2e/README.md](frontend/e2e/README.md)). The control
-tests cover section 6 the same way: add a 6a–6c row and its
-`describeControl()` call together. The error-message tests in
-`frontend/e2e/error-toasts/` and `frontend/e2e/hygiene/` check what users see
-when an action fails and that no token, other account's Andrew ID or raw error
-text reaches the page. Add a test there when you add an `ErrorCode` a user can
-reach, and give any new inline error message `role="alert"`.
-[Optional Schemathesis checks](backend/README.md#run-schemathesis-locally) run
-after backend pytest when enabled in GitHub Actions.
+Update [AUTHZ_MATRIX.md](docs/AUTHZ_MATRIX.md) and its tests together.
+See the [browser test guide](frontend/e2e/README.md) for page, control and
+error coverage.
+
+| Change | Required update |
+| --- | --- |
+| API route or permissions | Update the [section 7 row](docs/AUTHZ_MATRIX.md#7-api-endpoint-matrix) and matching cells in `backend/tests/_matrix_cells.py`. |
+| Page access | Pair the [section 5 row](docs/AUTHZ_MATRIX.md#5-page-matrix) with its `describePage()` call. |
+| Control access | Pair the [section 6a–6c row](docs/AUTHZ_MATRIX.md#6-ui-control-matrix) with its `describeControl()` call. |
+| New user-reachable `ErrorCode` | Test the visible failure message in `frontend/e2e/error-toasts/` and cover any new leak risk in `frontend/e2e/hygiene/`. |
+| New inline error message | Give the message `role="alert"`. |
+
+- **Data leaks.** Never expose a session token, another account's Andrew ID
+  or raw error text on the page.
+- **API coverage.** `backend/tests/test_route_coverage.py` checks mounted
+  `/api` routes for missing cells. Matrix tests emulate stored-function
+  preconditions in memory. Verify SQL behavior in the disposable database.
+
+### Investigating failures
+
+- **API tests.** Download the `backend-pytest-report` JUnit artifact. It
+  identifies failed matrix cells by method, path and role.
+- **Browser tests.** Download `playwright-report` for the HTML report,
+  traces and server logs.
+- **Merged migration changed.** PRs to `main` fail the
+  [immutability check](docs/MIGRATIONS.md#immutable-migrations).
+  Restore the merged file and put the change in a new migration.
+- **Stale error table.** From `backend/`, run `python tests/_error_table.py`
+  to regenerate the [user-facing messages](docs/OBSERVABILITY.md#user-facing-messages)
+  checked by pytest.
+- **Dependency installs.** Keep `backend/requirements.txt` and
+  `frontend/pnpm-lock.yaml` current. CI installs Python requirements directly
+  and runs `pnpm install --frozen-lockfile` for the frontend.
+- **Canceled runs.** Rerun only the latest revision. Starting any run for
+  the same PR, even a rerun of an older revision, cancels the active run.
+  Other PRs, pushes to `main` and manual runs are independent.
 
 ## 7. Commit, PR and squash-merge format
 
-Everything needed is in this section and the
-[PR template](.github/PULL_REQUEST_TEMPLATE.md); you do not need to look up
-past PRs.
+### Branch commits
 
-**Branch commits.** Write each message as a single imperative subject line in
-sentence case, with no trailing period, for example
-`Move admin resolution to guarded admin route`. A `fix:` or `docs:` prefix is
-optional. Put details in the PR description, not in commit bodies: these
-subjects become the squash body.
+Use one commit for a small fix. Split larger changes into logical commits
+that each leave the codebase valid.
 
-**PR title.** Write an imperative summary of the whole change. If the issue
-title starts with a legacy feature number (`13.9-gap-b3-...`), append it in
-parentheses: `Move admin resolution route under admin API (13.9)`. Otherwise
-add no suffix. Do not put the issue number in the title; GitHub appends the PR
-number on merge.
+Write a single imperative subject in sentence case without a trailing period,
+such as `Move admin resolution to guarded admin route`. A `fix:` or `docs:`
+prefix is optional. Leave commit bodies empty and put details in the PR
+description. Commit subjects become the [squash body](#squash-format).
 
-**PR description.** Fill in the
-[PR template](.github/PULL_REQUEST_TEMPLATE.md), which sets the sections, their
-order and the checklist. GitHub pre-fills it in the web UI. With `gh pr create`,
-copy it into a body file, fill in each section, delete the guidance comments and
-pass `--body-file`.
+### PR title
+
+Write an imperative summary of the whole change. Omit the issue number.
+GitHub appends the PR number on merge.
+
+### PR description
+
+Fill in the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Keep the section
+order and checklist, then delete the guidance comments. GitHub pre-fills the
+template in the web UI. With `gh pr create`, copy the template into a file,
+fill it in and pass it with `--body-file`.
 
 ## 8. Maintainer review and merge
 
-Reserve write access for trusted reviewers and maintainers. Review outside
-PRs before merging. Keep the database, backend, frontend and browser checks
-required on `main` and use squash merges.
+Maintainers review outside contributions and squash-merge PRs into `main`
+once the required database, backend, frontend and browser checks pass.
 
-With two or more active maintainers who can review, require one approving
-review in the `main` ruleset and dismiss stale approvals when new commits are
-pushed. This applies to maintainer-authored PRs too. With a sole active
-maintainer, set required approvals to zero. The maintainer reviews every
-outside PR and may merge their own PRs once required CI passes.
+### Squash format
 
-**Squash merge.** Use the PR title plus ` (#<pr>)` as the subject. The extended
-description is one `* <commit subject>` bullet per branch commit, in order,
-separated by blank lines. For example:
+Use the PR title plus ` (#<pr>)` as the subject. Write one `* <commit subject>`
+bullet per branch commit in order, with blank lines between bullets.
 
 ```text
-Move admin resolution route under admin API (13.9) (#56)
+Move admin resolution route under admin API (#56)
 
 * Move admin resolution to guarded admin route
 
 * Document relocated admin resolution authorization
 ```
 
-GitHub's default squash text includes full commit bodies and trailers. Trim it
-to the subject bullets before merging.
+Trim GitHub's default squash description to the subject bullets. Remove
+commit bodies and trailers.
