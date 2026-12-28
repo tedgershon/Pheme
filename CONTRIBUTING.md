@@ -36,6 +36,25 @@ By submitting a contribution, you agree to license it under the
    and include `Closes #<number>` when completing an issue. A maintainer reviews
    the change and handles the squash merge once required CI passes.
 
+### Agent workflows
+
+Start either client at the repository root. Use an independent session for
+review. The examples use issue 301 and PR 302. Omit the issue number on a
+PR command when the PR identifies it unambiguously.
+
+| Task | Claude Code | Codex CLI or IDE |
+| --- | --- | --- |
+| [Implement an assigned issue](.agents/skills/implement/SKILL.md) and stop after opening one PR | `/implement 301` | `$implement 301` |
+| [Review the full PR](.agents/skills/review-pr/SKILL.md) privately | `/review-pr 302 301` | `$review-pr 302 301` |
+| [Evaluate findings and push corrections](.agents/skills/revise/SKILL.md) to that PR | `/revise 302` | `$revise 302` |
+| Recheck corrections since the previous review | `/review-pr 302 --since <SHA>` | `$review-pr 302 --since <SHA>` |
+
+For revision, supply the complete review. For re-review, use the full head
+SHA from that review and supply both the review and correction report.
+Paste them after the command, refer to them in the session or give paths
+to private local files. Keep reports out of commits. Neither client needs
+to post them to GitHub. These commands never merge or poll CI.
+
 ## 2. Branch naming
 
 | Prefix | Area | Example |
