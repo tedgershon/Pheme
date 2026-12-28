@@ -53,12 +53,12 @@ Eastern day.
 
 ## Market creation and betting
 
+### Proposal review
+
 New proposals enter `pending_review`. Admins may edit criteria and approve
 them to `open`, or deny them with feedback. Unreviewed proposals whose close
 time passes are denied by lifecycle normalization. Creators cannot edit
-submitted markets. The transactional engine allows positive bets from
-non-creators with sufficient balance while a market is open and before its
-closing time. It updates the wallet and pool in the same transaction.
+submitted markets.
 
 Admins review proposals against the public market approval guidelines at
 `/market-guidelines`: what an approvable market includes, a profanity rule and
@@ -71,18 +71,31 @@ pending proposal even when the reviewer already has another proposal open.
 definition of the category keys, labels and descriptions; market reports (#168)
 reuse those keys and labels as report reasons.
 
+### Betting eligibility
+
 The first release accepts only binary market proposals and YES/NO bets. Existing
 multichoice records remain readable under the usual visibility rules.
+The betting engine checks that the market is binary before updating any balance or pool.
+The transactional engine accepts positive bets from non-creators with
+sufficient balance while a market is open and before its closing time.
+It updates the wallet and pool in the same transaction.
+
+### Proposal limits
 
 The market-text limits live in `backend/schemas/market.py` and are mirrored
 in `frontend/src/features/market-proposals/constants.ts`: title 120,
 description and resolution criteria 800, official source 200, individual
 criteria 400 and link 500 characters.
 `backend/tests/test_market_limit_parity.py` fails when the frontend
-copies differ from the API. `close_at` must fall between one hour and two calendar years after the request (the same UTC month, day and time two years later, or February 28 when that day is February 29), on creation and when an admin edits it during review. A review
-that does not change the date keeps the proposal's date. The create-market form clamps its date picker to that
-window in the selected timezone, shows backend `VALIDATION_FAILED` messages
-under the matching inputs, and clears only the edited field's message.
+copies differ from the API.
+
+On creation and when an admin edits the date during review, `close_at` must
+fall between one hour and two calendar years after the request. The upper
+bound uses the same UTC month, day and time two years later, with February 28
+for a February 29 request. Reviews that leave the date unchanged keep the
+proposal's date. The form clamps its picker to this window in the selected
+timezone, shows backend `VALIDATION_FAILED` messages under the matching inputs
+and clears only the edited field's message.
 
 ## Resolution and settlement
 
@@ -93,52 +106,87 @@ function that re-checks its precondition under a market lock. If one fails,
 the request fails with a safe error rather than returning the stale state; a
 transition that a concurrent request already applied is accepted.
 
-1. An open market closes when its deadline passes. Request-time
-   normalization closes it through `close_expired_market`, which refuses a
-   market that is not open or not yet due; it is the only close path apart
-   from admin backroll. `place_bet` checks `close_at` itself, so betting stops
-   at the deadline even before the status changes. SQL sets a resolution window
-   on close, but the application does not automatically start every closed
-   market's community track.
-2. The creator can propose YES/NO, entering `pending_resolution` with a
-   24-hour dispute window. An uncontested proposal is finalized after expiry.
-   After 72 hours from betting close, an admin can propose YES/NO with evidence on a still-unclaimed binary market. The creator receives an immediate notification and may dispute it. The proposing admin cannot contest, vote on, or adjudicate that proposal.
-3. Authenticated users other than the proposer, including active and refunded bettors, may
-   dispute a proposal with an explanation. The filing RPC excludes proposers,
-   binds the submitter to the caller's JWT and requires a non-null proposal
-   and active dispute deadline. The first submission opens one market-level
-   case; until the case's voting deadline, other participants except the proposer can add one
-   concern each (no amendments, no deadline extension, no second case).
-   Neutral dispute voters choose YES/NO; voting requires no stake.
-   After the 48-hour voting deadline, at least three votes and a non-tied majority settle the market;
-   otherwise it enters `admin_review`.
-4. Alternatively, the creator explicitly starts community resolution from
-   `closed`, setting a fresh 24-hour window and `pending_resolution` without a
-   proposed outcome. Market cards label this track `Community Resolution`
-   and show `Proposed Yes` or `Proposed No` for proposals. Creators cannot
-   vote. Bettors may participate in this track. At least three votes and a non-tied majority settle it, otherwise it
-   enters `admin_review`.
-5. Escalated markets appear in the Resolve Markets queue (`/admin/resolve`) with their
-   criteria, proposal, dispute explanation, vote tallies and deadlines. A
-   different admin who neither created the market nor proposed its outcome resolves YES or NO (binary payout) or AMBIGUOUS (every
-   stake refunded, recorded as `refund` ledger entries) through
-   `admin_resolve_market`, which locks the market and settles in one
-   transaction; repeats are rejected without new credits. Only this admin path
-   can settle an `admin_review` market. Multichoice markets can only be
-   refunded here until [#32](https://github.com/tedgershon/Pheme/issues/32).
+### Closing a market
+
+An open market closes when its deadline passes. Request-time normalization
+calls `close_expired_market`, which refuses a market that is not open or
+not yet due. The only other close path is admin backroll. `place_bet` checks
+`close_at` itself, so betting stops at the deadline even before the status
+changes. SQL sets a resolution window on close. The creator must explicitly
+start community resolution.
+
+### Creator proposals and admin follow-up
+
+A creator can propose YES/NO, entering `pending_resolution` with a 24-hour
+dispute window. An uncontested proposal is finalized after expiry.
+
+After 72 hours from betting close, an admin can propose YES/NO with evidence
+on a still-unclaimed binary market. The creator receives an immediate
+notification and may dispute it. The proposing admin cannot contest, vote
+on or adjudicate that proposal.
+
+### Dispute filing and voting
+
+| Action | Who can participate |
+| --- | --- |
+| File a concern | Authenticated users other than the proposer, including active and refunded bettors. The creator may file only against an admin's follow-up proposal. |
+| Vote YES/NO on a dispute | Neutral voters only. Creators, proposers and bettors (including refunded bettors) cannot vote. Voting requires no stake. |
+
+The filing RPC binds the submitter to the caller's JWT, excludes proposers
+and requires a non-null proposal and an active dispute deadline. The first
+submission opens one case per market. Until its voting deadline, each other
+eligible participant may add one concern. Submissions cannot be amended,
+extend the deadline or open a second case ([#49](https://github.com/tedgershon/Pheme/issues/49)).
+
+Explanations are public so neutral voters can read them. Only admins can see
+submitters. Monitor Disputes (`/admin/disputes`) lists each case and its
+submissions for read-only review. After the 48-hour voting deadline, at
+least three votes and a non-tied majority settle the market. Otherwise it
+enters `admin_review`.
+
+### Community resolution
+
+The creator can instead start community resolution from `closed`. This sets
+a fresh 24-hour window and `pending_resolution` without a proposed outcome.
+Market cards show `Community Resolution` for this track and `Proposed Yes`
+or `Proposed No` for proposals. Bettors may vote here. Creators cannot.
+At least three votes and a non-tied majority settle the market. Otherwise
+it enters `admin_review`.
+
+### Admin adjudication
+
+Resolve Markets (`/admin/resolve`) lists escalated markets with their
+criteria, proposal, dispute explanation, vote tallies and deadlines.
+Only an admin who neither created the market nor proposed the outcome can
+settle an `admin_review` market. The admin chooses YES or NO for a binary
+payout or AMBIGUOUS to refund every stake with `refund` ledger entries.
+The only settlement path here, `admin_resolve_market`, locks the market
+and settles in one transaction. Repeats are rejected without new credits.
+Multichoice markets can only be refunded here until option-based governance
+and settlement are available ([#32](https://github.com/tedgershon/Pheme/issues/32)).
+
+### Payouts and retries
 
 Binary winning stakes receive a proportional share of the full pool, truncated
 to two decimal places. If the winning pool is empty, SQL refunds all stakes.
 Community winners also receive a reward based on 4% of
-the pool (rounded per winning voter to two decimals). Community settlement validates the expired window, quorum and majority in SQL, then pays bettors and winning voters in one transaction. Any reward failure rolls back the entire settlement, and an automatic retry for the same recorded outcome acknowledges the commit without new credits. Conflicting outcomes and duplicate admin decisions are rejected. The reward percentage is fixed at 4%.
+the pool, rounded per winning voter to two decimals. SQL validates window
+expiry, quorum and majority before paying bettors and winning voters in one
+transaction. Any reward failure rolls back the entire settlement. An automatic
+retry for the same recorded outcome acknowledges the commit without new
+credits. Conflicting outcomes and duplicate admin decisions are rejected.
 Settlement must not be bypassed by direct edits to outcomes or balances.
 
-Option-based governance and settlement are tracked in
-[#32](https://github.com/tedgershon/Pheme/issues/32).
+### Admin backroll
 
-Admin backroll cancels bets after a cutoff and refunds affected users through
-an RPC. Refunds adjust the matching binary or option pool. The bet-placement ledger remains an auditable participation record, so refunded bettors remain excluded from dispute voting while retaining permission to file disputes. It cannot operate on a resolved market, and runs once per market: the first successful backroll records its cutoff and result on the market, and the RPC refuses later calls under the same row lock. Resolved content is guarded
-against edits. See the SQL source for the currently implemented restrictions.
+Admin backroll cancels bets after a cutoff and refunds affected users
+through an RPC. Refunds adjust the matching binary or option pool. The
+bet-placement ledger preserves participation, so refunded bettors remain
+excluded from dispute voting but can still file disputes.
+
+Backroll cannot run on a resolved market. The first successful backroll
+records its cutoff and result on the market. The RPC refuses later calls
+under the same row lock. SQL also guards resolved content against edits.
 
 ## Rewards
 
@@ -177,143 +225,188 @@ the supplied images in `frontend/public/assets/`.
 
 ## Supporting surfaces
 
-- Win streaks count consecutive resolved markets on which a user came out ahead,
-  using the same per-market net as points. A positive net is a win, a negative
-  net a loss, and a zero net (such as a refund) neither extends nor ends the
-  streak; voting rewards do not count and there is no minimum stake. Markets
-  count in resolution order, with the market ID breaking ties. Users read their
-  own current and longest streak (`GET /api/portfolio/win-streak`), and a public
-  ranking (`GET /api/leaderboard/win-streaks`) lists running streaks by current
-  length, with equal lengths sharing a rank. The **Hot streaks** panel on
-  `/leaderboard` shows the top four entries and the signed-in user's own streak.
-- Login streaks count consecutive Eastern-time days on which a signed-in user
-  visits. Loading the account via `GET /api/auth/me` records the day and returns
-  the current and longest streak. The navbar shows the current streak. The
-  daily claim popup shows the current and best streak when available. A missed
-  day restarts the count at 1.
-  Streaks are private to the user and award no coins. If a check-in fails, the
-  profile still loads and the streaks are reported as unknown.
+### Profile and account management
 
-- The account overview at `/profile` shows identity, streaks, balance, open-position
-  count and the three most recently bet-on markets. Each market with an
-  outstanding stake counts as one open position until it settles. A badge slot
-  for each Rewards track shows the explicitly equipped tier. Members can change
-  equipment there or on Rewards. The account menu name card and the overview both link to
-  `/profile/edit` to save a display name or photo change.
-- Portfolio and the profile preview group stakes into one position per market
-  with totals by side or option. Transaction History still lists each bet.
-- The Portfolio page shows the signed-in user's positions, transactions and
-  proposed markets. Each endpoint scopes its query to the caller.
-- Positions on Portfolio filter by category and by market status (All, Open or
-  Closed), and sort by the same orders and icons as Markets or by most recent
-  bet (the default). A position is Open until its market resolves, including
-  while the market is closed to bets or disputed; a final refund also closes it.
-  Size and percentages describe the whole market. Filters leave the balance and
-  position totals account-wide. The choice is kept in the URL (`topic`,
-  `status`, `sort`). Recent positions on Profile has no filter and lists the
-  three most recent.
-- Transaction History filters by type and by an optional first and last day.
-  Claims are daily claims; Markets are bets, payouts and refunds; Resolutions are
-  voter rewards. The starting grant appears only under All. Both days are included
-  and follow Eastern time. `GET /api/transactions` applies `category`,
-  `start_date` and `end_date` to the caller's whole ledger before `limit` and
-  `offset`. This filter is separate from the positions filter and is not kept in
-  the URL. Both pop-ups open from an icon after the section title. Each choice
-  applies as it is made and leaves the pop-up open, and Clear restores the
-  defaults. A date range applies once both dates are complete and in order.
-- Positions and Transaction History on Portfolio each show their first 5
-  entries, with Show more when there are more. Expanded, Positions shows 10
-  markets a page and Transaction History 15 entries a page, each with its own
-  numbered page buttons. Show less returns to the preview, and expanding again
-  starts on page one. Positions are filtered and ordered in full before they
-  are paged; a change to one section's filters sends only that section back to
-  page one. Transaction History pages through `GET /api/transactions` (newest
-  first, then by ID for the same instant), requesting the filtered total with
-  `include_total=true` to show all page numbers, so every ledger entry is reachable.
-  A page that fails to load says so and offers Try again.
-- The Leaderboard opens on **This week** and **All**. Its main ranking
-  uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
-  (`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
-  The page requests the top 100 for the chosen period and topic and shows 15
-  a page: the podium and ranks 4 to 15 first, then 15 list rows per page.
-  Numbered buttons select a page directly, with the visible range on their right. Paging reuses the fetched results, and changing the period
-  or topic returns to the first page. The signed-in user's row is highlighted
-  on its own page and pinned above or below the rows on the others.
-- Points measure net profit from bets using the `bet_placement`, `payout` and `refund`
-  entries on resolved markets, dated by when each market resolved. Voting
-  rewards, daily claims and the starting grant do not count, so refunded and
-  backrolled stakes net to zero. Periods are the current day, week (from Monday)
-  or month in Eastern time, or all time. Everyone holding a bet on a matching
-  resolved market qualifies for the ranking, including users with zero or
-  negative totals. Equal points share a rank. The API returns the top 25 entries
-  by default. A topic category counts each market that carries it in full, so category
-  totals can exceed overall points. `All` markets count only in the unfiltered
-  ranking.
-- The **Top climbers** panel (`GET /api/leaderboard/climbers`) compares
-  each user's rank on the cumulative points ranking when the current day, week or
-  month began with their rank now, optionally within one topic category. Only
-  users who gained places are listed, largest gain first; users with no rank at
-  the start are left out, and there is no all-time view. New participants can
-  shift others' ranks. Both rankings are recalculated from the ledger, with no
-  stored snapshots.
-- Markets and Leaderboard filters have shareable paths. `/markets` shows All,
-  including uncategorized markets, and `/markets/<category>` shows one topic.
-  The Leaderboard path gives the period, then the topic: `/leaderboard` (This
-  week), `/leaderboard/month` or `/leaderboard/all`, each optionally followed by
-  `/<category>`. Topic slugs are the lowercase, hyphenated category names, such
-  as `greek-life`. Each filter change adds a browser history entry, and explicit
-  defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
-  canonical path. Top climbers follows the topic and shows This week for All
-  time. Hot streaks always shows the overall ranking.
-- The white sort icon after the Markets topics opens **Sort markets**, with one
-  tile each for Size (coins in the pool), Date (closing time) and Yes / No. The
-  first press on a tile sorts by the largest pool, the soonest closing time or
-  the highest Yes %; pressing it again alternates with the smallest pool, the
-  latest closing time or the highest No %. Only one tile is active. A press
-  applies at once and leaves the panel open, and the sort icon takes the symbol
-  of the order in effect. Clear returns to the listing order and keeps the
-  topic. The order is added to the path, such as
-  `/markets/sports?sort=pool-high`, and is kept when the topic changes. The
-  values are `pool-high`, `pool-low`, `closing-soon`, `closing-late`, `yes` and
-  `no`. Each order applies within Open Markets, Markets Pending Resolution and
-  Closed Markets over every listed market; Trending Markets and Newest Markets
-  keep their own order. Yes and No percentages compare exact pool shares, and
-  empty pools and multichoice markets, which have neither, come last. Ties go
-  to the newest market, then the lowest ID.
-- Each market's page has a readable path from its title, such as
-  `/markets/will-cmu-win-homecoming`. Long titles are shortened to about 45
-  characters while keeping the details that tell similar markets apart, such
-  as `/markets/greek-booth-win-overall-carnival-2027`. The slug is set when the
-  market is created and kept when the title is edited. Repeated titles are
-  numbered (`-2`, `-3`), and a title that matches another `/markets` path,
-  such as "Sports", is numbered too, so `/markets/sports` stays the Sports
-  filter.
-  Older `/markets/<uuid>` links redirect to the slug path under the same
-  visibility rules.
-- The notification menu shows market review, closure, reminders, settlement,
-  payouts and badge awards. Opening it marks them read. A badge award opens
-  Rewards, a review request opens the admin review queue at its market, other
-  market notices open their market, and a notice with no market is plain
-  text; each row's Delete button removes only that row. Full history and email delivery are tracked in
-  [#34](https://github.com/tedgershon/Pheme/issues/34) and
-  [#33](https://github.com/tedgershon/Pheme/issues/33).
-- Home (`/`) features an open market, up to three markets pending resolution,
-  leaderboard highlights and up to six other popular open markets ordered by
-  pool size. **Browse all markets** opens the full listing at `/markets`.
-- The privacy policy (`/privacy-policy`) and terms of service
-  (`/terms-of-service`) link to a public contact form at `/contact` for
-  support, privacy and account-deletion requests. It needs no sign-in. The
-  backend emails each request to a monitored inbox set in private server
-  configuration (`POST /api/contact`, [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery));
-  the requester's address becomes the Reply-To, and the browser never sees the
-  inbox's address. An account-deletion request needs no message; before
-  deleting anything, the operator sends a confirmation request to the
-  account's `@andrew.cmu.edu` address, which the requester approves. Requests are not stored in
-  the database.
+The account overview at `/profile` shows identity, streaks, balance, open-position
+count and the three most recently bet-on markets. Each market with an
+outstanding stake counts as one open position until it settles. A badge slot
+for each Rewards track shows the explicitly equipped tier. Members can change
+equipment there or on Rewards. The account menu name card and the overview both link to
+`/profile/edit` to save a display name or photo change.
+
+### Portfolio and transaction history
+
+Portfolio and the profile preview group stakes into one position per market
+with totals by side or option. Transaction History still lists each bet.
+
+The Portfolio page shows the signed-in user's positions, transactions and
+proposed markets. Each endpoint scopes its query to the caller.
+
+#### Positions
+
+Filter positions on Portfolio by category and by market status (All, Open or
+Closed), and sort by the same orders and icons as Markets or by most recent
+bet (the default). A position is Open until its market resolves, including
+while the market is closed to bets or disputed; a final refund also closes it.
+Size and percentages describe the whole market. Filters leave the balance and
+position totals account-wide. The choice is kept in the URL (`topic`,
+`status`, `sort`). Profile shows the three most recent positions without filters.
+
+#### Transaction history filters
+
+Transaction History filters by type and by an optional first and last day.
+Claims are daily claims; Markets are bets, payouts and refunds; Resolutions are
+voter rewards. The starting grant appears only under All. Both days are included
+and follow Eastern time. `GET /api/transactions` applies `category`,
+`start_date` and `end_date` to the caller's whole ledger before `limit` and
+`offset`. This filter is separate from the positions filter and is not kept in
+the URL.
+
+Each section has a filter icon after its title. Changes apply immediately
+and leave the pop-up open. Clear restores the defaults. A date range applies
+once both dates are complete and in order.
+
+#### Portfolio pagination
+
+Positions and Transaction History on Portfolio each show their first 5
+entries, with Show more when there are more. Expanded, Positions shows 10
+markets a page and Transaction History 15 entries a page, each with its own
+numbered page buttons. Show less returns to the preview, and expanding again
+starts on page one. Positions are filtered and ordered in full before they
+are paged; a change to one section's filters sends only that section back to
+page one. Transaction History pages through `GET /api/transactions` (newest
+first, then by ID for the same instant), requesting the filtered total with
+`include_total=true` to show all page numbers, so every ledger entry is reachable.
+A page that fails to load says so and offers Try again.
+
+### Leaderboard and rankings
+
+The Leaderboard opens on **This week** and **All**. Its main ranking
+uses `GET /api/leaderboard/points`. The API also exposes net-worth gain
+(`GET /api/leaderboard`) and payout-based rankings (`GET /api/leaderboard/weekly`).
+The page requests the top 100 for the chosen period and topic and shows 15
+a page: the podium and ranks 4 to 15 first, then 15 list rows per page.
+Numbered buttons select a page directly, with the visible range on their
+right. Paging reuses the fetched results. Changing the period or topic
+returns to the first page. The signed-in user's row is highlighted
+on its own page and pinned above or below the rows on the others.
+
+#### Points
+
+Points measure net profit from bets using the `bet_placement`, `payout` and `refund`
+entries on resolved markets, dated by when each market resolved. Voting
+rewards, daily claims and the starting grant do not count, so refunded and
+backrolled stakes net to zero. Periods are the current day, week (from Monday)
+or month in Eastern time, or all time. Everyone holding a bet on a matching
+resolved market qualifies for the ranking, including users with zero or
+negative totals. Equal points share a rank. The API returns the top 25 entries
+by default. A topic category counts each market that carries it in full, so category
+totals can exceed overall points. `All` markets count only in the unfiltered
+ranking.
+
+#### Top climbers
+
+The **Top climbers** panel (`GET /api/leaderboard/climbers`) compares
+each user's rank on the cumulative points ranking when the current day, week or
+month began with their rank now, optionally within one topic category. Only
+users who gained places are listed, largest gain first; users with no rank at
+the start are left out, and there is no all-time view. New participants can
+shift others' ranks. Both rankings are recalculated from the ledger, with no
+stored snapshots.
+
+### Login and win streaks
+
+Win streaks count consecutive resolved markets on which a user came out ahead,
+using the same per-market net as points. A positive net is a win, a negative
+net a loss, and a zero net (such as a refund) neither extends nor ends the
+streak; voting rewards do not count and there is no minimum stake. Markets
+count in resolution order, with the market ID breaking ties. Users read their
+own current and longest streak (`GET /api/portfolio/win-streak`), and a public
+ranking (`GET /api/leaderboard/win-streaks`) lists running streaks by current
+length, with equal lengths sharing a rank. The **Hot streaks** panel on
+`/leaderboard` shows the top four entries and the signed-in user's own streak.
+
+Login streaks count consecutive Eastern-time days on which a signed-in user
+visits. Loading the account via `GET /api/auth/me` records the day and returns
+the current and longest streak. The navbar shows the current streak. The
+daily claim popup shows the current and best streak when available. A missed
+day restarts the count at 1.
+Streaks are private to the user and award no coins. If a check-in fails, the
+profile still loads and the streaks are reported as unknown.
+
+### Market filtering and sorting
+
+#### Shareable paths
+
+Markets and Leaderboard filters have shareable paths. `/markets` shows All,
+including uncategorized markets, and `/markets/<category>` shows one topic.
+The Leaderboard path gives the period, then the topic: `/leaderboard` (This
+week), `/leaderboard/month` or `/leaderboard/all`, each optionally followed by
+`/<category>`. Topic slugs are the lowercase, hyphenated category names, such
+as `greek-life`. Each filter change adds a browser history entry, and explicit
+defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
+canonical path. Top climbers follows the topic and shows This week for All
+time. Hot streaks always shows the overall ranking.
+
+#### Sort order
+
+The white sort icon after the Markets topics opens **Sort markets**, with one
+tile each for Size (coins in the pool), Date (closing time) and Yes / No. The
+first press on a tile sorts by the largest pool, the soonest closing time or
+the highest Yes %; pressing it again alternates with the smallest pool, the
+latest closing time or the highest No %. Only one tile is active. A press
+applies at once and leaves the panel open, and the sort icon takes the symbol
+of the order in effect. Clear returns to the listing order and keeps the
+topic. The order is added to the path, such as
+`/markets/sports?sort=pool-high`, and is kept when the topic changes. The
+values are `pool-high`, `pool-low`, `closing-soon`, `closing-late`, `yes` and
+`no`. Each order applies within Open Markets, Markets Pending Resolution and
+Closed Markets over every listed market; Trending Markets and Newest Markets
+keep their own order. Yes and No percentages compare exact pool shares, and
+empty pools and multichoice markets, which have neither, come last. Ties go
+to the newest market, then the lowest ID.
+
+### Market URLs
+
+Each market's page has a readable path from its title, such as
+`/markets/will-cmu-win-homecoming`. Long titles are shortened to about 45
+characters while keeping the details that tell similar markets apart, such
+as `/markets/greek-booth-win-overall-carnival-2027`. The slug is set when the
+market is created and kept when the title is edited. Repeated titles are
+numbered (`-2`, `-3`), and a title that matches another `/markets` path,
+such as "Sports", is numbered too, so `/markets/sports` stays the Sports
+filter.
+Older `/markets/<uuid>` links redirect to the slug path under the same
+visibility rules.
+
+### Notifications
+
+The notification menu shows market review, closure, reminders, settlement,
+payouts and badge awards. Opening it marks them read. A badge award opens
+Rewards, a review request opens the admin review queue at its market, other
+market notices open their market, and a notice with no market is plain
+text; each row's Delete button removes only that row. Full history and email delivery are tracked in
+[#34](https://github.com/tedgershon/Pheme/issues/34) and
+[#33](https://github.com/tedgershon/Pheme/issues/33).
+
+### Home page
+
+Home (`/`) features an open market, up to three markets pending resolution,
+leaderboard highlights and up to six other popular open markets ordered by
+pool size. **Browse all markets** opens the full listing at `/markets`.
+
+### Contact and account deletion
+
+The privacy policy (`/privacy-policy`) and terms of service
+(`/terms-of-service`) link to a public contact form at `/contact` for
+support, privacy and account-deletion requests. It needs no sign-in. The
+backend emails each request to a monitored inbox set in private server
+configuration (`POST /api/contact`, [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md#contact-form-delivery));
+the requester's address becomes the Reply-To, and the browser never sees the
+inbox's address. An account-deletion request needs no message; before
+deleting anything, the operator sends a confirmation request to the
+account's `@andrew.cmu.edu` address, which the requester approves. Requests are not stored in
+the database.
 
 See [DATA_MODEL.md](DATA_MODEL.md) for persistence details and
 [MIGRATIONS.md](MIGRATIONS.md) before provisioning a database.
-
-The betting engine checks that the market is binary before updating any balance or pool.
-
-Dispute filing and dispute voting have different eligibility rules: bettors may file concerns but cannot vote on disputes, and the market creator may file only against an outcome an admin proposed through creator follow-up and never votes. Each market keeps one dispute case and one voting lifecycle; concerns are collected as individual submissions under it ([#49](https://github.com/tedgershon/Pheme/issues/49)). Explanations are public so neutral voters can read them, submitters are visible only to admins, and Monitor Disputes (`/admin/disputes`) lists every case with its submissions (read-only; settlement stays in Resolve Markets, `/admin/resolve`).

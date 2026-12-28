@@ -1,10 +1,19 @@
 # Observability and error handling
 
+| Task | See |
+| --- | --- |
+| Trace a request across services | [Request context](#request-context) and [frontend reporting](#frontend-reporting) |
+| Add or change an API error | [Error responses](#error-responses), [user-facing messages](#user-facing-messages) and [frontend handling](#frontend) |
+| Map a stored function refusal | [Database error reasons](#database-error-reasons) |
+| Configure or verify Sentry | [Configuration](#configuration), [data handling and verification](#data-handling-and-verification) and [deployment checks](HOSTED_DEVELOPMENT.md#verify-sentry) |
+
 ## Backend
 
 [observability.py](../backend/observability.py) centralizes logging, Sentry
 initialization, request/user context, `ErrorCode` and `AppError`. Routers use
 these helpers rather than importing the Sentry SDK directly.
+
+### Request context
 
 `RequestContextMiddleware` reads or generates an `x-request-id`, returns it
 on the response and clears request/user context after the request. A
@@ -15,6 +24,8 @@ with `set_user_context`, called from an `async def` dependency because a value
 set on a worker thread does not reach the handler
 ([Blocking calls](../backend/README.md#blocking-calls)).
 Production logging uses JSON; development logs include readable context.
+
+### Error responses
 
 `AppError(status_code, code, message, original=..., extras=...)` produces:
 
@@ -34,6 +45,8 @@ In practice, events carry the database-mapped codes raised in RPC `except`
 blocks (betting, claims, resolution, disputes, admin review and resolution)
 and `INTERNAL_ERROR`. Ordinary guard and validation errors, such as
 `MARKET_NOT_FOUND` from a missing row, do not emit events.
+
+### Validation and authentication failures
 
 FastAPI request validation returns 422 with `VALIDATION_FAILED` and an
 `errors` list of `field`, `message` and `type`. Field paths include the
@@ -123,6 +136,8 @@ bug: it is reported and answered as `INTERNAL_ERROR` (500).
 | `USERNAME_TAKEN` | 409 | That username is taken. Choose another. |
 <!-- END GENERATED error table -->
 
+#### Regenerating the error table
+
 [`backend/tests/_user_messages.py`](../backend/tests/_user_messages.py) mirrors
 these messages. `test_endpoint_matrix.py` fails when an `AppError` message is
 missing from it, or when a domain code has a second message or a second status.
@@ -135,6 +150,8 @@ python tests/_error_table.py
 ```
 
 `test_error_table.py`, part of `pytest`, fails when the committed table differs.
+
+#### Displaying and testing messages
 
 The frontend shows `userMessage` as the backend wrote it and does not reword it
 for any code. Two documented adjustments apply: field errors drop Pydantic's
@@ -249,6 +266,8 @@ example `body.title`), and Pydantic messages carry a `Value error, ` prefix.
 `frontend/src/features/market-proposals/market-form.ts` (`mapFieldErrors`)
 normalizes both for the create-market form.
 
+### Frontend reporting
+
 Browser Sentry is initialized in `frontend/instrumentation-client.ts`, the
 file Next.js loads in the browser; Turbopack, the default bundler, ignores the
 older `sentry.client.config.ts` name. Server and edge runtimes use
@@ -309,6 +328,8 @@ removes `andrew_id` from `event.user`. These are key-based filters; free text
 in an exception message is not scrubbed. Use UUIDs and minimal relevant
 context.
 
+### Backend checks
+
 From `backend/`, run:
 
 ```sh
@@ -330,6 +351,8 @@ SQL/RLS correctness or deployed Sentry delivery. The
 development-only `POST /api/__sentry-test` requires admin authorization.
 With `SENTRY_ENVIRONMENT=production`, that route is absent and `/docs`,
 `/redoc` and `/openapi.json` are disabled.
+
+### Frontend checks
 
 From `frontend/`, run `pnpm test` for the API error-parser and 5xx reporting
 tests. `pnpm e2e e2e/error-toasts/` checks, against the real backend, that each

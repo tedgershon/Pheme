@@ -4,6 +4,13 @@
 **Implementation:** Not all cells are enforced yet. See the linked issues in section 8.
 Future routes are explicitly marked; HTTP codes describe the target contract.
 
+| Task | Sections |
+| --- | --- |
+| Identify the caller and relevant exceptions | [Roles](#2-roles), [role overlays](#3-context-dependent-role-overlays) and [cell vocabulary](#4-cell-vocabulary) |
+| Check access to a page or action | [Page matrix](#5-page-matrix) and [UI control matrix](#6-ui-control-matrix) |
+| Check server permissions | [API endpoint matrix](#7-api-endpoint-matrix) and [known implementation gaps](#8-known-implementation-gaps) |
+| Change a permission | [Maintenance protocol](#9-maintenance-protocol) and [required test coverage](../CONTRIBUTING.md#required-coverage) |
+
 ---
 
 ## 1. Purpose
