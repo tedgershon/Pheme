@@ -34,30 +34,39 @@
 
 Search the upstream project even from a fork. Replace `backend` with
 `frontend`, `infra` or `documentation` to change areas. An empty result
-means there is no eligible task in that area. Substitute the candidate's
+means there is no candidate in that area. Substitute the candidate's
 issue number for `<number>`.
 
 ```sh
-gh issue list --repo tedgershon/Pheme --search 'is:issue is:open label:ready label:backend no:assignee -label:blocked -label:in-progress'
-gh issue view <number> --repo tedgershon/Pheme --comments
+gh issue list --repo tedgershon/Pheme --search 'is:issue is:open label:ready label:backend no:assignee -is:blocked -label:in-progress'
 ```
 
-When capturing output, `--comments` can return only comments. Use
-`gh issue view <number> --repo tedgershon/Pheme --json state,labels,assignees,body,comments`
-to read the issue and comments together.
-
+`ready` means a maintainer approved the scope and acceptance criteria.
 Search results do not reserve work. Immediately before commenting, recheck
-the issue's state, labels, assignees, acceptance criteria, linked prerequisites
-and recent comments. Skip any issue that no longer meets the
-[eligibility rules](CONTRIBUTING.md#3-issue-lifecycle), has an open blocker
-or already has a claim.
+[eligibility](CONTRIBUTING.md#3-issue-lifecycle) with the command below.
+Skip issues that are closed, assigned, already claimed, missing `ready` or
+marked `in-progress`. Read the acceptance criteria and recent comments.
+
+### Checking prerequisites
+
+```sh
+gh issue view <number> --repo tedgershon/Pheme --json state,labels,assignees,body,comments,blockedBy
+```
+
+Inspect each entry in `blockedBy.nodes`. Skip the issue if any prerequisite
+is `OPEN` or the body or comments identify an unresolved blocker. Closed
+dependencies can remain linked. Use `gh issue view <prerequisite-url> --json state,stateReason`
+to check how they closed. If a prerequisite was closed as `NOT_PLANNED`,
+wait for maintainer confirmation that the work can proceed.
+
+### Parallel work
 
 Run tasks in parallel only when their areas and the files they touch are
 disjoint, such as a backend-only task and a frontend-only task.
 
 ## Workflow
 
-1. Comment on a ready issue to claim it. Maintainers assign the contributor
+1. Comment on an eligible issue to claim it. Maintainers assign the contributor
    and replace `ready` with `in-progress`. Typos and small docs fixes can go
    straight to a PR.
 2. Branch from the project's latest `main` using `<area>/<slug>`. Use

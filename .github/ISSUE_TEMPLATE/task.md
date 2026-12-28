@@ -14,4 +14,6 @@ about: A unit of work tracked to a PR
 
 ## Depends on
 
-<!-- link any blocking issue: "Blocked by #<n>", or delete this section -->
+<!-- List prerequisite issue numbers and any external blockers. Delete this
+     section if none apply. Maintainers verify the Blocked by relationships
+     in GitHub during triage. A reference here alone does not set one. -->

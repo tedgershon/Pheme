@@ -9,7 +9,7 @@ By submitting a contribution, you agree to license it under the
 
 ## 1. Workflow
 
-1. **Claim an issue.** Pick an unassigned [ready issue](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee+-label%3Ablocked+-label%3Ain-progress).
+1. **Claim an issue.** Browse [unassigned issues with no open dependencies](https://github.com/tedgershon/Pheme/issues?q=is%3Aissue+is%3Aopen+label%3Aready+no%3Aassignee+-is%3Ablocked+-label%3Ain-progress).
    Check [eligibility](#3-issue-lifecycle) before commenting to claim it.
    For new work, open an issue to agree on scope.
    Typos and small documentation fixes can go straight to a pull request (PR).
@@ -71,20 +71,47 @@ still pushes fixes to the PR. These commands never merge or poll CI.
 
 ## 3. Issue lifecycle
 
-Claim only open, unassigned issues labeled `ready`. Skip issues with an open
-prerequisite, an existing claim in the comments, or a `blocked` or `in-progress` label.
-
-Use area labels (`backend`, `frontend`, `infra`, `documentation`) and a status label.
-
-- **`ready`** — Maintainers accept the scope, confirm actionable acceptance
-  criteria and check that all prerequisites are complete.
-- **`blocked`** — Link the open prerequisite by issue number.
-- **`in-progress`** — On a claim, a maintainer assigns the contributor and
-  replaces `ready` with `in-progress`.
+### Filing an issue
 
 Search existing issues before proposing work. Add missing design details to
 an existing issue when it covers the work. Prefix major architecture proposals
-with `[EXTENSION]`. Keep issue references current when docs move.
+with `[EXTENSION]`. Include actionable acceptance criteria and list any
+prerequisite issues or external blockers. Keep references current when docs move.
+
+### Maintainer triage
+
+Maintainers apply area labels (`backend`, `frontend`, `infra`, `documentation`)
+and record prerequisites under **Relationships → Mark as blocked by**.
+Mentioning an issue in the body alone does not create a dependency.
+[Setting dependencies](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-issue-dependencies)
+requires at least triage access. Use `--blocked-by` with `gh issue create`
+or add a prerequisite to an existing issue with
+`gh issue edit <number> --repo tedgershon/Pheme --add-blocked-by <prerequisite>`.
+
+- **`ready` means approved.** Apply it once the scope and acceptance criteria
+  are approved, even with open prerequisites. Use GitHub dependencies in
+  place of the `blocked` label.
+- **GitHub tracks open prerequisites.** The contributor search excludes
+  issues with any open prerequisite. Closing the last one clears that
+  exclusion. Reopening one restores it.
+- **Exceptions need review.** If a prerequisite closes as **not planned**,
+  confirm in a comment whether work can proceed. Withhold or remove `ready`
+  while that decision is pending or an external blocker has no tracking
+  issue. Record what is missing and restore `ready` once resolved.
+
+### Claiming and completing work
+
+Claim only open, unassigned issues labeled `ready`. Skip issues marked
+`in-progress` or waiting on a prerequisite. Check the issue and recent
+comments for unresolved blockers or an active claim before commenting to claim it.
+
+On a claim, a maintainer assigns the contributor and replaces `ready` with
+`in-progress`. If work is abandoned, the maintainer releases the claim in a comment,
+clears the assignment and `in-progress`, and restores `ready` if the task
+still meets the triage criteria.
+
+Include `Closes #<number>` in the PR that completes the issue so merging
+into `main` closes it and updates dependent searches.
 
 ## 4. Rules (enforced in review)
 
