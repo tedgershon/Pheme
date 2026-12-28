@@ -45,15 +45,19 @@ PR command when the PR identifies it unambiguously.
 | Task | Claude Code | Codex CLI or IDE |
 | --- | --- | --- |
 | [Implement an assigned issue](.agents/skills/implement/SKILL.md) and stop after opening one PR | `/implement 301` | `$implement 301` |
-| [Review the full PR](.agents/skills/review-pr/SKILL.md) privately | `/review-pr 302 301` | `$review-pr 302 301` |
+| [Review the full PR](.agents/skills/review-pr/SKILL.md) | `/review-pr 302` | `$review-pr 302` |
 | [Evaluate findings and push corrections](.agents/skills/revise/SKILL.md) to that PR | `/revise 302` | `$revise 302` |
 | [Recheck corrections](.agents/skills/re-review/SKILL.md) since the previous review | `/re-review 302` | `$re-review 302` |
 
-For revision, supply the complete review. For re-review, supply both
-the review (with its full head SHA) and the correction report.
-Paste them after the command, refer to them in the session or give paths
-to private local files. Keep reports out of commits. Neither client needs
-to post them to GitHub. These commands never merge or poll CI.
+The last three commands exchange [ordinary PR comments](.agents/skills/review-pr/references/handoffs.md).
+Each retrieves the relevant reports and commit IDs. If the clients use
+different GitHub accounts, identify the other authorized login explicitly.
+Repeat `revise` and `re-review` as needed. A recommendation applies only
+to the reviewed commit. The maintainer authorizes merges.
+
+For a chat-only report append `--private` to any PR command and supply any
+private prior reports in the session or as local files. Private revision
+still pushes fixes to the PR. These commands never merge or poll CI.
 
 ## 2. Branch naming
 

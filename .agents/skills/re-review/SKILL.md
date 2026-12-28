@@ -5,9 +5,12 @@ description: Recheck a Pheme PR after an independent review. Verify previous fin
 
 # Recheck the corrections
 
-Input is `re-review <PR> [issue]` in `tedgershon/Pheme`. Infer an omitted
-issue when unambiguous. Use the previous review and correction report from
-context, inline or local files. Ask for missing or conflicting inputs.
+Input is `re-review <PR> [issue] [--private]`. Read and follow the
+[PR handoffs](../review-pr/references/handoffs.md). Retrieve the latest
+review and its matching revision. If no prior review exists, suggest
+`review-pr`. If nothing changed, return the existing verdict and link.
+If commits changed without a reply, note the missing response and inspect
+them anyway. Any later commit makes an earlier approval stale.
 
 Read and apply the [review standards](../review-pr/references/review-standards.md).
 Derive the starting SHA from the prior review. Compare the two commit trees
@@ -26,4 +29,5 @@ Classify new blockers as INTRODUCED BY CORRECTION or PREVIOUSLY PRESENT.
 Explain why previously missed PR defects surfaced now. Limit new optional
 suggestions to worthwhile improvements affected by the corrections.
 
-Return the full review privately. Do not post to GitHub.
+Publish the next review using the handoff rules. With `--private`, return
+it only in chat.

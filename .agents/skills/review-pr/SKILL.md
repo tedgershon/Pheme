@@ -5,9 +5,8 @@ description: Independently review the entire Pheme pull request against main and
 
 # Review the entire pull request
 
-Input is `review-pr <PR> [issue]` in `tedgershon/Pheme`. The first number is
-the PR. Infer an omitted issue from the PR when unambiguous. Ask for any
-missing or conflicting inputs.
+Input is `review-pr <PR> [issue] [--private]`. Read and follow the
+[PR handoffs](references/handoffs.md). Start at round 1 for a new PR.
 
 Read and apply the [review standards](references/review-standards.md).
 Inspect the complete diff from the merge base of project main and the
@@ -16,4 +15,5 @@ incorrect assumptions, incomplete work, regressions and complexity with
 concrete consequences. Challenge the implementation and its verification
 claims across all affected paths.
 
-Return the full review privately. Do not post to GitHub.
+Publish the review using the handoff rules. With `--private`, return it
+only in chat.

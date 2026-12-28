@@ -1,6 +1,6 @@
 ---
 name: revise
-description: Evaluate a supplied independent review of a Pheme PR, correct valid blockers on its existing branch and return a private report for re-review.
+description: Retrieve the latest independent review of a Pheme PR, correct valid blockers on its existing branch and report dispositions for re-review.
 ---
 
 Read `${CLAUDE_SKILL_DIR}/../../../.agents/skills/revise/SKILL.md` in full and
