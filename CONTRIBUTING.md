@@ -47,10 +47,10 @@ PR command when the PR identifies it unambiguously.
 | [Implement an assigned issue](.agents/skills/implement/SKILL.md) and stop after opening one PR | `/implement 301` | `$implement 301` |
 | [Review the full PR](.agents/skills/review-pr/SKILL.md) privately | `/review-pr 302 301` | `$review-pr 302 301` |
 | [Evaluate findings and push corrections](.agents/skills/revise/SKILL.md) to that PR | `/revise 302` | `$revise 302` |
-| Recheck corrections since the previous review | `/review-pr 302 --since <SHA>` | `$review-pr 302 --since <SHA>` |
+| [Recheck corrections](.agents/skills/re-review/SKILL.md) since the previous review | `/re-review 302` | `$re-review 302` |
 
-For revision, supply the complete review. For re-review, use the full head
-SHA from that review and supply both the review and correction report.
+For revision, supply the complete review. For re-review, supply both
+the review (with its full head SHA) and the correction report.
 Paste them after the command, refer to them in the session or give paths
 to private local files. Keep reports out of commits. Neither client needs
 to post them to GitHub. These commands never merge or poll CI.

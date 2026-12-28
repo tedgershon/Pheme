@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Independently review a Pheme PR and return a private merge recommendation. Use --since with the previously reviewed SHA for a targeted re-review.
+description: Independently review the entire Pheme pull request against main and assess merge readiness. For a follow-up on prior findings use re-review.
 ---
 
 Read `${CLAUDE_SKILL_DIR}/../../../.agents/skills/review-pr/SKILL.md` in full and
