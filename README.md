@@ -7,30 +7,24 @@ sold or cashed out.
 
 The application uses Next.js, FastAPI and Supabase (PostgreSQL, Auth and
 Storage). Client data uses TanStack Query with mutation invalidation and
-limited polling. Redis and WebSockets are a proposed
-[extension](https://github.com/tedgershon/Pheme/issues/30).
-
-## Repository layout
-
-| Path | Purpose |
-| --- | --- |
-| [backend/](backend/README.md) | FastAPI endpoints, validation and lifecycle coordination |
-| [frontend/](frontend/README.md) | Next.js pages, components, authentication and query cache |
-| [docs/](docs/README.md) | Product behavior, authorization, data model and operations |
-| `supabase/migrations/` | Canonical, versioned SQL schema and transactional functions |
-| `scripts/` | Development and maintenance helpers |
+limited polling.
 
 ## Local development
 
-Start with [local development and verification](docs/LOCAL_DEVELOPMENT.md).
-It picks the right check for a change, sets up a fresh clone and says how to
-stop what you start. Unit tests, lint, type checks and builds need no Docker,
-and nothing local needs a hosted Supabase project. For local app servers
-connected to hosted Pheme, use
-[the hosted development guide](docs/HOSTED_DEVELOPMENT.md).
+Install the [prerequisites](docs/LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone),
+then run these commands from the repository root to set up the checkout and
+see which tasks are ready.
 
-Use [MIGRATIONS.md](docs/MIGRATIONS.md) for database bootstrap and upgrades.
-Never reset an existing deployment to install these migrations.
+```sh
+npm run setup
+npm run doctor
+```
+
+[Choose a check](docs/LOCAL_DEVELOPMENT.md#choose-a-check) or
+[run the app locally](docs/LOCAL_DEVELOPMENT.md#manual-development).
+Unit tests, lint, type checks and builds work without Docker. Local development
+needs no hosted account. To connect local servers to the hosted Supabase
+project, follow the [hosted development guide](docs/HOSTED_DEVELOPMENT.md).
 
 ## Agent-driven development
 
@@ -50,9 +44,14 @@ examples and review conventions.
 
 ## Development references
 
-- [Documentation index](docs/README.md)
-- [Contribution workflow and checks](CONTRIBUTING.md)
-- [GitHub Issues](https://github.com/tedgershon/Pheme/issues) for planned work and acceptance criteria
+- [Contributing](CONTRIBUTING.md) — workflow, conventions and checks
+- [Backend](backend/README.md) — API development and testing
+- [Frontend](frontend/README.md) — application development and testing
+- [Documentation](docs/README.md) — product behavior, architecture and operations
+- [Database migrations](docs/MIGRATIONS.md) — bootstrap and upgrades using
+  the canonical schema and transactional functions in `supabase/migrations/`.
+  Never reset an existing deployment to install migrations.
+- [GitHub Issues](https://github.com/tedgershon/Pheme/issues) — planned work and acceptance criteria
 
 ## License
 
