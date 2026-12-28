@@ -686,5 +686,23 @@ class RepositoryMap(unittest.TestCase):
                 self.assertLessEqual(expected, set(touched))
 
 
+class ClaudeCodeDiscovery(unittest.TestCase):
+    def test_each_shared_skill_has_a_regular_claude_code_entry_point(self):
+        listing = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--stage", ".claude/skills"],
+                                 check=True, capture_output=True, text=True).stdout
+        modes = {path: entry.split()[0] for entry, path in
+                 (line.split("\t") for line in listing.splitlines())}
+        shared = sorted((ROOT / ".agents/skills").glob("*/SKILL.md"))
+        # Without symlink support, Git checks out a mode 120000 entry as a text file.
+        self.assertEqual(modes, {f".claude/skills/{s.parent.name}/SKILL.md": "100644" for s in shared})
+        for skill in shared:
+            with self.subTest(skill=skill.parent.name):
+                entry = ROOT / ".claude/skills" / skill.parent.name / "SKILL.md"
+                _, frontmatter, body = entry.read_text(encoding="utf-8").split("---\n", 2)
+                self.assertEqual(frontmatter, skill.read_text(encoding="utf-8").split("---\n", 2)[1])
+                target = body.split("`")[1].replace("${CLAUDE_SKILL_DIR}", str(entry.parent))
+                self.assertEqual(Path(target).resolve(), skill.resolve())
+
+
 if __name__ == "__main__":
     unittest.main()
