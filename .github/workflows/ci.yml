@@ -27,12 +27,13 @@ jobs:
     name: Database (fresh bootstrap)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           # The migration check compares the PR head with its merge base.
           fetch-depth: 0
       # Git only, so both run before anything is installed or started.
-      - name: Test the migration immutability check
+      - name: Test migration change detection
         run: python3 scripts/db/test_check_migrations_immutable.py
       - name: Check that merged migrations are unchanged
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
@@ -40,34 +41,37 @@ jobs:
           # The PR's own head, not the merge commit GitHub checks out.
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/db/check_migrations_immutable.py --base origin/main --head "$HEAD_SHA"
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: npm ci
-      - name: Check the migration harness safeguards
+      - name: Install Supabase CLI
+        run: npm ci
+      - name: Test SQL harness safeguards
         run: python scripts/db/test_sql_harness.py
-      - name: Test stack ownership claims
+      - name: Test Docker project ownership
         run: python scripts/db/test_stack_lock.py
-      - name: Check the verification stack's ownership rules
+      - name: Test verification stack ownership
         run: python scripts/db/test_verify_stack.py
-      - name: Check the root npm commands
+      - name: Test root npm commands
         run: python scripts/test_commands.py
-      - name: Check the read-only diagnostics
+      - name: Test doctor and Docker diagnostics
         run: python scripts/test_diagnostics.py
       # The harness's ports (config.toml's plus 10,000) lie in Linux's ephemeral
       # range (32768-60999), so an outbound connection, such as one of the
       # parallel image pulls, can hold one just before its container binds it.
-      - name: Reserve the disposable Supabase ports
+      - name: Reserve Supabase test ports
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       # npm run test:db runs the harness with the root .venv interpreter. The
       # harness needs only the standard library, so the environment stays empty.
-      - name: Create the root Python environment
+      - name: Create Python virtual environment
         run: python -m venv .venv
-      - name: Test migrations in disposable Supabase
+      - name: Run migrations and SQL tests in Supabase
         run: npm run test:db
       - name: Stop disposable Supabase
         if: always()
@@ -83,9 +87,11 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
@@ -93,17 +99,17 @@ jobs:
             backend/requirements.txt
             backend/requirements-dev.txt
 
-      - name: Install dependencies
+      - name: Install backend dependencies
         run: |
           pip install -r requirements-dev.txt
 
-      - name: Lint
+      - name: Lint Python with Ruff
         run: ruff check .
 
-      - name: Test
+      - name: Run backend tests with pytest
         run: pytest --junitxml=pytest-report.xml
 
-      - name: Upload test report
+      - name: Upload pytest report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -112,56 +118,63 @@ jobs:
           if-no-files-found: ignore
 
   dev-scripts:
-    name: Dev start/stop scripts
+    name: Dev server scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - name: Check ownership and unwind behavior
+      - name: Test server ownership and startup failure cleanup
         run: bash scripts/test-dev-scripts.sh
 
   env-scripts:
-    name: Environment switch scripts
+    name: Environment config
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Check target switching and contact delivery settings
+      - name: Test database switching and email config
         run: python scripts/test_configure_env.py
 
   settlement-model:
-    name: Settlement model
+    name: Verify settlement model
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       # The database job replays the trace this job checks.
-      - name: Test the model checker
+      - name: Test the settlement model checker
         run: python scripts/formal/test_check_settlement.py
-      - name: Check settlement properties, broken variants and the replay trace
+      - name: Verify settlement properties and replay trace
         run: python scripts/formal/check_settlement.py
 
   verification-skills:
-    name: Verification skills
+    name: Verification skill integrity
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           # Sync records name main commits, and changes compares with the merge base.
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Test the upkeep checks
+      - name: Test skill upkeep checks
         run: python scripts/test_skill_upkeep.py
-      - name: Check that the skills still describe the code
+      - name: Validate skill references against source code
         run: python scripts/skill_upkeep.py check --base origin/main
-      - name: List the features and properties this change affects
+      - name: Report affected features and settlement properties
         if: github.event_name == 'pull_request'
         env:
           BASE: origin/${{ github.base_ref }}
@@ -178,7 +191,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   schemathesis:
-    name: Schemathesis (soft gate)
+    name: API contract (Schemathesis, optional)
     needs: backend
     if: ${{ vars.SCHEMATHESIS == '1' || inputs.schemathesis }}
     continue-on-error: true
@@ -191,9 +204,11 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
@@ -201,17 +216,17 @@ jobs:
             backend/requirements.txt
             backend/requirements-dev.txt
 
-      - name: Install dependencies
+      - name: Install backend dependencies
         run: pip install -r requirements-dev.txt
 
       - name: Check the OpenAPI contract and anonymous access
         run: pytest tests/test_schemathesis.py -v --junitxml=schemathesis-report.xml
 
-      - name: Report soft-gate failures
+      - name: Report optional Schemathesis failures
         if: failure()
         run: echo '::warning::Schemathesis soft gate failed. See the job log and test report.'
 
-      - name: Upload test report
+      - name: Upload Schemathesis report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -226,41 +241,44 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 9
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "pnpm"
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
+      - name: Check formatting and lint with Biome
         run: pnpm lint
 
-      - name: Check server-only markers
+      - name: Check server-only import markers
         run: pnpm check:server-only
 
-      - name: Type check
+      - name: Check TypeScript types
         run: pnpm exec tsc --noEmit
 
-      - name: Unit tests
+      - name: Run unit tests with Vitest
         run: pnpm test
 
-      - name: Build
+      - name: Build Next.js for production
         run: pnpm build
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
           NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-build-placeholder
 
-      - name: Check the server-only build boundary
+      - name: Verify Next.js rejects server-only imports in client code
         run: pnpm check:server-boundary
 
   e2e:
@@ -274,19 +292,23 @@ jobs:
       # in e2e/hygiene/ fail instead of skipping if a dev server answers.
       E2E_REQUIRE_PRODUCTION: "1"
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 9
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "pnpm"
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
@@ -296,7 +318,7 @@ jobs:
         run: npm ci
 
       # The same reservation as in the database job, for config.toml's own ports.
-      - name: Reserve the disposable Supabase ports
+      - name: Reserve Supabase test ports
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=45320-45329
 
       - name: Start disposable Supabase
@@ -304,7 +326,7 @@ jobs:
 
       # The backend started below reads backend/.env, so ask for the test
       # mailbox the contact-form tests expect.
-      - name: Point both applications at the disposable stack
+      - name: Configure local Supabase and test email
         run: python scripts/configure_local_env.py --mail mailpit
 
       - name: Install backend dependencies
@@ -333,41 +355,41 @@ jobs:
 
       # Real Chromium and Docker stack claims against disposable loopback
       # services, on their own project names; the Supabase stack is not used.
-      - name: Browser stack-claim tests
+      - name: Test browser stack ownership during pending writes
         working-directory: frontend
         env:
           PHEME_TEST_BROWSER_OWNERSHIP: "1"
         run: pnpm exec vitest run src/__tests__/stack-lock.browser.test.ts
 
-      - name: Build frontend
+      - name: Build Next.js for production
         working-directory: frontend
         run: pnpm build
 
-      - name: Start backend
+      - name: Start FastAPI server
         working-directory: backend
         run: nohup python -m uvicorn main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/backend.log" 2>&1 &
 
-      - name: Start frontend
+      - name: Start Next.js server
         working-directory: frontend
         run: nohup pnpm start --hostname localhost --port 3000 > "$RUNNER_TEMP/frontend.log" 2>&1 &
 
-      - name: Wait for servers
+      - name: Wait for backend and frontend readiness
         run: |
           for url in http://127.0.0.1:8000/ http://localhost:3000/; do
             timeout 120 bash -c "until curl -fsS -o /dev/null $url; do sleep 2; done"
           done
 
-      - name: Browser tests
+      - name: Run Playwright tests
         working-directory: frontend
         run: pnpm e2e
 
-      - name: Collect server logs
+      - name: Collect server logs on failure
         if: failure()
         run: |
           mkdir -p frontend/playwright-report
           cp "$RUNNER_TEMP"/backend.log "$RUNNER_TEMP"/frontend.log frontend/playwright-report/ || true
 
-      - name: Upload Playwright report
+      - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -276,17 +276,17 @@ the two match.
 [ci.yml](.github/workflows/ci.yml) runs on PRs targeting `main` or `backend/**`,
 pushes to `main` and manual dispatches.
 
-| Job | Checks |
-| --- | --- |
-| Backend (`backend`) | Ruff, pytest, API authorization and the generated error table |
-| Frontend (`frontend`) | Biome, server-only markers, TypeScript, Vitest, Next.js build and server-only build boundary |
-| Database (`database`) | Migration safeguards, stack ownership, root commands, diagnostics, fresh Supabase bootstrap and settlement replay in PostgreSQL |
-| Browser (`e2e`) | Browser stack claims, then Playwright in `frontend/e2e/` against the backend, a production frontend build and disposable Supabase |
-| Dev start/stop scripts (`dev-scripts`) | Startup, shutdown and cleanup |
-| Environment switch scripts (`env-scripts`) | Target switching and contact delivery settings |
-| Settlement model (`settlement-model`) | Checker tests, settlement properties, broken variants and replay trace |
-| Verification skills (`verification-skills`) | Upkeep tests and reference checks. The PR job summary lists affected files and properties. |
-| [Schemathesis](backend/README.md#run-schemathesis-locally) (`schemathesis`) | Optional OpenAPI and anonymous access checks after the backend job |
+| Job | Job ID | Checks |
+| --- | --- | --- |
+| Backend (Python) | `backend` | Ruff, pytest, API authorization and the generated error table |
+| Frontend (Next.js) | `frontend` | Biome, server-only markers, TypeScript, Vitest, Next.js build and server-only build boundary |
+| Database (fresh bootstrap) | `database` | Migration safeguards, stack ownership, root commands, diagnostics, fresh Supabase bootstrap and settlement replay in PostgreSQL |
+| Browser (Playwright) | `e2e` | Browser stack claims, then Playwright in `frontend/e2e/` against the backend, a production frontend build and disposable Supabase |
+| Dev server scripts | `dev-scripts` | Startup, shutdown and cleanup |
+| Environment config | `env-scripts` | Target switching and contact delivery settings |
+| Verify settlement model | `settlement-model` | Checker tests, settlement properties, broken variants and replay trace |
+| Verification skill integrity | `verification-skills` | Upkeep tests and reference checks. The PR job summary lists affected files and properties. |
+| API contract (Schemathesis, optional) | `schemathesis` | [OpenAPI and anonymous access checks](backend/README.md#run-schemathesis-locally) after the backend job |
 
 ### Required coverage
 
