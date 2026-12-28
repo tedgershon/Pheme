@@ -12,6 +12,11 @@
   picks the smallest convincing check and drives the real app on a disposable
   local stack. Its [feature map](.agents/skills/verify-pheme/features/README.md)
   names each area's source, fixtures and checks.
+- **Reporting verification gaps:** Before calling a check blocked, try it
+  or confirm the blocker with a diagnostic. From the repository root,
+  `npm run doctor` lists missing prerequisites by task. For backend checks,
+  use this checkout's root `.venv`. Explain deliberate skips. If the cause
+  is unknown, say so. Run the remaining applicable checks.
 - **Settlement changes:** the [verify-settlement skill](.agents/skills/verify-settlement/SKILL.md)
   model-checks that a binary market settles once under retries and competing
   requests, and replays one such settlement in PostgreSQL.

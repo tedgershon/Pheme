@@ -23,7 +23,9 @@
 <!-- One bullet per check: the command, then the result with counts, e.g.
      "`pytest -q` from `backend/`: 261 passed". Include the disposable database
      harness when SQL changed, `git diff --check` and GitHub CI status. Say
-     explicitly what was NOT verified (manual, browser, hosted). When
+     what remains unverified (manual, browser, hosted) and why. For each
+     blocked check, give the command or diagnostic, the observed blocker
+     without secrets, and how to retry. When
      `python scripts/skill_upkeep.py changes --base origin/main` lists a skill
      file or property, give its upkeep status from that skill's UPKEEP.md. -->
 
