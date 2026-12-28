@@ -228,9 +228,12 @@ It needs only Python and takes about a minute. The
 [verify-settlement skill](.agents/skills/verify-settlement/SKILL.md) lists the
 covered code and how to read a failure.
 
-Edit verification skills in `.agents/skills/`. Claude Code discovers them
-through relative symlinks in `.claude/skills/`. On Windows, enable Developer
-Mode before cloning with `git clone -c core.symlinks=true` to use those links.
+Edit verification skills in `.agents/skills/`, where Codex discovers them.
+Claude Code looks only in `.claude/skills/`, so each skill has a small
+`SKILL.md` there that points to the shared one. Use regular files, not symlinks,
+which Windows checkouts often turn into text files. When you add a skill or
+change its `name` or `description`, copy the frontmatter to its `.claude/skills/`
+file; `python scripts/test_skill_upkeep.py` fails if the two differ.
 
 Before opening a PR, run `python scripts/skill_upkeep.py check` and
 `python scripts/skill_upkeep.py changes --base origin/main` from the
