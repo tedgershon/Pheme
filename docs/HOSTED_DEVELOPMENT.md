@@ -5,14 +5,19 @@ the option to prepare that same project for production later. Local Docker
 Supabase remains the disposable migration/test target. No database,
 accounts, OAuth credentials or balances from the earlier prototype are reused.
 
-The hosted project's name is a label, not an environment boundary. Before it
-serves real users, remove controlled test data through a reviewed procedure and
-configure production URLs, backups and release checks. After launch, run
-destructive tests only locally or in a separate non-production environment.
-A separate hosted staging project is optional; previews must not run test writes
-against the live production database.
+| Task | Start here |
+| --- | --- |
+| Prepare a hosted project | [Connect and migrate](#connect-and-migrate), then [configure Google and application URLs](#configure-google-and-application-urls) |
+| Use an existing hosted project locally | [Configure and run the local applications](#configure-and-run-the-local-applications) |
+| Deploy frontend and backend | [Deploy to Vercel](#deploy-to-vercel) and [configure contact delivery](#contact-form-delivery) |
+| Prepare for launch | [Production readiness](#production-readiness), [operator verification](#operator-account-and-verification) and [Sentry checks](#verify-sentry) |
 
-## Connect and migrate
+The project name alone does not isolate environments. Never reset a hosted
+database or run test writes from previews against the live production database.
+
+## Hosted development
+
+### Connect and migrate
 
 [Set up the checkout](LOCAL_DEVELOPMENT.md#set-up-a-fresh-clone), which
 installs the pinned CLI. From the repository root:
@@ -42,7 +47,7 @@ commands were used for the initial hosted bootstrap on 2026-11-15. Never apply
 the fresh baseline to an existing application schema. Do not use a hosted
 reset to apply an upgrade.
 
-### Projects created before the baseline
+#### Projects created before the baseline
 
 If the linked project lists versions from the retired chain
 (`20261114000000` through `20261128000000`), the repository provides no
@@ -51,7 +56,7 @@ migration history. To set up the current schema, link a fresh, empty project
 and follow [Connect and migrate](#connect-and-migrate). Configure OAuth and
 bootstrap the operator account for the new project using the sections below.
 
-## Configure Google and application URLs
+### Configure Google and application URLs
 
 Use an independent Google OAuth **Web application** client for Pheme. Select
 the External audience and add intended test users while in Testing mode.
@@ -74,30 +79,9 @@ root `.env` configure Docker and do not automatically configure hosted Auth.
 Do not push the complete local config into the hosted project. Store Google
 secrets in Supabase's provider settings, never in frontend environment variables.
 
-Verified/published Google branding is a later public-launch task in
-[issue #44](https://github.com/tedgershon/Pheme/issues/44). Until then, Google may
-display the Supabase authentication domain on the consent screen.
+For public launch, see [Production branding and consent](#production-branding-and-consent).
 
-### Production branding and consent
-
-Use `https://pheme-us.vercel.app` as the homepage, `/privacy-policy` for
-the privacy policy and `/terms-of-service` for the terms on that same origin.
-If Search Console supplies an HTML verification tag for the homepage
-URL-prefix property, set `GOOGLE_SITE_VERIFICATION` in the frontend Vercel
-Production environment to
-its `content` value. Redeploy and verify ownership with a Google account
-that owns or edits the OAuth project. Keep the tag configured for rechecks.
-
-In the Google web client, confirm the production JavaScript origin and the
-exact Supabase callback `https://frwdnjkeubdueibzmjjv.supabase.co/auth/v1/callback`.
-Supabase then returns the browser to `https://pheme-us.vercel.app/sign-in/callback`.
-After Google approves the branding, publish it. From the production sign-in
-page, choose **Continue with Google** and check that Google's **Choose an
-account** screen identifies **Pheme** in its “to continue to” line. Complete
-sign-in with an eligible account and check the return path and role. Record
-the chooser wording in [#44](https://github.com/tedgershon/Pheme/issues/44).
-
-## Configure and run the local applications
+### Configure and run the local applications
 
 With the CLI logged in and linked to the intended project:
 
@@ -128,6 +112,8 @@ The frontend and backend are separate Vercel projects importing the same
 repository. Before launch both use this hosted Pheme project; after it becomes
 production, Preview must point at a non-production project instead.
 
+### Project settings and credentials
+
 | Project | Root Directory | Environment variables (Production and Preview) |
 | --- | --- | --- |
 | Backend | `backend` | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `CORS_ORIGINS`, `CORS_ORIGIN_REGEX`, and the `CONTACT_*` delivery settings ([below](#contact-form-delivery)) |
@@ -138,6 +124,9 @@ production, Preview must point at a non-production project instead.
 - Add variables by hand rather than through the Supabase marketplace
   integration, which copies the service-role key and database URLs into every
   project it links.
+
+### Sentry environments and releases
+
 - Use a non-production `SENTRY_ENVIRONMENT` such as `staging` until launch,
   and the same value for the frontend's `NEXT_PUBLIC_SENTRY_ENVIRONMENT` and
   `SENTRY_ENVIRONMENT`. Never use `development` on a deployment: it mounts
@@ -152,10 +141,14 @@ production, Preview must point at a non-production project instead.
   frontend's Sentry build plugin both use Vercel's `VERCEL_GIT_COMMIT_SHA`.
   This requires the project setting that exposes system environment variables
   (on by default).
+
+### API URLs, CORS and redirects
+
 - `NEXT_PUBLIC_*` values are fixed at build time; redeploy after changing them.
-- Point `NEXT_PUBLIC_API_URL` at the backend's production domain. Vercel's
-  default Deployment Protection covers preview URLs, so a protected backend
-  preview would answer browser requests with a login page.
+- In Production, point `NEXT_PUBLIC_API_URL` at the backend's production
+  domain. For Preview, use a backend connected to a non-production database.
+  A backend preview behind Deployment Protection answers browser requests
+  with a login page.
 - Set backend `CORS_ORIGINS` to a JSON array containing the frontend's
   production domain (and `http://localhost:3000` if local servers share the
   backend). Set `CORS_ORIGIN_REGEX` to
@@ -168,10 +161,13 @@ production, Preview must point at a non-production project instead.
   `https://*-<team-slug>.vercel.app/**`. The Google client is unchanged because
   its redirect URI is the Supabase callback.
 
-Check `GET /` on the backend returns `{"status": "ok", ...}`. On the deployed
-frontend, confirm Google sign-in returns to the Vercel site and survives a
-reload, markets load without CORS errors in the browser console, and avatar
-upload and removal work. Repeat sign-in once on a preview deployment.
+### Deployment checks
+
+- Confirm the backend returns `{"status": "ok", ...}` for `GET /`.
+- Sign in with Google on the deployed frontend. Confirm the redirect returns
+  to the Vercel site and the session survives reload. Repeat on a preview.
+- Load markets and check the browser console for CORS errors.
+- Upload and remove an avatar on a test account.
 
 ### Contact form delivery
 
@@ -195,6 +191,8 @@ redeploying the backend; no code changes. With any value missing, every
 submission returns `503 CONTACT_DELIVERY_FAILED` and the form asks the visitor
 to try again later.
 
+#### Handling replies and deletion requests
+
 Each notification has the request type in its subject (`Pheme support
 request`, `Pheme privacy request` or `Pheme account deletion request`) and the
 requester's typed address as Reply-To. The requester receives no email from
@@ -206,6 +204,8 @@ an account-deletion request, send a confirmation request to the account's
 `@andrew.cmu.edu` address and delete nothing until it is approved, as the form
 tells the requester. A deletion request may arrive without a message.
 
+#### Verifying contact delivery
+
 To verify a deployment, sign out and submit one request of each type at
 `/contact` with a test reply address. Each shows the confirmation and arrives
 in the inbox with the expected subject and Reply-To. To check the failure
@@ -214,45 +214,46 @@ deployment: the form shows "We couldn't send your request. Try again in a few
 minutes." and neither the page nor the network response names the inbox.
 Keep personal addresses out of screenshots, issue comments and test evidence.
 
-### Verify Sentry
+## Production readiness
 
-Run this after changing Sentry settings or the error-reporting code. It uses
-real failures and needs no fault-injection route. Record each event link.
+Before the hosted project serves real users, remove controlled test data
+through a reviewed procedure. Configure production URLs, backups and release
+checks. After launch, run destructive tests only locally or in a separate
+non-production environment. A separate hosted staging project is optional.
+Keep Preview on a non-production database.
 
-1. **Tagged handled error.** While the daily claim is available, open
-   `/portfolio` in two tabs and claim in both. The second shows "Already
-   claimed today." Its backend event has `error_code` `CLAIM_ALREADY_TODAY`,
-   `user.id` equal to your profile UUID, `extra.request_id`, the staging
-   environment and the deployed commit as its release.
-2. **Unhandled error and correlation.** Open
-   `/markets/not-a-uuid`. A malformed ID fails Postgres UUID parsing in
-   `GET /api/markets/{id}` and returns a real 500. In the browser's network
-   panel, note the response's `x-request-id`. Expect a backend event tagged
-   `INTERNAL_ERROR` with that `extra.request_id`, and a browser `ApiError`
-   event in the frontend project tagged with the same `request_id` and
-   `http_status` `500`. The server prefetch for the same page may add a
-   server-side frontend event with its own request ID. If malformed IDs later
-   return 404, use another real unhandled failure for this step.
-3. **Readable stack and source maps.** The browser event's stack shows
-   original source such as `src/lib/api.ts`, not minified chunks. The release
-   under Settings → Source Maps lists an uploaded artifact bundle.
-4. **Privacy.** In both events, the `authorization` and `cookie` headers show
-   `[Filtered]`; frames have no local variables; no `andrew_id`, email,
-   display name or token value appears in tags, extras, request data or
-   breadcrumbs. The user context contains only the UUID.
-5. **Alerts.** Alert rules that notify people filter on
-   `environment:production`, so staging and preview events do not page anyone.
-6. **Disabled locally.** With `SENTRY_DSN` unset, the backend logs
-   `Sentry DSN not set; skipping Sentry init` and requests behave normally.
+Verified/published Google branding is a later public-launch task in
+[issue #44](https://github.com/tedgershon/Pheme/issues/44). Until then, Google may
+display the Supabase authentication domain on the consent screen.
 
-## Operator account and verification
+### Production branding and consent
+
+Use `https://pheme-us.vercel.app` as the homepage, `/privacy-policy` for
+the privacy policy and `/terms-of-service` for the terms on that same origin.
+If Search Console supplies an HTML verification tag for the homepage
+URL-prefix property, set `GOOGLE_SITE_VERIFICATION` in the frontend Vercel
+Production environment to
+its `content` value. Redeploy and verify ownership with a Google account
+that owns or edits the OAuth project. Keep the tag configured for rechecks.
+
+In the Google web client, confirm the production JavaScript origin and the
+exact Supabase callback `https://frwdnjkeubdueibzmjjv.supabase.co/auth/v1/callback`.
+Supabase then returns the browser to `https://pheme-us.vercel.app/sign-in/callback`.
+After Google approves the branding, publish it. From the production sign-in
+page, choose **Continue with Google** and check that Google's **Choose an
+account** screen identifies **Pheme** in its “to continue to” line. Complete
+sign-in with an eligible account and check the return path and role. Record
+the chooser wording in [#44](https://github.com/tedgershon/Pheme/issues/44).
+
+### Operator account and verification
 
 Ordinary signup still requires an Andrew email. Before an external operator
 account signs in, use `scripts/db/allow_signup_email.sql` against the **hosted**
 database. After real Google sign-in confirms the intended identity, use
 `scripts/db/bootstrap_super_admin.sql` against the same database with its UUID.
-The scripts' `psql` invocations are documented in [MIGRATIONS.md](MIGRATIONS.md).
-The Docker commands in the local guide affect only the Docker database.
+See [initial super-admin setup](MIGRATIONS.md#initial-super-admin) for the
+`psql` command. The Docker commands in the local guide affect only the
+Docker database.
 
 The hosted operator run used the Supabase Management API to execute the same
 bootstrap SQL transaction, substituting the verified UUID for the psql input and
@@ -264,3 +265,35 @@ Record real sign-in/callback success, confirmed profiles, one 1,000-coin initial
 grant per new user, ordinary/admin role separation, and successful admin/user
 management access. Read-only database checks corroborate browser results but
 do not replace them. Detailed operator evidence belongs in the setup issue.
+
+### Verify Sentry
+
+Run this after changing Sentry settings or the error-reporting code. It uses
+real failures and needs no fault-injection route. Record each event link.
+
+1. **Tagged handled error.** While the daily claim is available, open
+   `/portfolio` in two tabs and claim in both. The second shows "Already
+   claimed today." Its backend event has `error_code` `CLAIM_ALREADY_TODAY`,
+   `user.id` equal to your profile UUID, `extra.request_id`, the staging
+   environment and the deployed commit as its release.
+2. **Unhandled error and correlation.** Use a real unhandled API failure on
+   a non-production deployment. `GET /api/markets/{id}` treats a value like
+   `not-a-uuid` in `/markets/not-a-uuid` as a slug. A missing slug returns
+   404. For a 500 response, note its
+   `x-request-id` in the browser's network panel. Expect a backend event
+   tagged `INTERNAL_ERROR` with that `extra.request_id` and a browser
+   `ApiError` event in the frontend project tagged with the same `request_id`
+   and `http_status` `500`. Server prefetch may add a separate event with
+   its own request ID. If no such failure is available, record this check
+   as unverified.
+3. **Readable stack and source maps.** The browser event's stack shows
+   original source such as `src/lib/api.ts`, not minified chunks. The release
+   under Settings → Source Maps lists an uploaded artifact bundle.
+4. **Privacy.** In both events, the `authorization` and `cookie` headers show
+   `[Filtered]`; frames have no local variables; no `andrew_id`, email,
+   display name or token value appears in tags, extras, request data or
+   breadcrumbs. The user context contains only the UUID.
+5. **Alerts.** Alert rules that notify people filter on
+   `environment:production`, so staging and preview events do not page anyone.
+6. **Disabled locally.** With `SENTRY_DSN` unset, the backend logs
+   `Sentry DSN not set; skipping Sentry init` and requests behave normally.
