@@ -5,11 +5,13 @@ description: Independently review a Pheme PR and return a private merge recommen
 
 # Review a pull request
 
-Input is a PR number in `tedgershon/Pheme`, optionally followed by an issue
-number. Infer the issue from the PR when unambiguous. For a targeted review
-add `--since <previous-reviewed-SHA>` and supply the previous review and
-correction report in context, inline or as local files. Ask for missing or
-conflicting inputs. Never guess a baseline or silently switch modes.
+Input is `review-pr <PR> [issue] [--since <previous-reviewed-SHA>]` in
+`tedgershon/Pheme`. The first number always identifies the PR and the
+optional second number identifies the issue. Infer an omitted issue from
+the PR when unambiguous. With `--since`, use the previous review and
+correction report supplied in context, inline or as local files. Ask only
+for required inputs that are missing or conflict with the evidence.
+Never guess a baseline or silently switch modes.
 
 Return the review only. Do not edit repository files, commit, push, comment,
 submit a review, change issue state, merge, poll CI, perform destructive
@@ -73,8 +75,8 @@ Grade demonstrated impact and likelihood. Use these rules in both modes.
 
 1. **Metadata.** PR, issue, comparison base, previous SHA if applicable,
    current full SHA, verdict and blocker counts by severity.
-2. **Prior findings on re-review.** For every original ID and severity,
-   give status, file and line evidence, checks, remaining concerns and
+2. **Prior findings on re-review.** Preserve each ID, title and severity.
+   Give status, file and line evidence, checks, remaining concerns and
    whether it still blocks. Use RESOLVED, PARTIALLY RESOLVED, UNRESOLVED,
    INVALID, DEFERRED, ACCEPTED RISK or UNVERIFIED. Only explicit acceptance
    by the responsible human counts as ACCEPTED RISK. Defer only non-blockers.
