@@ -32,6 +32,22 @@ connected to hosted Pheme, use
 Use [MIGRATIONS.md](docs/MIGRATIONS.md) for database bootstrap and upgrades.
 Never reset an existing deployment to install these migrations.
 
+## Agent-driven development
+
+Pheme supports four reusable workflows in Claude Code and Codex
+for implementing issues, reviewing pull requests and addressing
+review findings.
+
+| Workflow | Claude Code | Codex |
+| --- | --- | --- |
+| Implement an issue | `/implement` | `$implement` |
+| Review a PR | `/review-pr` | `$review-pr` |
+| Address review findings | `/revise` | `$revise` |
+| Re-review corrections | `/re-review` | `$re-review` |
+
+See [Agent workflows](CONTRIBUTING.md#agent-workflows) for usage
+examples and review conventions.
+
 ## Development references
 
 - [Documentation index](docs/README.md)
