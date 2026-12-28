@@ -114,12 +114,17 @@ Streaks award no coins.
 - `review_date` — when the market was reviewed
 - `review_notes` — admin notes/feedback on the proposal
 - `admin_proposer_id`, `admin_proposer_name`, `proposal_evidence` — actor, display name at submission and evidence for a 72-hour admin follow-up proposal. Existing creator proposals leave these fields null.
-- `backrolled_at` — when the market's one admin backroll completed (null until then)
+- `backrolled_at` — when the recorded admin backroll completed
 - `backrolled_by` — FK to `profiles`, admin who ran the backroll
 - `backroll_cutoff_at` — the cutoff that backroll used
 - `backroll_bets_cancelled`, `backroll_total_refunded` — the backroll's result
 
 The five backroll fields are all null or all set (`markets_backroll_record_check`).
+An unresolved market with null fields remains eligible even if an admin
+backrolled it before [migration `20261130000000`](../supabase/migrations/20261130000000_backroll_once_per_market.sql).
+The ledger alone cannot reconstruct that history. A backroll that cancelled
+no bets wrote no transactions, and refunds shared the `payout` type with
+settlement credits.
 
 Purpose:
 Stores the market question, timing, pool totals, review state, and settlement state
