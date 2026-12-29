@@ -348,6 +348,20 @@ defaults (`/markets/all`, `/leaderboard/week[/<category>]`) redirect to the
 canonical path. Top climbers follows the topic and shows This week for All
 time. Hot streaks always shows the overall ranking.
 
+#### Trending Markets
+
+On All, the carousel shows up to four markets. Open markets with bets in the
+last 24 hours come first, regardless of when they were created. Rank them by
+distinct bettors, then total coins staked in that window, then the most recent
+bet, all descending. The lowest market ID breaks remaining ties. A repeat
+bettor counts once per market and all their stakes contribute to volume.
+
+Fill spare slots with other open markets created in the last seven days.
+Pools of at least 100 coins come first, newest first, then larger pools on
+tied dates. Follow with the other recent markets, newest first. If neither
+activity nor recent submissions produce any picks, use the largest open pools.
+If no markets are open, show the newest public markets with their current status.
+
 #### Sort order
 
 On All, Open Markets starts with up to six markets ranked by the total

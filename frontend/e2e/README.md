@@ -66,8 +66,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `market-paths/`: market pages at `/markets/<slug>` (#138): duplicate,
   reserved and letterless titles, direct navigation, and redirects from
   `/markets/<uuid>` links under the market visibility rules.
-- `trending/`: the Trending Markets carousel on `/markets` (#180): its
-  fallback to older open markets by pool (four at most), then to the newest
+- `trending/` checks that two recent bettors on an older market outrank
+  a single larger stake on a new one. It also checks the carousel's fallback
+  to older open markets by pool (four at most), then to the newest
   public markets with their actual status, the empty message only when no
   market is publicly listed, and a failed request kept apart from that message.
   `chart-window.spec.ts` (#209) switches the carousel between two markets with

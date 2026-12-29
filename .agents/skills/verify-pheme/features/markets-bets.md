@@ -47,8 +47,8 @@ by `admin`, so the `user` fixture is not its creator.
   proposals: `frontend/src/features/market-proposals/` (the wizard, its form
   rules and limits, and the approval guidelines),
   `frontend/src/app/market-guidelines/page.tsx`,
-  `frontend/src/lib/datetime.ts` (close time in the selected zone); the `place_bet`
-  function in `supabase/migrations/`.
+  `frontend/src/lib/datetime.ts` (close time in the selected zone); the `place_bet` and
+  `trending_market_ids` functions in `supabase/migrations/`.
 - **Fixtures.** `seedMarket({ status, creatorRole })`, `seedBet(market, { role,
   side, amount })`, `getBalance(role)`, `apiAs`; `support/market-wizard.ts`
   for the create form and `support/filter-paths.ts`,
@@ -76,6 +76,9 @@ by `admin`, so the `user` fixture is not its creator.
   `Coin balance: 975 Tartan Coins` and the Yes Pool reads `25`. The stored
   balance is 975, `GET /api/markets/<id>/bets` lists the bet for the fixture
   user, and a reload shows the same balance and pool. `e2e/close-time/close-time.spec.ts`: the wizard rejects a skipped New York time. Switching a repeated 01:30 from New York to Los Angeles updates the preview from 05:30 to 08:30 UTC, and the request sends 08:30 UTC. `e2e/betting/backroll.spec.ts`: after a backroll of the admin's own 10-coin bet, without a reload, the navbar balance rises by 10, Recent activity reads `No activity yet.`, and back on Portfolio the position is gone and Transaction History lists the `Payout`.
+- **Trending.** `e2e/trending/fallback.spec.ts` puts an older market with two
+  recent bettors ahead of a newer one with a single larger stake.
+  `supabase/tests/complete_totals.sql` checks the 24-hour window and tie-breaks.
 - **Chart window.** `e2e/trending/chart-window.spec.ts`: with 600 synthetic
   bets on each of two markets, the Trending chart draws 50 points for each and
   every read is `?limit=50`.

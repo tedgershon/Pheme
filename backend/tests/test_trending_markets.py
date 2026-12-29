@@ -64,6 +64,21 @@ def ids(markets):
 
 
 @pytest.mark.usefixtures("markets_table")
+def test_active_markets_lead_once_before_recent_fill(as_role, seed_market, fixture_database, monkeypatch):
+    older = seed_market(created_at=days_ago(30))
+    active = seed_market(created_at=days_ago(2), yes_pool_total=200)
+    newest = seed_market(created_at=days_ago(1), yes_pool_total=500)
+    quiet = seed_market(created_at=days_ago(3))
+
+    def ranked(_database, params):
+        return [{"id": m["id"]} for m in (older, active)][:params["p_limit"]]
+
+    monkeypatch.setitem(fixture_database.rpc_handlers, "trending_market_ids", ranked)
+    assert ids(trending(as_role("anon"))) == [older["id"], active["id"], newest["id"], quiet["id"]]
+    assert ids(trending(as_role("user"), limit=1)) == [older["id"]]
+
+
+@pytest.mark.usefixtures("markets_table")
 def test_recent_qualifying_market_ranks_and_old_popular_market_waits(as_role, seed_market):
     seed_market(title="Old and popular", created_at=days_ago(30), yes_pool_total=5000, no_pool_total=5000)
     older_qualified = seed_market(created_at=days_ago(3), yes_pool_total=60, no_pool_total=40)
