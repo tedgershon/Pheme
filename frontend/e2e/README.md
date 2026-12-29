@@ -41,8 +41,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
 - `section-filters/`: the sort icon on Markets and the filter icons on Positions
-  and Transaction History (#169): every Markets order within a topic, a shared
-  sort link, each sort tile alternating its two orders without moving, the
+  and Transaction History (#169): the six most popular open markets first on
+  All, the newest remaining cards, Size sorting and Clear, every Markets order
+  within a topic, a shared sort link, each sort tile alternating its two orders
+  without moving, the
   Markets icon showing the order in effect, Positions choices applying at once
   by mouse and keyboard with Clear leaving the pop-up open, Portfolio positions
   filtered and ordered while the profile preview has no filter, a daily claim
@@ -64,8 +66,9 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `market-paths/`: market pages at `/markets/<slug>` (#138): duplicate,
   reserved and letterless titles, direct navigation, and redirects from
   `/markets/<uuid>` links under the market visibility rules.
-- `trending/`: the Trending Markets carousel on `/markets` (#180): its
-  fallback to older open markets by pool (four at most), then to the newest
+- `trending/` checks that two recent bettors on an older market outrank
+  a single larger stake on a new one. It also checks the carousel's fallback
+  to older open markets by pool (four at most), then to the newest
   public markets with their actual status, the empty message only when no
   market is publicly listed, and a failed request kept apart from that message.
   `chart-window.spec.ts` (#209) switches the carousel between two markets with

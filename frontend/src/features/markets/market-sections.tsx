@@ -1,6 +1,7 @@
 import type { Market } from "@/lib/types";
 import { MarketCard } from "./market-card";
 import { isMarketOpen } from "./market-model";
+import { type MarketSort, popularThenNewest, sortMarkets } from "./market-sort";
 
 function SectionTitle({ title, count }: { title: string; count: number }) {
   return (
@@ -17,19 +18,23 @@ function SectionTitle({ title, count }: { title: string; count: number }) {
 export function MarketSections({
   markets,
   topic,
+  sort,
 }: {
   markets: Market[];
   topic: string | null;
+  sort: MarketSort | null;
 }) {
   function isPendingResolutionStatus(status: Market["status"]) {
     return status === "pending_resolution" || status === "disputed";
   }
 
-  const openMarkets = markets.filter(isMarketOpen);
-  const pendingResolutionMarkets = markets.filter((m) =>
+  const listed = sortMarkets(markets, sort);
+  const open = listed.filter(isMarketOpen);
+  const openMarkets = !topic && !sort ? popularThenNewest(open) : open;
+  const pendingResolutionMarkets = listed.filter((m) =>
     isPendingResolutionStatus(m.status),
   );
-  const closedMarkets = markets.filter(
+  const closedMarkets = listed.filter(
     (m) => !isMarketOpen(m) && !isPendingResolutionStatus(m.status),
   );
 

@@ -21,6 +21,28 @@ async function expectCard(page: Page, market: SeededMarket) {
   return card;
 }
 
+test("recent participation moves an older market ahead of a larger new pool", async ({
+  page,
+  seedMarket,
+  seedBet,
+}) => {
+  const older = await seedMarket({
+    title: "Older market with two bettors",
+    created_at: ago(20 * DAY),
+  });
+  const newer = await seedMarket({ title: "New market with one bettor" });
+  await seedBet(older, { role: "user", side: "YES" });
+  await seedBet(older, { role: "super_admin", side: "NO" });
+  await seedBet(newer, { role: "user", side: "YES", amount: 200 });
+
+  await page.goto("/markets");
+  await expectCard(page, older);
+  await trending(page)
+    .getByRole("button", { name: "Next trending market" })
+    .click();
+  await expectCard(page, newer);
+});
+
 test("falls back to older open markets by pool, four at most", async ({
   page,
   seedMarket,

@@ -12,10 +12,7 @@ import {
   TrendingMarkets,
 } from "@/features/markets/market-highlights";
 import { MarketSections } from "@/features/markets/market-sections";
-import {
-  marketSortFromParam,
-  sortMarkets,
-} from "@/features/markets/market-sort";
+import { marketSortFromParam } from "@/features/markets/market-sort";
 import { MarketSortFilter } from "@/features/markets/market-sort-filter";
 import { fullMarketsQuery } from "@/features/markets/queries";
 import { marketsPath, marketsTopic, pushFilterPath } from "@/lib/filter-paths";
@@ -80,8 +77,9 @@ export default function MarketsClient() {
         </p>
       ) : (
         <MarketSections
-          markets={sortMarkets(filtered, sort)}
+          markets={filtered}
           topic={selectedCategory}
+          sort={sort}
         />
       )}
     </div>

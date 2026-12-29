@@ -93,6 +93,30 @@ const expectUrl = (page: Page, path: string) =>
     })
     .toBe(path);
 
+test("All shows six popular markets before the newest remaining cards and restores them on Clear", async ({
+  page,
+  seedMarket,
+}) => {
+  const markets: SeededMarket[] = [];
+  for (const no_pool_total of [80, 70, 60, 50, 40, 30, 20, 10]) {
+    markets.push(await seedMarket({ no_pool_total }));
+  }
+  const newest = markets.slice(6).reverse();
+  const expected = [...markets.slice(0, 6), ...newest];
+
+  await page.goto("/markets");
+  await expectOrder(page, "Open Markets", expected);
+  const panel = await openMarketsSort(page);
+  await panel.getByRole("button", { name: "Size", exact: true }).click();
+  await expectUrl(page, "/markets?sort=pool-high");
+  await expectOrder(page, "Open Markets", markets);
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await expectUrl(page, "/markets");
+  await expectOrder(page, "Open Markets", expected);
+  await page.reload();
+  await expectOrder(page, "Open Markets", expected);
+});
+
 test("each order applies within every section of a topic, from a shareable link", async ({
   page,
   context,

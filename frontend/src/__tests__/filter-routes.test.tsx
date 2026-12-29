@@ -8,6 +8,7 @@ import MarketSlugClient from "@/app/markets/[id]/slug-client";
 import { MarketsView } from "@/app/markets/markets-view";
 import MarketsPage from "@/app/markets/page";
 import { CATEGORIES } from "@/features/market-topics/taxonomy";
+import { popularThenNewest } from "@/features/markets/market-sort";
 import {
   ApiError,
   getMarket,
@@ -91,7 +92,15 @@ describe("Markets routes", () => {
     const page = (from: number, count: number) =>
       Array.from(
         { length: count },
-        (_, i) => ({ id: `m${from + i}` }) as Market,
+        (_, i) =>
+          ({
+            id: `m${from + i}`,
+            created_at: new Date(
+              Date.UTC(2026, 0, 1) - (from + i) * 1000,
+            ).toISOString(),
+            yes_pool_total: 0,
+            no_pool_total: from + i === 100 ? 500 : 0,
+          }) as Market,
       );
     vi.mocked(listMarkets)
       .mockResolvedValueOnce(page(0, 100))
@@ -106,6 +115,7 @@ describe("Markets routes", () => {
     ]);
     const markets = view.props.state.queries[0].state.data as Market[];
     expect(markets.map((m) => m.id)).toEqual(page(0, 202).map((m) => m.id));
+    expect(popularThenNewest(markets)[0].id).toBe("m100");
   });
 
   it.each(CATEGORIES.map((topic) => [topicSlug(topic), topic]))(

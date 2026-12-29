@@ -44,6 +44,7 @@ MAX_ROWS = 1000
 # The totals are computed from the stored rows. Every GET /api/auth/me makes the
 # last two calls, so each has a plain default answer.
 RPC_DEFAULTS = {
+    "trending_market_ids": lambda _database, _params: [],
     "market_participants": lambda database, params: market_participants(database.rows, params["p_market_id"]),
     "market_tallies": lambda database, params: market_tallies(database.rows, params["p_market_ids"]),
     "caller_vote_tallies": lambda database, params: caller_vote_tallies(

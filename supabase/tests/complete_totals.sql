@@ -175,6 +175,27 @@ SELECT pg_temp.check_true(
     AND (SELECT m.yes_no_pool FROM markets AS m WHERE m.title = 'legacy') = 0, 'a legacy market''s pools');
 RESET ROLE;
 
+UPDATE markets SET created_at = now() - interval '30 days' WHERE title = 'second';
+INSERT INTO bets (market_id, user_id, side, amount, created_at)
+SELECT pg_temp.id('largest'), pg_temp.person(3), 'YES', 1, now() - interval '1 hour'
+FROM generate_series(1, 1001);
+INSERT INTO bets (market_id, user_id, side, amount, created_at) VALUES
+    (pg_temp.id('second'), pg_temp.person(3), 'YES', 1, now() - interval '24 hours'),
+    (pg_temp.id('second'), pg_temp.person(4), 'NO', 1, now() - interval '2 hours'),
+    (pg_temp.id('small 1'), pg_temp.person(3), 'YES', 1, now() - interval '25 hours'),
+    (pg_temp.id('small 1'), pg_temp.person(4), 'YES', 5000, now() - interval '25 hours'),
+    (pg_temp.id('small 1'), pg_temp.person(5), 'YES', 2, now()),
+    (pg_temp.id('small 2'), pg_temp.person(6), 'YES', 2, now() - interval '30 minutes'),
+    (pg_temp.id('expired'), pg_temp.person(4), 'YES', 9000, now()),
+    (pg_temp.id('private'), pg_temp.person(4), 'YES', 9000, now());
+SET LOCAL ROLE anon;
+SELECT pg_temp.check_true(
+    ARRAY(SELECT id FROM trending_market_ids(1)) = ARRAY[pg_temp.id('second')]
+    AND ARRAY(SELECT id FROM trending_market_ids(3))
+      = ARRAY[pg_temp.id('second'), pg_temp.id('largest'), pg_temp.id('small 1')],
+    'distinct recent bettors before volume, then latest bet, across all eligible markets');
+RESET ROLE;
+
 SELECT pg_temp.check_true(
     NOT has_function_privilege('anon', 'public.market_participants(uuid)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.market_participants(uuid)', 'EXECUTE')

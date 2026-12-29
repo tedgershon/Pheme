@@ -262,33 +262,29 @@ def get_trending_markets(
     service: ServiceDatabase,
     _current_user: Annotated[dict | None, Depends(get_current_user_optional)],
 ):
-    """Trending markets, falling back so the list is empty only without public markets.
+    """Rank open markets by distinct bettors in the last 24 hours, then volume and latest bet.
 
-    1. Open markets from the last seven days: those with at least
-       ``TRENDING_MIN_VOLUME`` coins in the Yes/No pool first (newest, then
-       volume), then the other recent ones, newest first.
-    2. When there are none, older open markets by pool size, then newest, then ID.
-    3. When no market is open, the newest publicly listed markets in their
-       current lifecycle state, then ID.
+    Fill spare slots from the last week of submissions, prioritizing pools of at least 100 coins.
+    If both groups are empty, use the largest open pools, then the newest public markets.
     """
+    picks = anon.rpc("trending_market_ids", {"p_limit": limit}).execute().data or []
     now = datetime.now(tz=UTC)
     cutoff = (now - timedelta(days=TRENDING_RECENCY_DAYS)).isoformat()
 
     def recent():
-        return _open_for_betting(anon, now).gte("created_at", cutoff)
-
-    picks = (
-        recent().gte("yes_no_pool", TRENDING_MIN_VOLUME)
-        .order("created_at", desc=True).order("yes_no_pool", desc=True).order("id")
-        .limit(limit).execute().data or []
-    )
-    if len(picks) < limit:
-        # Every qualified market is already picked, so the rest fill up. Excluding
-        # picks by ID lists a market once even if its pool changes between reads.
-        fill = recent()
+        query = _open_for_betting(anon, now).gte("created_at", cutoff)
         if picks:
-            fill = fill.not_.in_("id", [market["id"] for market in picks])
-        picks += _in_list_order(fill).limit(limit - len(picks)).execute().data or []
+            query = query.not_.in_("id", [market["id"] for market in picks])
+        return query
+
+    if len(picks) < limit:
+        picks += (
+            recent().gte("yes_no_pool", TRENDING_MIN_VOLUME)
+            .order("created_at", desc=True).order("yes_no_pool", desc=True).order("id")
+            .limit(limit - len(picks)).execute().data or []
+        )
+    if len(picks) < limit:
+        picks += _in_list_order(recent()).limit(limit - len(picks)).execute().data or []
     if not picks:
         largest = _open_for_betting(anon, now).order("staked_pool", desc=True)
         picks = _in_list_order(largest).limit(limit).execute().data or []

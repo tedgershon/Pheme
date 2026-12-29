@@ -88,12 +88,27 @@ export function sortByMarket<T>(
         if (b.key === null) return -1;
         return a.key - b.key;
       }
-      return (
-        Date.parse(b.market.created_at) - Date.parse(a.market.created_at) ||
-        (a.market.id < b.market.id ? -1 : 1)
-      );
+      return newestFirst(a.market, b.market);
     })
     .map(({ item }) => item);
+}
+
+function newestFirst(a: SortableMarket, b: SortableMarket) {
+  return (
+    Date.parse(b.created_at) - Date.parse(a.created_at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+export function popularThenNewest<T extends SortableMarket>(
+  openMarkets: readonly T[],
+): T[] {
+  const pool = (market: SortableMarket) =>
+    market.yes_pool_total + market.no_pool_total;
+  const ranked = [...openMarkets].sort(
+    (a, b) => pool(b) - pool(a) || newestFirst(a, b),
+  );
+  return [...ranked.slice(0, 6), ...ranked.slice(6).sort(newestFirst)];
 }
 
 export function sortMarkets<T extends SortableMarket>(
