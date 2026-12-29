@@ -15,7 +15,9 @@ transaction.
 
 ## How to get to it (user POV)
 
-- Open `/markets`, then choose a topic or the sort icon.
+- Open `/markets` and check that All shows the six largest Yes and No pools
+  first, followed by the remaining open markets newest first. Choose a topic
+  or the sort icon. Clear restores the default order for the selected topic.
 - Pending resolution cards show Proposed Yes or Proposed No for proposals and
   Community Resolution for a community vote.
 - Choose a market card, or open `/markets/<slug>` directly.

@@ -41,8 +41,10 @@ in [frontend/README.md](../README.md#running-e2e-tests).
 - `filter-paths/`: the shareable Markets and Leaderboard filter paths (#133):
   every topic and period, deep links, reloads, and Back and Forward.
 - `section-filters/`: the sort icon on Markets and the filter icons on Positions
-  and Transaction History (#169): every Markets order within a topic, a shared
-  sort link, each sort tile alternating its two orders without moving, the
+  and Transaction History (#169): the six most popular open markets first on
+  All, the newest remaining cards, Size sorting and Clear, every Markets order
+  within a topic, a shared sort link, each sort tile alternating its two orders
+  without moving, the
   Markets icon showing the order in effect, Positions choices applying at once
   by mouse and keyboard with Clear leaving the pop-up open, Portfolio positions
   filtered and ordered while the profile preview has no filter, a daily claim

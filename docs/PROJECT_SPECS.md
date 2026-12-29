@@ -350,6 +350,14 @@ time. Hot streaks always shows the overall ranking.
 
 #### Sort order
 
+On All, Open Markets starts with up to six markets ranked by the total
+Tartan Coins staked on Yes and No, largest first. The ranking considers
+every open market across all pages and excludes markets at or past their
+closing time. Ties go to the newest market, then the lowest ID. The rest
+appear once each, newest first with the lowest ID first on ties. Refreshing
+the list ranks the current pools again. Topic views and the other sections
+default to newest first.
+
 The white sort icon after the Markets topics opens **Sort markets**, with one
 tile each for Size (coins in the pool), Date (closing time) and Yes / No. The
 first press on a tile sorts by the largest pool, the soonest closing time or

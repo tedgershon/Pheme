@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MARKET_SORTS,
   type MarketSort,
+  popularThenNewest,
   type SortableMarket,
   sortMarkets,
 } from "@/features/markets/market-sort";
@@ -51,6 +52,58 @@ function multichoice(id: string, ...pools: number[]) {
 }
 
 const ids = (markets: SortableMarket[]) => markets.map((m) => m.id);
+
+describe("popularThenNewest", () => {
+  it("ranks the whole list when fewer than six markets are open", () => {
+    const markets = [
+      market("yes", 9, 0),
+      multichoice("legacy", 100),
+      market("both", 5, 6),
+    ];
+    expect(ids(popularThenNewest(markets))).toEqual(["both", "yes", "legacy"]);
+  });
+
+  it("breaks ties at sixth place and keeps the rest newest first after a pool change", () => {
+    const newer = { created_at: "2026-02-01T00:00:00Z" };
+    const markets = [
+      market("new", 1, 0, newer),
+      market("b", 5, 5, newer),
+      market("a", 10, 0, newer),
+      market("c", 0, 10),
+      market("d", 20, 0),
+      market("e", 20, 0, newer),
+      market("f", 30, 0),
+      market("g", 40, 0),
+      market("h", 50, 0),
+    ];
+    expect(ids(popularThenNewest(markets))).toEqual([
+      "h",
+      "g",
+      "f",
+      "e",
+      "d",
+      "a",
+      "b",
+      "new",
+      "c",
+    ]);
+    const refreshed = markets.map((m) =>
+      m.id === "c" ? { ...m, no_pool_total: 60 } : m,
+    );
+    expect(ids(popularThenNewest(refreshed))).toEqual([
+      "c",
+      "h",
+      "g",
+      "f",
+      "e",
+      "d",
+      "a",
+      "b",
+      "new",
+    ]);
+    expect(markets[0].id).toBe("new");
+  });
+});
 
 describe("sortMarkets", () => {
   const listed = [
